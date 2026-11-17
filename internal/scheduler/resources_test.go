@@ -792,3 +792,22 @@ func TestTheDiskShortfallSaysWhereAnUntypedChargeCameFrom(t *testing.T) {
 		t.Errorf("a pool that typed its disk is told about a default it did not use: %q", got)
 	}
 }
+
+// A docker-in-docker pool's typed size is charged twice, once for each
+// container, because each is given the whole figure. pair_size makes it the
+// pair's: divided between them and charged once. A share stored without it
+// changes nothing, as before it could divide a typed size.
+func TestAPairSizedPoolIsChargedItsTypedSizeOnce(t *testing.T) {
+	h := sized("host_a", 4, 16, 32*1024, 500*1024)
+	p := limited("builders", 3, 4096)
+	p.DockerMode = store.DockerDinD
+	p.Resources.DaemonCPUSharePercent = 20
+
+	if got := Reserve(p, h); got.CPUs != 6 || got.MemoryMB != 8192 {
+		t.Fatalf("typed pair with a share and no pair_size charged %+v, want 6 CPUs and 8192 MB, both containers in full", got)
+	}
+	p.Resources.PairSize = true
+	if got := Reserve(p, h); got.CPUs != 3 || got.MemoryMB != 4096 {
+		t.Fatalf("pair-sized pool charged %+v, want 3 CPUs and 4096 MB, the pair's size once", got)
+	}
+}
