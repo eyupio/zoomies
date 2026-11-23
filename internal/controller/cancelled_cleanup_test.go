@@ -284,3 +284,73 @@ func TestZoomiesRunCancellationStopsWorkBeforeGitHubCompletionEvents(t *testing.
 		t.Fatalf("executing runner after accepted run cancellation = %s", got.State)
 	}
 }
+
+// A reusable runner can finish a job of a run that is then cancelled and take a
+// job of another run before Zoomies has applied either change, so its row
+// still names the cancelled job when GitHub confirms the cancellation.
+// Removing it then would kill the other run's job before its first step, and
+// GitHub only gives that job up a quarter of an hour later. GitHub has already
+// stopped the cancelled job on the runner, so the runner is left to carry on,
+// whichever order the cancelled job's completion and the next start arrive in.
+func TestConfirmedRunCancellationLeavesAReusableRunnerToItsNextJob(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		startFirst bool
+	}{
+		{"completion before the next start", false},
+		{"next start before the completion", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			_, pool, host := h.fleet()
+			pool.Ephemeral = false
+			if err := h.st.UpdatePool(h.ctx, pool); err != nil {
+				t.Fatal(err)
+			}
+			remote := h.gh.AddQueuedJob("acme/widgets", "CI", "remote", pool.Labels)
+			h.gh.CompleteJob(remote.ID, "cancelled") // authoritative whole-run result
+
+			r := h.runnerRow(pool, host, store.RunnerIdle)
+			other := h.runnerRow(pool, host, store.RunnerIdle)
+			ev := func(action string, id, run int64, name string, runner *store.Runner, conclusion string) {
+				h.deliverJob(jobEvent{Action: action, JobID: id, RunID: run, Name: name, Workflow: "CI",
+					Labels: pool.Labels, RunnerName: runner.Name, Conclusion: conclusion})
+			}
+			h.deliverJob(jobEvent{Action: "queued", JobID: 8070, RunID: remote.RunID, Name: "matrix-a", Workflow: "CI", Labels: pool.Labels})
+			ev("in_progress", 8070, remote.RunID, "matrix-a", r, "")
+			h.deliverJob(jobEvent{Action: "queued", JobID: 8071, RunID: remote.RunID, Name: "matrix-b", Workflow: "CI", Labels: pool.Labels})
+			ev("in_progress", 8071, remote.RunID, "matrix-b", other, "")
+
+			// GitHub confirms the cancellation through one sibling's
+			// completion; the other runner's row still names its job.
+			ev("completed", 8071, remote.RunID, "matrix-b", other, "cancelled")
+
+			if got := h.runnerByID(t, r.ID); got.State == store.RunnerRemoved || got.State == store.RunnerDraining {
+				t.Fatalf("reusable runner of a confirmed cancelled run was stopped: %s", got.State)
+			}
+			if h.hasTaskOfKind(host.ID, agent.TaskRemoveRunner) {
+				t.Fatal("confirmed run cancellation queued the removal of a reusable runner")
+			}
+
+			nextRun := remote.RunID + 1
+			h.deliverJob(jobEvent{Action: "queued", JobID: 8072, RunID: nextRun, Name: "build", Workflow: "CI", Labels: pool.Labels})
+			if tc.startFirst {
+				ev("in_progress", 8072, nextRun, "build", r, "")
+				ev("completed", 8070, remote.RunID, "matrix-a", r, "cancelled")
+			} else {
+				ev("completed", 8070, remote.RunID, "matrix-a", r, "cancelled")
+				ev("in_progress", 8072, nextRun, "build", r, "")
+			}
+			next, err := h.st.GetJobByGitHubID(h.ctx, 8072)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := h.runnerByID(t, r.ID); got.State != store.RunnerBusy || got.CurrentJobID != next.ID {
+				t.Fatalf("reusable runner on the next run = %s on %q, want busy on %q", got.State, got.CurrentJobID, next.ID)
+			}
+			if h.hasTaskOfKind(host.ID, agent.TaskRemoveRunner) {
+				t.Fatal("the cancelled job's completion queued the removal of a reusable runner")
+			}
+		})
+	}
+}
