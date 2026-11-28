@@ -250,16 +250,19 @@ func (c *Controller) claimJoinToken(ctx context.Context, name, ip string) (strin
 	if err != nil {
 		return "", err
 	}
+	// A provider that cannot be reached or asked is a refusal like any other. An
+	// error of its own would be a different answer, given only for a name that
+	// is waiting to enrol, which is what the one sentence exists to keep quiet.
 	pr, err := c.providerFor(ctx, row)
 	if err != nil {
-		return "", err
+		return refused("provider %s cannot be used: %v", row.Name, err)
 	}
 	if cl, ok := pr.p.(provider.Claimer); !ok || !cl.Claims(machineRef(m)) {
 		return refused("machine %s does not enrol by claim", m.ID)
 	}
 	got, err := pr.p.Inspect(ctx, machineRef(m))
 	if err != nil {
-		return "", fmt.Errorf("asking provider %s where machine %s is: %w", row.Name, m.ID, err)
+		return refused("provider %s could not say where machine %s is: %v", row.Name, m.ID, err)
 	}
 	// The address says who is at this identifier, not that it is this machine:
 	// a guest destroyed out of band and its identifier reused answers at an

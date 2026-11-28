@@ -15501,6 +15501,19 @@ components:
         io_wait_percent: { type: number, minimum: 0, maximum: 100, description: The share of CPU time the machine spent idle with something waiting on disk between samples. cpu_percent counts that time as busy; this is what tells a host stalled on its disk from one hard at work. Absent when unmeasured. }
         steal_percent: { type: number, minimum: 0, maximum: 100, description: "The share of CPU time the hypervisor kept from this virtual machine between samples. `cpu_percent` counts that time as busy, so a machine that is being starved reads as one hard at work; this is what says which it is. Absent when unmeasured, or on a kernel that does not report it." }
         io_wait_high_since: { type: string, format: date-time, description: When I/O wait rose to 20% and has not fallen below 10% since. A host that has been there for ten minutes is called disk-bound, which is what a pool's advice to keep its scratch folders in memory rests on. Owned by the controller. }
+        cpu_thresholds:
+          type: object
+          description: >-
+            The CPU figures this measurement was judged by, stamped by the controller from the
+            scheduler.cpu_* settings when the measurement arrived, so that everything read from
+            it afterwards agrees with the hold it records. A figure left out is at its default.
+            Absent on a measurement stored before the figures could be set.
+          properties:
+            hold_percent: { type: number, minimum: 1, maximum: 100, description: "Occupancy at which the clock towards a hold on new starts begins. 95 when absent." }
+            hold_window: { type: integer, format: int64, minimum: 0, description: "How long occupancy has to stay at or above hold_percent before new starts are held, in nanoseconds. 30 seconds when absent." }
+            release_percent: { type: number, minimum: 1, maximum: 100, description: "Occupancy below which a hold is lifted. 85 when absent." }
+            paced_percent: { type: number, minimum: 1, maximum: 100, description: "Occupancy at or above which runners are started a few at a time. 85 when absent." }
+            elastic_busy_percent: { type: number, minimum: 1, maximum: 100, description: "Occupancy at or above which the host lends its runners no spare CPU. 85 when absent." }
         load_average_1m:
           type: number
           minimum: 0

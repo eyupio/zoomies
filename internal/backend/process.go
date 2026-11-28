@@ -667,6 +667,8 @@ func (b *ProcessBackend) Logs(ctx context.Context, h Handle, opts LogOptions) (i
 func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Duration) error {
 	dir := string(h)
 	pid := readPID(dir)
+	// A dead leader cannot be identified, and its number may already belong to
+	// another group, so whatever it left behind is not signalled from here.
 	if pid <= 0 || !processAlive(pid) {
 		return nil
 	}
@@ -699,7 +701,11 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 		b.log.Warn("could not interrupt the runner; killing it", "dir", dir, "pid", pid, "error", err)
 		return b.kill(ctx, proc, dir)
 	}
-	if waitFor(ctx, func() bool { return !processAlive(pid) }, timeout, 200*time.Millisecond) {
+	// The group, not the listener alone. A listener that exits on the
+	// interrupt can leave the worker running the job behind it, and for a
+	// runner adopted after an agent restart nothing reaps the listener, so
+	// nothing else ends that worker before its directory is deleted under it.
+	if waitFor(ctx, func() bool { return !runnerGroupAlive(pid) }, timeout, 200*time.Millisecond) {
 		return nil
 	}
 
@@ -716,9 +722,13 @@ const killGrace = 5 * time.Second
 
 func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string) error {
 	if !processAlive(proc.Pid) {
-		return nil
-	}
-	{
+		// Stop verified this leader before it exited, and a group with a
+		// member in it keeps its number from being handed out again, so what
+		// is left in the group is still the runner's and is killed below.
+		if !runnerGroupAlive(proc.Pid) {
+			return nil
+		}
+	} else {
 		meta, err := readMeta(dir)
 		if err != nil {
 			return err
@@ -741,8 +751,13 @@ func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string)
 	// to delete the directory it is running in -- which fails, or worse
 	// half-succeeds, while the process still has files open there. The SIGINT
 	// path above already waits; this one has to as well.
-	if !waitFor(ctx, func() bool { return !processAlive(proc.Pid) }, killGrace, 20*time.Millisecond) {
-		b.log.Warn("a killed runner is still there", "dir", dir, "pid", proc.Pid, "waited", killGrace)
+	//
+	// It stays a warning. A killed process still counts as a member of its
+	// group until something reaps it, and where nothing does (an agent that is
+	// PID 1 in a container) an error here would keep every such runner's
+	// directory for good, over a process that holds no file open in it.
+	if !waitFor(ctx, func() bool { return !runnerGroupAlive(proc.Pid) }, killGrace, 20*time.Millisecond) {
+		b.log.Warn("something in a killed runner's process group is still there", "dir", dir, "pid", proc.Pid, "waited", killGrace)
 	}
 	return nil
 }

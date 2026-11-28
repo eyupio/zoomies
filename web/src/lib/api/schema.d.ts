@@ -10927,6 +10927,22 @@ export interface components {
              * @description When I/O wait rose to 20% and has not fallen below 10% since. A host that has been there for ten minutes is called disk-bound
              */
             io_wait_high_since?: string;
+            /** @description The CPU figures this measurement was judged by, stamped by the controller from the scheduler.cpu_* settings when the measurement arrived, so that everything read from it afterwards agrees with the hold it records. A figure left out is at its default. Absent on a measurement stored before the figures could be set. */
+            cpu_thresholds?: {
+                /** @description Occupancy at which the clock towards a hold on new starts begins. 95 when absent. */
+                hold_percent?: number;
+                /**
+                 * Format: int64
+                 * @description How long occupancy has to stay at or above hold_percent before new starts are held, in nanoseconds. 30 seconds when absent.
+                 */
+                hold_window?: number;
+                /** @description Occupancy below which a hold is lifted. 85 when absent. */
+                release_percent?: number;
+                /** @description Occupancy at or above which runners are started a few at a time. 85 when absent. */
+                paced_percent?: number;
+                /** @description Occupancy at or above which the host lends its runners no spare CPU. 85 when absent. */
+                elastic_busy_percent?: number;
+            };
             /** @description The kernel's one-minute load average for the whole machine, as the agent read it from /proc/loadavg. Absent when unmeasured. Judged against the host's CPU count: a load of at least twice the CPUs is what steps the throttle up, because a runnable queue that deep is a machine that has stopped keeping up even when the CPU figure saturates at 100. */
             load_average_1m?: number;
         };

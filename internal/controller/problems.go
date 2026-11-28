@@ -141,6 +141,7 @@ var problemAudience = map[string]Audience{
 	"backup.remote_unreadable":                AudiencePlatform,
 	"backup.restore_failed":                   AudiencePlatform,
 	"backup.restore_staged":                   AudiencePlatform,
+	"backup.unreadable":                       AudiencePlatform,
 	"maintenance.compact_skipped":             AudiencePlatform,
 	"capacity_demand.delivery_failed":         AudiencePlatform,
 	"controller.development_update_available": AudiencePlatform,

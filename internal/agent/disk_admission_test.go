@@ -122,3 +122,37 @@ func TestThePauseDoesNotChangeTheSizeTheHostReports(t *testing.T) {
 		t.Fatalf("size changed with the pause: %v", sizes)
 	}
 }
+
+// The controller learns of the pause from a heartbeat. Every create it sends
+// before the next one is refused and counted as a start failure, and enough of
+// those back the whole pool off, so the refusal itself has to carry the news.
+func TestARefusedCreateTellsTheControllerAboutThePauseAtOnce(t *testing.T) {
+	var free atomic.Int64
+	free.Store(160 << 30)
+	h := newHarness(t, 4, func(o *Options) {
+		o.StopFreeGiB = 150
+		o.diskSpace = func(string) (int64, int64, bool) { return 1000 << 30, free.Load(), true }
+	})
+	// The disk falls only after the heartbeats from starting up are out of the
+	// way, so the one found below can only be the refusal's own.
+	h.tr.tasks <- []Task{createTask("first", "running")}
+	if r := h.nextResult(); !r.OK {
+		t.Fatal(r.Error)
+	}
+	for len(h.tr.beats) > 0 {
+		<-h.tr.beats
+	}
+	free.Store(100 << 30)
+	h.tr.tasks <- []Task{createTask("low", "paused")}
+	if r := h.nextResult(); r.OK {
+		t.Fatalf("a create below the reserve was accepted: %+v", r)
+	}
+	select {
+	case beat := <-h.tr.beats:
+		if len(beat.Backends) == 0 || beat.Backends[0].Available {
+			t.Fatalf("the heartbeat sent with the refusal does not show the pause: %+v", beat.Backends)
+		}
+	default:
+		t.Fatal("no heartbeat was sent before the refusal was reported")
+	}
+}

@@ -283,7 +283,14 @@ func Take(ctx context.Context, st *store.Store, opts TakeOptions) (*Entry, error
 	var made *os.Root
 	if handOn {
 		if made, err = openMade(dest, os.Geteuid()); err != nil {
-			return nil, fmt.Errorf("backup: %s was replaced as soon as it was made (%w), so no copy was taken; find out what else writes to %s, then take the backup again", dest, err, root)
+			// A share that sets the owner of everything on it (CIFS with uid=,
+			// sshfs, NFS with root squash) answers the same way as a directory
+			// swapped in by the service account, and the two cannot be told
+			// apart from here, so it is refused and the message names both.
+			return nil, fmt.Errorf("backup: %s does not belong to root just after root made it (%w), so no copy was taken. "+
+				"Either something else writes to %s and replaced it, or %s is on a share that sets the owner of every file itself "+
+				"(CIFS, sshfs, NFS with root squash), where root cannot hand a copy over safely: there, take the backup as the account "+
+				"that owns %s and not as root, or run the upgrade with --no-backup after taking one that way", dest, err, root, root, root)
 		}
 		defer made.Close()
 	}
