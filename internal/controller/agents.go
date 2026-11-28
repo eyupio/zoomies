@@ -1128,6 +1128,9 @@ func (c *Controller) Heartbeat(ctx context.Context, hostID string, req agent.Hea
 	// The same, for the registry mirror: what the agent said at this beat, and
 	// nothing when it said nothing.
 	c.noteRegistryMirror(hostID, req.RegistryMirror)
+	// And the disk reserve: a pause the agent reported at this beat, or the end
+	// of one when it reported none.
+	c.noteDiskPause(hostID, req.DiskPause)
 	// The ladder runs on the measurements just recorded, and on every beat
 	// rather than only the ones that carry a sample: a host whose agent has
 	// stopped measuring is lifted here after StaleThrottleReset, not left on a

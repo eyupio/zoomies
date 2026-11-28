@@ -34,17 +34,18 @@ func diskFromStatfs(blocks, bavail uint64, bsize int64) (total, avail int64, ok 
 	return total, avail, true
 }
 
-// diskRefusal says why a new runner may not start for want of disk, or "" when
-// it may. It measures the filesystem holding the agent's work directory only:
-// that is where the process backend keeps a runner and its job. A container
-// backend keeps images and layers under the daemon's own root, which this does
-// not look at, so the reserve is meant for hosts running the process backend.
+// diskPause says whether the disk reserve is holding new runners back, and the
+// numbers behind it, or nil when it is not. It measures the filesystem holding
+// the agent's work directory only: that is where the process backend keeps a
+// runner and its job. A container backend keeps images and layers under the
+// daemon's own root, which this does not look at, so the reserve is meant for
+// hosts running the process backend.
 //
-// An unmeasurable disk refuses too. A reserve that waves work through when it
+// An unmeasurable disk pauses too. A reserve that waves work through when it
 // cannot see the disk would fail exactly when it is needed.
-func (a *Agent) diskRefusal() string {
+func (a *Agent) diskPause() *DiskPause {
 	if a.opts.StopFreeGiB <= 0 {
-		return ""
+		return nil
 	}
 	measure := a.opts.diskSpace
 	if measure == nil {
@@ -52,10 +53,27 @@ func (a *Agent) diskRefusal() string {
 	}
 	_, free, ok := measure(a.opts.WorkDir)
 	if !ok {
-		return "cannot measure work directory free disk; new runners paused"
+		return &DiskPause{ReserveGiB: a.opts.StopFreeGiB, Unmeasured: true}
 	}
 	if float64(free) < a.opts.StopFreeGiB*(1<<30) {
-		return fmt.Sprintf("work directory has %.1f GiB free, below %.1f GiB; new runners paused", float64(free)/(1<<30), a.opts.StopFreeGiB)
+		return &DiskPause{FreeGiB: float64(free) / (1 << 30), ReserveGiB: a.opts.StopFreeGiB}
+	}
+	return nil
+}
+
+// sentence is the pause as the words a refused create and an unavailable
+// backend carry.
+func (p *DiskPause) sentence() string {
+	if p.Unmeasured {
+		return "cannot measure work directory free disk; new runners paused"
+	}
+	return fmt.Sprintf("work directory has %.1f GiB free, below %.1f GiB; new runners paused", p.FreeGiB, p.ReserveGiB)
+}
+
+// diskRefusal is diskPause as a sentence, or "" when nothing is held back.
+func (a *Agent) diskRefusal() string {
+	if p := a.diskPause(); p != nil {
+		return p.sentence()
 	}
 	return ""
 }
@@ -67,11 +85,11 @@ func (a *Agent) diskRefusal() string {
 // sizes the host from keep their CPU and memory figures, which a pause must not
 // replace with the agent's own, smaller cgroup limits. The operator's cordon is
 // left as it was.
-func (a *Agent) diskBackends(infos []backend.Info) []backend.Info {
-	why := a.diskRefusal()
-	if why == "" {
+func (a *Agent) diskBackends(infos []backend.Info, pause *DiskPause) []backend.Info {
+	if pause == nil {
 		return infos
 	}
+	why := pause.sentence()
 	paused := slices.Clone(infos)
 	for i := range paused {
 		paused[i].Available = false

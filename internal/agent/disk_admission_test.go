@@ -65,6 +65,11 @@ func TestDiskPauseIsAdvertisedAndClears(t *testing.T) {
 		if len(beat.Backends) == 0 || beat.Backends[0].Available != available {
 			t.Fatalf("backends: %+v", beat.Backends)
 		}
+		if paused := beat.DiskPause; (paused != nil) == available {
+			t.Fatalf("disk pause %+v with backends available = %v", paused, available)
+		} else if paused != nil && (paused.ReserveGiB != 80 || paused.FreeGiB != 50 || paused.Unmeasured) {
+			t.Fatalf("disk pause figures: %+v", paused)
+		}
 	}
 }
 
@@ -120,5 +125,23 @@ func TestThePauseDoesNotChangeTheSizeTheHostReports(t *testing.T) {
 	}
 	if sizes[0] != sizes[1] || sizes[0][0] != 32 {
 		t.Fatalf("size changed with the pause: %v", sizes)
+	}
+}
+
+// A disk the agent cannot measure pauses admission, and says so in the field the
+// controller raises its problem from: with no figures, because there are none to
+// give, and not as a host that is merely low.
+func TestAnUnmeasurableDiskIsReportedAsPausedWithoutFigures(t *testing.T) {
+	a := &Agent{opts: Options{StopFreeGiB: 20, diskSpace: func(string) (int64, int64, bool) { return 0, 0, false }}}
+	p := a.diskPause()
+	if p == nil || !p.Unmeasured || p.FreeGiB != 0 || p.ReserveGiB != 20 {
+		t.Fatalf("pause = %+v", p)
+	}
+	if got := a.diskRefusal(); !strings.Contains(got, "cannot measure") {
+		t.Fatalf("sentence = %q", got)
+	}
+	a.opts.StopFreeGiB = 0
+	if a.diskPause() != nil || a.diskRefusal() != "" {
+		t.Fatal("a reserve of zero is off and must pause nothing")
 	}
 }

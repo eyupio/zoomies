@@ -1062,6 +1062,9 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	defer cancel()
 
 	infos := a.refreshBackends(ctx)
+	// Measured once, so the field and the overlay on the backends below cannot
+	// disagree about a disk that is changing under them.
+	pause := a.diskPause()
 	runners := a.Runners()
 	m := a.machine()
 	cpus, memoryMB := hostSize(infos, m)
@@ -1082,13 +1085,14 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		DiskKind:          m.DiskKind,
 		DiskTotalMB:       total,
 		DiskFreeMB:        free,
-		Backends:          a.diskBackends(infos),
+		Backends:          a.diskBackends(infos, pause),
 		Runners:           runners,
 		Runtime:           a.runtimeReport(),
 		Update:            update,
 		UpdateUnsupported: string(a.updateUnsupported(features, infos)),
 		Caches:            a.opts.Backends.CacheStats(),
 		RegistryMirror:    a.opts.Backends.RegistryMirrorReport(),
+		DiskPause:         pause,
 	})
 	if err != nil {
 		a.expireBoosts(ctx)

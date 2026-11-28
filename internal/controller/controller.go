@@ -398,6 +398,12 @@ type Controller struct {
 	// pool.registry_mirror_unused are raised from.
 	mirrorMu    sync.Mutex
 	mirrorHosts map[string]backend.RegistryMirrorReport
+	// diskPauses is what each host's agent last said about its disk reserve
+	// holding new runners back, for host.disk_reserve. Memory only, as the mirror
+	// figures are: it is what the agent says now, the next heartbeat repeats it,
+	// and an agent that says nothing has recovered.
+	diskMu     sync.Mutex
+	diskPauses map[string]agent.DiskPause
 	// pairs is what each docker-in-docker pool's runners have recently used of
 	// the two halves of their slot -- see pairWindow. Memory only, on purpose:
 	// it is evidence for advice, and forgetting it on a restart costs the advice

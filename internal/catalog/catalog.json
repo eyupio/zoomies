@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_from": "bfcd2cd4",
+  "generated_from": "7671c43",
   "entries": [
     {
       "id": "agent.backend_missing",
@@ -1259,6 +1259,20 @@
       "fix": "A cordoned host could run jobs that are queued. Cordoning is deliberate, so this is a reminder rather than a fault.",
       "verify": "The entry leaves the list once the host is uncordoned or the queued jobs have been taken by another host.",
       "status_sentence": "A machine is being taken out of service once its current jobs finish.",
+      "docs_html": "https://zoomies.sh/problem-codes/#runtime-hosts-and-installations",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#runtime-hosts-and-installations"
+    },
+    {
+      "id": "host.disk_reserve",
+      "kind": "problem",
+      "title": "host.disk_reserve",
+      "category": "reliability",
+      "severity": "warning",
+      "detection": "runtime",
+      "detects": "A host that is heartbeating has its disk reserve ([`agent.disk.stop_free_gib`](configuration.md#disk-reserve)) holding its new runners back: the free space on the filesystem holding `agent.work_dir` is below the reserve, or the agent could not measure it, which pauses too. The entry says which, with the figures. Runners already there carry on and finish. The host is healthy and its container runtime is not at fault; its backends show as unavailable only so that a controller older than this code stops placing work there. The reserve measures the work directory only, so it suits a host running the process backend.",
+      "fix": "A host that is heartbeating has its disk reserve ([`agent.disk.stop_free_gib`](configuration.md#disk-reserve)) holding its new runners back: the free space on the filesystem holding `agent.work_dir` is below the reserve, or the agent could not measure it, which pauses too. The entry says which, with the figures. Runners already there carry on and finish. The host is healthy and its container runtime is not at fault; its backends show as unavailable only so that a controller older than this code stops placing work there. The reserve measures the work directory only, so it suits a host running the process backend.",
+      "verify": "Free space on the host's work directory, or lower `agent.disk.stop_free_gib` on it. The next heartbeat clears this once the free space is back at or above the reserve, and the host takes runners again without an uncordon or a restart.",
+      "status_sentence": "A machine is short of disk, so it is taking no new jobs until it has room again.",
       "docs_html": "https://zoomies.sh/problem-codes/#runtime-hosts-and-installations",
       "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#runtime-hosts-and-installations"
     },

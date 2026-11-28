@@ -461,8 +461,9 @@ agent:
 The two warning levels feed the host-health check for free space and change
 nothing else. The reserve, `stop_free_gib`, is the only one that stops work:
 below it the agent refuses to create a runner and reports its backends
-unavailable, so the controller places nothing there. Running jobs and cleanup
-continue, and a create the host already carries out is acknowledged, not
+unavailable, so the controller places nothing there, and the controller raises
+[`host.disk_reserve`](problem-codes.md) so the host reads as short of disk and
+not as a broken runtime. Running jobs and cleanup continue, and a create the host already carries out is acknowledged, not
 refused, so a redelivered task cannot fail a live runner. Admission resumes at or
 above the threshold. An unmeasurable disk pauses admission when a reserve is
 enabled. Zero disables it.

@@ -232,6 +232,12 @@ type HeartbeatRequest struct {
 	// to send it, which the controller reads alike. An older controller ignores
 	// it, so ProtocolVersion does not move.
 	RegistryMirror *backend.RegistryMirrorReport `json:"registry_mirror,omitempty"`
+	// DiskPause is set while the disk reserve (agent.disk.stop_free_gib) is
+	// holding this host's new runners back, and omitted otherwise, so a host that
+	// has recovered, or an agent that predates the field, clears it on the next
+	// beat. It carries numbers only: the controller words the problem itself. An
+	// older controller ignores it, so ProtocolVersion does not move.
+	DiskPause *DiskPause `json:"disk_pause,omitempty"`
 }
 
 // UpdateStuck is what an agent found when the update helper on its host was not
@@ -285,6 +291,19 @@ type UpdateReport struct {
 	// FinishedAt is in UTC, taken from the agent's clock. The controller records
 	// it as the agent's word and does not compare it with its own.
 	FinishedAt time.Time `json:"finished_at"`
+}
+
+// DiskPause is why the disk reserve is refusing new runners at this beat.
+type DiskPause struct {
+	// FreeGiB is the free space on the work directory's filesystem. It is zero
+	// when Unmeasured is true.
+	FreeGiB float64 `json:"free_gib"`
+	// ReserveGiB is agent.disk.stop_free_gib, the line FreeGiB is below.
+	ReserveGiB float64 `json:"reserve_gib"`
+	// Unmeasured is true when the disk could not be measured at all. A reserve
+	// that waved work through when it could not see the disk would fail exactly
+	// when it is needed, so an unmeasurable disk pauses too.
+	Unmeasured bool `json:"unmeasured,omitempty"`
 }
 
 // RuntimeReport is the agent's runtime cooldown as it stands at this beat.
