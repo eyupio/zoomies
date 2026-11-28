@@ -329,6 +329,13 @@ provider's **Controller URL for machines** to an address that does. A container
 that reaches the controller over IPv6 only is also refused: the address Proxmox
 reports is the first IPv4 one.
 
+The address the controller goes by is the one it resolves for any request, so it
+believes a forwarded-address header from anything inside
+`server.trusted_proxies`. Keep that list to the proxy itself. A list that takes
+in a whole network lets anything on that network that knows a machine's name
+claim its credential while it is enrolling, by naming the container's address in
+the header.
+
 ### Preparing the container template
 
 On a node as root, make a container from a distribution template and, inside it,

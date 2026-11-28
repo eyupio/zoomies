@@ -452,6 +452,7 @@ func (c *Controller) backupProblems(ctx context.Context) []Problem {
 	// leave them alone, so an operator who never opens that tab would keep
 	// them for good without being told. The listing's own verdict is the
 	// only test: a second way of deciding would one day disagree with the tab.
+	// shortcut: the directory is listed again on every pass that works the problems out; cache it beside the status if a backup directory grows to hundreds of copies.
 	if entries, err := backup.List(status.Directory); err == nil {
 		var unreadable []string
 		for _, e := range entries {
