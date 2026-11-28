@@ -173,6 +173,11 @@ func processAlive(pid int) bool {
 	return code == stillActive
 }
 
+// runnerGroupAlive reports whether the runner is still there. The tree is
+// tracked through the job object and not a group, so the runner's own process
+// is all there is to ask about.
+func runnerGroupAlive(pid int) bool { return processAlive(pid) }
+
 // platformChildEnv is what a Windows runner needs beyond HOME and PATH. The
 // .NET runtime refuses to start without SystemRoot, cmd.exe wants ComSpec and
 // PATHEXT, and the runner's own home is USERPROFILE rather than HOME. These
