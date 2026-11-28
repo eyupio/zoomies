@@ -22,6 +22,13 @@ import (
 //
 // The stalled client is given up on, as one that has gone away is, and the download
 // goes on for the blob's keeper and everyone waiting for it.
+//
+// What the fault costs is not a slower request but one that never ends, so the bound
+// only has to tell "ends" from "never ends". It is set from how long an ordinary
+// download of a blob this size takes on this machine, measured just before, and not
+// from a number of seconds: moving 64 MiB through a mirror under the race detector
+// takes three seconds on a quiet machine and well over eight on a starved CI runner,
+// and a fixed bound there failed a run for the runner's speed, not the mirror's.
 func TestAClientThatStopsReadingDoesNotHoldTheBlobFromEveryoneElse(t *testing.T) {
 	f := newFakeRegistry(t)
 	data := blobOf(64<<20, 'q')
@@ -31,6 +38,26 @@ func TestAClientThatStopsReadingDoesNotHoldTheBlobFromEveryoneElse(t *testing.T)
 		c.IdleTimeout = 600 * time.Millisecond
 	})
 	path := "/v2/library/alpine/blobs/" + digest
+
+	// How long a client with nothing wrong with it waits for a blob this size.
+	other := blobOf(64<<20, 'p')
+	// It has its own, generous deadline: testClient's ten seconds cover the whole
+	// body, and a runner slow enough to need the adaptive bound below can take
+	// longer than that to move the blob, which would fail here instead.
+	begun := time.Now()
+	calibration, err := (&http.Client{Timeout: 2 * time.Minute}).Get(srv.URL + "/v2/library/alpine/blobs/" + f.addBlob(other))
+	if err != nil {
+		t.Fatalf("the ordinary download failed: %v", err)
+	}
+	defer calibration.Body.Close()
+	got, err := io.ReadAll(calibration.Body)
+	if err != nil || calibration.StatusCode != http.StatusOK || !bytes.Equal(got, other) {
+		t.Fatalf("the ordinary download got status %d and %d bytes (error %v), want the whole blob", calibration.StatusCode, len(got), err)
+	}
+	ordinary := time.Since(begun)
+	// The stalled client is given up on after half the idle timeout, and the second
+	// client then reads the blob back from disk, which is a second pass over it.
+	bound := 3*ordinary + 5*time.Second
 
 	// A client that asks and never reads: its end of the connection fills, then
 	// the mirror's write blocks.
@@ -49,13 +76,19 @@ func TestAClientThatStopsReadingDoesNotHoldTheBlobFromEveryoneElse(t *testing.T)
 	time.Sleep(200 * time.Millisecond)
 
 	started := time.Now()
-	resp, body := do(t, http.MethodGet, srv.URL+path, nil)
+	resp, err := (&http.Client{Timeout: bound}).Get(srv.URL + path)
+	if err != nil {
+		t.Fatalf("the second client waited more than %s for a blob a normal client gets in %s, behind one that was not reading: %v", bound, ordinary, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("the second client waited more than %s for a blob a normal client gets in %s, behind one that was not reading: %v", bound, ordinary, err)
+	}
 	if resp.StatusCode != http.StatusOK || !bytes.Equal(body, data) {
 		t.Fatalf("the second client got status %d and %d bytes, want the whole blob", resp.StatusCode, len(body))
 	}
-	if waited := time.Since(started); waited > 8*time.Second {
-		t.Errorf("the second client waited %s behind one that was not reading", waited)
-	}
+	t.Logf("a normal download took %s; the second client took %s, against a bound of %s", ordinary, time.Since(started), bound)
 	if _, ok := m.store.open(digest); !ok {
 		t.Error("the blob was not kept, so the next job is owed a download the mirror had already made")
 	}
