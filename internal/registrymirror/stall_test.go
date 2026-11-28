@@ -41,9 +41,18 @@ func TestAClientThatStopsReadingDoesNotHoldTheBlobFromEveryoneElse(t *testing.T)
 
 	// How long a client with nothing wrong with it waits for a blob this size.
 	other := blobOf(64<<20, 'p')
+	// It has its own, generous deadline: testClient's ten seconds cover the whole
+	// body, and a runner slow enough to need the adaptive bound below can take
+	// longer than that to move the blob, which would fail here instead.
 	begun := time.Now()
-	if resp, body := do(t, http.MethodGet, srv.URL+"/v2/library/alpine/blobs/"+f.addBlob(other), nil); resp.StatusCode != http.StatusOK || !bytes.Equal(body, other) {
-		t.Fatalf("the ordinary download got status %d and %d bytes, want the whole blob", resp.StatusCode, len(body))
+	calibration, err := (&http.Client{Timeout: 2 * time.Minute}).Get(srv.URL + "/v2/library/alpine/blobs/" + f.addBlob(other))
+	if err != nil {
+		t.Fatalf("the ordinary download failed: %v", err)
+	}
+	defer calibration.Body.Close()
+	got, err := io.ReadAll(calibration.Body)
+	if err != nil || calibration.StatusCode != http.StatusOK || !bytes.Equal(got, other) {
+		t.Fatalf("the ordinary download got status %d and %d bytes (error %v), want the whole blob", calibration.StatusCode, len(got), err)
 	}
 	ordinary := time.Since(begun)
 	// The stalled client is given up on after half the idle timeout, and the second
