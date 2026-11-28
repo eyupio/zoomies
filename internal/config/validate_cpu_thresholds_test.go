@@ -1,6 +1,7 @@
 package config
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -14,6 +15,9 @@ func TestCPUThresholdsAreValidated(t *testing.T) {
 		set        func(c *Config)
 	}{
 		{"start line above 100", "scheduler.cpu_hold_percent", func(c *Config) { c.Scheduler.CPUHoldPercent = 101 }},
+		// NaN is neither under 1 nor over 100, and once stamped on a measurement
+		// it cannot be stored, so every heartbeat would fail.
+		{"release line that is not a number", "scheduler.cpu_release_percent", func(c *Config) { c.Scheduler.CPUReleasePercent = math.NaN() }},
 		{"paced line under 1", "scheduler.cpu_paced_percent", func(c *Config) { c.Scheduler.CPUPacedPercent = 0.5 }},
 		{"elastic line above 100", "scheduler.elastic_cpu_busy_percent", func(c *Config) { c.Scheduler.ElasticCPUBusyPercent = 150 }},
 		{"window past the ladder's step", "scheduler.cpu_hold_window", func(c *Config) { c.Scheduler.CPUHoldWindow = 3 * time.Minute }},

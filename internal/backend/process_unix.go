@@ -107,6 +107,17 @@ func processAlive(pid int) bool {
 	return proc.Signal(syscall.Signal(0)) == nil
 }
 
+// runnerGroupAlive reports whether anything is left in the runner's process
+// group, which outlives its leader for as long as any member does. EPERM means
+// a member exists that this process may not signal, which is still a member.
+func runnerGroupAlive(pid int) bool {
+	if pid <= 1 {
+		return false
+	}
+	err := syscall.Kill(-pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
 // platformChildEnv is what a runner's environment needs beyond the portable
 // part childEnv builds. A POSIX runner needs nothing more than HOME and PATH.
 func platformChildEnv(string) []string { return nil }

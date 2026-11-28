@@ -1,6 +1,7 @@
 package store
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -45,5 +46,14 @@ func TestUsageWithoutFiguresReadsTheDefaults(t *testing.T) {
 	want := CPUThresholds{HoldPercent: 95, HoldWindow: 30 * time.Second, ReleasePercent: 85, PacedPercent: 85, ElasticBusyPercent: 85}
 	if got != want {
 		t.Fatalf("defaults are %+v, want %+v", got, want)
+	}
+}
+
+// A NaN that reached a stored figure cannot be written as JSON, so the
+// measurement carrying it would never store and the host's heartbeat would fail.
+func TestAFigureThatIsNotANumberReadsAsItsDefault(t *testing.T) {
+	got := CPUThresholds{HoldPercent: math.NaN(), ReleasePercent: math.NaN()}.OrDefault()
+	if got.HoldPercent != DefaultCPUHoldPercent || got.ReleasePercent != DefaultCPUReleasePercent {
+		t.Fatalf("NaN figures read as %+v, want the defaults", got)
 	}
 }

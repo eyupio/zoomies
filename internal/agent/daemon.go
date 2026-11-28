@@ -694,7 +694,9 @@ func (a *Agent) Join(ctx context.Context, joinToken string) error {
 		Version:         version.Version,
 		Features:        a.features(),
 		Labels:          a.opts.Labels,
-		Backends:        infos,
+		// Paused for disk already, so that a host restarted below its reserve is
+		// not placeable until its first heartbeat says so.
+		Backends: a.diskBackends(infos, a.diskPause()),
 		// A host that has joined before proves it is itself with the token it
 		// still holds, which is what lets it reclaim its own row rather than
 		// being refused as a name collision. A first join has none, and sending
@@ -1062,15 +1064,16 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	defer cancel()
 
 	infos := a.refreshBackends(ctx)
-	// Measured once, so the field and the overlay on the backends below cannot
-	// disagree about a disk that is changing under them.
-	pause := a.diskPause()
 	runners := a.Runners()
 	m := a.machine()
 	cpus, memoryMB := hostSize(infos, m)
 	total, free := a.workDirSpace()
 	update, delivery := a.updateReport()
 	features := a.features()
+	// Measured once, and as late as it can be, so that the beat carries the
+	// freshest figure and the field and the overlay on the backends below cannot
+	// disagree about a disk that is changing under them.
+	pause := a.diskPause()
 	resp, err := a.tr.Heartbeat(hctx, HeartbeatRequest{
 		Doctor:            a.latestDoctor(ctx),
 		Usage:             a.hostUsage(infos, cpus, memoryMB),
@@ -1841,6 +1844,13 @@ func (a *Agent) handleCreate(ctx context.Context, task Task, release func()) {
 	// below the reserve.
 	if why := a.diskRefusal(); why != "" {
 		release()
+		// The controller learns of the pause from a heartbeat, and the next one
+		// may be most of a minute away. Every create it sends until then is
+		// refused here and counted as a start failure, which backs the whole
+		// pool off, its healthy hosts included. So it is told now.
+		if err := a.heartbeat(ctx); err != nil {
+			a.log.Warn("could not tell the controller that new runners are paused for disk; it learns at the next heartbeat", "error", err)
+		}
 		a.reportFailure(ctx, task, why, store.FaultBackend)
 		return
 	}
