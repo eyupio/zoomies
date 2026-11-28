@@ -473,11 +473,16 @@ That is where the process backend keeps its runners; Docker and Podman keep
 images and layers under the daemon's own root, which it does not look at, so it
 is meant for hosts running the process backend.
 
-The warning levels apply to the controller's and the agent's own host-health
-checks. `zoomies doctor` on a host cannot read the Settings page, so it keeps
-the built-in 10% and 10 GiB. The warnings are Linux-only; the reserve works on
-macOS, Linux and Windows. GiB means 1,073,741,824 bytes. Changes need an agent
-restart.
+The warning levels apply to every host-health check: the controller's and the
+agent's own, `zoomies doctor`, and the host-health service on a container
+deployment. `zoomies doctor` reads the levels saved on the Settings page from
+the deployment's database, which it opens read-only, looking at `database.path`
+and then beside the work directory (where a container deployment keeps it). The
+host-health service reads them again every minute, so a change reaches its report
+without a restart. Where the database cannot be read, a host is judged by
+`zoomies.yaml` and the environment, 10% and 10 GiB unless they say otherwise.
+The warnings are Linux-only; the reserve works on macOS, Linux and Windows. GiB
+means 1,073,741,824 bytes. The reserve needs an agent restart.
 
 ### `assistant`
 

@@ -34,12 +34,35 @@ func tierValue(s string) (hosttune.Tier, error) {
 	}
 	return "", fmt.Errorf("tier must be safe, aggressive or dedicated")
 }
-func localDoctor(path string) (*hosttune.Engine, error) {
+
+func diskLevelsOf(cfg *config.Config) *hosttune.DiskThresholds {
+	return &hosttune.DiskThresholds{WarnFreePercent: cfg.Agent.Disk.WarnFreePercent, WarnFreeGiB: cfg.Agent.Disk.WarnFreeGiB}
+}
+
+// savedDiskLevels is the free-space warning levels this host runs with now, read
+// again each time it is asked, or nil when the configuration cannot be read. The
+// watching reporter asks once a minute, so a level changed on the Settings page
+// reaches the report without the service being restarted.
+func savedDiskLevels(path, workDir string) *hosttune.DiskThresholds {
+	cfg, err := config.Load(path)
+	if err != nil {
+		return nil
+	}
+	layerSavedSettings(cfg, workDir)
+	return diskLevelsOf(cfg)
+}
+
+// localDoctorAt is the engine for this host, judged by the deployment's settings.
+// workDir is the work directory named on the command line, if one was, which is
+// where a container deployment's database is looked for.
+func localDoctorAt(path, workDir string) (*hosttune.Engine, error) {
 	cfg, err := config.Load(path)
 	if err != nil {
 		return nil, err
 	}
+	layerSavedSettings(cfg, workDir)
 	o := hosttune.LocalOptions(cfg.Agent.WorkDir)
+	o.Disk = diskLevelsOf(cfg)
 	o.DockerHost = cfg.Agent.DockerHost
 	if path == "" {
 		if b, err := o.System.ReadFile(filepath.Join(config.SharedDir(), "host-health", "report.json")); err == nil {
@@ -88,7 +111,7 @@ func runDoctor(ctx context.Context, e *env, args []string) error {
 		if *reportFile == "" {
 			return usagef("doctor", "--watch requires --report-file")
 		}
-		engine, err := localDoctor(*cfg)
+		engine, err := localDoctorAt(*cfg, *work)
 		if err != nil {
 			return err
 		}
@@ -101,7 +124,7 @@ func runDoctor(ctx context.Context, e *env, args []string) error {
 		if engine.Container {
 			return fmt.Errorf("run the host health reporter using the native binary on the host")
 		}
-		return watchDoctor(ctx, e, engine, t, *reportFile)
+		return watchDoctor(ctx, e, engine, t, *reportFile, func() *hosttune.DiskThresholds { return savedDiskLevels(*cfg, *work) })
 	}
 	if (*force || *killRunning || *background || fs.changed("wait") || fs.changed("give-up-after")) && !*interactive {
 		return usagef("doctor", "--force, --wait, --kill-running, --background and --give-up-after change the host, so they apply only with --interactive")
@@ -146,7 +169,7 @@ func runDoctor(ctx context.Context, e *env, args []string) error {
 		r = *h.Doctor
 		r.Results = filterDoctor(r.Results, t)
 	} else {
-		engine, err := localDoctor(*cfg)
+		engine, err := localDoctorAt(*cfg, *work)
 		if err != nil {
 			return err
 		}
@@ -209,7 +232,7 @@ func runDoctor(ctx context.Context, e *env, args []string) error {
 		if err = runTune(ctx, e, a); err != nil {
 			return err
 		}
-		engine, err := localDoctor(*cfg)
+		engine, err := localDoctorAt(*cfg, *work)
 		if err != nil {
 			return err
 		}
@@ -403,10 +426,15 @@ func plainCell(s string) string {
 	}, s)
 }
 
-func watchDoctor(ctx context.Context, e *env, engine *hosttune.Engine, t hosttune.Tier, path string) error {
+func watchDoctor(ctx context.Context, e *env, engine *hosttune.Engine, t hosttune.Tier, path string, levels func() *hosttune.DiskThresholds) error {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
+		if levels != nil {
+			if d := levels(); d != nil {
+				engine.Disk = d
+			}
+		}
 		r := engine.Run(ctx, t)
 		b, err := json.Marshal(r)
 		if err != nil {
@@ -425,7 +453,7 @@ func watchDoctor(ctx context.Context, e *env, engine *hosttune.Engine, t hosttun
 	}
 }
 func afterHostSetup(ctx context.Context, e *env, fresh, tune, noTune, interactive bool, work string) error {
-	engine, err := localDoctor("")
+	engine, err := localDoctorAt("", work)
 	if err != nil {
 		return err
 	}
@@ -460,6 +488,8 @@ func afterHostSetup(ctx context.Context, e *env, fresh, tune, noTune, interactiv
 // permission to change the OS remain separate even at an interactive terminal.
 func upgradeDoctor(ctx context.Context, e *env, cfg *config.Config, noAnimation bool) {
 	options := hosttune.LocalOptions(cfg.Agent.WorkDir)
+	// cfg is the deployment's own, read from its database by the upgrade.
+	options.Disk = &hosttune.DiskThresholds{WarnFreePercent: cfg.Agent.Disk.WarnFreePercent, WarnFreeGiB: cfg.Agent.Disk.WarnFreeGiB}
 	options.DockerHost = cfg.Agent.DockerHost
 	if b, err := options.System.ReadFile(filepath.Join(config.SharedDir(), "host-health", "report.json")); err == nil {
 		var r hosttune.Report
