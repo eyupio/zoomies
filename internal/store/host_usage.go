@@ -90,20 +90,22 @@ const (
 )
 
 // OrDefault is t with every unset figure replaced by its default.
+// "Unset" is anything that is not above zero, NaN included: a NaN kept here
+// cannot be written as JSON, so the measurement it rides on would never store.
 func (t CPUThresholds) OrDefault() CPUThresholds {
-	if t.HoldPercent <= 0 {
+	if !(t.HoldPercent > 0) {
 		t.HoldPercent = DefaultCPUHoldPercent
 	}
 	if t.HoldWindow <= 0 {
 		t.HoldWindow = DefaultCPUHoldWindow
 	}
-	if t.ReleasePercent <= 0 {
+	if !(t.ReleasePercent > 0) {
 		t.ReleasePercent = DefaultCPUReleasePercent
 	}
-	if t.PacedPercent <= 0 {
+	if !(t.PacedPercent > 0) {
 		t.PacedPercent = DefaultCPUPacedPercent
 	}
-	if t.ElasticBusyPercent <= 0 {
+	if !(t.ElasticBusyPercent > 0) {
 		t.ElasticBusyPercent = DefaultCPUElasticBusyPercent
 	}
 	return t

@@ -2058,7 +2058,10 @@ func (c *Config) validateCPUThresholds(add func(Finding)) {
 	// Each code is written out where it is raised, so the problem-code
 	// reference can find it.
 	share := func(f Finding, v float64) {
-		if v != 0 && (v < 1 || v > 100) {
+		// Written as "not inside" so that NaN, which is neither below 1 nor above
+		// 100, is refused: stamped on a measurement it cannot be stored, and every
+		// heartbeat that reports usage would fail.
+		if v != 0 && !(v >= 1 && v <= 100) {
 			f.Severity, f.Setting = SeverityError, f.Code
 			f.Title = fmt.Sprintf("%s is %g, which is not between 1 and 100", f.Code, v)
 			f.Fix = "use a share of the host's CPU from 1 to 100, or 0 for the default."
