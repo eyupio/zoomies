@@ -168,6 +168,13 @@ func TestEveryRefusedClaimGivesTheSameAnswer(t *testing.T) {
 	if wrongAddress.Error() != unknownName.Error() {
 		t.Errorf("the refusals differ, which says whether a machine exists:\n  wrong address: %v\n  unknown name:  %v", wrongAddress, unknownName)
 	}
+	// A provider that is failing is asked only about a name that is waiting, so
+	// an error of its own would mark that name out just as well.
+	h.fakeFactory.fake.(claimingFake).Fake.SetFailure("inspect", provider.FailureUnreachable, "the cluster is not answering")
+	_, providerDown := h.c.Join(h.ctx, joinRequest(m.Name, agent.ClaimToken), addr)
+	if providerDown == nil || providerDown.Error() != unknownName.Error() {
+		t.Errorf("a claim the provider could not check was answered differently:\n  provider down: %v\n  unknown name:  %v", providerDown, unknownName)
+	}
 }
 
 func TestAClaimBeforeTheProviderKnowsWhereTheMachineIsIsRefused(t *testing.T) {
