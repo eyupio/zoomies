@@ -185,6 +185,7 @@ var problemAudience = map[string]Audience{
 	"host.resources_unknown":            AudienceFleet,
 	"host.shared_folder_unmounted":      AudienceFleet,
 	"host.registry_mirror_degraded":     AudienceFleet,
+	"host.disk_reserve":                 AudienceFleet,
 	"pool.registry_mirror_unused":       AudienceFleet,
 	"host.runtime_recovering":           AudienceFleet,
 	"host.scratch_unmeasured":           AudienceFleet,
@@ -455,6 +456,7 @@ func (c *Controller) Problems(ctx context.Context) ([]Problem, error) {
 	gather("hosts", c.hostProblems)
 	gather("registry mirrors", c.registryMirrorProblems)
 	gather("host disk admission", c.hostDiskProblems)
+	gather("disk reserves", c.diskReserveProblems)
 	gather("installations", c.installationProblems)
 	gather("the encryption key", c.keyProblems)
 	gather("host and machine versions", c.hostSkewProblems)

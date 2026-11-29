@@ -288,6 +288,7 @@ var publicSentences = map[string]string{
 	"host.resources_unknown":                        "A machine has not reported how much room it has, so it is used cautiously.",
 	"host.shared_folder_unmounted":                  "A machine keeps no tool cache, so jobs there download their tools again and start slower.",
 	"host.registry_mirror_degraded":                 "A machine is not keeping the container images its jobs pull, so jobs there download them again and may start slower.",
+	"host.disk_reserve":                             "A machine is short of disk, so it is taking no new jobs until it has room again.",
 	"host.runtime_recovering":                       "A machine's container runtime is recovering, so it is taking no new jobs for now.",
 	"host.scratch_unmeasured":                       "A machine cannot tell how full its in-memory folders get, so a job that fills one fails without saying why.",
 	"host.throttled":                                "A machine is busy enough that it is taking new jobs more slowly.",

@@ -84,7 +84,7 @@ func runTune(ctx context.Context, e *env, args []string) error {
 	if err != nil || t == hosttune.Dedicated {
 		return usagef("tune", "use --tier safe|aggressive, and --dedicated for dedicated hosts")
 	}
-	engine, err := localDoctor(*cfg)
+	engine, err := localDoctorAt(*cfg, *work)
 	if err != nil {
 		return err
 	}
