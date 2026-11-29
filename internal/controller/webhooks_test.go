@@ -996,6 +996,41 @@ func TestAReleasedRunnerIsNotStartedOnAJobThatStartedBeforeTheOneItFinished(t *t
 	}
 }
 
+// A row that started while the finished job ran is stale as well, and is
+// resumed all the same. The end of the finished job is too fine a line to rule
+// a job out on: the next one starts within a second or two of it, GitHub's
+// times are whole seconds, and a completion with no time in it carries this
+// controller's clock. Ruling a real job out calls a working runner idle, where
+// it can be drained under its job; resuming a stale one calls an idle runner
+// busy until job recovery settles the row. This holds the choice in place.
+func TestAReleasedRunnerIsStillStartedOnAJobThatStartedWhileTheFinishedOneRan(t *testing.T) {
+	h := newHarness(t)
+	_, pool, host := h.fleet()
+	pool.Ephemeral = false
+	if err := h.st.UpdatePool(h.ctx, pool); err != nil {
+		t.Fatalf("UpdatePool: %v", err)
+	}
+	labels := []string{"self-hosted", "linux", "x64", "demo"}
+	held, runner := startJobOnRunner(t, h, host.ID, 6050, labels)
+	completeJobRowOnly(t, h, held) // ends it ten seconds in
+	during := held.StartedAt.Add(5 * time.Second)
+	if _, _, err := h.st.ApplyJob(h.ctx, &store.Job{
+		GitHubJobID: 6051, Repo: held.Repo, Workflow: "CI", JobName: "next", Labels: store.StringSlice(labels),
+		State: store.JobInProgress, QueuedAt: during.Add(-time.Minute), StartedAt: &during, Matched: true, PoolID: pool.ID, RunnerID: runner.ID,
+	}); err != nil {
+		t.Fatalf("ApplyJob: %v", err)
+	}
+	next, err := h.st.GetJobByGitHubID(h.ctx, 6051)
+	if err != nil {
+		t.Fatalf("GetJobByGitHubID: %v", err)
+	}
+
+	h.c.releaseRunnersOfCompletedJobs(h.ctx)
+	if got := h.runnerByID(t, runner.ID); got.State != store.RunnerBusy || got.CurrentJobID != next.ID {
+		t.Fatalf("after the sweep the runner is state %q on job %q; want busy on %q", got.State, got.CurrentJobID, next.ID)
+	}
+}
+
 // An ephemeral runner held the same way is finished and its workload removed,
 // as the completion would have done.
 func TestAnEphemeralRunnerHeldByACompletedJobIsRemovedByTheRecoverySweep(t *testing.T) {

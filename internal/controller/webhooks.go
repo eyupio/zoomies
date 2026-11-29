@@ -738,6 +738,17 @@ func (c *Controller) resumeRunnerJob(ctx context.Context, r *store.Runner, done 
 	}
 	// Only a start time that is known and earlier rules a row out: one with
 	// no start time says nothing either way, and is kept as before.
+	//
+	// The line is the start of done and not its end, though a row that started
+	// while done ran is stale too. The two mistakes do not cost the same. A
+	// stale row resumed leaves an idle runner reading busy until job recovery
+	// settles the row, which hurts nobody. A real job ruled out leaves a working
+	// runner reading idle, where it can be drained or removed under its job.
+	// GitHub's times are whole seconds, the next job starts within a second or
+	// two of the last one ending, and a completion with no time in it is
+	// stamped with this controller's clock, so the end of done is not a line
+	// this can be sure a real job is on the right side of. Its start is, by the
+	// whole length of the job.
 	if done.StartedAt != nil {
 		running = slices.DeleteFunc(running, func(j *store.Job) bool {
 			return j.StartedAt != nil && j.StartedAt.Before(*done.StartedAt)
