@@ -1069,7 +1069,15 @@ func (t *tick) grant(p *store.Pool, plan *PoolPlan, runners []*store.Runner, que
 			}
 		}
 		if staying < p.MinRunners {
+			// Held to what the waiting jobs need, as a placement for them is.
+			// A warm runner takes the first job its labels match once it
+			// registers, so one put where history sizing had just refused to
+			// put that job would run it there all the same.
+			if enforce {
+				t.hosts.need = &need
+			}
 			placed = t.hosts.placeAvoiding(p, 1, avoid)
+			t.hosts.need = nil
 			warm = len(placed) != 0
 		}
 	}
@@ -1113,6 +1121,11 @@ func (t *tick) grant(p *store.Pool, plan *PoolPlan, runners []*store.Runner, que
 		reason += fmt.Sprintf(" (%s deferred by the repository limit for %s)",
 			plural(plan.QuotaDeferredJobs, "job"), strings.Join(plan.QuotaDeferredRepositories, ", "))
 	}
+	if warm {
+		// It is here for the minimum and for no queued job, and the reason an
+		// operator reads has to say which.
+		reason = fmt.Sprintf("pool minimum is %s", plural(p.MinRunners, "runner"))
+	}
 	if size := placed[0].size; size != nil && placed[0].raised {
 		reason += fmt.Sprintf(" (sized to %s)", sizePhrase(size.CPUs, size.MemoryMB))
 	} else if size != nil {
@@ -1130,6 +1143,8 @@ func (t *tick) grant(p *store.Pool, plan *PoolPlan, runners []*store.Runner, que
 		}
 	}
 	switch {
+	case warm:
+		// Placed for no waiting job, so there is nothing to say of theirs.
 	case enforce:
 		note := fmt.Sprintf("placed for the jobs waiting, which need %s", need)
 		if held := t.hosts.sortedPhrases(heldOff); held != "" {

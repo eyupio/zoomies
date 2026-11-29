@@ -193,6 +193,12 @@ func TestAJobNoHostCanRunDoesNotStarveTheWarmMinimum(t *testing.T) {
 				if a.HostID != amd.ID {
 					t.Errorf("create went to %q, want %q", a.HostID, amd.ID)
 				}
+				// The runner is there for the minimum, and saying it was
+				// started for the queued job would have an operator look for a
+				// job it cannot run.
+				if !strings.Contains(a.Reason, "pool minimum is") || strings.Contains(a.Reason, "queued") {
+					t.Errorf("reason = %q, want the minimum named and no queued job", a.Reason)
+				}
 			}
 			if !strings.Contains(pp.Blocked, "arm64") || pp.Unserved != 1 {
 				t.Errorf("blocked = %q, unserved = %d; want the arm64 job still reported as blocked and unserved", pp.Blocked, pp.Unserved)
