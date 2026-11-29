@@ -924,14 +924,16 @@ func TestAReleasedRunnerIsStartedOnTheJobThatStartedLastNotTheOneQueuedLast(t *t
 	held, runner := startJobOnRunner(t, h, host.ID, 6026, labels)
 	completeJobRowOnly(t, h, held)
 
-	now := h.c.Now()
+	// Both started after the held job did: a row that started before it is
+	// not one the runner can still be running, and is never resumed.
+	base := *held.StartedAt
 	for _, j := range []struct {
 		ghID            int64
 		name            string
 		queued, started time.Time
 	}{
-		{6027, "running", now.Add(-30 * time.Minute), now.Add(-time.Minute)},
-		{6028, "finished", now.Add(-20 * time.Minute), now.Add(-10 * time.Minute)},
+		{6027, "running", base.Add(-30 * time.Minute), base.Add(20 * time.Minute)},
+		{6028, "finished", base.Add(-20 * time.Minute), base.Add(time.Minute)},
 	} {
 		started := j.started
 		if _, _, err := h.st.ApplyJob(h.ctx, &store.Job{
@@ -951,6 +953,46 @@ func TestAReleasedRunnerIsStartedOnTheJobThatStartedLastNotTheOneQueuedLast(t *t
 	if got.State != store.RunnerBusy || got.CurrentJobID != running.ID {
 		t.Fatalf("after the sweep the runner is state %q on job %q; want busy on %q, the job that started last",
 			got.State, got.CurrentJobID, running.ID)
+	}
+}
+
+// A runner runs one job at a time, so an in-progress row that started before
+// the job the runner has just finished is not a job it is running: it ended
+// before that one began and its completion was lost. Started on it, an idle
+// runner read busy until job recovery settled the stale row with GitHub, and
+// the start of the next real job was refused in the meantime and never linked.
+func TestAReleasedRunnerIsNotStartedOnAJobThatStartedBeforeTheOneItFinished(t *testing.T) {
+	h := newHarness(t)
+	_, pool, host := h.fleet()
+	pool.Ephemeral = false
+	if err := h.st.UpdatePool(h.ctx, pool); err != nil {
+		t.Fatalf("UpdatePool: %v", err)
+	}
+	labels := []string{"self-hosted", "linux", "x64", "demo"}
+	held, runner := startJobOnRunner(t, h, host.ID, 6040, labels)
+	completeJobRowOnly(t, h, held)
+	earlier := held.StartedAt.Add(-10 * time.Minute)
+	if _, _, err := h.st.ApplyJob(h.ctx, &store.Job{
+		GitHubJobID: 6041, Repo: held.Repo, Workflow: "CI", JobName: "lost", Labels: store.StringSlice(labels),
+		State: store.JobInProgress, QueuedAt: earlier.Add(-time.Minute), StartedAt: &earlier, Matched: true, PoolID: pool.ID, RunnerID: runner.ID,
+	}); err != nil {
+		t.Fatalf("ApplyJob: %v", err)
+	}
+
+	h.c.releaseRunnersOfCompletedJobs(h.ctx)
+	if got := h.runnerByID(t, runner.ID); got.State != store.RunnerIdle || got.CurrentJobID != "" {
+		t.Fatalf("after the sweep the runner is state %q on job %q; want idle, none: the only in-progress job started before the one it finished",
+			got.State, got.CurrentJobID)
+	}
+
+	h.deliverJob(jobEvent{Action: "queued", JobID: 6042, Name: "test", Workflow: "CI", Labels: labels})
+	h.deliverJob(jobEvent{Action: "in_progress", JobID: 6042, Name: "test", Workflow: "CI", Labels: labels, RunnerName: runner.Name})
+	next, err := h.st.GetJobByGitHubID(h.ctx, 6042)
+	if err != nil {
+		t.Fatalf("GetJobByGitHubID: %v", err)
+	}
+	if busy := h.runnerByID(t, runner.ID); busy.State != store.RunnerBusy || busy.CurrentJobID != next.ID {
+		t.Fatalf("the next job did not take the runner: state %q, current job %q", busy.State, busy.CurrentJobID)
 	}
 }
 
