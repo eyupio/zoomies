@@ -388,3 +388,23 @@ func TestHistorySizingNeverGivesARunnerMoreThanTheMultipleOfItsShare(t *testing.
 		t.Fatalf("at a multiple of one a runner got %d MB, more than its %d MB share", got, share)
 	}
 }
+
+// A pool under its warm minimum is topped up even when nothing can be placed
+// for the queue, but a runner started that way would take the waiting job as
+// soon as it registered. So the top-up is held to the same requirement: placed
+// without it, the heavy job would land on the host history sizing had just kept
+// it off, which is the failure this exists for.
+func TestTheWarmMinimumIsNotFilledWhereTheWaitingJobsWouldNotFit(t *testing.T) {
+	s, p := historyFleet(t, HistoryOn, 8400)
+	p.MinRunners = 2
+	// The top-up only comes into it when a job asks for a platform, and one no
+	// host has is what leaves nothing placed for the queue.
+	for _, h := range s.Hosts {
+		h.OS, h.Arch = "linux", "amd64"
+	}
+	s.Jobs = append(s.Jobs, queued("arm", 0, "arm64", "self-hosted"))
+	pp := only(t, Decide(s))
+	if creates := actionsOf(pp.Actions, ActionCreate); len(creates) != 0 {
+		t.Fatalf("creates = %+v, want none while no host has room for what is waiting", creates)
+	}
+}
