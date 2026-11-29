@@ -29,7 +29,12 @@ const stateDatabase = "zoomies.db"
 // beside the work directory. The second is how the host-health service on a
 // container deployment finds it: its unit names the volume's work folder, and
 // the volume's root holds the database.
-func layerSavedSettings(cfg *config.Config, workDir string) {
+//
+// It reports whether a database was there and none could be read, which is not
+// the same as there being none: the caller that asks every minute keeps what it
+// had, so a database busy for one read does not swap the levels for the
+// file's and back.
+func layerSavedSettings(cfg *config.Config, workDir string) (unread bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, path := range savedSettingsDatabases(cfg.Database.Path, workDir) {
@@ -45,8 +50,9 @@ func layerSavedSettings(cfg *config.Config, workDir string) {
 		// No key: nothing read here is a secret, and a sealed row that cannot be
 		// opened is a finding, not a failure.
 		_, _ = cfg.Rebuild(rows, nil)
-		return
+		return false
 	}
+	return len(savedSettingsDatabases(cfg.Database.Path, workDir)) > 0
 }
 
 // savedSettingsDatabases are the regular files a deployment's database could be,

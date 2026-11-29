@@ -40,7 +40,8 @@ func diskLevelsOf(cfg *config.Config) *hosttune.DiskThresholds {
 }
 
 // savedDiskLevels is the free-space warning levels this host runs with now, read
-// again each time it is asked, or nil when the configuration cannot be read. The
+// again each time it is asked, or nil when the configuration or a database that
+// is there cannot be read. The
 // watching reporter asks once a minute, so a level changed on the Settings page
 // reaches the report without the service being restarted.
 func savedDiskLevels(path, workDir string) *hosttune.DiskThresholds {
@@ -48,7 +49,9 @@ func savedDiskLevels(path, workDir string) *hosttune.DiskThresholds {
 	if err != nil {
 		return nil
 	}
-	layerSavedSettings(cfg, workDir)
+	if layerSavedSettings(cfg, workDir) {
+		return nil
+	}
 	return diskLevelsOf(cfg)
 }
 

@@ -102,7 +102,9 @@ func diskReserveProblem(hostID, hostName string, p agent.DiskPause) Problem {
 // amount" if it is not a usable number, so a bad figure cannot put nonsense in
 // front of an operator.
 func diskFigure(v float64) string {
-	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+	// The ceiling is far past any disk and keeps a figure like 1e308, which
+	// is valid JSON, from printing three hundred digits into the drawer.
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > 1<<30 {
 		return "an unknown amount"
 	}
 	return fmt.Sprintf("%.1f GiB", v)
