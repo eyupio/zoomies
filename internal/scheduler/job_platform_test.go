@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -154,5 +155,48 @@ func TestARunnerStartingForARepositorysJobIsNotSurplusBesideAnotherRepositorysId
 	s.Installations[0].AccountType = store.AccountUser
 	if drains := actionsOf(Decide(s).Actions, ActionDrain); len(drains) != 0 {
 		t.Fatalf("drained %+v, want nothing: the job on acme/b is still waiting for its runner", drains)
+	}
+}
+
+// A queued job nothing can run says nothing about the warm minimum: the pool
+// is still owed its idle runners for the jobs its hosts can take. Placing only
+// for the platforms the queue asked for left a pool with one arm64 job on an
+// amd64 fleet empty until that job went away, so every job behind it started
+// cold. The job itself is still reported as blocked and unserved.
+func TestAJobNoHostCanRunDoesNotStarveTheWarmMinimum(t *testing.T) {
+	amd := hostOn("host_a", "ubuntu", "24.04", "amd64", 4)
+	armJob := queued("arm", time.Minute, "arm64", "ci")
+	for _, tc := range []struct {
+		name        string
+		min         int
+		warm        int
+		wantCreates int
+	}{
+		{"an empty pool is filled to its minimum", 2, 0, 2},
+		{"a pool one short gets the one", 2, 1, 1},
+		{"a pool at its minimum creates nothing for the job", 2, 2, 0},
+		{"a pool with no minimum creates nothing", 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := testPool("ci", "ci")
+			pool.MinRunners = tc.min
+			var runners []*store.Runner
+			for i := range tc.warm {
+				runners = append(runners, idleRunner(fmt.Sprintf("r%d", i), pool, time.Minute))
+			}
+			pp := only(t, Decide(snap([]*store.Pool{pool}, runners, []*store.Job{armJob}, []*store.Host{amd})))
+			got := actionsOf(pp.Actions, ActionCreate)
+			if len(got) != tc.wantCreates {
+				t.Fatalf("creates = %+v, want %d", got, tc.wantCreates)
+			}
+			for _, a := range got {
+				if a.HostID != amd.ID {
+					t.Errorf("create went to %q, want %q", a.HostID, amd.ID)
+				}
+			}
+			if !strings.Contains(pp.Blocked, "arm64") || pp.Unserved != 1 {
+				t.Errorf("blocked = %q, unserved = %d; want the arm64 job still reported as blocked and unserved", pp.Blocked, pp.Unserved)
+			}
+		})
 	}
 }

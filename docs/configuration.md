@@ -480,7 +480,11 @@ the deployment's database, which it opens read-only, looking at `database.path`
 and then beside the work directory (where a container deployment keeps it). The
 host-health service reads them again every minute, so a change reaches its report
 without a restart. Where the database cannot be read, a host is judged by
-`zoomies.yaml` and the environment, 10% and 10 GiB unless they say otherwise.
+`zoomies.yaml` and the environment, 10% and 10 GiB unless they say otherwise;
+the host-health service, which has read it before, keeps the levels it had.
+`zoomies doctor` takes every saved setting this way and not the levels alone, so
+a saved `agent.work_dir` or `agent.docker_host` is the one it inspects, as it is
+the one the controller runs with; `--work-dir` and `--docker-host` still win.
 The warnings are Linux-only; the reserve works on macOS, Linux and Windows. GiB
 means 1,073,741,824 bytes. The reserve needs an agent restart.
 

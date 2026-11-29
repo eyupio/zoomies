@@ -63,10 +63,10 @@ func TestAnUnmeasurableDiskIsAProblemThatInventsNoFigure(t *testing.T) {
 // What an agent sends is not trusted to be rendered as it arrives, so a figure
 // that is not a usable number is replaced, never printed.
 func TestAnUnusableFigureFromAnAgentIsNeverPrinted(t *testing.T) {
-	for name, v := range map[string]float64{"not a number": math.NaN(), "infinite": math.Inf(1), "negative": -5} {
+	for name, v := range map[string]float64{"not a number": math.NaN(), "infinite": math.Inf(1), "negative": -5, "absurdly large": 1e308} {
 		t.Run(name, func(t *testing.T) {
 			p := diskReserveProblem("host-1", "builder", agent.DiskPause{FreeGiB: v, ReserveGiB: 20})
-			if !strings.Contains(p.Detail, "an unknown amount") || strings.Contains(p.Detail, "NaN") || strings.Contains(p.Detail, "Inf") || strings.Contains(p.Detail, "-5") {
+			if !strings.Contains(p.Detail, "an unknown amount") || strings.Contains(p.Detail, "NaN") || strings.Contains(p.Detail, "Inf") || strings.Contains(p.Detail, "-5") || len(p.Detail) > 400 {
 				t.Errorf("detail = %q, want the bad figure replaced", p.Detail)
 			}
 		})

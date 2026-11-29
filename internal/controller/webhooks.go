@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -710,7 +711,7 @@ func (c *Controller) releaseRunner(ctx context.Context, runnerID string, j *stor
 		c.Nudge()
 		return
 	}
-	c.resumeRunnerJob(ctx, finished)
+	c.resumeRunnerJob(ctx, finished, j)
 }
 
 // resumeRunnerJob takes a reusable runner just released busy again on the job
@@ -722,12 +723,25 @@ func (c *Controller) releaseRunner(ctx context.Context, runnerID string, j *stor
 // from there and started as GitHub's own start would have started it. Without
 // this the runner would read idle while it works, until job recovery re-checked
 // that job against GitHub.
-func (c *Controller) resumeRunnerJob(ctx context.Context, r *store.Runner) {
+//
+// done is the job the runner was just released from. A runner runs one job at
+// a time, so an in-progress row that started before done did is not running:
+// it ended before done began and its completion was lost. Started on it, an
+// idle runner would read busy and refuse the start of its next real job until
+// job recovery settled the stale row with GitHub.
+func (c *Controller) resumeRunnerJob(ctx context.Context, r *store.Runner, done *store.Job) {
 	running, err := c.st.ListRunningJobsForRunner(ctx, r.ID)
 	if err != nil {
 		c.log.Warn("could not look for the job a released runner is running",
 			"runner", r.ID, "error", err)
 		return
+	}
+	// Only a start time that is known and earlier rules a row out: one with
+	// no start time says nothing either way, and is kept as before.
+	if done.StartedAt != nil {
+		running = slices.DeleteFunc(running, func(j *store.Job) bool {
+			return j.StartedAt != nil && j.StartedAt.Before(*done.StartedAt)
+		})
 	}
 	if len(running) == 0 {
 		return

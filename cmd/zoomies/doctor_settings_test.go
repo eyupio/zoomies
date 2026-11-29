@@ -140,3 +140,21 @@ func TestTheWatchingReporterSeesALevelChangedOnTheSettingsPageWithoutARestart(t 
 		t.Fatal("an unreadable configuration should give no levels, so the previous ones stand")
 	}
 }
+
+// A database that is there and cannot be read this minute is not one that says
+// nothing. Answering with the file's levels would swap the warning for one tick
+// and swap it back, so the reporter is told nothing and keeps what it had.
+func TestADatabaseThatCannotBeReadLeavesTheReportersLevelsAsTheyWere(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "zoomies.db")
+	if err := os.WriteFile(db, []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "zoomies.yaml")
+	if err := os.WriteFile(file, []byte("database:\n  path: "+db+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := savedDiskLevels(file, ""); got != nil {
+		t.Fatalf("levels = %+v, want none so the previous ones stand", got)
+	}
+}

@@ -274,6 +274,9 @@ type PoolPlan struct {
 	supply int
 	// pending is demand that an idle or starting runner could not cover.
 	pending []placementDemand
+	// warm is how many of this pass's creates top up the minimum rather than
+	// serve a queued job; they are not counted as serving one.
+	warm int
 	// Unserved is how many of the queued jobs that drove Desired have no runner
 	// idle, starting or created for them this pass: the pool is at its maximum,
 	// or no host has room. A pool held back by a start failure or a rate limit
@@ -428,7 +431,7 @@ func Decide(s Snapshot) Plan {
 	t.allocate(pools, plan.Pools, s.Runners, demand)
 	for i := range plan.Pools {
 		pp := &plan.Pools[i]
-		pp.Unserved = max(0, pp.eligible-pp.supply-creates(pp.Actions))
+		pp.Unserved = max(0, pp.eligible-pp.supply-(creates(pp.Actions)-pp.warm))
 	}
 	// Finish cleanup before starting replacements, then preserve the exact
 	// allocation order when registration admission admits only part of a plan.
@@ -1051,12 +1054,38 @@ func (t *tick) grant(p *store.Pool, plan *PoolPlan, runners []*store.Runner, que
 			break
 		}
 	}
-	if len(placed) == 0 {
-		plan.Reason = cannotScale(p.Name, plan.Current+creates(plan.Actions), plan.Desired, sentence(blocked.what, blocked.fix))
+	// The loop above places only for the platforms the queue asked for, so a
+	// job no host can run would otherwise keep the pool below its warm minimum
+	// for as long as it stays queued. The minimum is owed whatever is queued,
+	// and a draining runner is not part of it. A personal account's runner
+	// belongs to the repository of the job it is for, so there is none to
+	// place without one.
+	warm := false
+	if len(placed) == 0 && len(plan.pending) > 0 && !t.byRepository[p.ID] {
+		staying := plan.Current + creates(plan.Actions)
+		for _, r := range runners {
+			if r.State == store.RunnerDraining {
+				staying--
+			}
+		}
+		if staying < p.MinRunners {
+			placed = t.hosts.placeAvoiding(p, 1, avoid)
+			warm = len(placed) != 0
+		}
+	}
+	if len(placed) == 0 || warm {
+		// A warm runner placed here serves none of the pending jobs, so what
+		// blocks them is still reported.
 		plan.Blocked, plan.BlockedFix = blocked.what, blocked.fix
 		plan.BlockedAtCapacity, plan.BlockedAlternatives = blocked.atCapacity, blocked.alternatives
 		plan.BlockedNoEligibleHost = blocked.noEligibleHost
+	}
+	if len(placed) == 0 {
+		plan.Reason = cannotScale(p.Name, plan.Current+creates(plan.Actions), plan.Desired, sentence(blocked.what, blocked.fix))
 		return false
+	}
+	if warm {
+		plan.warm++
 	}
 	busy := 0
 	for _, r := range runners {
