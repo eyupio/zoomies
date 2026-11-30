@@ -304,6 +304,7 @@ var problemAudience = map[string]Audience{
 	"runners.failed":                                AudienceFleet,
 	"runners.not_progressing":                       AudienceFleet,
 	"webhook.never_received":                        AudienceFleet,
+	"webhook.failed":                                AudienceFleet,
 	"webhook.rejected":                              AudienceFleet,
 }
 
@@ -1531,9 +1532,23 @@ func (c *Controller) keyProblems(ctx context.Context, out *[]Problem) error {
 }
 
 func (c *Controller) webhookProblems(ctx context.Context, out *[]Problem) error {
-	rejected, err := c.st.CountFailedDeliveries(ctx, c.Now().Add(-problemWindow))
+	rejected, err := c.st.CountDeliveriesWithStatus(ctx, "rejected", c.Now().Add(-problemWindow))
+	if err != nil {
+		return fmt.Errorf("counting rejected webhook deliveries: %w", err)
+	}
+	failed, err := c.st.CountDeliveriesWithStatus(ctx, "error", c.Now().Add(-problemWindow))
 	if err != nil {
 		return fmt.Errorf("counting failed webhook deliveries: %w", err)
+	}
+	if failed > 0 {
+		*out = append(*out, Problem{
+			Code:     "webhook.failed",
+			Severity: config.SeverityWarning,
+			Setting:  "github.webhook_path",
+			Title:    fmt.Sprintf("%s failed in the last hour", pluralDeliveries(failed)),
+			Detail:   "a failed delivery reached the controller and was cut off or could not be applied, so the job it announced may not have been seen. The usual cause is GitHub's ten-second limit: the request was gone before the controller answered, which the delivery's error shows as \"context canceled\" or a body cut short. That points at how quickly the controller answers, or at the proxy or tunnel in front of it, and not at the webhook secret.",
+			Fix:      "check the controller's load and the proxy or tunnel between GitHub and it, read the error on the failed deliveries in the delivery log, then use GitHub's Redeliver button for the ones that matter.",
+		})
 	}
 	if rejected > 0 {
 		// No Since: the only time to hand over is the edge of the window, which

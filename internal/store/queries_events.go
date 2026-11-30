@@ -1871,11 +1871,14 @@ func (s *Store) ListDeliveries(ctx context.Context, status string, limit int) ([
 	return out, rows.Err()
 }
 
-// CountFailedDeliveries returns how many deliveries failed since a cutoff.
-func (s *Store) CountFailedDeliveries(ctx context.Context, since time.Time) (int, error) {
+// CountDeliveriesWithStatus returns how many deliveries ended in a status
+// ('rejected' or 'error') since a cutoff. The two are told apart because they
+// point at different faults: a signature that did not verify, and a delivery
+// the controller could not finish.
+func (s *Store) CountDeliveriesWithStatus(ctx context.Context, status string, since time.Time) (int, error) {
 	var n int
 	err := s.read.QueryRowContext(ctx, `SELECT COUNT(*) FROM webhook_deliveries
-		WHERE status != 'accepted' AND received_at >= ?`, ms(since)).Scan(&n)
+		WHERE status = ? AND received_at >= ?`, status, ms(since)).Scan(&n)
 	return n, err
 }
 
