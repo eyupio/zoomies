@@ -304,16 +304,18 @@ func TestABusyRunnerWithNoKnownRegistrationIsDrainedAsBefore(t *testing.T) {
 	}
 }
 
-// The drain still has the bound every drain had: a job that has not ended once
-// the drain is as old as the stop timeout is stopped with its runner, so a
-// drained host empties rather than waiting on the longest job on it.
-func TestADrainedRunnerWhoseJobOutlastsTheStopTimeoutIsStopped(t *testing.T) {
+// The drain still has a bound, scheduler.drain_grace, five minutes as every
+// drain had: a job that has not ended once the drain is that old is stopped
+// with its runner, so a drained host empties rather than waiting on the
+// longest job on it.
+func TestADrainedRunnerWhoseJobOutlastsTheDrainGraceIsStopped(t *testing.T) {
 	h := newHarness(t)
 	r, host, _ := h.busyReusableRunner(t)
 	if _, err := h.c.DrainRunner(h.ctx, r.ID, "", true); err != nil {
 		t.Fatal(err)
 	}
-	h.advance(agent.DefaultStopTimeout - time.Second)
+	grace := h.c.cfg().Scheduler.DrainGrace
+	h.advance(grace - time.Second)
 	h.c.finishDrainsAfterJobs(h.ctx)
 	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
 		t.Fatal("a drained runner's job was cut before the stop timeout")
@@ -321,9 +323,25 @@ func TestADrainedRunnerWhoseJobOutlastsTheStopTimeoutIsStopped(t *testing.T) {
 	h.advance(2 * time.Second)
 	h.c.finishDrainsAfterJobs(h.ctx)
 	if !h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
-		t.Fatal("a drained runner whose job outlasted the stop timeout was never stopped")
+		t.Fatal("a drained runner whose job outlasted the drain grace was never stopped")
 	}
 	if got := h.runnerByID(t, r.ID); got.DrainAfterJob {
 		t.Fatal("the runner is still marked as waiting once its wait is over")
+	}
+}
+
+// A grace of zero is an operator saying the job matters more than the host
+// emptying: the drain waits for it however long it takes.
+func TestADrainGraceOfZeroWaitsForTheJob(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.Scheduler.DrainGrace = 0
+	r, host, _ := h.busyReusableRunner(t)
+	if _, err := h.c.DrainRunner(h.ctx, r.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	h.advance(24 * time.Hour)
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a drain with no grace limit stopped a runner whose job was still running")
 	}
 }

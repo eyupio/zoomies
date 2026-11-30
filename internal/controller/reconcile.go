@@ -1080,7 +1080,7 @@ func (c *Controller) drainRunner(ctx context.Context, r *store.Runner, reason st
 // runner is marked to wait (store.Runner.DrainAfterJob), and
 // finishDrainsAfterJobs withdraws the registration and stops the container
 // once the job has ended, the way a drain of an idle runner does at once, or
-// stops it with its job once the stop timeout has passed, as before.
+// stops it with its job once scheduler.drain_grace has passed.
 //
 // It reports false, having changed nothing, when the labels cannot be taken
 // off; the caller then drains the way it always has.
@@ -1115,7 +1115,7 @@ func (c *Controller) drainAfterJob(ctx context.Context, r *store.Runner, reason 
 			"runner", r.ID, "name", r.Name, "error", err)
 		return nil, false
 	}
-	updated, err := c.st.TransitionRunner(ctx, r.ID, store.RunnerDraining, reason+"; it takes no new job, and stops when this one ends or after the stop timeout")
+	updated, err := c.st.TransitionRunner(ctx, r.ID, store.RunnerDraining, reason+"; it takes no new job, and stops when this one ends or the drain grace runs out")
 	if err != nil {
 		c.log.Warn("could not mark a runner draining after taking it off GitHub's assignment",
 			"runner", r.ID, "error", err)
@@ -1139,10 +1139,11 @@ func (c *Controller) drainAfterJob(ctx context.Context, r *store.Runner, reason 
 // finishDrainsAfterJobs stops the runners drainAfterJob left to finish their
 // job, once it has ended. Each has its registration withdrawn first, which
 // GitHub refuses while the runner is running a job; a refusal leaves it for the
-// next sweep. A job still running when the drain is as old as the stop
-// timeout is stopped with its runner, as every drain's job always was: the
-// bound is what lets a drained host empty rather than wait on the longest job
-// somebody started, and what changes is that the job has that time to itself.
+// next sweep. A job still running when the drain is as old as
+// scheduler.drain_grace is stopped with its runner, as every drain's job was
+// after five minutes: the bound is what lets a drained host empty rather than
+// wait on the longest job somebody started, and what changes is that the job
+// has that time to itself. A grace of zero waits for the job.
 func (c *Controller) finishDrainsAfterJobs(ctx context.Context) {
 	runners, err := c.st.RunnersDrainingAfterJob(ctx)
 	if err != nil {
@@ -1154,7 +1155,8 @@ func (c *Controller) finishDrainsAfterJobs(ctx context.Context) {
 			return
 		}
 		if r.CurrentJobID != "" {
-			if r.DrainingSince == nil || c.Now().Sub(*r.DrainingSince) < agent.DefaultStopTimeout {
+			grace := c.cfg().Scheduler.DrainGrace
+			if grace <= 0 || r.DrainingSince == nil || c.Now().Sub(*r.DrainingSince) < grace {
 				continue
 			}
 			if err := c.st.SetRunnerDrainAfterJob(ctx, r.ID, false); err != nil {
@@ -1165,7 +1167,7 @@ func (c *Controller) finishDrainsAfterJobs(ctx context.Context) {
 				Kind: agent.TaskStopRunner, RunnerID: r.ID,
 				Backend: c.backendKind(ctx, r, nil), StopTimeout: agent.DefaultStopTimeout,
 			})
-			c.log.Info("stopping a drained runner whose job outlasted the stop timeout", "runner", r.ID, "name", r.Name)
+			c.log.Info("stopping a drained runner whose job outlasted the drain grace", "runner", r.ID, "name", r.Name, "grace", grace)
 			continue
 		}
 		if err := c.withdrawRegistration(ctx, r, nil); err != nil {

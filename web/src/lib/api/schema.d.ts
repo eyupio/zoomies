@@ -2163,7 +2163,7 @@ export interface paths {
         put?: never;
         /**
          * Drain a runner
-         * @description Stop taking new jobs, finish the current one, then exit. A busy reusable runner is taken off GitHub's assignment, so it is given no other job, and is stopped as soon as its job ends. The job is given five minutes to finish and the runner is then stopped, so draining a runner that is busy can end its job, and GitHub marks it failed. That is refused with 409 unless `confirm=true` says the caller accepts it; a runner that is not busy has nothing to lose and drains without it.
+         * @description Stop taking new jobs, finish the current one, then exit. A busy reusable runner is taken off GitHub's assignment, so it is given no other job, and is stopped as soon as its job ends, or with the job once `scheduler.drain_grace` (five minutes by default) has passed. Any other runner's job is given five minutes to finish and the runner is then stopped, so draining a runner that is busy can end its job, and GitHub marks it failed. That is refused with 409 unless `confirm=true` says the caller accepts it; a runner that is not busy has nothing to lose and drains without it.
          */
         post: operations["drainRunner"];
         delete?: never;
