@@ -180,3 +180,150 @@ func TestAPassWithdrawsOnlyAFewRegistrationsAndLeavesTheRestForTheNext(t *testin
 		t.Fatalf("after a second pass %d runners are draining, want all %d", got, total)
 	}
 }
+
+// busyReusableRunner is a reusable runner of a fresh fleet running a job, with
+// its registration at GitHub busy too.
+func (h *harness) busyReusableRunner(t *testing.T) (*store.Runner, *store.Host, github.Runner) {
+	t.Helper()
+	_, pool, host := h.fleet()
+	pool.Ephemeral = false
+	if err := h.st.UpdatePool(h.ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	r := h.runnerRow(pool, host, store.RunnerIdle)
+	reg := h.gh.AddRunner(r.Name, pool.Labels)
+	if err := h.st.SetRunnerGitHubID(h.ctx, r.ID, reg.ID); err != nil {
+		t.Fatal(err)
+	}
+	job := h.gh.AddQueuedJob("acme/widgets", "CI", "build", pool.Labels)
+	for _, action := range []string{"queued", "in_progress"} {
+		h.deliverJob(jobEvent{Action: action, JobID: job.ID, RunID: job.RunID, Name: job.JobName,
+			Workflow: job.WorkflowName, Labels: pool.Labels, RunnerName: r.Name})
+	}
+	h.gh.SetRunnerBusy(r.Name, true)
+	if got := h.runnerByID(t, r.ID); got.State != store.RunnerBusy {
+		t.Fatalf("runner = %s, want it busy on its job", got.State)
+	}
+	return h.runnerByID(t, r.ID), host, reg
+}
+
+// A drain of a busy reusable runner used to stop its container at once with a
+// SIGINT, which the runner answers by cancelling the job. GitHub gives a job
+// only to a runner whose labels match it, so taking the runner's labels off
+// leaves it to finish the job it has and to be given no other: the stop waits
+// for the job to end, and the registration goes first, as it does for an idle
+// runner.
+func TestADrainedBusyRunnerFinishesItsJobAndTakesNoOther(t *testing.T) {
+	h := newHarness(t)
+	r, host, reg := h.busyReusableRunner(t)
+
+	drained, err := h.c.DrainRunner(h.ctx, r.ID, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if drained.State != store.RunnerDraining || !drained.DrainAfterJob {
+		t.Fatalf("drained runner = %s (after job %v), want draining after its job", drained.State, drained.DrainAfterJob)
+	}
+	if !slices.Contains(h.gh.LabelRemovals(), reg.ID) {
+		t.Fatal("the runner's labels were not taken off, so GitHub can still hand it a job")
+	}
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) || h.hasTaskOfKind(host.ID, agent.TaskRemoveRunner) {
+		t.Fatal("a runner with a job on it was stopped, which cancels the job")
+	}
+
+	// While the job runs, the sweep leaves it alone.
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) || !h.registered(r.Name) {
+		t.Fatal("the sweep stopped a drained runner whose job had not ended")
+	}
+
+	// The job ends; GitHub has nothing else to give it.
+	j, err := h.st.GetJob(h.ctx, r.CurrentJobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.deliverJob(jobEvent{Action: "completed", JobID: j.GitHubJobID, RunID: j.GitHubRunID, Name: j.JobName,
+		Workflow: j.Workflow, Labels: j.Labels, RunnerName: r.Name, Conclusion: "success"})
+	h.gh.SetRunnerBusy(r.Name, false)
+	h.c.finishDrainsAfterJobs(h.ctx)
+
+	if h.registered(r.Name) {
+		t.Fatal("the drained runner's registration was left behind after its job")
+	}
+	if !h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("the drained runner was not stopped once its job had ended")
+	}
+	if got := h.runnerByID(t, r.ID); got.DrainAfterJob {
+		t.Fatal("the runner is still marked as waiting for a job that has ended")
+	}
+}
+
+// GitHub can still have handed the runner a job between the labels coming off
+// and the last one ending. It then refuses to give up the registration, and
+// the sweep waits for that job too instead of stopping the runner under it.
+func TestADrainedRunnerGitHubStillCallsBusyIsLeftForTheNextSweep(t *testing.T) {
+	h := newHarness(t)
+	r, host, _ := h.busyReusableRunner(t)
+	if _, err := h.c.DrainRunner(h.ctx, r.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	j, err := h.st.GetJob(h.ctx, r.CurrentJobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.deliverJob(jobEvent{Action: "completed", JobID: j.GitHubJobID, RunID: j.GitHubRunID, Name: j.JobName,
+		Workflow: j.Workflow, Labels: j.Labels, RunnerName: r.Name, Conclusion: "success"})
+	// Still busy at GitHub.
+	h.c.finishDrainsAfterJobs(h.ctx)
+
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a runner GitHub says is running a job was stopped")
+	}
+	if got := h.runnerByID(t, r.ID); !got.DrainAfterJob || got.State != store.RunnerDraining {
+		t.Fatalf("runner = %s (after job %v), want it still draining after its job", got.State, got.DrainAfterJob)
+	}
+}
+
+// A runner whose registration this controller never learned cannot have its
+// labels taken off, so it is drained the way it always was.
+func TestABusyRunnerWithNoKnownRegistrationIsDrainedAsBefore(t *testing.T) {
+	h := newHarness(t)
+	r, host, _ := h.busyReusableRunner(t)
+	if err := h.st.SetRunnerGitHubID(h.ctx, r.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	drained, err := h.c.DrainRunner(h.ctx, r.ID, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if drained.DrainAfterJob || len(h.gh.LabelRemovals()) != 0 {
+		t.Fatal("a runner with no known registration was drained after its job")
+	}
+	if !h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("the usual drain did not stop the runner")
+	}
+}
+
+// The drain still has the bound every drain had: a job that has not ended once
+// the drain is as old as the stop timeout is stopped with its runner, so a
+// drained host empties rather than waiting on the longest job on it.
+func TestADrainedRunnerWhoseJobOutlastsTheStopTimeoutIsStopped(t *testing.T) {
+	h := newHarness(t)
+	r, host, _ := h.busyReusableRunner(t)
+	if _, err := h.c.DrainRunner(h.ctx, r.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	h.advance(agent.DefaultStopTimeout - time.Second)
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a drained runner's job was cut before the stop timeout")
+	}
+	h.advance(2 * time.Second)
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if !h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a drained runner whose job outlasted the stop timeout was never stopped")
+	}
+	if got := h.runnerByID(t, r.ID); got.DrainAfterJob {
+		t.Fatal("the runner is still marked as waiting once its wait is over")
+	}
+}

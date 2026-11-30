@@ -303,7 +303,7 @@ The runners that exist right now.
 | --- | --- |
 | `runners list` | Terminal runners are hidden unless you ask with `--include-removed`. Filter with `--pool`, `--host`, `--state` (repeatable) and `--q`. |
 | `runners get <runner-id>` | One runner, its current job and how it got here. |
-| `runners drain <runner-id>...` | Stop taking new work and exit. A job still running is given five minutes to finish; if it takes longer the runner is stopped and GitHub marks that job failed, so draining a busy runner needs `--yes`. |
+| `runners drain <runner-id>...` | Stop taking new work and exit. A job still running is given five minutes to finish, with a reusable runner given no other job meanwhile; if it takes longer the runner is stopped and GitHub marks that job failed, so draining a busy runner needs `--yes`. |
 | `runners delete <runner-id>...` | Remove and deregister from GitHub. Drains first unless `--force`, so removing a busy runner needs `--yes`. |
 | `runners logs <runner-id>` | Print the output. `--follow` keeps printing it, `--tail` (`1000`) sets how much history. |
 

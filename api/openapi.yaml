@@ -3225,9 +3225,11 @@ paths:
       tags: [runners]
       summary: Drain a runner
       description: >-
-        Stop taking new jobs, finish the current one, then exit. The runner is
-        given five minutes to finish and is then stopped, so draining a runner
-        that is busy ends its job and GitHub marks it failed. That is refused
+        Stop taking new jobs, finish the current one, then exit. A busy reusable
+        runner is taken off GitHub's assignment, so it is given no other job,
+        and is stopped as soon as its job ends. The job is given five minutes to
+        finish and the runner is then stopped, so draining a runner that is busy
+        can end its job, and GitHub marks it failed. That is refused
         with 409 unless `confirm=true` says the caller accepts it; a runner that
         is not busy has nothing to lose and drains without it.
       x-zoomies-role: operator
