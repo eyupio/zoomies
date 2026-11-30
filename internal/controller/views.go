@@ -1520,7 +1520,10 @@ func PoolSizing(p *store.Pool) string {
 	if p.SizeFromProfile {
 		return SizingProfile
 	}
-	if p.CPUFromHost() && p.CPUBurst.Enforces() {
+	// Automatic, not CPUFromHost: a pool that types only its memory stays "fixed"
+	// here, because the editor turns "elastic" into an automatic draft and
+	// that sends no memory, so saving any other setting would drop the limit.
+	if p.Automatic() && p.CPUBurst.Enforces() {
 		return SizingElastic
 	}
 	if p.Automatic() {

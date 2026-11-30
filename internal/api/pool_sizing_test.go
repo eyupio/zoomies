@@ -113,8 +113,10 @@ func TestAPoolThatTypesOnlyItsMemoryKeepsElasticCPU(t *testing.T) {
 			if created.CPUBurst.Mode != store.CPUBurstMode(mode) {
 				t.Fatalf("CPU burst mode = %q, want %q", created.CPUBurst.Mode, mode)
 			}
-			if want := mode == "automatic"; (created.Sizing == controller.SizingElastic) != want {
-				t.Fatalf("sizing = %q in mode %q", created.Sizing, mode)
+			// Still "fixed": the pool editor turns "elastic" into an automatic
+			// draft, which sends no memory, and saving would drop the limit.
+			if created.Sizing != controller.SizingFixed || created.Resources.MemoryMB != 512 {
+				t.Fatalf("sizing = %q, memory = %d; want fixed with the 512 MB kept", created.Sizing, created.Resources.MemoryMB)
 			}
 
 			body["resources"] = map[string]any{"cpus": 2, "memory_mb": 512}
