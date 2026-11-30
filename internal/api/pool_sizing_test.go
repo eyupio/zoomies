@@ -92,6 +92,48 @@ func TestAnAutomaticPoolCanOptIntoElasticCPU(t *testing.T) {
 	}
 }
 
+// A pool that types only its memory still has a slot's share of the host's CPU,
+// which is the guarantee elasticity grows from. Refusing it forced a choice
+// between a fixed memory size and watching what elastic CPU would do for the
+// pool, observe mode included. What does bind it is a typed cpus.
+func TestAPoolThatTypesOnlyItsMemoryKeepsElasticCPU(t *testing.T) {
+	for _, mode := range []string{"observe", "automatic"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newHarness(t)
+			inst := h.installation()
+			u, _ := h.user("operator", store.RoleOperator)
+			body := poolBody(inst.ID)
+			body["resources"] = map[string]any{"memory_mb": 512}
+			body["cpu_burst"] = map[string]any{"mode": mode}
+
+			res := h.do(request{method: http.MethodPost, path: "/api/v1/pools", cookie: h.session(u), body: body})
+			res.mustStatus(t, http.StatusCreated, "create")
+			var created controller.PoolView
+			res.into(t, &created)
+			if created.CPUBurst.Mode != store.CPUBurstMode(mode) {
+				t.Fatalf("CPU burst mode = %q, want %q", created.CPUBurst.Mode, mode)
+			}
+			if want := mode == "automatic"; (created.Sizing == controller.SizingElastic) != want {
+				t.Fatalf("sizing = %q in mode %q", created.Sizing, mode)
+			}
+
+			body["resources"] = map[string]any{"cpus": 2, "memory_mb": 512}
+			body["name"] = "typed-cpus"
+			body["labels"] = []string{"self-hosted", "linux", "x64", "typed-cpus"}
+			res = h.do(request{method: http.MethodPost, path: "/api/v1/pools", cookie: h.session(u), body: body})
+			res.mustStatus(t, http.StatusUnprocessableEntity, "create with typed cpus")
+			var env errorEnvelope
+			res.into(t, &env)
+			for _, field := range env.Errors {
+				if field.Field == "cpu_burst.mode" {
+					return
+				}
+			}
+			t.Fatalf("a pool that types cpus was refused without naming cpu_burst.mode: %s", res.body)
+		})
+	}
+}
+
 func TestAProcessPoolKeepsElasticCPUOff(t *testing.T) {
 	h := newHarness(t)
 	inst := h.installation()

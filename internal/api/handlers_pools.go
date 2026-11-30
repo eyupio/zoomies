@@ -834,8 +834,8 @@ func (s *Server) validatePool(ctx context.Context, p *store.Pool, existingID str
 	if p.SizeFromProfile && !p.Automatic() {
 		add("size_from_profile", "a pool that takes its size from its host cannot also state one; clear the CPU and memory limits, or turn off size_from_profile and keep the figures")
 	}
-	if p.CPUBurst.Observes() && !p.Automatic() {
-		add("cpu_burst.mode", "CPU elasticity currently requires automatic sizing, because the host share is its guaranteed base; clear the fixed CPU and memory size or turn elasticity off")
+	if p.CPUBurst.Observes() && !p.CPUFromHost() {
+		add("cpu_burst.mode", "CPU elasticity needs the host's CPU share as its guaranteed base, and this pool types its own cpus; clear cpus (a memory size can stay) or turn elasticity off")
 	}
 	if p.CPUBurst.Observes() && p.Backend != store.BackendDocker && p.Backend != store.BackendPodman {
 		add("cpu_burst.mode", "CPU elasticity needs the Docker or Podman backend, which can measure and move a live cgroup quota")

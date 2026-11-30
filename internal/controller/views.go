@@ -1520,7 +1520,7 @@ func PoolSizing(p *store.Pool) string {
 	if p.SizeFromProfile {
 		return SizingProfile
 	}
-	if p.Automatic() && p.CPUBurst.Enforces() {
+	if p.CPUFromHost() && p.CPUBurst.Enforces() {
 		return SizingElastic
 	}
 	if p.Automatic() {

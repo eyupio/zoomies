@@ -86,7 +86,7 @@ const (
 // does not ask for it. It is never below the guarantee, which a ceiling
 // cannot take a runner under.
 func buildSizedCPUs(p *store.Pool, h *store.Host, guarantee float64) int {
-	if p == nil || h == nil || !p.Automatic() || !p.CPUBurst.SizesForCeiling() ||
+	if p == nil || h == nil || !p.CPUFromHost() || !p.CPUBurst.SizesForCeiling() ||
 		(p.Backend != store.BackendDocker && p.Backend != store.BackendPodman) {
 		return 0
 	}
