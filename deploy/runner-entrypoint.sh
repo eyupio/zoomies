@@ -158,14 +158,14 @@ if [ -n "${ZOOMIES_EXTRA_CA_FILE:-}" ]; then
   trust_extra_ca "$ZOOMIES_EXTRA_CA_FILE"
 fi
 
-# The runner treats SIGINT as "finish the current job, then exit", which is
-# exactly what a Zoomies drain means. Forward it rather than letting the shell
-# die and orphan the runner.
+# A Zoomies drain stops the container with SIGINT, which reaches this shell
+# alone. Forward it rather than letting the shell die and orphan the runner. The
+# runner answers it by cancelling the job it is running, if any, and exiting.
 child=0
 # shellcheck disable=SC2317  # invoked by trap, which shellcheck cannot see
 forward() {
   if [ "$child" -ne 0 ]; then
-    log "forwarding $1 to the runner (it will finish its current job first)"
+    log "forwarding $1 to the runner (a job it is running is cancelled)"
     kill -"$1" "$child" 2>/dev/null || true
   fi
 }
@@ -279,11 +279,19 @@ start_runner() {
   printf 'ZOOMIES_BUILD_LOG_V1\n'
   exec 3> >(filter_runner_output)
   output_filter=$!
+  # A shell without job control starts a background command with SIGINT and
+  # SIGQUIT ignored, and a signal ignored on entry cannot be trapped again: the
+  # runner then never heard the SIGINT forwarded below, kept taking jobs for the
+  # whole stop timeout, and was killed with the one it had. Job control starts
+  # it in a process group of its own with the signals as they are, and is
+  # turned off again once it has.
+  set -m
   GITHUB_ACTIONS_RUNNER_TRACE=1 \
     ACTIONS_RUNNER_PRINT_LOG_TO_STDOUT=1 \
     ACTIONS_RUNNER_DISABLE_STDOUT_MULTILINE_LOG_PREFIXING=1 \
     ./run.sh "$@" >&3 2>&1 3>&- &
   child=$!
+  set +m
   exec 3>&-
 }
 

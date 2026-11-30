@@ -779,8 +779,8 @@ func buildRunnerConfig(spec Spec, fl flavor, o containerOptions) ContainerCreate
 		// No TTY: a TTY merges stdout and stderr and mangles the log framing,
 		// and nothing is attached to the runner interactively.
 		Tty: false,
-		// The runner treats SIGINT as "finish the current job, then exit", which
-		// is exactly what a drain means.
+		// The runner answers SIGINT by cancelling the job it is running, if any,
+		// and exiting; the entrypoint passes it on (deploy/runner-entrypoint.sh).
 		StopSignal: "SIGINT",
 		HostConfig: &HostConfig{
 			LogConfig: runnerLogConfig(fl),
