@@ -320,6 +320,9 @@ type Controller struct {
 	// runningOffset rotates the check of jobs in progress, apart from
 	// jobPollOffset's rotation through every unfinished job.
 	runningOffset atomic.Int64
+	// idleQueuedOffset rotates the check of queued jobs that idle runners wait
+	// on, apart from the other two rotations.
+	idleQueuedOffset atomic.Int64
 	// lossyDiscoveryAt is when the poller last listed the queue of
 	// installations with fresh deliveries because some were being lost, as
 	// UnixNano; see discoverJobs.
