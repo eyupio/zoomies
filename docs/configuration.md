@@ -2941,6 +2941,12 @@ an outage may then leave that many requests already in flight. Lowering it takes
 effect as existing requests finish. Admission resumes on a scheduling pass after
 the hold expires. Registration quota exhaustion does not increase pool failure backoff.
 
+Where admission is what limits creation, at one request in flight, a pool whose
+creates were all turned away is served first on the next pass, the one turned
+away longest first, so pools take turns. Without that, a lower-priority pool's
+fairness share (see `priority` on a pool) would be planned first on every pass
+and take every admission while the higher-priority pool waited.
+
 ### `agent.prewarm_timeout`
 
 Background image preparation has a **5m** budget, configurable from **1s to 15m**.

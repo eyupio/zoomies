@@ -420,7 +420,10 @@ second when a job needs something the first cannot give it:
   some of it: once a lower-priority pool's oldest queued job has waited a
   full scheduler interval, it gets one create in each pass before the higher
   tier takes the rest, and the higher pool's scaling reason says it was
-  deferred for fairness across priorities.
+  deferred for fairness across priorities. Where
+  [`scheduler.registration_concurrency`](configuration.md#schedulerregistration_concurrency)
+  admits fewer creates than a pass plans, a pool turned away goes first on the
+  next pass, so the two tiers take turns instead of the share taking every one.
 
 A fleet of mixed machines can also leave pool-making to the controller: with
 [`scheduler.auto_pools`](configuration.md) on it keeps one pool for each
