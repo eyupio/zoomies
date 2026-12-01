@@ -960,6 +960,12 @@ type Scheduler struct {
 	// MaxCreatesPerTick caps how many runners may be created in one pass, so a
 	// thundering herd of queued jobs cannot exhaust a host in one go.
 	MaxCreatesPerTick int `yaml:"max_creates_per_tick"`
+	// StartsUnderPressure is how many runners a host under CPU pressure may
+	// have starting at once, and how many docker-in-docker runners its agent
+	// initialises at once. One keeps a saturated host from initialising several
+	// daemons together; more shortens the wait for a turn on a host that can
+	// carry it.
+	StartsUnderPressure int `yaml:"starts_under_pressure"`
 	// RegistrationConcurrency bounds outstanding credential requests per installation.
 	RegistrationConcurrency int `yaml:"registration_concurrency"`
 	// DefaultRunnerLimits gives a runner whose pool sets no CPU or memory
@@ -1368,6 +1374,7 @@ func Default() *Config {
 			MaxCreatesPerTick:       10,
 			DefaultRunnerLimits:     true,
 			RegistrationConcurrency: 1,
+			StartsUnderPressure:     1,
 			PlacementMode:           "headroom",
 			HostOrder:               "headroom",
 			HistorySizing:           "shadow",
