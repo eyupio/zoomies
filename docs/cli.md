@@ -35,7 +35,7 @@ Everything under *Your fleet* below takes the same connection flags:
 | --- | --- | --- |
 | `--url` | | The controller's base URL. |
 | `--token` | | An API token. `zoomies tokens create` mints one. |
-| `--ca-file` | | A CA bundle, for a private certificate authority. |
+| `--ca-file` | | A CA bundle, for a private certificate authority. Also read from `ZOOMIES_CA_FILE`, then `ca_file` in `cli.yaml`. |
 | `--insecure` | `false` | Skip certificate verification. For a self-signed certificate you have decided to trust. |
 | `--timeout` | `30s` | |
 | `--output` | `table` | `table`, `json` or `yaml`. On commands that read something; a command that only acts has no output to shape. |
