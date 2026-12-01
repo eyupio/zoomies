@@ -129,7 +129,11 @@ func turnedAwayFirst(actions []scheduler.Action, turnedAway map[string]int) []sc
 			others = append(others, a)
 		}
 	}
-	if len(turned) == 0 || len(others) == 0 {
+	// Only when nothing was turned away is there nothing to order. When every
+	// pool was, the ages still decide: admission can still be held by the last
+	// pass's request, which turns everyone away, and keeping the scheduler's
+	// order then lets the first pool take every admission once it is free.
+	if len(turned) == 0 {
 		return actions
 	}
 	// Stable, so pools turned away equally often keep the scheduler's order.

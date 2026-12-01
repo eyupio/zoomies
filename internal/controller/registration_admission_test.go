@@ -257,7 +257,8 @@ func TestTurnedAwayFirstMovesOnlyCreatesAndKeepsTheRest(t *testing.T) {
 		{"a drain keeps its place", []scheduler.Action{create("a"), drain, create("b")}, map[string]int{"b": 1}, "bda"},
 		{"the longest turned away goes first", []scheduler.Action{create("a"), create("b"), create("c")}, map[string]int{"b": 1, "c": 3}, "cba"},
 		{"equally turned away keep the scheduler's order", []scheduler.Action{create("a"), create("b"), create("c")}, map[string]int{"b": 2, "c": 2}, "bca"},
-		{"every pool turned away changes nothing", []scheduler.Action{create("a"), create("b")}, map[string]int{"a": 1, "b": 1}, "ab"},
+		{"every pool turned away equally keeps the scheduler's order", []scheduler.Action{create("a"), create("b")}, map[string]int{"a": 1, "b": 1}, "ab"},
+		{"every pool turned away still goes longest first", []scheduler.Action{create("a"), create("b")}, map[string]int{"a": 1, "b": 2}, "ba"},
 		{"a pool with no create changes nothing", []scheduler.Action{create("a"), create("b")}, map[string]int{"z": 4}, "ab"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -298,5 +299,36 @@ func TestPoolsTurnedAwayTakeTurnsWhateverTheirNumber(t *testing.T) {
 		if served[p] != 10 {
 			t.Fatalf("admissions over 30 passes = %v, want ten each", served)
 		}
+	}
+}
+
+// Admission can still be held by the last pass's credential request when the
+// next pass starts, so a pass may turn every pool away. The ages must still
+// decide the order on the pass after, or the first pool in plan order takes the
+// admission every time it is free and the other never gets one.
+func TestPoolsTakeTurnsWhenAdmissionIsOnlyFreeEveryOtherPass(t *testing.T) {
+	plan := []scheduler.Action{
+		{Kind: scheduler.ActionCreate, PoolID: "a"},
+		{Kind: scheduler.ActionCreate, PoolID: "b"},
+	}
+	away := map[string]int{}
+	served := map[string]int{}
+	for pass := 1; pass <= 40; pass++ {
+		order := turnedAwayFirst(plan, away)
+		admitted := ""
+		if pass%2 == 1 {
+			admitted = order[0].PoolID
+			served[admitted]++
+		}
+		next := map[string]int{}
+		for _, a := range plan {
+			if a.PoolID != admitted {
+				next[a.PoolID] = away[a.PoolID] + 1
+			}
+		}
+		away = next
+	}
+	if served["a"] != 10 || served["b"] != 10 {
+		t.Fatalf("admissions over 40 passes = %v, want ten each", served)
 	}
 }
