@@ -1071,3 +1071,47 @@ func TestARunnerReleaseOutlivesTheDeliveryThatAskedForIt(t *testing.T) {
 		t.Fatalf("a cancelled delivery left the runner state %q, current job %q; want idle, none", released.State, released.CurrentJobID)
 	}
 }
+
+// GitHub gives a delivery up after ten seconds, and the request is then
+// cancelled before the controller has checked its signature. That is the
+// controller or the path to it being slow, not a secret that does not match, so
+// it is recorded as a failure with a problem of its own: the rejected-delivery
+// problem sent an operator to compare a webhook secret that was right.
+func TestADeliveryCutOffBeforeItsSignatureWasCheckedIsAFailureNotARejection(t *testing.T) {
+	h := newHarness(t)
+	h.fleet()
+	body := jobEvent{Action: "queued", JobID: 77, Repo: fixtureRepo}.body()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/github", bytes.NewReader(body)).WithContext(ctx)
+	req.Header.Set(github.EventTypeHeader, "workflow_job")
+	req.Header.Set(github.DeliveryIDHeader, "delivery-cut-off")
+	req.Header.Set(github.SignatureHeader, sign(testWebhookSecret, body))
+	rec := httptest.NewRecorder()
+	h.c.HandleWebhook(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d: the signature was never checked, so it is not a 401", rec.Code, http.StatusServiceUnavailable)
+	}
+	ds, err := h.st.ListDeliveries(h.ctx, "", 10)
+	if err != nil || len(ds) != 1 {
+		t.Fatalf("deliveries = %v, %v; want the one that was cut off", ds, err)
+	}
+	if ds[0].Status != "error" || !strings.Contains(ds[0].Error, "could not read the configured installations") {
+		t.Fatalf("delivery = %q %q, want an error saying the installations could not be read", ds[0].Status, ds[0].Error)
+	}
+	codes := h.problemCodes()
+	if !contains(codes, "webhook.failed") || contains(codes, "webhook.rejected") {
+		t.Fatalf("problems = %v, want webhook.failed and not webhook.rejected", codes)
+	}
+
+	// And a wrong signature is still a rejection, and only that.
+	h2 := newHarness(t)
+	h2.fleet()
+	h2.deliver("workflow_job", body, "not-the-secret")
+	codes = h2.problemCodes()
+	if !contains(codes, "webhook.rejected") || contains(codes, "webhook.failed") {
+		t.Fatalf("problems = %v, want webhook.rejected and not webhook.failed", codes)
+	}
+}

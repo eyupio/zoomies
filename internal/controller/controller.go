@@ -317,6 +317,9 @@ type Controller struct {
 	// on a fleet whose webhooks are also broken the difference is every job.
 	lastPollAt    atomic.Int64
 	jobPollOffset atomic.Int64
+	// runningOffset rotates the check of jobs in progress, apart from
+	// jobPollOffset's rotation through every unfinished job.
+	runningOffset atomic.Int64
 	// lossyDiscoveryAt is when the poller last listed the queue of
 	// installations with fresh deliveries because some were being lost, as
 	// UnixNano; see discoverJobs.

@@ -891,6 +891,14 @@ func (p *Pool) Automatic() bool {
 	return p.Resources.CPUs <= 0 && p.Resources.MemoryMB <= 0
 }
 
+// CPUFromHost reports whether this pool leaves its runners' CPU to the host,
+// whatever it says about memory. A pool that types only its memory still has a
+// slot's share of the host's CPU as its guarantee, which is all CPU elasticity
+// needs to grow from; Automatic is the stricter question of both.
+func (p *Pool) CPUFromHost() bool {
+	return p.Resources.CPUs <= 0
+}
+
 type CacheScope string
 
 const (

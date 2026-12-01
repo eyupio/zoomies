@@ -265,3 +265,17 @@ func TestAReducedAutomaticDinDRunnerIsNotDoubled(t *testing.T) {
 		t.Fatalf("resource view = %+v, want 2.5 guaranteed CPUs", got)
 	}
 }
+
+// A pool that types only its memory still takes its CPU from the host, so its
+// runner is lent CPU on top of the share it was launched with, as an automatic
+// pool's is. Reading the base from the pool's reservation instead would move it
+// whenever the host's capacity was edited, which is what the launched figure is
+// kept to avoid.
+func TestAMemoryOnlyPoolsRunnerKeepsTheHostShareItWasLaunchedWith(t *testing.T) {
+	p := &store.Pool{Resources: store.Resources{MemoryMB: 512}}
+	h := &store.Host{CPUs: 8, Capacity: 2}
+	r := &store.Runner{AllocatedCPUs: 1.5}
+	if got := elasticBase(p, h, r); got != 1.5 {
+		t.Fatalf("elastic base = %v, want the 1.5 CPUs the runner was launched with", got)
+	}
+}

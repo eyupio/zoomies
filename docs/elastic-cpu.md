@@ -396,9 +396,10 @@ alone.
 Whichever way it is set, the server checks the same three things and refuses
 the pool rather than accepting a policy that would bind nothing:
 
-* **The pool must be sized by its host.** The host share is the guarantee,
-  and a pool that typed a fixed `cpus` has no share to grow from. Clear the
-  fixed size, or leave elasticity off.
+* **The pool's CPU must come from its host.** The host share is the guarantee,
+  and a pool that typed a fixed `cpus` has no share to grow from. Clear
+  `cpus`, or leave elasticity off. A pool that types only `memory_mb` is fine:
+  its CPU is still the host's share, and elasticity grows from that.
 * **The backend must be Docker or Podman.** Only they can measure a live cgroup
   and move its quota; the `process` backend applies no limit at all, so there
   is nothing to lend and nothing to protect.

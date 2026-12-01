@@ -382,6 +382,7 @@ var publicSentences = map[string]string{
 	"runners.cleanup_failed":                        "Some finished runners could not be cleaned up, which uses room new jobs need.",
 	"runners.failed":                                "Some runners failed, so jobs may wait while they are replaced.",
 	"runners.not_progressing":                       "Some runners are taking far longer to start than they should, so jobs are waiting.",
+	"webhook.failed":                                "Some of GitHub's notifications are being cut off before the controller finishes with them, so new jobs may be noticed late.",
 	"webhook.never_received":                        "The controller has never heard from GitHub directly, so new jobs are noticed late.",
 	"webhook.rejected":                              "GitHub's notifications are being refused because their signature does not verify, so new jobs are noticed late.",
 }
