@@ -1627,7 +1627,7 @@ func (hs *hostSet) pickReduced(p *store.Pool, avoid map[string]bool) (*store.Hos
 	var best, bestAvoided *option
 	for _, h := range hs.hosts {
 		if hs.free[h.ID] <= 0 || !HostCanRun(h, p, hs.now) || !hs.platform.matches(p, h) ||
-			(hs.startsFull(h)) ||
+			hs.startsFull(h) ||
 			(hs.need != nil && hs.shortOf(h, p, *hs.need) != "") {
 			continue
 		}
@@ -1707,7 +1707,7 @@ func (hs *hostSet) eligible(h *store.Host, p *store.Pool) bool {
 // would take a runner of p at the pool's own size.
 func (hs *hostSet) eligibleAsSized(h *store.Host, p *store.Pool) bool {
 	return hs.free[h.ID] > 0 && hs.hasRoom(h, p) && HostCanRun(h, p, hs.now) && hs.platform.matches(p, h) &&
-		!(hs.startsFull(h))
+		!hs.startsFull(h)
 }
 
 // hasRoom reports whether what is still unpromised on the host covers one more
