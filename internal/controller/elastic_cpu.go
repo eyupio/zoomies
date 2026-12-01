@@ -116,7 +116,7 @@ func (c *Controller) elasticCPUTargets(ctx context.Context, h *store.Host, req a
 		if rep, ok := reports[r.ID]; ok {
 			lent += lentInUse(rep.Stats, base, now)
 		}
-		eligible := p.Automatic() && p.CPUBurst.Observes() && (p.Backend == store.BackendDocker || p.Backend == store.BackendPodman) && r.State == store.RunnerBusy && r.AllocatedCPUs > 0
+		eligible := p.CPUFromHost() && p.CPUBurst.Observes() && (p.Backend == store.BackendDocker || p.Backend == store.BackendPodman) && r.State == store.RunnerBusy && r.AllocatedCPUs > 0
 		w := scheduler.ElasticCPUWorkload{ID: r.ID, BaseCPUs: base, MaxCPUs: base, Idle: r.State == store.RunnerIdle}
 		a := w
 		if eligible && base > 0 {
@@ -251,8 +251,8 @@ func (c *Controller) elasticCPUTargets(ctx context.Context, h *store.Host, req a
 
 // elasticBase is the guarantee a runner is lent CPU on top of.
 func elasticBase(p *store.Pool, h *store.Host, r *store.Runner) float64 {
-	if p.Automatic() && r.AllocatedCPUs > 0 {
-		// An automatic runner keeps the host share it was actually launched
+	if p.CPUFromHost() && r.AllocatedCPUs > 0 {
+		// A runner whose CPU came from the host keeps the host share it was actually launched
 		// with. Recomputing it after a host-capacity edit would corrupt both
 		// the committed ledger and any factor sent to the agent.
 		return r.AllocatedCPUs
