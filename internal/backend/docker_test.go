@@ -2008,3 +2008,46 @@ func TestAPoolsSidecarImageBeatsTheHostsAndEmptyFollowsIt(t *testing.T) {
 		}
 	}
 }
+
+// A background preparation pulls a tag to catch it up with its registry. An
+// image the daemon built itself has no repository digest and no registry to
+// catch up with, so the pull can only fail: it is identified and left alone.
+// A pulled image is still pulled, and an absent one is still fetched.
+func TestPrewarmLeavesALocallyBuiltImageAlone(t *testing.T) {
+	const digest = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+	for _, tc := range []struct {
+		name      string
+		present   bool
+		repo      []string
+		wantPulls int
+	}{
+		{"built here", true, nil, 0},
+		{"pulled from a registry", true, []string{"ghcr.io/acme/runner@" + digest}, 1},
+		{"absent", false, nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pulls := 0
+			f := newFakeEngine(t, map[string]http.HandlerFunc{
+				"GET " + v + "/images/{ref...}": func(w http.ResponseWriter, r *http.Request) {
+					if !tc.present && pulls == 0 {
+						writeJSON(w, http.StatusNotFound, map[string]string{"message": "No such image"})
+						return
+					}
+					writeJSON(w, http.StatusOK, map[string]any{"Id": digest, "RepoDigests": tc.repo})
+				},
+				"POST " + v + "/images/create": func(w http.ResponseWriter, r *http.Request) {
+					pulls++
+					_, _ = w.Write([]byte("{}\n"))
+				},
+			})
+			b := dockerBackendFor(t, f, DockerOptions{})
+			got, err := b.PrewarmImage(context.Background(), "edi-runner:2.338.2", store.PullAlways)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pulls != tc.wantPulls || got != digest {
+				t.Fatalf("pulls = %d, digest %q; want %d pulls and %q", pulls, got, tc.wantPulls, digest)
+			}
+		})
+	}
+}
