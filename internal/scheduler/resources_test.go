@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -809,5 +810,74 @@ func TestAPairSizedPoolIsChargedItsTypedSizeOnce(t *testing.T) {
 	p.Resources.PairSize = true
 	if got := Reserve(p, h); got.CPUs != 3 || got.MemoryMB != 4096 {
 		t.Fatalf("pair-sized pool charged %+v, want 3 CPUs and 4096 MB, the pair's size once", got)
+	}
+}
+
+// Every figure the scheduler derives from a docker-in-docker pool's typed size
+// follows the same rule as Reserve: a typed figure is given to each container,
+// so it counts twice, unless pair_size makes it the pair's, when it counts once
+// and is divided. The ask, a running runner's guarantee, the minimum and a
+// reduced size all read it, and a pool that has not asked for pair_size keeps
+// the double count it always had.
+func TestEveryFigureOfAPairSizedPoolCountsItsTypedSizeOnce(t *testing.T) {
+	h := sized("host_a", 4, 16, 32*1024, 500*1024)
+	cases := []struct {
+		pairSize bool
+		// ask is AskOf's figure for the pool alone, and whether it was doubled.
+		askCPUs   float64
+		askMemory int64
+		askPair   bool
+		// guarantee is RunnerGuarantee for a runner given the typed size.
+		guaranteeCPUs   float64
+		guaranteeMemory int64
+		// minimum is MinimumReserve with a minimum of 1 CPU and 1024 MB.
+		minimumCPUs   float64
+		minimumMemory int64
+		// charge and grant are ReducedSize on 2.5 CPUs and 3000 MB left.
+		chargeCPUs   float64
+		chargeMemory int64
+		grantCPUs    float64
+		grantMemory  int64
+	}{
+		{false, 6, 8192, true, 6, 8192, 2, 2048, 2.5, 3000, 1.25, 1500},
+		// The minimum of a pair-sized CPU is held to what gives the thinner
+		// half, the daemon's 20%, a quarter of a core: 1.25 rather than 1.
+		{true, 3, 4096, false, 3, 4096, 1.25, 1024, 2.5, 3000, 2.5, 3000},
+	}
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("pair_size=%v", tc.pairSize), func(t *testing.T) {
+			p := limited("builders", 3, 4096)
+			p.Enabled = true
+			p.DockerMode = store.DockerDinD
+			p.Resources.DaemonCPUSharePercent = 20
+			p.Resources.PairSize = tc.pairSize
+
+			ask := AskOf([]*store.Pool{p}, 0, 0)
+			if ask.CPUs != tc.askCPUs || ask.MemoryMB != tc.askMemory || ask.Pair != tc.askPair {
+				t.Errorf("AskOf = %+v, want %g CPUs, %d MB, pair %v", ask, tc.askCPUs, tc.askMemory, tc.askPair)
+			}
+
+			r := &store.Runner{AllocatedCPUs: 3, AllocatedMemoryMB: 4096, AllocationSource: store.AllocationFromPool}
+			if got := RunnerGuarantee(p, h, r); math.Abs(got.CPUs-tc.guaranteeCPUs) > 1e-9 || got.MemoryMB != tc.guaranteeMemory {
+				t.Errorf("RunnerGuarantee = %+v, want %g CPUs and %d MB", got, tc.guaranteeCPUs, tc.guaranteeMemory)
+			}
+
+			p.Resources.MinCPUs, p.Resources.MinMemoryMB = 1, 1024
+			if got := MinimumReserve(p, h); math.Abs(got.CPUs-tc.minimumCPUs) > 1e-9 || got.MemoryMB != tc.minimumMemory {
+				t.Errorf("MinimumReserve = %+v, want %g CPUs and %d MB", got, tc.minimumCPUs, tc.minimumMemory)
+			}
+
+			left := Reservation{CPUs: 2.5, MemoryMB: 3000}
+			charge, grant, ok := ReducedSize(p, h, left, store.HostAllocation{CPUsKnown: true, MemoryKnown: true})
+			if !ok {
+				t.Fatalf("ReducedSize refused %+v left", left)
+			}
+			if math.Abs(charge.CPUs-tc.chargeCPUs) > 1e-9 || charge.MemoryMB != tc.chargeMemory {
+				t.Errorf("ReducedSize charge = %+v, want %g CPUs and %d MB", charge, tc.chargeCPUs, tc.chargeMemory)
+			}
+			if math.Abs(grant.CPUs-tc.grantCPUs) > 1e-9 || grant.MemoryMB != tc.grantMemory {
+				t.Errorf("ReducedSize grant = %g CPUs, %d MB, want %g and %d", grant.CPUs, grant.MemoryMB, tc.grantCPUs, tc.grantMemory)
+			}
+		})
 	}
 }
