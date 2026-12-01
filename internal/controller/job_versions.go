@@ -114,17 +114,18 @@ func (c *Controller) stampJobGranted(ctx context.Context, j *store.Job, runner *
 // limits somebody typed, twice that, because the daemon is given the same
 // figure as the runner and the job's work is in both. A size taken from the
 // host -- a share or a profile's standard -- is already the whole slot, split
-// between the pair, so it is not doubled. CPU lent to the runner later is not
+// between the pair, so it is not doubled, and neither is a typed size the pool
+// made the pair's (pair_size). CPU lent to the runner later is not
 // part of it: this is the guarantee, which is what two jobs can be compared by.
 func grantedSize(p *store.Pool, r *store.Runner) (cpus float64, memoryMB int64) {
 	cpus, memoryMB = r.AllocatedCPUs, r.AllocatedMemoryMB
 	if p == nil || p.DockerMode != store.DockerDinD {
 		return cpus, memoryMB
 	}
-	if typedAllocation(r, p.Resources.CPUs > 0) {
+	if typedAllocation(r, p.Resources.CPUs > 0) && !p.Resources.SplitsTypedCPU() {
 		cpus *= 2
 	}
-	if typedAllocation(r, p.Resources.MemoryMB > 0) {
+	if typedAllocation(r, p.Resources.MemoryMB > 0) && !p.Resources.SplitsTypedMemory() {
 		memoryMB *= 2
 	}
 	return cpus, memoryMB

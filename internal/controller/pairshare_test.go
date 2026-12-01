@@ -491,3 +491,44 @@ func TestNoShareIsProposedWhileAnAgentOnThePoolsPathIgnoresShares(t *testing.T) 
 		t.Errorf("pool %s was not told which host ignores its share", pool.Name)
 	}
 }
+
+// A typed size given to both containers in full has no division for a share to
+// move, so a window gathered before the pool typed it proposes nothing; once the
+// pool makes the size the pair's (pair_size), the share divides it again and the
+// advice stands.
+func TestShareAdviceIsOnlyForATypedSizeThePoolMadeThePairs(t *testing.T) {
+	for _, tc := range []struct {
+		pairSize bool
+		advised  bool
+	}{{false, false}, {true, true}} {
+		t.Run(fmt.Sprintf("pair_size=%v", tc.pairSize), func(t *testing.T) {
+			h := newHarness(t)
+			_, pool, host := h.fleet()
+			host.Capacity = 1
+			if err := h.st.UpdateHost(h.ctx, host); err != nil {
+				t.Fatal(err)
+			}
+			pool.DockerMode = store.DockerDinD
+			if err := h.st.UpdatePool(h.ctx, pool); err != nil {
+				t.Fatal(err)
+			}
+			now := h.c.Now()
+			for i, s := range pairWindowOf(100, 5,
+				backend.HalfUse{CPUs: 0.1, MemoryBytes: gib / 4},
+				backend.HalfUse{CPUs: 1.9, MemoryBytes: 3*gib + gib/2}) {
+				r := &store.Runner{ID: fmt.Sprintf("run-%d", i%5), PoolID: pool.ID, AllocationSource: store.AllocationFromHost}
+				sampled := now.Add(time.Duration(i) * 30 * time.Second)
+				h.c.observePair(r, backend.Stats{SampledAt: &sampled, Halves: &s.halves})
+			}
+			pool.Resources.CPUs, pool.Resources.MemoryMB = 2, 4096
+			pool.Resources.PairSize = tc.pairSize
+			if err := h.st.UpdatePool(h.ctx, pool); err != nil {
+				t.Fatal(err)
+			}
+			p := h.problemOrNil("pool.daemon_share_suggested")
+			if (p != nil) != tc.advised {
+				t.Fatalf("problem = %+v; want advised %v", p, tc.advised)
+			}
+		})
+	}
+}

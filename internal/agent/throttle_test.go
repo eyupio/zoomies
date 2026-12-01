@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -429,6 +430,37 @@ func TestDinDCreationAndAdoptionUseTheSamePerContainerThrottleBudget(t *testing.
 			}
 			if got := beat(t, a, tr, be, &ThrottleDirective{CPUFactor: 1}); len(got) != 1 || got[0].res.CPUs != want {
 				t.Fatalf("restoration exceeded container budget: %+v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// A typed size is the runner's own budget on creation, as it is after
+// adoption: the whole figure where each container is given it, and the
+// runner's part where the pool made it the pair's (pair_size). The create path
+// once kept the whole typed figure for every pool, so a pair-sized runner
+// restored from a throttle would have been given the daemon's part as well.
+func TestAPairSizedDinDRunnerIsBudgetedItsOwnPartOfTheTypedSize(t *testing.T) {
+	for _, pair := range []bool{false, true} {
+		t.Run(fmt.Sprintf("pair_size=%v", pair), func(t *testing.T) {
+			a, tr, be, _ := newAgent(t, 4)
+			task := createTask("task", "runner")
+			task.Spec.DockerMode = store.DockerDinD
+			task.Spec.ResourcesSource = store.AllocationFromPool
+			task.Spec.CPUTyped, task.Spec.MemoryTyped = true, true
+			task.Spec.Resources = store.Resources{CPUs: 4, MemoryMB: 8192}
+			task.Spec.DaemonCPUSharePercent = 25
+			task.Spec.PairSize = pair
+			a.handleCreate(context.Background(), task, func() {})
+			want := 4.0
+			if pair {
+				want = 3
+			}
+			if got := beat(t, a, tr, be, &ThrottleDirective{CPUFactor: 0.5}); len(got) != 1 || got[0].res.CPUs != want/2 {
+				t.Fatalf("throttle: %+v, base %v", got, want)
+			}
+			if got := beat(t, a, tr, be, &ThrottleDirective{CPUFactor: 1}); len(got) != 1 || got[0].res.CPUs != want {
+				t.Fatalf("restoration: %+v, want %v", got, want)
 			}
 		})
 	}

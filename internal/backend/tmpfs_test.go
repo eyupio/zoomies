@@ -2,6 +2,7 @@ package backend
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -354,5 +355,25 @@ func TestPairLimitsSplitCPUAndMemoryOnTheirOwnShares(t *testing.T) {
 	old := Spec{Resources: spec.Resources, ResourcesSource: store.AllocationFromHost, DaemonSharePercent: 75}
 	if r, d := pairLimits(old); d.CPUs != 7.5 || d.MemoryMB != 7500 || r.MemoryMB != 2500 {
 		t.Fatalf("a single share = runner %+v, daemon %+v", r, d)
+	}
+}
+
+// A typed limit is given to both halves in full unless the pool says it is the
+// pair's, and a share stored beside it does not say so: that share divided
+// nothing before pair_size existed, and an upgrade must not start to.
+func TestPairSizeSplitsATypedLimitByTheDaemonsShare(t *testing.T) {
+	spec := Spec{Resources: store.Resources{CPUs: 3, MemoryMB: 4096}, ResourcesSource: store.AllocationFromPool,
+		CPUTyped: true, MemoryTyped: true, DaemonCPUSharePercent: 20}
+	r, d := pairLimits(spec)
+	if r.CPUs != 3 || d.CPUs != 3 || r.MemoryMB != 4096 || d.MemoryMB != 4096 {
+		t.Fatalf("typed pair with a share and no pair_size = runner %+v, daemon %+v; want the whole figure to both", r, d)
+	}
+	spec.PairSize = true
+	r, d = pairLimits(spec)
+	if math.Abs(r.CPUs-2.4) > 1e-9 || math.Abs(d.CPUs-0.6) > 1e-9 {
+		t.Fatalf("pair-sized CPU = runner %g, daemon %g; want 2.4 and 0.6", r.CPUs, d.CPUs)
+	}
+	if r.MemoryMB != 2048 || d.MemoryMB != 2048 {
+		t.Fatalf("pair-sized memory with no memory share = runner %d MB, daemon %d MB; want the even split", r.MemoryMB, d.MemoryMB)
 	}
 }

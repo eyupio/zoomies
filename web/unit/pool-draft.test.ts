@@ -91,6 +91,69 @@ test('the sidecar shares are sent only for a host-sized Docker-in-Docker pool, e
   }
 });
 
+// pair_size is set through the API or the CLI, and the editor has no control
+// for it. The API replaces a pool's resources whole on a save, so a draft that
+// did not carry it would drop it the first time anyone saved the pool from the
+// page, whatever they were editing, and its runners would go back to being
+// given the whole figure in both containers and charged twice.
+test("a fixed pool that is the pair's size keeps pair_size and its shares through a save", () => {
+  const pool = {
+    backend: 'docker',
+    docker_mode: 'dind',
+    sizing: 'fixed',
+    resources: {
+      cpus: 4,
+      memory_mb: 8192,
+      pair_size: true,
+      daemon_cpu_share_percent: 70,
+      daemon_memory_share_percent: 35,
+    },
+  } as Pool;
+  const draft = draftFromPool(pool);
+  assert.equal(draft.pair_size, true);
+  assert.equal(draft.sizing, 'fixed');
+  const body = toPoolBody({
+    ...draft,
+    name: 'zoomies-dind',
+    installation_id: 'ins_1',
+    labels: ['x'],
+  });
+  assert.equal(body.resources?.pair_size, true);
+  assert.equal(body.resources?.cpus, 4);
+  assert.equal(body.resources?.memory_mb, 8192);
+  assert.equal(body.resources?.daemon_cpu_share_percent, 70);
+  assert.equal(body.resources?.daemon_memory_share_percent, 35);
+});
+
+test('pair_size is sent only for a fixed Docker-in-Docker pool', () => {
+  assert.equal(draftFromPool({ resources: {} } as Pool).pair_size, false);
+  for (const over of [
+    { docker_mode: 'dind' as const, sizing: 'automatic' as const },
+    { docker_mode: 'none' as const, sizing: 'fixed' as const, cpus: '2', memory_mb: '4096' },
+    {
+      docker_mode: 'dind' as const,
+      sizing: 'fixed' as const,
+      cpus: '2',
+      memory_mb: '4096',
+      backend: 'podman' as const,
+    },
+  ]) {
+    const body = toPoolBody(valid({ pair_size: true, daemon_cpu_share: '70', ...over }));
+    assert.equal(body.resources?.pair_size, undefined, JSON.stringify(over));
+  }
+  const notPair = toPoolBody(
+    valid({
+      docker_mode: 'dind',
+      sizing: 'fixed',
+      cpus: '2',
+      memory_mb: '4096',
+      daemon_cpu_share: '70',
+    }),
+  );
+  assert.equal(notPair.resources?.pair_size, undefined);
+  assert.equal(notPair.resources?.daemon_cpu_share_percent, undefined);
+});
+
 // A PATCH reads an absent key as "leave it alone", so on an edit an emptied
 // field has to be sent empty -- otherwise clearing the image is a change the
 // server never hears about while the toast says it was saved.
