@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -184,5 +185,69 @@ func TestACompletedSweepStampsWhenItFinished(t *testing.T) {
 	h.c.pollOnce(h.ctx)
 	if !h.c.LastPollAt().After(first) {
 		t.Errorf("a second sweep left the stamp at %v", first)
+	}
+}
+
+// Fresh deliveries say webhooks arrive, not that every one does. GitHub gives a
+// delivery up after ten seconds, and the job that delivery announced is then
+// known to nobody: with others still arriving the poller used to stand down,
+// and the job got no runner until webhooks went quiet, which on a busy fleet
+// they never do. While deliveries are being lost the poller lists the queue
+// anyway, but not on every pass, and it stands down again once they stop.
+func TestPollerListsTheQueueWhileDeliveriesAreBeingLost(t *testing.T) {
+	var clock atomic.Int64
+	start := time.Now().UTC().Truncate(time.Second)
+	clock.Store(start.UnixNano())
+	now := func() time.Time { return time.Unix(0, clock.Load()).UTC() }
+	h := newHarnessAt(t, now)
+	h.fleet()
+	labels := []string{"self-hosted", "linux", "x64", "demo"}
+
+	deliver := func(id, status string) {
+		t.Helper()
+		if err := h.st.RecordDelivery(h.ctx, &store.WebhookDelivery{
+			DeliveryID: id, Event: "workflow_job", Repo: "acme/widgets",
+			Status: status, ReceivedAt: now(),
+		}); err != nil {
+			t.Fatalf("RecordDelivery: %v", err)
+		}
+	}
+	known := func(id int64) bool {
+		_, err := h.st.GetJobByGitHubID(h.ctx, id)
+		return err == nil
+	}
+
+	deliver("arrived-1", "accepted")
+	deliver("lost-1", "error")
+	first := h.gh.AddQueuedJob("acme/widgets", "CI", "build", labels)
+	h.c.pollOnce(h.ctx)
+	if !known(first.ID) {
+		t.Fatal("a job whose delivery was lost stayed unknown while other deliveries arrived")
+	}
+
+	// Within the spacing the queue is not listed again.
+	clock.Add(int64(time.Minute))
+	deliver("arrived-2", "accepted")
+	second := h.gh.AddQueuedJob("acme/widgets", "CI", "test", labels)
+	h.c.pollOnce(h.ctx)
+	if known(second.ID) {
+		t.Fatalf("the poller listed the queue again %s after it last did", time.Minute)
+	}
+
+	clock.Add(int64(lossyDiscoveryEvery))
+	deliver("arrived-3", "accepted")
+	h.c.pollOnce(h.ctx)
+	if !known(second.ID) {
+		t.Fatal("the poller did not list the queue again once the spacing had passed")
+	}
+
+	// Once no delivery has been lost for the window, fresh deliveries make
+	// the poller stand down as before.
+	clock.Add(int64(lossyDiscoveryWindow))
+	deliver("arrived-4", "accepted")
+	third := h.gh.AddQueuedJob("acme/widgets", "CI", "lint", labels)
+	h.c.pollOnce(h.ctx)
+	if known(third.ID) {
+		t.Fatal("the poller kept listing the queue after deliveries had stopped being lost")
 	}
 }

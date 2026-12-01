@@ -299,6 +299,13 @@ stands that installation down and carries on with the rest, because the quota is
 per installation and abandoning the sweep would let one organisation out of
 quota stop every other one from scaling.
 
+Arriving deliveries say webhooks work, not that every one does. GitHub gives a
+delivery up after ten seconds, and the job it announced is then known to nobody;
+with the rest still arriving, the installation would stay skipped and the job
+would wait for webhooks to go quiet, which on a busy fleet they never do. So
+while a delivery has been refused or has failed in the last five minutes, the
+poller lists the queue of every installation, at most once every two minutes.
+
 The poller's repository, run and job reads are conditional, as are the known-job
 and runner-registration reconciliation reads. Every sweep still asks GitHub, so
 there is no stale local answer, but an unchanged `304 Not Modified` response does
