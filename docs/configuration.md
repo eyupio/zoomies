@@ -794,7 +794,7 @@ the validator says so with `limits.loopback`.
 | `scheduler.auto_rerun_limit` | `ZOOMIES_AUTO_RERUN_LIMIT` | at once | Automatic re-runs per workflow run: How many times one run may be re-run automatically (1–5), counted from GitHub's own run attempt. |
 | `scheduler.default_runner_limits` | `ZOOMIES_DEFAULT_RUNNER_LIMITS` | at once | Default runner limits: Give a runner whose pool sets no CPU or memory limit one slot's share of its host as a real limit. Off, a host's worth of them can each take every core. |
 | `scheduler.drain_timeout` | `ZOOMIES_DRAIN_TIMEOUT` | at once | Drain timeout: Fail a runner that has been draining this long with no job left on it. A runner still finishing a job is never touched by it. |
-| `scheduler.drain_grace` | `ZOOMIES_DRAIN_GRACE` | at once | Drain grace: How long a busy reusable runner that is drained is given to finish its job, taking no other meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes. |
+| `scheduler.drain_grace` | `ZOOMIES_DRAIN_GRACE` | at once | Drain grace: How long a busy reusable runner that is drained is given to finish its job, taking no other that asks for one of its pool's own labels meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes. |
 | `scheduler.cpu_hold_percent` | `ZOOMIES_CPU_HOLD_PERCENT` | at once | CPU hold: start line: The CPU occupancy of a host, with CPU lent to runners taken out, at which the clock towards holding new starts begins, from 1 to 100. Default `95`. New starts are held once it has stayed there for `scheduler.cpu_hold_window`; runners already running are never touched. |
 | `scheduler.cpu_hold_window` | `ZOOMIES_CPU_HOLD_WINDOW` | at once | CPU hold: how long: How long a host's CPU has to stay at or above `scheduler.cpu_hold_percent` before new starts are held. Default `30s`, at most `2m`, the throttle ladder's step, which the hold feeds. |
 | `scheduler.cpu_release_percent` | `ZOOMIES_CPU_RELEASE_PERCENT` | at once | CPU hold: release line: The CPU occupancy below which a held host takes new starts again and a throttled host counts as calm, from 1 to 100 and below `scheduler.cpu_hold_percent`. Default `85`. |
@@ -1777,11 +1777,19 @@ How long a **busy reusable runner** that is drained is given to finish the job
 it is on before it is stopped, and the job with it.
 
 Draining such a runner takes its labels off at GitHub, so it is given no other
-job, and stops it as soon as its job ends. The grace bounds the wait for that
+job that asks for one of its pool's own labels, and stops it as soon as its job
+ends. The grace bounds the wait for that
 end: it is what lets a drained host, or a pool scaled down, empty rather than
 wait on the longest job somebody started, and how long that may be is yours to
 say. Five minutes is what every drain gave a running job before this was a
 setting. `0s` waits for the job however long it takes.
+
+GitHub does not let `self-hosted`, the operating system and the architecture
+be taken off a runner, so a job whose `runs-on` asks only for those can still
+be given to a drained runner when its job ends. That runner then works through
+such jobs until the grace has passed, and is stopped with the one it is on, as
+every drain did before. Give the pool's workflows one of its own labels in
+`runs-on` to keep the guarantee.
 
 An ephemeral runner, and one whose labels cannot be taken off, is stopped the
 way every drain stopped a runner: at once, with five minutes for the runner to

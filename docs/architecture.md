@@ -428,8 +428,11 @@ stateDiagram-v2
   `draining` is given five minutes to finish the job it is on; if it takes
   longer the runner is stopped and GitHub marks that job failed. A reusable
   one is taken off GitHub's assignment meanwhile, by removing its labels, so
-  it is given no other job, and it is stopped as soon as its job ends; its
-  five minutes are `scheduler.drain_grace`. That is what
+  it is given no other job that asks for one of its pool's own labels, and it
+  is stopped as soon as its job ends; its five minutes are
+  `scheduler.drain_grace`. GitHub keeps `self-hosted`, the operating system
+  and the architecture on every runner, so a job that asks only for those can
+  still be given to it. That is what
   lets a drained host actually empty rather than waiting on the longest job
   somebody started, and it is why draining a busy runner asks first.
 * **removed** / **failed** -- terminal. A failed runner stays on the Runners
