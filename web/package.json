@@ -19,7 +19,7 @@
     "test:unit": "node --import ./unit/register.mjs --test unit/*.test.ts"
   },
   "dependencies": {
-    "@lucide/svelte": "^1.82.0",
+    "@lucide/svelte": "^1.84.0",
     "@tanstack/svelte-table": "^9.3.2",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",
@@ -34,7 +34,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.14.0",
     "openapi-typescript": "^7.13.0",
