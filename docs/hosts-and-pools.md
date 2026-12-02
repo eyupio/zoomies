@@ -1027,6 +1027,12 @@ pool is sized.
   the runner, so a typed pair is not charged two whole runners. Each half has to
   clear what any runner needs (a quarter of a core, 512 MB), and a typed size or
   minimum whose thinner half would not is refused.
+  The division is made by the host's agent, and an agent too old to make it gives
+  each container the whole figure: such a runner is charged twice, as its
+  containers hold, and `pool.pair_size_unsupported` names the hosts. A runner
+  keeps the division it was created with, so turning `pair_size` on or off
+  leaves the runners already running charged by what they were given until they
+  are replaced.
 - *A size left to the host* is one slot's share, and the pair splits it evenly,
   because a slot is one runner: a host set to eight slots may carry eight runners,
   not four because half of them brought a daemon. The host is charged once. The

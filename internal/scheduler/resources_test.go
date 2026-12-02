@@ -857,7 +857,7 @@ func TestEveryFigureOfAPairSizedPoolCountsItsTypedSizeOnce(t *testing.T) {
 				t.Errorf("AskOf = %+v, want %g CPUs, %d MB, pair %v", ask, tc.askCPUs, tc.askMemory, tc.askPair)
 			}
 
-			r := &store.Runner{AllocatedCPUs: 3, AllocatedMemoryMB: 4096, AllocationSource: store.AllocationFromPool}
+			r := &store.Runner{AllocatedCPUs: 3, AllocatedMemoryMB: 4096, AllocationSource: store.AllocationFromPool, PairSized: tc.pairSize}
 			if got := RunnerGuarantee(p, h, r); math.Abs(got.CPUs-tc.guaranteeCPUs) > 1e-9 || got.MemoryMB != tc.guaranteeMemory {
 				t.Errorf("RunnerGuarantee = %+v, want %g CPUs and %d MB", got, tc.guaranteeCPUs, tc.guaranteeMemory)
 			}

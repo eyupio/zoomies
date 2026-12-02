@@ -63,6 +63,14 @@ const FeatureTmpfs = "tmpfs"
 // and the daemon it asked for is given 50%.
 const FeatureDaemonShare = "daemon-share"
 
+// FeaturePairSize is advertised by an agent that divides a docker-in-docker pool's
+// typed size between the runner and its daemon when the pool says the figure is
+// the pair's (resources.pair_size). An older agent gives both containers the whole
+// figure whatever the pool says, so the pair holds it twice; the controller then
+// records the runner as not pair-sized and charges it twice, and
+// pool.pair_size_unsupported names the hosts.
+const FeaturePairSize = "pair-size"
+
 // FeatureMergeWorker is advertised by an agent whose container backend can run
 // the bounded Git worker image. An older agent reports the kind it does not know
 // as a failed task, so the controller asks for this flag before it queues a
