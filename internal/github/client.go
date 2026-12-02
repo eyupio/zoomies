@@ -337,6 +337,12 @@ type Client interface {
 	// DeleteRunner removes a registration. Deleting one that is already gone
 	// returns nil, because the desired end state has been reached.
 	DeleteRunner(ctx context.Context, id int64) error
+	// RemoveRunnerLabels takes every custom label off a registration, leaving
+	// the ones GitHub sets itself. GitHub assigns a job only to a runner whose
+	// labels match it, so a runner without its pool's labels finishes the job
+	// it has and is given no other. A registration GitHub has already
+	// forgotten returns nil.
+	RemoveRunnerLabels(ctx context.Context, id int64) error
 	// ListRunnerGroups returns the target's runner groups.
 	ListRunnerGroups(ctx context.Context) ([]RunnerGroup, error)
 	// CreateRunnerGroup creates an organisation runner group. Repository

@@ -607,7 +607,7 @@ Flags:
 Stop taking work; a job still running is given five minutes
 
 ```text
-Ask runners to stop taking work and exit. A job still running is given five minutes to finish and the runner is then stopped, so draining a busy runner needs --yes.
+Ask runners to stop taking work and exit. A job still running is given five minutes to finish (scheduler.drain_grace for a reusable runner, which is given no other job meanwhile that asks for one of its pool's own labels), and the runner is then stopped, so draining a busy runner needs --yes.
 
 Usage:
   zoomies runners drain <runner-id>...
