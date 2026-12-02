@@ -1796,6 +1796,21 @@ func (b *DockerBackend) PrewarmImage(ctx context.Context, image string, policy s
 	if policy == store.PullPinnedOnly && !isDigestImageReference(image) {
 		return "", fmt.Errorf("backend: pinned-only requires an image digest")
 	}
+	// A background preparation pulls a tag to catch it up with its registry
+	// (the controller's prewarmPullPolicy). An image the daemon built itself,
+	// which has no repository digest, has no registry to catch up with: the
+	// pull can only fail, and does every time, for a host whose runners start
+	// from that image without trouble. Such an image is already as current as
+	// it will be, so it is identified and left alone. Creates still apply the
+	// pool's own policy.
+	if policy == store.PullAlways {
+		if present, err := b.api.ImageInspect(ctx, image); err == nil && present {
+			if ref, digest, err := b.api.ImageIdentity(ctx, image); err == nil && digest != "" && !strings.Contains(ref, "@") {
+				b.noteImage(image, digest)
+				return digest, nil
+			}
+		}
+	}
 	_, digest, _, _, err := b.prepareImage(ctx, image, policy)
 	return digest, err
 }
