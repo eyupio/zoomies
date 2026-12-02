@@ -71,7 +71,7 @@ jobs:
           persist-credentials: false
           submodules: false
           lfs: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
@@ -293,6 +293,13 @@ var olderGenerations = []struct{ generate, publish string }{
 // the Enterprise Server rewrite; the Enterprise Server versions are the ones
 // that rewrite has always put there, and they have not moved.
 var olderActionPins = []map[string]string{
+	// The versions before setup-node was taken up to v7.2.0.
+	{
+		"actions/checkout":          "3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+		"actions/setup-node":        "949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+		"actions/upload-artifact":   "cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2",
+		"actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2",
+	},
 	// The versions before the actions were taken up to their current ones.
 	{
 		"actions/checkout":          "3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
