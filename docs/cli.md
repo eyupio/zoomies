@@ -271,6 +271,12 @@ the rest; `0` is the even split. `--daemon-cpu-share` and `--daemon-memory-share
 it for one resource and override `--daemon-share` for it: a build is CPU in the
 daemon, so `--daemon-cpu-share 70 --daemon-memory-share 50` gives it the CPU while
 the runner keeps the memory. Naming one carries the other forward as it stands.
+`--pair-size` makes `--cpus` and `--memory-mb` the size of the runner and its daemon
+together, divided by the share and charged once: `--cpus 3 --pair-size
+--daemon-cpu-share 20` gives the runner 2.4 CPU and the daemon 0.6, where `--cpus 3`
+alone gives each 3 and is charged 6. Without it a typed figure keeps being given to
+both in full, whatever share is set. Each half has to keep a quarter of a core and
+512 MB, and a size whose thinner half would not is refused.
 
 `--min-cpus` and `--min-memory-mb` set the pool's smallest runner, per container: the
 least a runner is given on a host whose share is smaller, so the host holds fewer of
@@ -303,7 +309,7 @@ The runners that exist right now.
 | --- | --- |
 | `runners list` | Terminal runners are hidden unless you ask with `--include-removed`. Filter with `--pool`, `--host`, `--state` (repeatable) and `--q`. |
 | `runners get <runner-id>` | One runner, its current job and how it got here. |
-| `runners drain <runner-id>...` | Stop taking new work and exit. A job still running is given five minutes to finish; if it takes longer the runner is stopped and GitHub marks that job failed, so draining a busy runner needs `--yes`. |
+| `runners drain <runner-id>...` | Stop taking new work and exit. A job still running is given five minutes to finish, with a reusable runner given no other job meanwhile that asks for one of its pool's own labels and `scheduler.drain_grace` instead of the five minutes; if it takes longer the runner is stopped and GitHub marks that job failed, so draining a busy runner needs `--yes`. |
 | `runners delete <runner-id>...` | Remove and deregister from GitHub. Drains first unless `--force`, so removing a busy runner needs `--yes`. |
 | `runners logs <runner-id>` | Print the output. `--follow` keeps printing it, `--tail` (`1000`) sets how much history. |
 

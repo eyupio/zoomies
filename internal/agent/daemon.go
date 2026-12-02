@@ -1916,9 +1916,11 @@ func (a *Agent) handleCreate(ctx context.Context, task Task, release func()) {
 	}
 	now := a.now()
 	resources := spec.Resources
-	if (kind == store.BackendDocker || kind == store.BackendPodman) && spec.DockerMode == store.DockerDinD && spec.ResourcesSource == store.AllocationFromHost {
+	if (kind == store.BackendDocker || kind == store.BackendPodman) && spec.DockerMode == store.DockerDinD {
 		// Match the per-container labels used after adoption. Keeping the
-		// whole slot here doubled both quotas when a throttle was restored.
+		// whole slot here doubled both quotas when a throttle was restored. A
+		// typed size is the runner's own half too: whole unless the pool made it
+		// the pair's (pair_size), and the runner's part where it did.
 		resources, _ = backend.PairLimits(spec)
 	}
 	handle = created.Handle

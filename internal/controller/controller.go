@@ -320,6 +320,9 @@ type Controller struct {
 	// runningOffset rotates the check of jobs in progress, apart from
 	// jobPollOffset's rotation through every unfinished job.
 	runningOffset atomic.Int64
+	// idleQueuedOffset rotates the check of queued jobs that idle runners wait
+	// on, apart from the other two rotations.
+	idleQueuedOffset atomic.Int64
 	// lossyDiscoveryAt is when the poller last listed the queue of
 	// installations with fresh deliveries because some were being lost, as
 	// UnixNano; see discoverJobs.
@@ -356,6 +359,10 @@ type Controller struct {
 	// is whether this is happening now, not whether it once did.
 	deferredMints map[string]int
 	deferredSince map[string]time.Time
+	// turnedAway is, per pool, how many passes in a row admission turned away
+	// every create it had and admitted none, so the next pass serves it first
+	// (turnedAwayFirst). Only apply reads or writes it, under reconcileMu.
+	turnedAway map[string]int
 
 	mu sync.Mutex
 	// lastPlan is the most recent scheduler decision, kept so that Problems

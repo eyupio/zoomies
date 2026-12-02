@@ -458,6 +458,15 @@ func (c *Controller) daemonShareAdviceProblems(ctx context.Context, out *[]Probl
 		if adv.Memory != nil && !sameShare(adv.Memory.Current, p.Resources.DaemonMemoryPercent()) {
 			adv.Memory = nil
 		}
+		// A typed figure the pool has not made the pair's (pair_size) is given whole
+		// to both containers, so there is no division to move: a share proposed
+		// for it would change nothing.
+		if adv.CPU != nil && p.TypedCPUPerContainer() {
+			adv.CPU = nil
+		}
+		if adv.Memory != nil && p.TypedMemoryPerContainer() {
+			adv.Memory = nil
+		}
 		if adv.CPU == nil && adv.Memory == nil {
 			continue
 		}

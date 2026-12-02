@@ -660,6 +660,39 @@ func (c *appClient) DeleteRunner(ctx context.Context, id int64) error {
 	return c.decorate(fmt.Sprintf("delete runner %d", id), e)
 }
 
+// RemoveRunnerLabels takes every custom label off a registration. go-github has
+// no call for it, so it is the REST endpoint as GitHub documents it, under the
+// same target DeleteRunner resolves.
+func (c *appClient) RemoveRunnerLabels(ctx context.Context, id int64) error {
+	var path string
+	switch {
+	case c.personal:
+		repo, found, err := c.runnerRepo(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return nil
+		}
+		_, name, _ := SplitTarget(repo)
+		path = fmt.Sprintf("repos/%s/%s/actions/runners/%d/labels", c.owner, name, id)
+	case c.isOrg():
+		path = fmt.Sprintf("orgs/%s/actions/runners/%d/labels", c.owner, id)
+	default:
+		path = fmt.Sprintf("repos/%s/%s/actions/runners/%d/labels", c.owner, c.repo, id)
+	}
+	req, err := c.asInstallation.NewRequest(ctx, http.MethodDelete, path, nil)
+	if err != nil {
+		return errorf("remove runner labels", err)
+	}
+	resp, err := c.asInstallation.Do(req, nil)
+	e := classify(resp, err)
+	if e == nil || errors.Is(e, ErrNotFound) {
+		return nil
+	}
+	return c.decorate(fmt.Sprintf("remove the labels of runner %d", id), e)
+}
+
 // ListRunnerGroups returns the target's runner groups. Repositories do not
 // have them -- groups are an organisation concept -- so a repo target reports
 // none rather than failing, which lets the pool form show an empty picker.

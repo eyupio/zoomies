@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/eyupio/zoomies/internal/github"
@@ -508,6 +509,15 @@ func (c *Controller) reconcileKnownJobs(ctx context.Context, now time.Time) {
 			seen[j.ID] = true
 		}
 	}
+	// A queued job whose completion was missed keeps the idle runners of its
+	// pool waiting on it for as long, so the queued jobs of a pool with a
+	// runner idle for a while have a page of their own too.
+	for _, j := range c.idleQueuedJobs(ctx, now) {
+		if !seen[j.ID] {
+			jobs = append([]*store.Job{j}, jobs...)
+			seen[j.ID] = true
+		}
+	}
 	for _, j := range jobs {
 		if ctx.Err() != nil {
 			return
@@ -568,6 +578,54 @@ func (c *Controller) runningJobs(ctx context.Context, now time.Time) []*store.Jo
 	return jobs
 }
 
+// idleQueuedAfter is how long a runner may sit idle before the queued jobs of
+// its pool are checked against GitHub ahead of the rotation. A runner idle
+// beside queued work it could take is the sign that some of that work has
+// already finished on GitHub, and that its completion was missed here.
+const idleQueuedAfter = 10 * time.Minute
+
+// idleQueuedJobs is a rotating page of the queued jobs of every pool with a
+// runner idle for longer than idleQueuedAfter, oldest first, so the job that
+// has waited longest, and is the likeliest to be over, goes first.
+func (c *Controller) idleQueuedJobs(ctx context.Context, now time.Time) []*store.Job {
+	const batch = 10
+	runners, _, err := c.st.ListRunners(ctx, store.RunnerFilter{States: []store.RunnerState{store.RunnerIdle}}, store.Page{Limit: 1000})
+	if err != nil {
+		c.log.Warn("could not list idle runners to reconcile their pools' queue", "error", err)
+		return nil
+	}
+	pools := map[string]bool{}
+	for _, r := range runners {
+		if r.PoolID != "" && r.LastIdleAt != nil && now.Sub(*r.LastIdleAt) >= idleQueuedAfter {
+			pools[r.PoolID] = true
+		}
+	}
+	if len(pools) == 0 {
+		c.idleQueuedOffset.Store(0)
+		return nil
+	}
+	ids := make([]string, 0, len(pools))
+	for id := range pools {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	cutoff := now.Add(-2 * time.Minute)
+	offset := int(c.idleQueuedOffset.Load())
+	jobs, total, err := c.st.ListJobs(ctx, store.JobFilter{
+		States: []store.JobState{store.JobQueued}, PoolIDs: ids, Until: &cutoff,
+	}, store.Page{Limit: batch, Offset: offset, Sort: "queued_at"})
+	if err != nil {
+		c.log.Warn("could not list the queued jobs of idle pools to reconcile", "error", err)
+		return nil
+	}
+	next := offset + len(jobs)
+	if next >= total {
+		next = 0
+	}
+	c.idleQueuedOffset.Store(int64(next))
+	return jobs
+}
+
 // jobRecoveryLoop is the single owner of checking known unfinished jobs against
 // GitHub, and it runs whether or not the fallback poller is on.
 //
@@ -586,6 +644,7 @@ func (c *Controller) jobRecoveryLoop(ctx context.Context) {
 		if c.mayAct() {
 			c.reconcileKnownJobs(ctx, c.Now())
 			c.releaseRunnersOfCompletedJobs(ctx)
+			c.finishDrainsAfterJobs(ctx)
 			c.recoveries.Add(1)
 		}
 		if !c.awaitRecoveryTick(ctx, ticker, &interval) {

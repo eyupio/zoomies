@@ -2163,7 +2163,7 @@ export interface paths {
         put?: never;
         /**
          * Drain a runner
-         * @description Stop taking new jobs, finish the current one, then exit. The runner is given five minutes to finish and is then stopped, so draining a runner that is busy ends its job and GitHub marks it failed. That is refused with 409 unless `confirm=true` says the caller accepts it; a runner that is not busy has nothing to lose and drains without it.
+         * @description Stop taking new jobs, finish the current one, then exit. A busy reusable runner is taken off GitHub's assignment, so it is given no other job that asks for one of its pool's own labels, and is stopped as soon as its job ends, or with the job once `scheduler.drain_grace` (five minutes by default) has passed. Any other runner's job is given five minutes to finish and the runner is then stopped, so draining a runner that is busy can end its job, and GitHub marks it failed. That is refused with 409 unless `confirm=true` says the caller accepts it; a runner that is not busy has nothing to lose and drains without it.
          */
         post: operations["drainRunner"];
         delete?: never;
@@ -7973,7 +7973,7 @@ export interface components {
              */
             min_memory_mb?: number;
             /**
-             * @description For a `docker_mode: dind` pool whose size comes from the host: the percentage of one slot given to the Docker daemon, which does the building; the runner keeps the rest. One figure for CPU and memory alike; `daemon_cpu_share_percent` and `daemon_memory_share_percent` override it for their own resource. Zero is the even split every pool had before this was settable. Between 10 and 90 otherwise. It divides only a share the host chose -- a typed `cpus` or `memory_mb` is given to both containers in full -- and the host is charged one slot either way. A slot too small to give the thinner half what a runner needs is raised to it, which costs runners, or refused.
+             * @description For a `docker_mode: dind` pool whose size comes from the host: the percentage of one slot given to the Docker daemon, which does the building; the runner keeps the rest. One figure for CPU and memory alike; `daemon_cpu_share_percent` and `daemon_memory_share_percent` override it for their own resource. Zero is the even split every pool had before this was settable. Between 10 and 90 otherwise. It divides a share the host chose, and a typed `cpus` or `memory_mb` only with `pair_size`; without it a typed figure is given to both containers in full. A slot too small to give the thinner half what a runner needs is raised to it, which costs runners, or refused.
              * @example 70
              */
             daemon_share_percent?: number;
@@ -7987,6 +7987,8 @@ export interface components {
              * @example 35
              */
             daemon_memory_share_percent?: number;
+            /** @description For a `docker_mode: dind` pool that types `cpus` or `memory_mb`: the typed figure is the size of the runner and its Docker daemon together, divided between them by the daemon's share (`daemon_share_percent` and the two that override it, the even split when none is set) and charged to the host once. Off, each container is given the whole figure and the host is charged twice, which is what every pool had before this was settable. Each half has to keep a quarter of a core and 512 MB, and a typed size or minimum whose thinner half would not is refused. Refused on a pool that is not `dind` or that types no size. */
+            pair_size?: boolean;
         };
         /** @description Whether an automatically-sized Docker or Podman pool only observes, or may use, CPU left over after every live runner's guaranteed host share and one imminent start have been protected. Memory has a policy of its own (`MemoryBurstPolicy`), because a memory limit can be raised and never taken back. Existing pools default to off; new pools default to observe. */
         CPUBurstPolicy: {

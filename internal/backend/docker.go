@@ -726,20 +726,30 @@ func extraCABind(fl flavor, source string) string {
 // it may carry eight runners, not four because half of them brought a daemon.
 // The scheduler charges one share for the pair to match.
 //
+// A typed limit the pool says is the pair's (PairSize) is split by the daemon's
+// share like a slot, and the scheduler charges it once
+// (store.Resources.SplitsTypedCPU).
+//
 // Anything else -- a spec from a controller that says nothing about where its
 // limits came from -- is treated as typed, which is what such a spec has always
 // meant and leaves an older fleet exactly as it was.
 func pairLimits(spec Spec) (runner, daemon store.Resources) {
-	if spec.ResourcesSource != store.AllocationFromHost {
-		return spec.Resources, spec.Resources
+	shares := store.Resources{
+		CPUs: spec.Resources.CPUs, MemoryMB: spec.Resources.MemoryMB,
+		DaemonSharePercent: spec.DaemonSharePercent, DaemonCPUSharePercent: spec.DaemonCPUSharePercent, DaemonMemorySharePercent: spec.DaemonMemorySharePercent,
+		PairSize: spec.PairSize,
 	}
+	fromHost := spec.ResourcesSource == store.AllocationFromHost
+	// A field goes whole to both halves where the pool typed it, or where nothing
+	// came from the host, unless the pool says it is the pair's: only a slot the
+	// host decided, or a typed figure that is the pair's, is divided.
+	cpuWhole := (!fromHost || spec.CPUTyped) && !shares.SplitsTypedCPU()
+	memoryWhole := (!fromHost || spec.MemoryTyped) && !shares.SplitsTypedMemory()
 	runner, daemon = spec.Resources.SplitWithDaemonShares(spec.DaemonShares())
-	// A field the pool typed goes whole to both halves, as it does when nothing came
-	// from the host: only what the host decided is a slot to divide.
-	if spec.CPUTyped {
+	if cpuWhole {
 		runner.CPUs, daemon.CPUs = spec.Resources.CPUs, spec.Resources.CPUs
 	}
-	if spec.MemoryTyped {
+	if memoryWhole {
 		runner.MemoryMB, daemon.MemoryMB = spec.Resources.MemoryMB, spec.Resources.MemoryMB
 	}
 	return runner, daemon
@@ -779,8 +789,8 @@ func buildRunnerConfig(spec Spec, fl flavor, o containerOptions) ContainerCreate
 		// No TTY: a TTY merges stdout and stderr and mangles the log framing,
 		// and nothing is attached to the runner interactively.
 		Tty: false,
-		// The runner treats SIGINT as "finish the current job, then exit", which
-		// is exactly what a drain means.
+		// The runner answers SIGINT by cancelling the job it is running, if any,
+		// and exiting; the entrypoint passes it on (deploy/runner-entrypoint.sh).
 		StopSignal: "SIGINT",
 		HostConfig: &HostConfig{
 			LogConfig: runnerLogConfig(fl),
@@ -1785,6 +1795,21 @@ func (b *DockerBackend) applyPullPolicy(ctx context.Context, image string) (bool
 func (b *DockerBackend) PrewarmImage(ctx context.Context, image string, policy store.PullPolicy) (string, error) {
 	if policy == store.PullPinnedOnly && !isDigestImageReference(image) {
 		return "", fmt.Errorf("backend: pinned-only requires an image digest")
+	}
+	// A background preparation pulls a tag to catch it up with its registry
+	// (the controller's prewarmPullPolicy). An image the daemon built itself,
+	// which has no repository digest, has no registry to catch up with: the
+	// pull can only fail, and does every time, for a host whose runners start
+	// from that image without trouble. Such an image is already as current as
+	// it will be, so it is identified and left alone. Creates still apply the
+	// pool's own policy.
+	if policy == store.PullAlways {
+		if present, err := b.api.ImageInspect(ctx, image); err == nil && present {
+			if ref, digest, err := b.api.ImageIdentity(ctx, image); err == nil && digest != "" && !strings.Contains(ref, "@") {
+				b.noteImage(image, digest)
+				return digest, nil
+			}
+		}
 	}
 	_, digest, _, _, err := b.prepareImage(ctx, image, policy)
 	return digest, err
