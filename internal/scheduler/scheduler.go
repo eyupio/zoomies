@@ -1439,6 +1439,16 @@ func (hs *hostSet) startingAtOnce(n int) *hostSet {
 	return hs
 }
 
+// startingAtOnceReason is why a host under CPU pressure takes no other runner:
+// it is starting as many as scheduler.starts_under_pressure lets it, one unless
+// the operator raised it.
+func startingAtOnceReason(n int) string {
+	if n <= 1 {
+		return "starting one runner at a time while CPU is busy"
+	}
+	return fmt.Sprintf("starting %d runners at a time while CPU is busy", n)
+}
+
 // startsFull reports whether a host under CPU pressure already has as many
 // runners starting as it may have at once, so it takes no other until one of
 // them registers.
@@ -2018,7 +2028,7 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 	add(shortCPU, "short of CPU")
 	add(lowDisk, "low on disk ("+strings.Join(lowDiskHosts, ", ")+")")
 	add(held, "holding new starts while host pressure clears")
-	add(warming, "starting one runner at a time while CPU is busy")
+	add(warming, startingAtOnceReason(hs.startsUnderPressure))
 	add(throttled, "throttled after sustained pressure")
 	add(full, "at capacity")
 	// onlyFull is the fleet whose every host that could run the pool is out of

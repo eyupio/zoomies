@@ -154,6 +154,32 @@ func TestBusyCPUAllowsAsManyStartsAsTheSettingSays(t *testing.T) {
 	}
 }
 
+// A host that takes no other runner because it is starting as many as it may
+// says how many that is: "one at a time" on a host that may start two sent the
+// operator to a setting they had already changed.
+func TestAHostStartingAllItMayUnderPressureSaysHowMany(t *testing.T) {
+	p := limited("build", 1, 1024)
+	h := withUsage(sized("host_a", 8, 16, 32768, 100000), 90, 28000)
+	for _, tc := range []struct {
+		n    int
+		want string
+	}{
+		{1, "starting one runner at a time while CPU is busy"},
+		{2, "starting 2 runners at a time while CPU is busy"},
+	} {
+		t.Run(fmt.Sprintf("starts=%d", tc.n), func(t *testing.T) {
+			var starting []*store.Runner
+			for i := range tc.n {
+				starting = append(starting, testRunner(fmt.Sprintf("pending-%d", i), p, store.RunnerProvisioning, time.Second))
+			}
+			hs := newHostSet([]*store.Host{h}, []*store.Pool{p}, map[string][]*store.Runner{p.ID: starting}, now).startingAtOnce(tc.n)
+			if got := hs.why(p).what; !strings.Contains(got, tc.want) {
+				t.Fatalf("why = %q, want it to say %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // Decide reads the setting from the policy.
 func TestDecideStartsAsManyAsThePolicyAllowsUnderPressure(t *testing.T) {
 	for _, n := range []int{1, 2} {
