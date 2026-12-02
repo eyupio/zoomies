@@ -35,7 +35,7 @@ Everything under *Your fleet* below takes the same connection flags:
 | --- | --- | --- |
 | `--url` | | The controller's base URL. |
 | `--token` | | An API token. `zoomies tokens create` mints one. |
-| `--ca-file` | | A CA bundle, for a private certificate authority. |
+| `--ca-file` | | A CA bundle, for a private certificate authority. Also read from `ZOOMIES_CA_FILE`, then `ca_file` in `cli.yaml`. |
 | `--insecure` | `false` | Skip certificate verification. For a self-signed certificate you have decided to trust. |
 | `--timeout` | `30s` | |
 | `--output` | `table` | `table`, `json` or `yaml`. On commands that read something; a command that only acts has no output to shape. |
@@ -271,6 +271,12 @@ the rest; `0` is the even split. `--daemon-cpu-share` and `--daemon-memory-share
 it for one resource and override `--daemon-share` for it: a build is CPU in the
 daemon, so `--daemon-cpu-share 70 --daemon-memory-share 50` gives it the CPU while
 the runner keeps the memory. Naming one carries the other forward as it stands.
+`--pair-size` makes `--cpus` and `--memory-mb` the size of the runner and its daemon
+together, divided by the share and charged once: `--cpus 3 --pair-size
+--daemon-cpu-share 20` gives the runner 2.4 CPU and the daemon 0.6, where `--cpus 3`
+alone gives each 3 and is charged 6. Without it a typed figure keeps being given to
+both in full, whatever share is set. Each half has to keep a quarter of a core and
+512 MB, and a size whose thinner half would not is refused.
 
 `--min-cpus` and `--min-memory-mb` set the pool's smallest runner, per container: the
 least a runner is given on a host whose share is smaller, so the host holds fewer of

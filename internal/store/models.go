@@ -587,9 +587,9 @@ type Resources struct {
 	MinCPUs     float64 `json:"min_cpus,omitempty"`
 	MinMemoryMB int64   `json:"min_memory_mb,omitempty"`
 	// DaemonSharePercent is the part of a host-sized slot a docker-in-docker pool
-	// gives its daemon; the runner keeps the rest. Zero is the even split. It
-	// divides only a share the host chose (SplitWithDaemonShares): a limit typed
-	// above is given to both containers in full whatever this says.
+	// gives its daemon; the runner keeps the rest. Zero is the even split. A limit
+	// typed above is given to both containers in full unless PairSize says it is
+	// the pair's, which divides it the same way (SplitsTypedCPU, SplitsTypedMemory).
 	//
 	// It is one figure for both resources, which is what a pool that has not
 	// thought about it wants. The two below say it per resource, because the two
@@ -600,6 +600,14 @@ type Resources struct {
 	DaemonSharePercent       int `json:"daemon_share_percent,omitempty"`
 	DaemonCPUSharePercent    int `json:"daemon_cpu_share_percent,omitempty"`
 	DaemonMemorySharePercent int `json:"daemon_memory_share_percent,omitempty"`
+	// PairSize makes the typed CPUs and MemoryMB of a docker-in-docker pool the
+	// size of the runner and its daemon together: divided between the two by the
+	// daemon's share, even where none is said, and charged once. Without it a
+	// typed figure is given to each container in full and charged twice, which is
+	// what every pool had before, so a pool that has not asked keeps it: a share
+	// stored beside a typed size never divided it, and an upgrade must not start
+	// to.
+	PairSize bool `json:"pair_size,omitempty"`
 }
 
 const (
@@ -633,6 +641,19 @@ func (r Resources) DaemonCPUPercent() int {
 // DaemonMemoryPercent is the daemon's share of a split slot's memory.
 func (r Resources) DaemonMemoryPercent() int {
 	return daemonShare(r.DaemonMemorySharePercent, r.DaemonSharePercent)
+}
+
+// SplitsTypedCPU and SplitsTypedMemory report whether a typed figure is the size
+// of a docker-in-docker pair rather than of each container: the pool typed it and
+// said it is the pair's (PairSize). Such a figure is divided between the two by
+// the daemon's share and charged once, like a slot; any other typed figure is
+// given to both containers in full and charged twice.
+func (r Resources) SplitsTypedCPU() bool {
+	return r.PairSize && r.CPUs > 0
+}
+
+func (r Resources) SplitsTypedMemory() bool {
+	return r.PairSize && r.MemoryMB > 0
 }
 
 // pairFactor is how many times the smaller half a slot must hold at a share:
@@ -777,7 +798,9 @@ func (p MemoryBurstPolicy) Enforces() bool { return p.Mode == MemoryBurstAutomat
 // has to decide which half to starve.
 //
 // Limits an operator typed are not split: those say what the job may have, the
-// daemon is given the same, and scheduler.Reserve charges the host for both.
+// daemon is given the same, and scheduler.Reserve charges the host for both,
+// unless the pool says they are the pair's (PairSize), which makes the typed
+// figure one to divide here (SplitsTypedCPU, SplitsTypedMemory).
 func (r Resources) SplitWithDaemon() (runner, daemon Resources) {
 	return r.SplitWithDaemonShares(DefaultDaemonSharePercent, DefaultDaemonSharePercent)
 }
@@ -889,6 +912,26 @@ func (h *Host) Supports(feature string) bool {
 // pool may cap its cache's disk and still leave its size to the host.
 func (p *Pool) Automatic() bool {
 	return p.Resources.CPUs <= 0 && p.Resources.MemoryMB <= 0
+}
+
+// TypedCPUPerContainer and TypedMemoryPerContainer report whether a figure this
+// pool typed is given to each of a docker-in-docker pair's containers in full,
+// and so charged twice: a dind pool's typed figure the pool has not said is the
+// pair's (PairSize). A typed figure that is the pair's is split and charged once.
+func (p *Pool) TypedCPUPerContainer() bool {
+	return p.DockerMode == DockerDinD && p.Resources.CPUs > 0 && !p.Resources.SplitsTypedCPU()
+}
+
+func (p *Pool) TypedMemoryPerContainer() bool {
+	return p.DockerMode == DockerDinD && p.Resources.MemoryMB > 0 && !p.Resources.SplitsTypedMemory()
+}
+
+// CPUFromHost reports whether this pool leaves its runners' CPU to the host,
+// whatever it says about memory. A pool that types only its memory still has a
+// slot's share of the host's CPU as its guarantee, which is all CPU elasticity
+// needs to grow from; Automatic is the stricter question of both.
+func (p *Pool) CPUFromHost() bool {
+	return p.Resources.CPUs <= 0
 }
 
 type CacheScope string

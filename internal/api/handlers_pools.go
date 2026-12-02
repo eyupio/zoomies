@@ -814,6 +814,19 @@ func (s *Server) validatePool(ctx context.Context, p *store.Pool, existingID str
 			add(f.field, fmt.Sprintf("the daemon's share must be between %d and %d percent, or 0 for an even split; a container given less than a tenth of the slot is no limit in effect", store.MinDaemonSharePercent, store.MaxDaemonSharePercent))
 		}
 	}
+	// pair_size says what the typed size is, so it needs a pair to divide and a
+	// typed figure to be: without either it is a setting that looks like it does
+	// something and does not.
+	switch {
+	case !p.Resources.PairSize:
+	case p.DockerMode != store.DockerDinD:
+		add("resources.pair_size", "pair_size only means something for a pool with docker_mode dind, whose runner has a Docker daemon beside it to share the size with")
+	case p.Resources.CPUs <= 0 && p.Resources.MemoryMB <= 0:
+		add("resources.pair_size", "pair_size divides a typed size between the runner and its daemon, and this pool types none; set cpus or memory_mb, or turn pair_size off")
+	}
+	if p.DockerMode == store.DockerDinD {
+		validateTypedSplit(p, add)
+	}
 	if p.Resources.DiskGB < 0 {
 		add("resources.disk_gb", "a disk limit cannot be negative; use 0 for no limit")
 	}
@@ -834,8 +847,8 @@ func (s *Server) validatePool(ctx context.Context, p *store.Pool, existingID str
 	if p.SizeFromProfile && !p.Automatic() {
 		add("size_from_profile", "a pool that takes its size from its host cannot also state one; clear the CPU and memory limits, or turn off size_from_profile and keep the figures")
 	}
-	if p.CPUBurst.Observes() && !p.Automatic() {
-		add("cpu_burst.mode", "CPU elasticity currently requires automatic sizing, because the host share is its guaranteed base; clear the fixed CPU and memory size or turn elasticity off")
+	if p.CPUBurst.Observes() && !p.CPUFromHost() {
+		add("cpu_burst.mode", "CPU elasticity needs the host's CPU share as its guaranteed base, and this pool types its own cpus; clear cpus (a memory size can stay) or turn elasticity off")
 	}
 	if p.CPUBurst.Observes() && p.Backend != store.BackendDocker && p.Backend != store.BackendPodman {
 		add("cpu_burst.mode", "CPU elasticity needs the Docker or Podman backend, which can measure and move a live cgroup quota")
@@ -1614,11 +1627,54 @@ func validateMemoryBurst(p *store.Pool, add func(field, msg string)) {
 	}
 }
 
+// validateTypedSplit holds a typed size that pair_size makes a docker-in-docker
+// pair's, divided by the daemon's share, to what each half needs to be a runner. Such a figure is
+// the pair's, not each container's (store.Resources.SplitsTypedCPU), so the floor
+// a typed figure is held to above is not enough: 1 CPU with the daemon given 80%
+// leaves the runner 0.2 of a core. The pool's minimum is a pair's figure too, and
+// is held to the same line. A share out of range is refused on its own and not
+// judged again here.
+func validateTypedSplit(p *store.Pool, add func(field, msg string)) {
+	inRange := func(s int) bool { return s >= store.MinDaemonSharePercent && s <= store.MaxDaemonSharePercent }
+	cpuShare, memoryShare := p.Resources.DaemonCPUPercent(), p.Resources.DaemonMemoryPercent()
+	thinner := func(r store.Resources) (float64, int64) {
+		runner, daemon := r.SplitWithDaemonShares(cpuShare, memoryShare)
+		return min(runner.CPUs, daemon.CPUs), min(runner.MemoryMB, daemon.MemoryMB)
+	}
+	if p.Resources.SplitsTypedCPU() && inRange(cpuShare) {
+		half := min(cpuShare, 100-cpuShare)
+		if cpus, _ := thinner(store.Resources{CPUs: p.Resources.CPUs}); cpus+1e-9 < store.MinRunnerCPUs {
+			add("resources.cpus", fmt.Sprintf("with pair_size, %g cores is the size of the runner and its Docker daemon together, and the %d%% half of it is %g, under the quarter of a core a container needs; type at least %g, or give the daemon a share nearer even",
+				p.Resources.CPUs, half, cpus, store.MinRunnerCPUs*100/float64(half)))
+		}
+		if m := p.Resources.MinCPUs; m > 0 && m <= p.Resources.CPUs {
+			if cpus, _ := thinner(store.Resources{CPUs: m}); cpus+1e-9 < store.MinRunnerCPUs {
+				add("resources.min_cpus", fmt.Sprintf("with pair_size, the minimum (%g cores) is the runner and its Docker daemon together, and its %d%% half is %g, under the quarter of a core a container needs; raise it to at least %g",
+					m, half, cpus, store.MinRunnerCPUs*100/float64(half)))
+			}
+		}
+	}
+	if p.Resources.SplitsTypedMemory() && inRange(memoryShare) {
+		half := int64(min(memoryShare, 100-memoryShare))
+		least := (store.MinRunnerMemoryMB*100 + half - 1) / half
+		if _, mb := thinner(store.Resources{MemoryMB: p.Resources.MemoryMB}); mb < store.MinRunnerMemoryMB {
+			add("resources.memory_mb", fmt.Sprintf("with pair_size, %d MB is the size of the runner and its Docker daemon together, and the %d%% half of it is %d MB, under the 512 MB a container needs; type at least %d MB, or give the daemon a share nearer even",
+				p.Resources.MemoryMB, half, mb, least))
+		}
+		if m := p.Resources.MinMemoryMB; m > 0 && m <= p.Resources.MemoryMB {
+			if _, mb := thinner(store.Resources{MemoryMB: m}); mb < store.MinRunnerMemoryMB {
+				add("resources.min_memory_mb", fmt.Sprintf("with pair_size, the minimum (%d MB) is the runner and its Docker daemon together, and its %d%% half is %d MB, under the 512 MB a container needs; raise it to at least %d MB",
+					m, half, mb, least))
+			}
+		}
+	}
+}
+
 // typedFactor is how many containers a pool's typed memory limit is given to: two
 // for docker-in-docker, where the daemon is given the same limit, and one
-// otherwise.
+// otherwise, and a pair whose typed memory pair_size divides.
 func typedFactor(p *store.Pool) int {
-	if p.DockerMode == store.DockerDinD {
+	if p.TypedMemoryPerContainer() {
 		return 2
 	}
 	return 1

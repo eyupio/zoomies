@@ -1871,11 +1871,14 @@ func (s *Store) ListDeliveries(ctx context.Context, status string, limit int) ([
 	return out, rows.Err()
 }
 
-// CountFailedDeliveries returns how many deliveries failed since a cutoff.
-func (s *Store) CountFailedDeliveries(ctx context.Context, since time.Time) (int, error) {
+// CountDeliveriesWithStatus returns how many deliveries ended in a status
+// ('rejected' or 'error') since a cutoff. The two are told apart because they
+// point at different faults: a signature that did not verify, and a delivery
+// the controller could not finish.
+func (s *Store) CountDeliveriesWithStatus(ctx context.Context, status string, since time.Time) (int, error) {
 	var n int
 	err := s.read.QueryRowContext(ctx, `SELECT COUNT(*) FROM webhook_deliveries
-		WHERE status != 'accepted' AND received_at >= ?`, ms(since)).Scan(&n)
+		WHERE status = ? AND received_at >= ?`, status, ms(since)).Scan(&n)
 	return n, err
 }
 
@@ -1892,6 +1895,19 @@ func (s *Store) LastDeliveryAt(ctx context.Context) (time.Time, error) {
 // say -- is exactly the case the fallback poller exists for.
 func (s *Store) LastAcceptedDeliveryAt(ctx context.Context) (time.Time, error) {
 	return s.lastDeliveryAt(ctx, "accepted")
+}
+
+// LastLostDeliveryAt is when a delivery last reached this controller and was
+// not applied: refused, or failed part-way. A delivery that times out on its
+// way in ends as one of the two, so a recent one says deliveries are being
+// lost while others still arrive.
+func (s *Store) LastLostDeliveryAt(ctx context.Context) (time.Time, error) {
+	var v sql.NullInt64
+	err := s.read.QueryRowContext(ctx, `SELECT MAX(received_at) FROM webhook_deliveries WHERE status IN ('error', 'rejected')`).Scan(&v)
+	if err != nil || !v.Valid {
+		return time.Time{}, err
+	}
+	return at(v.Int64), nil
 }
 
 // InstallationsFreshSince returns the installations a webhook has verified for

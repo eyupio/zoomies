@@ -1104,7 +1104,7 @@ func cpuResourceView(r *store.Runner, p *store.Pool, h *store.Host) *CPUResource
 		return nil
 	}
 	guaranteed := r.AllocatedCPUs
-	if p.DockerMode == store.DockerDinD && (r.AllocationSource == store.AllocationFromPool ||
+	if p.DockerMode == store.DockerDinD && !p.Resources.SplitsTypedCPU() && (r.AllocationSource == store.AllocationFromPool ||
 		((r.AllocationSource == store.AllocationReduced || r.AllocationSource == store.AllocationHistory) && p.Resources.CPUs > 0)) {
 		// A fixed DinD allocation is per container and the host ledger charges
 		// both halves. An automatic allocation -- reduced or not -- is already
@@ -1520,6 +1520,9 @@ func PoolSizing(p *store.Pool) string {
 	if p.SizeFromProfile {
 		return SizingProfile
 	}
+	// Automatic, not CPUFromHost: a pool that types only its memory stays "fixed"
+	// here, because the editor turns "elastic" into an automatic draft and
+	// that sends no memory, so saving any other setting would drop the limit.
 	if p.Automatic() && p.CPUBurst.Enforces() {
 		return SizingElastic
 	}

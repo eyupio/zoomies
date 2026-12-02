@@ -242,6 +242,21 @@ func TestPoolValidationNamesTheField(t *testing.T) {
 			b["docker_mode"] = "dind"
 			b["resources"] = map[string]any{"daemon_share_percent": 97}
 		}, "resources.daemon_share_percent", "between 10 and 90"},
+		// pair_size says what a typed size is, so it needs a daemon to share it
+		// with and a typed size to be; and each half it makes has to be a
+		// runner's worth.
+		{"pair_size on a pool with no daemon", func(b map[string]any) {
+			b["docker_mode"] = "none"
+			b["resources"] = map[string]any{"cpus": 2, "pair_size": true}
+		}, "resources.pair_size", "docker_mode dind"},
+		{"pair_size with no typed size", func(b map[string]any) {
+			b["docker_mode"] = "dind"
+			b["resources"] = map[string]any{"pair_size": true}
+		}, "resources.pair_size", "types none"},
+		{"a pair size whose thinner half is under a quarter of a core", func(b map[string]any) {
+			b["docker_mode"] = "dind"
+			b["resources"] = map[string]any{"cpus": 1, "pair_size": true, "daemon_cpu_share_percent": 80}
+		}, "resources.cpus", "with pair_size"},
 		{"folders that take the whole memory limit", func(b map[string]any) {
 			b["resources"] = map[string]any{"cpus": 2, "memory_mb": 4096}
 			b["tmpfs"] = map[string]any{"work": map[string]any{"enabled": true, "size_mb": 4096}}

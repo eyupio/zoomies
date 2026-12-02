@@ -256,7 +256,7 @@ Flags:
   --cpus=0                   CPU limit per runner; 0 leaves the size to the host, which gives each runner one slot's share of its machine
   --daemon-cpu-share=0       the daemon's share of a slot's CPU, 10 to 90, where it differs from --daemon-share; a build is CPU in the daemon, so this is usually the one to raise
   --daemon-memory-share=0    the daemon's share of a slot's memory, 10 to 90, where it differs from --daemon-share; the runner holds the checkout and any in-memory work folder, so this is often the one to lower
-  --daemon-share=0           for a --docker-mode dind pool sized by its host: the percentage of one slot given to the Docker daemon, for CPU and memory alike, 10 to 90; 0 is an even split
+  --daemon-share=0           for a --docker-mode dind pool sized by its host, or with --pair-size: the percentage of one slot given to the Docker daemon, for CPU and memory alike, 10 to 90; 0 is an even split
   --dind-image               the docker-in-docker sidecar image (default: the host's agent.dind_image, else docker:27-dind)
   --disk-gb=0                disk limit per runner, in GiB
   --docker-mode=none         none, dind or host-socket (host-socket gives jobs root on the host)
@@ -286,6 +286,7 @@ Flags:
   --os                       the distribution these runners need: ubuntu, debian, fedora or rocky. It picks the runner image and restricts placement to hosts that match
   --os-version               the release, e.g. 24.04
   --output=table             table, json or yaml
+  --pair-size                for a --docker-mode dind pool: make --cpus and --memory-mb the size of the runner and its Docker daemon together, divided by the daemon's share and charged once, where otherwise each container is given the whole figure and the host is charged twice
   --pids-limit=0             the container's pids cgroup limit (0 is no limit)
   --priority=0               scheduling priority; higher-priority pools receive create slots first
   --provider-selector        only let providers that match rent machines for this pool, e.g. site=garage or kind=proxmox; name and kind need no label; empty means any provider
@@ -341,7 +342,7 @@ Flags:
   --cpus=0                   CPU limit per runner; 0 leaves the size to the host, which gives each runner one slot's share of its machine
   --daemon-cpu-share=0       the daemon's share of a slot's CPU, 10 to 90, where it differs from --daemon-share; a build is CPU in the daemon, so this is usually the one to raise
   --daemon-memory-share=0    the daemon's share of a slot's memory, 10 to 90, where it differs from --daemon-share; the runner holds the checkout and any in-memory work folder, so this is often the one to lower
-  --daemon-share=0           for a --docker-mode dind pool sized by its host: the percentage of one slot given to the Docker daemon, for CPU and memory alike, 10 to 90; 0 is an even split
+  --daemon-share=0           for a --docker-mode dind pool sized by its host, or with --pair-size: the percentage of one slot given to the Docker daemon, for CPU and memory alike, 10 to 90; 0 is an even split
   --dind-image               the docker-in-docker sidecar image (default: the host's agent.dind_image, else docker:27-dind)
   --disk-gb=0                disk limit per runner, in GiB
   --docker-mode=none         none, dind or host-socket (host-socket gives jobs root on the host)
@@ -370,6 +371,7 @@ Flags:
   --os                       the distribution these runners need: ubuntu, debian, fedora or rocky. It picks the runner image and restricts placement to hosts that match
   --os-version               the release, e.g. 24.04
   --output=table             table, json or yaml
+  --pair-size                for a --docker-mode dind pool: make --cpus and --memory-mb the size of the runner and its Docker daemon together, divided by the daemon's share and charged once, where otherwise each container is given the whole figure and the host is charged twice
   --pids-limit=0             the container's pids cgroup limit (0 is no limit)
   --priority=0               scheduling priority; higher-priority pools receive create slots first
   --provider-selector        only let providers that match rent machines for this pool, e.g. site=garage or kind=proxmox; name and kind need no label; empty means any provider

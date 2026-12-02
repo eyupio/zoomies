@@ -333,7 +333,10 @@ func (c *Controller) apply(ctx context.Context, snap scheduler.Snapshot, plan sc
 	// next pass, from a snapshot that has caught up.
 	withdrawals := 0
 	counts := make(map[string]*changes, len(plan.Pools))
-	for _, a := range plan.Actions {
+	// Pools admission turned away every create of this pass, and those it
+	// admitted one of: a pool is turned away only if it got none through.
+	deferredPools, admittedPools := map[string]bool{}, map[string]bool{}
+	for _, a := range turnedAwayFirst(plan.Actions, c.turnedAway) {
 		if ctx.Err() != nil {
 			return
 		}
@@ -360,11 +363,14 @@ func (c *Controller) apply(ctx context.Context, snap scheduler.Snapshot, plan sc
 				continue
 			}
 			if err := c.createRunner(ctx, pool, hosts[a.HostID], a, queuedSince[pool.ID]); err != nil {
-				if !errors.Is(err, errRegistrationDeferred) {
+				if errors.Is(err, errRegistrationDeferred) {
+					deferredPools[a.PoolID] = true
+				} else {
 					c.log.Error("could not create a runner", "pool", pool.Name, "host", a.HostID, "reason", a.Reason, "error", err)
 				}
 				continue
 			}
+			admittedPools[a.PoolID] = true
 			n.created++
 		case scheduler.ActionDrain:
 			if withdrawals >= maxWithdrawalsPerPass {
@@ -388,6 +394,17 @@ func (c *Controller) apply(ctx context.Context, snap scheduler.Snapshot, plan sc
 			}
 		}
 	}
+	// A pool admission turned away and let nothing through is served first on
+	// the next pass, the longest turned away first; a pool let through, or with
+	// nothing to create, starts again. Rebuilt every pass rather than kept, so a
+	// pool that stops wanting runners is forgotten.
+	turned := make(map[string]int, len(deferredPools))
+	for id := range deferredPools {
+		if !admittedPools[id] {
+			turned[id] = c.turnedAway[id] + 1
+		}
+	}
+	c.turnedAway = turned
 	// Every pool's observation goes in together, after the loop: the fleet's
 	// size would otherwise be the number of writes a pass makes, each taking the
 	// writer for a transaction of its own (a quarter of a quiet pass at a
@@ -637,6 +654,7 @@ func (c *Controller) finishCreateRunner(ctx context.Context, inst *store.Install
 		DaemonSharePercent:       pool.Resources.DaemonSharePercent,
 		DaemonCPUSharePercent:    pool.Resources.DaemonCPUSharePercent,
 		DaemonMemorySharePercent: pool.Resources.DaemonMemorySharePercent,
+		PairSize:                 pool.Resources.PairSize,
 		// An organisation installation's target is the organisation, which is
 		// no repository at all; a pool under one names its cache's repository
 		// itself, and that is the identity the runner should carry.

@@ -86,6 +86,14 @@ func (c *Controller) pollLoop(ctx context.Context) {
 	}
 }
 
+// lossyDiscoveryWindow is how recent a lost delivery makes the poller list the
+// queue of installations whose deliveries are otherwise arriving, and
+// lossyDiscoveryEvery how often it does so while that lasts.
+const (
+	lossyDiscoveryWindow = 5 * time.Minute
+	lossyDiscoveryEvery  = 2 * time.Minute
+)
+
 func (c *Controller) pollInterval() time.Duration {
 	if d := c.cfg().GitHub.PollInterval; d > 0 {
 		return d
@@ -128,6 +136,20 @@ func (c *Controller) discoverJobs(ctx context.Context) {
 		return
 	}
 
+	// Fresh deliveries say webhooks arrive, not that all of them do. When one
+	// was lost in the last few minutes (a delivery GitHub gave up on is
+	// recorded as refused or failed), the job it announced is known to nobody
+	// here, and a queued job nobody knows gets no runner until webhooks go
+	// quiet. So while deliveries are being lost the queue is listed for the
+	// fresh installations too, at most once every lossyDiscoveryEvery.
+	lossy := false
+	if lost, lostErr := c.st.LastLostDeliveryAt(ctx); lostErr == nil && !lost.IsZero() && now.Sub(lost) < lossyDiscoveryWindow {
+		if last := c.lossyDiscoveryAt.Load(); last == 0 || now.Sub(time.Unix(0, last)) >= lossyDiscoveryEvery {
+			lossy = true
+			c.lossyDiscoveryAt.Store(now.UnixNano())
+		}
+	}
+
 	insts, err := c.st.ListInstallations(ctx)
 	if err != nil {
 		c.log.Error("could not list installations to poll", "error", err)
@@ -150,7 +172,7 @@ func (c *Controller) discoverJobs(ctx context.Context) {
 		}
 		// Skip discovery for this installation when its deliveries are fresh.
 		// Known job reconciliation above remains independent of that signal.
-		if fresh[inst.ID] {
+		if fresh[inst.ID] && !lossy {
 			continue
 		}
 		client, err := c.clients.get(ctx, inst)
@@ -187,6 +209,9 @@ func (c *Controller) discoverJobs(ctx context.Context) {
 
 	if found > 0 {
 		c.log.Debug("polled GitHub for unfinished jobs", "found", found, "new_or_changed", changed)
+	}
+	if lossy {
+		c.log.Info("listed GitHub's queue while deliveries are being lost", "found", found, "new_or_changed", changed)
 	}
 	if changed > 0 {
 		c.Nudge()
@@ -469,6 +494,20 @@ func (c *Controller) reconcileKnownJobs(ctx context.Context, now time.Time) {
 		next = 0
 	}
 	c.jobPollOffset.Store(int64(next))
+	// The rotation reaches a job after total/batch ticks, hours with a deep
+	// queue, and a job in progress whose completion was missed keeps its
+	// runner busy for all that time. Those jobs get a page of their own, ahead
+	// of the rotation's.
+	seen := make(map[string]bool, len(jobs))
+	for _, j := range jobs {
+		seen[j.ID] = true
+	}
+	for _, j := range c.runningJobs(ctx, now) {
+		if !seen[j.ID] {
+			jobs = append([]*store.Job{j}, jobs...)
+			seen[j.ID] = true
+		}
+	}
 	for _, j := range jobs {
 		if ctx.Err() != nil {
 			return
@@ -502,6 +541,31 @@ func (c *Controller) reconcileKnownJobs(ctx context.Context, now time.Time) {
 			c.log.Warn("could not update reconciled workflow job", "job", j.ID, "error", err)
 		}
 	}
+}
+
+// runningJobs is a rotating page of the jobs in progress. A job whose
+// completion was missed keeps its runner busy here: a reusable runner is then
+// never drained, for its idle timeout or its maximum lifetime, and its slot
+// counts as taken. There are never more jobs in progress than runners, so a
+// small page of their own reaches each within minutes, however deep the queue
+// the main rotation has to cross.
+func (c *Controller) runningJobs(ctx context.Context, now time.Time) []*store.Job {
+	const batch = 5
+	cutoff := now.Add(-2 * time.Minute)
+	offset := int(c.runningOffset.Load())
+	jobs, total, err := c.st.ListJobs(ctx, store.JobFilter{
+		States: []store.JobState{store.JobInProgress}, Until: &cutoff,
+	}, store.Page{Limit: batch, Offset: offset})
+	if err != nil {
+		c.log.Warn("could not list jobs in progress to reconcile", "error", err)
+		return nil
+	}
+	next := offset + len(jobs)
+	if next >= total {
+		next = 0
+	}
+	c.runningOffset.Store(int64(next))
+	return jobs
 }
 
 // jobRecoveryLoop is the single owner of checking known unfinished jobs against

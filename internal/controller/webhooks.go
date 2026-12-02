@@ -121,6 +121,17 @@ func (c *Controller) HandleWebhook(w http.ResponseWriter, r *http.Request) {
 	owners := c.newDeliveryOwner()
 	inst, note, err := c.verifyDelivery(ctx, body, signature, env.Repo, owners)
 	if err != nil {
+		if errors.Is(err, errCouldNotVerify) {
+			// The signature was never checked, so this is not a refusal: the
+			// request was usually gone already (GitHub gives up after ten
+			// seconds) and the controller or the path to it was too slow. It is
+			// a failure, recorded as one, so the problem it raises does not send
+			// an operator to a webhook secret that is right.
+			c.recordDelivery(ctx, d, "error", err.Error())
+			c.log.Warn("could not verify a webhook delivery", "delivery", d.DeliveryID, "event", event, "repo", env.Repo, "reason", err)
+			http.Error(w, "the delivery could not be checked just now; redeliver it", http.StatusServiceUnavailable)
+			return
+		}
 		c.rejectDelivery(ctx, w, r, d, event, env.Repo, err)
 		return
 	}
@@ -264,6 +275,11 @@ func (c *Controller) rejectDelivery(ctx context.Context, w http.ResponseWriter, 
 	http.Error(w, "the delivery signature could not be verified", http.StatusUnauthorized)
 }
 
+// errCouldNotVerify marks a delivery whose signature was never checked because
+// the controller could not read what it checks it against. It is the
+// controller's own failure, not a verdict on the delivery.
+var errCouldNotVerify = errors.New("could not read the configured installations to verify this delivery")
+
 // verifyDelivery finds the secret this delivery should have been signed with
 // and checks the signature in constant time (github.ValidateSignature uses
 // hmac.Equal).
@@ -315,7 +331,7 @@ func (c *Controller) verifyDelivery(ctx context.Context, body []byte, signature,
 
 	insts, err := c.st.ListInstallations(ctx)
 	if err != nil {
-		return nil, "", fmt.Errorf("could not read the configured installations to verify this delivery: %w", err)
+		return nil, "", fmt.Errorf("%w: %w", errCouldNotVerify, err)
 	}
 	tried := 0
 	for _, inst := range insts {
