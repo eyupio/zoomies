@@ -98,6 +98,13 @@ export interface PoolDraft {
    */
   daemon_cpu_share: string;
   daemon_memory_share: string;
+  /**
+   * Whether a fixed size is the docker-in-docker pair's, divided between the
+   * runner and the sidecar by the shares above, rather than given to each in
+   * full. Set through the API or `zoomies pools` for now; the editor has no
+   * control for it, and carries it so that saving a pool does not drop it.
+   */
+  pair_size: boolean;
   /** Whether the division has been chosen, so a recommended one is only ever the start. */
   split_chosen: boolean;
   disk_gb: string;
@@ -194,6 +201,7 @@ export function emptyDraft(): PoolDraft {
     min_memory_mb: '',
     daemon_cpu_share: '',
     daemon_memory_share: '',
+    pair_size: false,
     split_chosen: false,
     disk_gb: '',
     provision_timeout: '',
@@ -274,6 +282,7 @@ export function draftFromPool(pool: Pool): PoolDraft {
     daemon_memory_share: fromNumber(
       resources.daemon_memory_share_percent ?? resources.daemon_share_percent,
     ),
+    pair_size: resources.pair_size === true,
     split_chosen: true,
     disk_gb: fromNumber(resources.disk_gb),
     provision_timeout: pool.runner_settings?.provision_timeout ?? '',
@@ -396,10 +405,13 @@ export function toPoolBody(draft: PoolDraft, options: { complete?: boolean } = {
   const minMemory = toInteger(draft.min_memory_mb);
   if (minCpus !== undefined && minCpus > 0) resources.min_cpus = minCpus;
   if (minMemory !== undefined && minMemory > 0) resources.min_memory_mb = minMemory;
-  // How a host-sized slot is divided between the runner and its Docker
-  // sidecar. It means nothing for a fixed size (both containers get the whole
-  // figure), so it is not sent there, and empty is the even split.
-  if (draft.backend === 'docker' && draft.docker_mode === 'dind' && !fixed) {
+  // How a slot is divided between the runner and its Docker sidecar: a
+  // host-sized one, or a fixed size that is the pair's (pair_size). A fixed
+  // size that is not gives both containers the whole figure, so the shares
+  // mean nothing there and are not sent. Empty is the even split.
+  const pairSize = hasSidecar && fixed && draft.pair_size;
+  if (pairSize) resources.pair_size = true;
+  if (hasSidecar && (!fixed || pairSize)) {
     // Each share is sent on its own, and an even one is left out: absent is the
     // even split, so the stored pool stays as small as what was said.
     const cpuShare = toInteger(draft.daemon_cpu_share);

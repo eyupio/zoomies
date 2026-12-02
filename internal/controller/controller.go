@@ -356,6 +356,10 @@ type Controller struct {
 	// is whether this is happening now, not whether it once did.
 	deferredMints map[string]int
 	deferredSince map[string]time.Time
+	// turnedAway is, per pool, how many passes in a row admission turned away
+	// every create it had and admitted none, so the next pass serves it first
+	// (turnedAwayFirst). Only apply reads or writes it, under reconcileMu.
+	turnedAway map[string]int
 
 	mu sync.Mutex
 	// lastPlan is the most recent scheduler decision, kept so that Problems

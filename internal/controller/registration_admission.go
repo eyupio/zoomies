@@ -3,8 +3,11 @@ package controller
 import (
 	"errors"
 	"fmt"
-	"github.com/eyupio/zoomies/internal/github"
+	"slices"
 	"time"
+
+	"github.com/eyupio/zoomies/internal/github"
+	"github.com/eyupio/zoomies/internal/scheduler"
 )
 
 var errRegistrationHeld = fmt.Errorf("installation rate-limit hold: %w", github.ErrRateLimited)
@@ -95,4 +98,49 @@ func (c *Controller) deferredMintsNow() (map[string]int, map[string]time.Time) {
 		}
 	}
 	return out, since
+}
+
+// turnedAwayFirst puts the creates of pools that admission turned away on the
+// last passes ahead of the other creates, the pool turned away longest first,
+// and leaves everything else where the scheduler put it. Only creates move, and
+// only among the places creates held, so a drain keeps its place.
+//
+// The scheduler plans a lower tier's fairness share ahead of the higher tier's
+// creates so that admission cutting a plan short cannot cut the share out. With
+// scheduler.registration_concurrency at its default of one, admission admits one
+// create a pass, and while the lower tier has a backlog its share is planned
+// first on every pass: it took every admission and the higher tier got none. A
+// pool that was turned away is served first on the next pass, so pools take
+// turns whenever admission is what limits them, and nothing changes when it is not.
+func turnedAwayFirst(actions []scheduler.Action, turnedAway map[string]int) []scheduler.Action {
+	if len(turnedAway) == 0 {
+		return actions
+	}
+	var slots []int
+	var turned, others []scheduler.Action
+	for i, a := range actions {
+		if a.Kind != scheduler.ActionCreate {
+			continue
+		}
+		slots = append(slots, i)
+		if turnedAway[a.PoolID] > 0 {
+			turned = append(turned, a)
+		} else {
+			others = append(others, a)
+		}
+	}
+	// Only when nothing was turned away is there nothing to order. When every
+	// pool was, the ages still decide: admission can still be held by the last
+	// pass's request, which turns everyone away, and keeping the scheduler's
+	// order then lets the first pool take every admission once it is free.
+	if len(turned) == 0 {
+		return actions
+	}
+	// Stable, so pools turned away equally often keep the scheduler's order.
+	slices.SortStableFunc(turned, func(a, b scheduler.Action) int { return turnedAway[b.PoolID] - turnedAway[a.PoolID] })
+	out := slices.Clone(actions)
+	for n, a := range slices.Concat(turned, others) {
+		out[slots[n]] = a
+	}
+	return out
 }

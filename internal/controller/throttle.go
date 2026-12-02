@@ -224,8 +224,9 @@ func (c *Controller) limitedContainerCPUs(ctx context.Context, h *store.Host) []
 			pools[r.PoolID] = p
 		}
 		perHalf := r.AllocatedCPUs
-		if p != nil && p.DockerMode == store.DockerDinD && !typedAllocation(r, p.Resources.CPUs > 0) {
-			// One slot split between the runner and its daemon.
+		if p != nil && p.DockerMode == store.DockerDinD && (!typedAllocation(r, p.Resources.CPUs > 0) || p.Resources.SplitsTypedCPU()) {
+			// One slot split between the runner and its daemon, or a typed size
+			// the pool made the pair's.
 			perHalf /= 2
 		}
 		out = append(out, perHalf)

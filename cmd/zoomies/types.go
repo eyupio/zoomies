@@ -151,10 +151,14 @@ type poolResources struct {
 	MinCPUs     float64 `json:"min_cpus"`
 	MinMemoryMB int64   `json:"min_memory_mb"`
 	// DaemonSharePercent is how much of a host-sized slot a Docker-in-Docker pool
-	// gives its daemon; zero is the even split.
+	// gives its daemon; zero is the even split. With PairSize it divides a typed
+	// size between the pair too.
 	DaemonSharePercent       int `json:"daemon_share_percent"`
 	DaemonCPUSharePercent    int `json:"daemon_cpu_share_percent"`
 	DaemonMemorySharePercent int `json:"daemon_memory_share_percent"`
+	// PairSize makes the typed CPUs and memory the size of the runner and its
+	// daemon together.
+	PairSize bool `json:"pair_size"`
 }
 
 // platformItem is the machine a pool needs, or the machine a host is.
