@@ -295,10 +295,15 @@ type Spec struct {
 	// daemon is given; zero is the even split. The CPU and memory figures say it
 	// per resource and, where set, override it for that resource. See
 	// store.Resources.
-	DaemonSharePercent       int               `json:"daemon_share_percent,omitempty"`
-	DaemonCPUSharePercent    int               `json:"daemon_cpu_share_percent,omitempty"`
-	DaemonMemorySharePercent int               `json:"daemon_memory_share_percent,omitempty"`
-	Cache                    store.CacheConfig `json:"cache"`
+	DaemonSharePercent       int `json:"daemon_share_percent,omitempty"`
+	DaemonCPUSharePercent    int `json:"daemon_cpu_share_percent,omitempty"`
+	DaemonMemorySharePercent int `json:"daemon_memory_share_percent,omitempty"`
+	// PairSize says the typed CPUs and memory are the size of the runner and its
+	// daemon together, divided by the shares above rather than given whole to
+	// both (pairLimits). An agent that predates it gives both halves the whole
+	// figure, as it always has.
+	PairSize bool              `json:"pair_size,omitempty"`
+	Cache    store.CacheConfig `json:"cache"`
 	// Tmpfs keeps the runner's work folder and /tmp in memory. A container
 	// backend mounts them; an agent that predates the field ignores it and the
 	// runner simply uses disk, which is why the controller warns about a pool
