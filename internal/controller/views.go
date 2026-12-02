@@ -232,6 +232,10 @@ type HostView struct {
 	ReservedCPUs     float64 `json:"reserved_cpus,omitempty"`
 	ReservedMemoryMB int64   `json:"reserved_memory_mb,omitempty"`
 	ReservedKnown    bool    `json:"reserved_known"`
+	// StartsUnderPressure is how many runners this host may have starting at
+	// once while its CPU is under pressure (scheduler.starts_under_pressure), so
+	// a page that explains the rule says the figure the scheduler uses.
+	StartsUnderPressure int `json:"starts_under_pressure"`
 	// ResourcesKnown is whether this host has reported what machine it is at
 	// all. An agent too old to say is placed by slots alone, which is what
 	// keeps an upgrade from emptying a fleet -- and the page has to say so,
@@ -401,6 +405,7 @@ func (c *Controller) HostView(h *store.Host) HostView {
 	out.AllocatableMemoryMB = alloc.MemoryMB
 	out.AllocatableDiskMB = alloc.DiskMB
 	out.ResourcesKnown = alloc.CPUsKnown || alloc.MemoryKnown || alloc.DiskKnown
+	out.StartsUnderPressure = max(c.cfg().Scheduler.StartsUnderPressure, 1)
 	if res, ok := c.reservedOn(h.ID); ok {
 		out.ReservedCPUs = res.CPUs
 		out.ReservedMemoryMB = res.MemoryMB

@@ -404,11 +404,22 @@ export function hostTone(index: number): string {
 
 /**
  * The share of the machine above which the scheduler treats a host as under
- * pressure: from 85% it places one runner at a time there, and a throttled
+ * pressure: from 85% it places one runner at a time there (or as many as
+ * scheduler.starts_under_pressure says, startsAtOnce), and a throttled
  * host does not climb back down while it stays above it. Every figure on the
  * map is a share of the machine, so the same band is drawn for all of them.
  */
 export const PRESSURE = 85;
+
+/**
+ * How many runners the scheduler starts at once on a host under pressure, in
+ * words: one by default, and the figure the host's response carries where the
+ * operator raised scheduler.starts_under_pressure.
+ */
+export function startsAtOnce(host: { starts_under_pressure?: number } | undefined): string {
+  const n = Math.max(host?.starts_under_pressure ?? 1, 1);
+  return n === 1 ? 'one runner at a time' : `up to ${n} runners at a time`;
+}
 
 /** One host's line for one metric, as the chart receives it. */
 export interface HostLine {

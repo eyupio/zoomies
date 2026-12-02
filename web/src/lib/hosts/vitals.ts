@@ -13,7 +13,7 @@
  */
 import type { Host, HostSample, Problem } from '$lib/api/types';
 import { NO_VALUE, formatMegabytes, formatNumber } from '$lib/format';
-import { PRESSURE, liveSample, metricValue } from '$lib/insights/hostSeries';
+import { PRESSURE, liveSample, metricValue, startsAtOnce } from '$lib/insights/hostSeries';
 import { throttled } from '$lib/status';
 import { DISK_LOW_FLOOR_MB, DISK_LOW_PERCENT, diskIsLow } from './health-card';
 
@@ -192,8 +192,8 @@ function noteOf(key: VitalKey, host: Host, sample: HostSample, tight: boolean): 
       const lent = lentOf(host);
       if (tight)
         return lent > 0
-          ? `From ${PRESSURE}% of the CPU not lent to runners the scheduler places one runner at a time here.`
-          : `From ${PRESSURE}% the scheduler places one runner at a time here.`;
+          ? `From ${PRESSURE}% of the CPU not lent to runners the scheduler places ${startsAtOnce(host)} here.`
+          : `From ${PRESSURE}% the scheduler places ${startsAtOnce(host)} here.`;
       // Busy, but only because runners were lent CPU. A bar at 92% that is not
       // amber would otherwise look like a mistake, and the capacity map beside
       // it still draws the raw figure.

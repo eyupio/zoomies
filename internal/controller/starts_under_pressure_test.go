@@ -32,3 +32,17 @@ func TestTheHeartbeatCarriesTheStartsAtOnce(t *testing.T) {
 		t.Fatalf("scheduler policy starts under pressure = %d, want 2", got)
 	}
 }
+
+// A host's response carries the figure, so the pages that explain the pressure
+// rule say what the scheduler does rather than "one at a time".
+func TestAHostsResponseSaysHowManyItMayStartUnderPressure(t *testing.T) {
+	h := newHarness(t)
+	host := h.host("vm-1")
+	if got := h.c.HostView(host).StartsUnderPressure; got != 1 {
+		t.Fatalf("starts under pressure by default = %d, want 1", got)
+	}
+	h.c.UpdateConfig(func(cfg *config.Config) { cfg.Scheduler.StartsUnderPressure = 3 })
+	if got := h.c.HostView(host).StartsUnderPressure; got != 3 {
+		t.Fatalf("starts under pressure after the setting changed = %d, want 3", got)
+	}
+}
