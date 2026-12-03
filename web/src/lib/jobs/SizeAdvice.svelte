@@ -194,7 +194,9 @@
             ? `, and only for a job with at least ${minRuns} measured runs`
             : ''}. Writing the class label in <span class="mono">runs-on</span> is what turns
           routing from a best effort into a guarantee.
-          <a href={AUTO_POOLS_URL} target="_blank" rel="noopener noreferrer">How it works</a>
+          <a href={AUTO_POOLS_URL} target="_blank" rel="noopener noreferrer"
+            >How it works<span class="sr-only"> (opens in a new tab)</span></a
+          >
         </p>
 
         {#if advice.length === 0}
