@@ -59,14 +59,6 @@ updates:
       # that; the minor and patch updates still arrive.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-      # Svelte 5.58.1 and later put custom-renderer support into the core client
-      # runtime, behind runtime variables the bundler cannot strip, so the
-      # public status page grows about 4 KB gzipped and the UI build fails its
-      # 30 KB budget (#1610). 5.58.0 is the last release under it. Take a later
-      # one when the runtime shrinks again, or when the budget is raised on
-      # purpose, and remove this entry then.
-      - dependency-name: svelte
-        versions: [">5.58.0"]
       # prettier-plugin-svelte 4.2.0 lays out whitespace-sensitive tags
       # differently, so `prettier --check` fails on 173 Svelte files. Take it
       # together with a reformat of those files, in a change of its own.

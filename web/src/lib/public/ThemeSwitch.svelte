@@ -14,13 +14,10 @@
   with no account on a phone, and the tooltip is most of that on its own.
 -->
 <script lang="ts">
-  import { Monitor, Moon, Sun } from '@lucide/svelte';
-  import type { LucideIcon } from '@lucide/svelte';
   import { THEME_OPTIONS, theme, type ThemeChoice } from '$lib/state/theme.svelte';
 
   /** Light first, then dark, then the system: the order people read a sun and a moon in. */
   const ORDER: readonly ThemeChoice[] = ['light', 'dark', 'system'];
-  const ICONS: Record<ThemeChoice, LucideIcon> = { light: Sun, dark: Moon, system: Monitor };
   const options = ORDER.map((value) => THEME_OPTIONS.find((option) => option.value === value)!);
 
   interface Props {
@@ -39,7 +36,6 @@
 
 <div class="switch" role="group" aria-label="Appearance">
   {#each options as option (option.value)}
-    {@const Icon = ICONS[option.value]}
     <button
       type="button"
       aria-pressed={current === option.value}
@@ -47,7 +43,39 @@
       title={option.name}
       onclick={() => choose(option.value)}
     >
-      <Icon size={16} aria-hidden="true" />
+      <!-- Drawn inline rather than via @lucide/svelte so /status stays out of
+           Lucide's dynamic <svelte:element> and attribute-spread runtime. -->
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        {#if option.value === 'light'}
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2" />
+          <path d="M12 20v2" />
+          <path d="m4.93 4.93 1.41 1.41" />
+          <path d="m17.66 17.66 1.41 1.41" />
+          <path d="M2 12h2" />
+          <path d="M20 12h2" />
+          <path d="m6.34 17.66-1.41 1.41" />
+          <path d="m19.07 4.93-1.41 1.41" />
+        {:else if option.value === 'dark'}
+          <path
+            d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+          />
+        {:else}
+          <rect width="20" height="14" x="2" y="3" rx="2" />
+          <line x1="8" x2="16" y1="21" y2="21" />
+          <line x1="12" x2="12" y1="17" y2="21" />
+        {/if}
+      </svg>
     </button>
   {/each}
 </div>
