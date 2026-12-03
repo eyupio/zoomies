@@ -13,7 +13,6 @@
   all leave the product, so each opens a new tab and says so.
 -->
 <script lang="ts">
-  import { Globe } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
   import LogoArt from '$lib/components/LogoArt.svelte';
   import GithubMark from '$lib/icons/GithubMark.svelte';
@@ -53,7 +52,23 @@
     </p>
     <nav class="links" aria-label="About Zoomies">
       <a href={SITE_URL} target="_blank" rel="noopener noreferrer">
-        <Globe size={15} aria-hidden="true" />
+        <!-- Drawn inline rather than via @lucide/svelte so /status stays out of
+             Lucide's dynamic <svelte:element> and attribute-spread runtime. -->
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+          <path d="M2 12h20" />
+        </svg>
         {SITE_HOST}<span class="sr-only"> (opens in a new tab)</span>
       </a>
       <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
