@@ -957,9 +957,19 @@ type Scheduler struct {
 	// left on it, so a stop lost to a controller restart stops holding a host
 	// slot for ever. A runner still finishing a job is never touched by it.
 	DrainTimeout time.Duration `yaml:"drain_timeout"`
+	// DrainGrace is how long a busy reusable runner that is drained is left to
+	// finish its job, taking no other, before it is stopped with the job still
+	// running. Zero waits for the job however long it takes.
+	DrainGrace time.Duration `yaml:"drain_grace"`
 	// MaxCreatesPerTick caps how many runners may be created in one pass, so a
 	// thundering herd of queued jobs cannot exhaust a host in one go.
 	MaxCreatesPerTick int `yaml:"max_creates_per_tick"`
+	// StartsUnderPressure is how many runners a host under CPU pressure may
+	// have starting at once, and how many docker-in-docker runners its agent
+	// initialises at once. One keeps a saturated host from initialising several
+	// daemons together; more shortens the wait for a turn on a host that can
+	// carry it.
+	StartsUnderPressure int `yaml:"starts_under_pressure"`
 	// RegistrationConcurrency bounds outstanding credential requests per installation.
 	RegistrationConcurrency int `yaml:"registration_concurrency"`
 	// DefaultRunnerLimits gives a runner whose pool sets no CPU or memory
@@ -1363,11 +1373,15 @@ func Default() *Config {
 			// The genuinely broken create does not wait for this: the agent
 			// reports the failure and the row fails on the report. This is the
 			// backstop for the create that is never reported at all.
-			ProvisionTimeout:        20 * time.Minute,
-			DrainTimeout:            15 * time.Minute,
+			ProvisionTimeout: 20 * time.Minute,
+			DrainTimeout:     15 * time.Minute,
+			// The five minutes every drain gave a running job before this was
+			// a setting.
+			DrainGrace:              5 * time.Minute,
 			MaxCreatesPerTick:       10,
 			DefaultRunnerLimits:     true,
 			RegistrationConcurrency: 1,
+			StartsUnderPressure:     1,
 			PlacementMode:           "headroom",
 			HostOrder:               "headroom",
 			HistorySizing:           "shadow",

@@ -130,6 +130,20 @@ test('a busy CPU that is mostly lent says why it is not amber', () => {
   assert.match(pressed.summary, /not lent/, 'the line it passed leaves lent CPU out');
 });
 
+test('a host under pressure says how many runners the scheduler starts at once there', () => {
+  // scheduler.starts_under_pressure is the figure; a card that kept saying "one
+  // at a time" with it raised sent the operator to a setting already changed.
+  const raised = vital(
+    hostVitals(
+      host({ starts_under_pressure: 2, usage: { cpu_percent: 92, memory_available_mb: 9830 } }),
+      NOW,
+    ),
+    'cpu',
+  );
+  assert.match(raised.summary, /up to 2 runners at a time/);
+  assert.doesNotMatch(raised.summary, /one runner at a time/);
+});
+
 test('memory is tight at the host reserve the scheduler holds starts at, not at 85% used', () => {
   // The scheduler has no pressure line for memory. It holds new starts when
   // available memory is at or below the host's reserve (HostAdmissionReason),

@@ -80,6 +80,9 @@ func (d *demoClient) ListRunners(context.Context) ([]github.Runner, error) { ret
 // already true.
 func (d *demoClient) DeleteRunner(context.Context, int64) error { return nil }
 
+// RemoveRunnerLabels succeeds for the same reason: a demo runner takes no job.
+func (d *demoClient) RemoveRunnerLabels(context.Context, int64) error { return nil }
+
 func (d *demoClient) ListRunnerGroups(context.Context) ([]github.RunnerGroup, error) {
 	return []github.RunnerGroup{{ID: 1, Name: "Default"}}, nil
 }

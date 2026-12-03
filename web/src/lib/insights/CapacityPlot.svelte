@@ -14,7 +14,8 @@
   line, so the chart can be read from its right-hand edge alone, and where
   two lines end together the labels are pushed apart with a leader back to
   the line. The band from 85% is the share of the machine at which the
-  scheduler starts placing one runner at a time: pressure the operator can
+  scheduler starts placing one runner at a time (or as many as
+  scheduler.starts_under_pressure says): pressure the operator can
   see coming rather than a threshold they have to know.
 
   The lines are revealed left to right when the window changes, and that is

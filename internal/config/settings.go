@@ -645,8 +645,16 @@ var registry = buildRegistry([]Setting{
 		Summary: "Fail a runner that has been draining this long with no job left on it. A runner still finishing a job is never touched by it.",
 	},
 	{
+		Key: "scheduler.drain_grace", Label: "Drain grace", Env: "ZOOMIES_DRAIN_GRACE", Kind: KindDuration, Scope: ScopeInstance, Live: true,
+		Summary: "How long a busy reusable runner that is drained is given to finish its job, taking no other meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes.",
+	},
+	{
 		Key: "scheduler.max_creates_per_tick", Label: "Runners created per pass", Env: "ZOOMIES_MAX_CREATES_PER_TICK", Kind: KindInt, Scope: ScopeInstance, Live: true,
 		Summary: "How many runners may be created in one pass, so a thundering herd of queued jobs cannot exhaust a host in one go.",
+	},
+	{
+		Key: "scheduler.starts_under_pressure", Label: "Starts at once under CPU pressure", Env: "ZOOMIES_STARTS_UNDER_PRESSURE", Kind: KindInt, Scope: ScopeInstance, Live: true,
+		Summary: "How many runners a host under CPU pressure may have starting at once, and how many docker-in-docker runners its agent initialises at once (1–8). Default 1.",
 	},
 	{
 		Key: "scheduler.placement_mode", Label: "Host placement policy", Env: "ZOOMIES_PLACEMENT_MODE", Kind: KindEnum, Scope: ScopeInstance, Live: true,

@@ -1678,6 +1678,11 @@ type Runner struct {
 	// drain timeout is counted from. Created-at is the wrong one: a runner that
 	// worked all day before being drained is not overdue the moment it drains.
 	DrainingSince *time.Time `json:"draining_since,omitempty"`
+	// DrainAfterJob says this draining runner was busy when it was drained and
+	// is waiting for that job to end: GitHub assigns it no other, and its
+	// registration is withdrawn and its container stopped once the job is over,
+	// instead of at the start of the drain.
+	DrainAfterJob bool       `json:"drain_after_job,omitempty"`
 	StartedAt     *time.Time `json:"started_at,omitempty"`
 	// LastIdleAt is when the runner most recently became idle; the scale-down
 	// path measures the idle timeout from here.

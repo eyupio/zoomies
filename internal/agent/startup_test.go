@@ -330,3 +330,89 @@ func TestStaggeredPrewarmDoesNotHoldForegroundAndCancels(t *testing.T) {
 		}
 	})
 }
+
+// The controller tells the agent how many docker-in-docker runners it may
+// initialise at once (scheduler.starts_under_pressure). With two, a second
+// DinD start goes ahead beside the first, and a third waits for one of them.
+func TestTheDinDLaneStartsAsManyAtOnceAsTheControllerSays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, tr, b := startupAgent(t)
+		a.dindStartup.setWidth(2)
+		ctx := context.Background()
+		for _, id := range []string{"first", "second", "third"} {
+			a.dispatch(ctx, dindCreateTask("dind-"+id, "run-dind-"+id))
+			synctest.Wait()
+		}
+		entered := map[string]bool{}
+		for range 2 {
+			select {
+			case id := <-b.entered:
+				entered[id] = true
+			default:
+			}
+		}
+		if !entered["run-dind-first"] || !entered["run-dind-second"] {
+			t.Fatalf("started at once: %v, want the first two", entered)
+		}
+		startupBlocked(t, b)
+
+		b.finish <- nil
+		synctest.Wait()
+		startupEntered(t, b, "run-dind-third")
+		for range 2 {
+			b.finish <- nil
+			synctest.Wait()
+		}
+		for range 3 {
+			if res := <-tr.results; !res.OK {
+				t.Fatalf("a start failed: %+v", res)
+			}
+		}
+		a.tasks.Wait()
+	})
+}
+
+// Narrowing the lane takes nothing back from a start already admitted: the
+// next waits until fewer than the new width are active. Zero is one.
+func TestNarrowingTheStartupQueueLetsTheAdmittedFinish(t *testing.T) {
+	q := &startupQueue{width: 2}
+	first, second, third := q.enqueue(true), q.enqueue(true), q.enqueue(true)
+	admitted := func(tk *startupTicket) bool {
+		select {
+		case <-tk.ready:
+			return true
+		default:
+			return false
+		}
+	}
+	if !admitted(first) || !admitted(second) || admitted(third) {
+		t.Fatal("width 2 did not admit exactly the first two")
+	}
+	q.setWidth(0)
+	q.done(first)
+	if admitted(third) {
+		t.Fatal("third admitted while one start is still active at width one")
+	}
+	q.done(second)
+	if !admitted(third) {
+		t.Fatal("third not admitted once no start was active")
+	}
+}
+
+// The width arrives on the heartbeat, so a changed setting reaches the lane
+// without a restart.
+func TestTheHeartbeatSetsTheDinDLaneWidth(t *testing.T) {
+	a, tr, _, _ := newAgent(t, 4)
+	tr.mu.Lock()
+	tr.beatResp = &HeartbeatResponse{OK: true, DinDStartsAtOnce: 3}
+	tr.mu.Unlock()
+	if err := a.heartbeat(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	a.dindStartup.mu.Lock()
+	got := a.dindStartup.width
+	a.dindStartup.mu.Unlock()
+	if got != 3 {
+		t.Fatalf("DinD lane width after a beat = %d, want 3", got)
+	}
+}

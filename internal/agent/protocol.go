@@ -378,6 +378,12 @@ type HeartbeatResponse struct {
 	// previous boost to its base, so a controller downgrade cannot strand a
 	// job at a stale quota. Older agents ignore this additive field.
 	ElasticCPU []ElasticCPUDirective `json:"elastic_cpu,omitempty"`
+	// DinDStartsAtOnce is how many docker-in-docker runners the agent may
+	// initialise at once on its DinD startup lane: scheduler.starts_under_pressure,
+	// so the agent admits as many as the scheduler sends it. Zero, from a
+	// controller too old to send it, is one, as it always was; older agents
+	// ignore this additive field and keep starting one at a time.
+	DinDStartsAtOnce int `json:"dind_starts_at_once,omitempty"`
 	// UpdateHeld says the controller did not record the Update this beat
 	// carried (it was fenced, or its store failed), so the agent sends it again
 	// on the next beat instead of taking it as delivered. Without it a failed

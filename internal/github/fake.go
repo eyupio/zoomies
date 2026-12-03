@@ -53,6 +53,8 @@ type FakeGitHub struct {
 
 	nextRunnerID int64
 	runners      []*Runner
+	// labelRemovals is every runner whose custom labels were taken off, in order.
+	labelRemovals []int64
 
 	// repairActors is what the repair flow's collaborators-permission read
 	// finds per login. GitHub serves that read for any collaborator, and
@@ -541,6 +543,8 @@ func (f *FakeGitHub) handler() http.Handler {
 	mux.HandleFunc("GET /repos/{owner}/{repo}/actions/runners", f.listRunners)
 	mux.HandleFunc("DELETE /orgs/{org}/actions/runners/{id}", f.deleteRunner)
 	mux.HandleFunc("DELETE /repos/{owner}/{repo}/actions/runners/{id}", f.deleteRunner)
+	mux.HandleFunc("DELETE /orgs/{org}/actions/runners/{id}/labels", f.removeRunnerLabels)
+	mux.HandleFunc("DELETE /repos/{owner}/{repo}/actions/runners/{id}/labels", f.removeRunnerLabels)
 	mux.HandleFunc("GET /orgs/{org}/actions/runner-groups", f.listRunnerGroups)
 	mux.HandleFunc("POST /orgs/{org}/actions/runner-groups", f.createRunnerGroup)
 
@@ -969,6 +973,41 @@ func (f *FakeGitHub) deleteRunner(w http.ResponseWriter, r *http.Request) {
 	}
 	f.runners = slices.Delete(f.runners, i, i+1)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeRunnerLabels keeps only the labels GitHub sets itself, as the real
+// endpoint does, and answers with what is left.
+func (f *FakeGitHub) removeRunnerLabels(w http.ResponseWriter, r *http.Request) {
+	scope, ok := f.personalScope(w, r)
+	if !ok {
+		return
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i := slices.IndexFunc(f.runners, func(x *Runner) bool {
+		return x.ID == id && (scope == "" || strings.EqualFold(x.Repo, scope))
+	})
+	if i < 0 {
+		writeError(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	f.runners[i].Labels = slices.DeleteFunc(f.runners[i].Labels, func(l string) bool {
+		return !slices.Contains([]string{"self-hosted", "linux", "x64", "Linux", "X64"}, l)
+	})
+	f.labelRemovals = append(f.labelRemovals, id)
+	labels := make([]map[string]any, 0, len(f.runners[i].Labels))
+	for _, l := range f.runners[i].Labels {
+		labels = append(labels, map[string]any{"name": l, "type": "read-only"})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(labels), "labels": labels})
+}
+
+// LabelRemovals is the runner IDs whose custom labels were taken off, in order.
+func (f *FakeGitHub) LabelRemovals() []int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.labelRemovals)
 }
 
 func (f *FakeGitHub) listRunnerGroups(w http.ResponseWriter, _ *http.Request) {

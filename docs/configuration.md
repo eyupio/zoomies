@@ -272,8 +272,10 @@ scheduler:
   max_runner_lifetime: 6h       # ZOOMIES_MAX_RUNNER_LIFETIME
   provision_timeout: 20m        # ZOOMIES_PROVISION_TIMEOUT -- must outlast a cold image pull and the Docker wait above
   drain_timeout: 15m            # ZOOMIES_DRAIN_TIMEOUT
+  drain_grace: 5m               # ZOOMIES_DRAIN_GRACE: a drained busy reusable runner's job; 0s waits for it
   registration_concurrency: 1 # ZOOMIES_REGISTRATION_CONCURRENCY -- per installation; 1–16
   max_creates_per_tick: 10      # ZOOMIES_MAX_CREATES_PER_TICK
+  starts_under_pressure: 1      # ZOOMIES_STARTS_UNDER_PRESSURE: runners starting at once on a host under CPU pressure, and DinD runners an agent initialises at once; 1–8
   default_runner_limits: true   # ZOOMIES_DEFAULT_RUNNER_LIMITS -- a pool with no cpus or memory_mb gets one slot's share of its host; off is warned about
   cpu_hold_percent: 95          # ZOOMIES_CPU_HOLD_PERCENT -- CPU at which the clock towards holding new starts begins
   cpu_hold_window: 30s          # ZOOMIES_CPU_HOLD_WINDOW -- how long CPU stays there before starts are held; at most 2m
@@ -793,6 +795,7 @@ the validator says so with `limits.loopback`.
 | `scheduler.auto_rerun_limit` | `ZOOMIES_AUTO_RERUN_LIMIT` | at once | Automatic re-runs per workflow run: How many times one run may be re-run automatically (1–5), counted from GitHub's own run attempt. |
 | `scheduler.default_runner_limits` | `ZOOMIES_DEFAULT_RUNNER_LIMITS` | at once | Default runner limits: Give a runner whose pool sets no CPU or memory limit one slot's share of its host as a real limit. Off, a host's worth of them can each take every core. |
 | `scheduler.drain_timeout` | `ZOOMIES_DRAIN_TIMEOUT` | at once | Drain timeout: Fail a runner that has been draining this long with no job left on it. A runner still finishing a job is never touched by it. |
+| `scheduler.drain_grace` | `ZOOMIES_DRAIN_GRACE` | at once | Drain grace: How long a busy reusable runner that is drained is given to finish its job, taking no other that asks for one of its pool's own labels meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes. |
 | `scheduler.cpu_hold_percent` | `ZOOMIES_CPU_HOLD_PERCENT` | at once | CPU hold: start line: The CPU occupancy of a host, with CPU lent to runners taken out, at which the clock towards holding new starts begins, from 1 to 100. Default `95`. New starts are held once it has stayed there for `scheduler.cpu_hold_window`; runners already running are never touched. |
 | `scheduler.cpu_hold_window` | `ZOOMIES_CPU_HOLD_WINDOW` | at once | CPU hold: how long: How long a host's CPU has to stay at or above `scheduler.cpu_hold_percent` before new starts are held. Default `30s`, at most `2m`, the throttle ladder's step, which the hold feeds. |
 | `scheduler.cpu_release_percent` | `ZOOMIES_CPU_RELEASE_PERCENT` | at once | CPU hold: release line: The CPU occupancy below which a held host takes new starts again and a throttled host counts as calm, from 1 to 100 and below `scheduler.cpu_hold_percent`. Default `85`. |
@@ -821,6 +824,7 @@ the validator says so with `limits.loopback`.
 | `scheduler.interval` | `ZOOMIES_SCHEDULER_INTERVAL` | at once | Scheduler interval: How often the scheduler runs a pass even with nothing to react to. |
 | `scheduler.registration_concurrency` | `ZOOMIES_REGISTRATION_CONCURRENCY` | at once | Bound concurrent credential requests per installation; default 1, range 1–16. Excess demand waits for a later scheduling pass. Existing calls finish when lowered. |
 | `scheduler.max_creates_per_tick` | `ZOOMIES_MAX_CREATES_PER_TICK` | at once | Runners created per pass: How many runners may be created in one pass, so a thundering herd of queued jobs cannot exhaust a host in one go. |
+| `scheduler.starts_under_pressure` | `ZOOMIES_STARTS_UNDER_PRESSURE` | at once | Starts at once under CPU pressure: How many runners a host under CPU pressure may have starting at once, and how many docker-in-docker runners its agent initialises at once (1–8). Default 1. |
 | `scheduler.max_runner_lifetime` | `ZOOMIES_MAX_RUNNER_LIFETIME` | at once | Maximum runner lifetime: Drain a runner that has lived this long, next time it is not busy. It bounds how long a runner's credentials live; it never ends a job. |
 | `scheduler.provision_timeout` | `ZOOMIES_PROVISION_TIMEOUT` | at once | Provision timeout: Fail a runner that never finishes registering, so a bad image does not hold a host slot for ever. |
 | `scheduler.scale_up_delay` | `ZOOMIES_SCALE_UP_DELAY` | at once | Scale-up delay: How long a job must have been queued before it counts as demand. It damps churn when jobs arrive in bursts; 0 reacts at once. |
@@ -1768,6 +1772,30 @@ no cause. Ending a job that hangs is the workflow's `timeout-minutes`.
 
 `0s` leaves a drain unbounded, which is the behaviour before this setting
 existed.
+
+### `scheduler.drain_grace`
+
+How long a **busy reusable runner** that is drained is given to finish the job
+it is on before it is stopped, and the job with it.
+
+Draining such a runner takes its labels off at GitHub, so it is given no other
+job that asks for one of its pool's own labels, and stops it as soon as its job
+ends. The grace bounds the wait for that
+end: it is what lets a drained host, or a pool scaled down, empty rather than
+wait on the longest job somebody started, and how long that may be is yours to
+say. Five minutes is what every drain gave a running job before this was a
+setting. `0s` waits for the job however long it takes.
+
+GitHub does not let `self-hosted`, the operating system and the architecture
+be taken off a runner, so a job whose `runs-on` asks only for those can still
+be given to a drained runner when its job ends. That runner then works through
+such jobs until the grace has passed, and is stopped with the one it is on, as
+every drain did before. Give the pool's workflows one of its own labels in
+`runs-on` to keep the guarantee.
+
+An ephemeral runner, and one whose labels cannot be taken off, is stopped the
+way every drain stopped a runner: at once, with five minutes for the runner to
+exit before it is killed.
 
 ### `scheduler.default_runner_limits`
 
@@ -2946,6 +2974,27 @@ creates were all turned away is served first on the next pass, the one turned
 away longest first, so pools take turns. Without that, a lower-priority pool's
 fairness share (see `priority` on a pool) would be planned first on every pass
 and take every admission while the higher-priority pool waited.
+
+### `scheduler.starts_under_pressure`
+
+How many runners a host may have starting at once while its CPU is under
+pressure, and how many docker-in-docker runners its agent initialises at once
+whatever the CPU. The default of **1** is what every host had before this was a
+setting: a busy host takes no other runner until the one starting registers,
+and at most one daemon is initialising on it, so a saturated host is not asked
+to bring several up together.
+
+On a host that can carry it, more shortens the wait for that turn. On one host
+at 92–94% CPU, with docker-in-docker runners and jobs of a few minutes, **2**
+took the time from a runner's creation to its job's start from 53 to 27
+seconds at the median (87 to 40 at the 90th percentile), with no runner failing
+to start; the jobs done per hour did not change, because the host's CPU was
+already the limit, so the gain is each job starting sooner. Raise it a step at
+a time and watch the starts that fail.
+
+The agent is told the figure on every heartbeat, so a change reaches it without
+a restart. An agent older than the setting starts one DinD runner at a time
+whatever it says.
 
 ### `agent.prewarm_timeout`
 

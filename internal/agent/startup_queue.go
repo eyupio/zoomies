@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,8 +16,10 @@ import (
 // Enqueue happens in dispatch order, before goroutines can reorder a burst.
 type startupQueue struct {
 	mu      sync.Mutex
-	active  *startupTicket
+	active  []*startupTicket
 	pending []*startupTicket
+	// width is how many tickets may be active at once; zero or less is one.
+	width int
 }
 
 type startupTicket struct {
@@ -33,38 +36,41 @@ func (q *startupQueue) enqueue(foreground bool) *startupTicket {
 	return t
 }
 
+// setWidth changes how many tickets may be active at once. A wider queue
+// admits whoever is waiting at once; a narrower one lets the tickets already
+// admitted finish and admits no other until fewer than width are active.
+func (q *startupQueue) setWidth(n int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.width = n
+	q.advance()
+}
+
 func (q *startupQueue) advance() {
-	if q.active != nil || len(q.pending) == 0 {
-		return
-	}
-	i := 0
-	for n, t := range q.pending {
-		if t.foreground {
-			i = n
-			break
+	for len(q.active) < max(q.width, 1) && len(q.pending) > 0 {
+		i := 0
+		for n, t := range q.pending {
+			if t.foreground {
+				i = n
+				break
+			}
 		}
+		t := q.pending[i]
+		copy(q.pending[i:], q.pending[i+1:])
+		q.pending[len(q.pending)-1] = nil
+		q.pending = q.pending[:len(q.pending)-1]
+		q.active = append(q.active, t)
+		close(t.ready)
 	}
-	q.active = q.pending[i]
-	copy(q.pending[i:], q.pending[i+1:])
-	q.pending[len(q.pending)-1] = nil
-	q.pending = q.pending[:len(q.pending)-1]
-	close(q.active.ready)
 }
 
 func (q *startupQueue) done(t *startupTicket) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.active == t {
-		q.active = nil
-	} else {
-		for i, waiting := range q.pending {
-			if waiting == t {
-				copy(q.pending[i:], q.pending[i+1:])
-				q.pending[len(q.pending)-1] = nil
-				q.pending = q.pending[:len(q.pending)-1]
-				break
-			}
-		}
+	if i := slices.Index(q.active, t); i >= 0 {
+		q.active = slices.Delete(q.active, i, i+1)
+	} else if i := slices.Index(q.pending, t); i >= 0 {
+		q.pending = slices.Delete(q.pending, i, i+1)
 	}
 	q.advance()
 }

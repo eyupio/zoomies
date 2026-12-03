@@ -2163,7 +2163,7 @@ export interface paths {
         put?: never;
         /**
          * Drain a runner
-         * @description Stop taking new jobs, finish the current one, then exit. The runner is given five minutes to finish and is then stopped, so draining a runner that is busy ends its job and GitHub marks it failed. That is refused with 409 unless `confirm=true` says the caller accepts it; a runner that is not busy has nothing to lose and drains without it.
+         * @description Stop taking new jobs, finish the current one, then exit. A busy reusable runner is taken off GitHub's assignment, so it is given no other job that asks for one of its pool's own labels, and is stopped as soon as its job ends, or with the job once `scheduler.drain_grace` (five minutes by default) has passed. Any other runner's job is given five minutes to finish and the runner is then stopped, so draining a runner that is busy can end its job, and GitHub marks it failed. That is refused with 409 unless `confirm=true` says the caller accepts it; a runner that is not busy has nothing to lose and drains without it.
          */
         post: operations["drainRunner"];
         delete?: never;
@@ -11711,6 +11711,8 @@ export interface components {
             reserved_memory_mb?: number;
             /** @description False until a pass has run, because zero would read as an idle machine rather than as a question nobody has answered yet. */
             reserved_known?: boolean;
+            /** @description How many runners this host may have starting at once while its CPU is under pressure (`scheduler.starts_under_pressure`, one by default). */
+            starts_under_pressure?: number;
             /** @description Whether this host has reported what machine it is at all. An agent too old to say is placed by slots alone, which is what keeps an upgrade from emptying a fleet. */
             resources_known?: boolean;
             platform?: components["schemas"]["Platform"];

@@ -369,6 +369,9 @@ func (c *Config) validateChoicesAndBounds(add func(Finding)) {
 	c.validateSizeRouting(add)
 	c.refuseUnknownChoice(add, Finding{Code: "scheduler.host_order", Severity: SeverityError, Setting: "scheduler.host_order", Title: "unknown host placement order"}, c.Scheduler.HostOrder)
 	c.refuseUnknownChoice(add, Finding{Code: "scheduler.placement_mode", Severity: SeverityError, Setting: "scheduler.placement_mode", Title: "unknown host placement policy"}, c.Scheduler.PlacementMode)
+	if c.Scheduler.StartsUnderPressure < 1 || c.Scheduler.StartsUnderPressure > 8 {
+		add(Finding{Code: "scheduler.starts_under_pressure", Severity: SeverityError, Setting: "scheduler.starts_under_pressure", Title: "starts under pressure is outside its supported range", Detail: "A host has to be allowed at least one start, and starting many daemons at once on a saturated host is what the limit exists to prevent.", Fix: "set scheduler.starts_under_pressure between 1 and 8; the default is 1."})
+	}
 	if c.Scheduler.RegistrationConcurrency < 1 || c.Scheduler.RegistrationConcurrency > 16 {
 		add(Finding{Code: "scheduler.registration_concurrency", Severity: SeverityError, Setting: "scheduler.registration_concurrency", Title: "registration concurrency is outside its supported range", Detail: "Unbounded credential requests amplify GitHub outages and rate limits.", Fix: "set scheduler.registration_concurrency between 1 and 16; the default is 1."})
 	}

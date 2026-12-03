@@ -644,6 +644,7 @@ func (c *Controller) jobRecoveryLoop(ctx context.Context) {
 		if c.mayAct() {
 			c.reconcileKnownJobs(ctx, c.Now())
 			c.releaseRunnersOfCompletedJobs(ctx)
+			c.finishDrainsAfterJobs(ctx)
 			c.recoveries.Add(1)
 		}
 		if !c.awaitRecoveryTick(ctx, ticker, &interval) {

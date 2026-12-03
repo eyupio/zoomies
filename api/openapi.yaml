@@ -3225,9 +3225,13 @@ paths:
       tags: [runners]
       summary: Drain a runner
       description: >-
-        Stop taking new jobs, finish the current one, then exit. The runner is
-        given five minutes to finish and is then stopped, so draining a runner
-        that is busy ends its job and GitHub marks it failed. That is refused
+        Stop taking new jobs, finish the current one, then exit. A busy reusable
+        runner is taken off GitHub's assignment, so it is given no other job
+        that asks for one of its pool's own labels, and is stopped as soon as its job ends, or with the job once
+        `scheduler.drain_grace` (five minutes by default) has passed. Any other
+        runner's job is given five minutes to finish and the runner is then
+        stopped, so draining a runner that is busy can end its job, and GitHub
+        marks it failed. That is refused
         with 409 unless `confirm=true` says the caller accepts it; a runner that
         is not busy has nothing to lose and drains without it.
       x-zoomies-role: operator
@@ -16296,6 +16300,12 @@ components:
           description: >-
             False until a pass has run, because zero would read as an idle machine rather
             than as a question nobody has answered yet.
+        starts_under_pressure:
+          type: integer
+          minimum: 1
+          description: >-
+            How many runners this host may have starting at once while its CPU is under
+            pressure (`scheduler.starts_under_pressure`, one by default).
         resources_known:
           type: boolean
           description: >-

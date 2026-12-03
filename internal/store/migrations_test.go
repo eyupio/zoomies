@@ -158,6 +158,7 @@ var shippedMigrations = []string{
 	"0144_personal_accounts.sql",
 	"0145_jobs_branch_run_index.sql",
 	"0146_runners_live_indexes.sql",
+	"0147_runners_drain_after_job.sql",
 	"0148_runners_pair_sized.sql",
 }
 
