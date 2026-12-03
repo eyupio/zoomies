@@ -314,8 +314,8 @@ refused the host outright, before it can produce this symptom at all;
 [`host.overprovisioned`](problem-codes.md) is the warning for a host that is
 still too finely sliced even where it is not.
 
-At 85% CPU usage, Zoomies starts one runner at a time, or as many as
-`scheduler.starts_under_pressure` allows. Sustained usage of at
+At 85% CPU usage, the scheduler places at most as many runners at once as
+`scheduler.starts_under_pressure` allows (one by default). Sustained usage of at
 least 95% holds new starts until it falls below 85%. A host at its memory
 reserve holds starts too, and a pool waits when its next runner would not fit.
 Reduce competing work or add a compatible host; the next fresh measurements

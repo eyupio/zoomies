@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_from": "b82b1913",
+  "generated_from": "d4e96a3fc",
   "entries": [
     {
       "id": "agent.backend_missing",
@@ -219,11 +219,12 @@
       "category": "configuration",
       "severity": "error",
       "detection": "static",
-      "detects": "Background preparation stagger is outside 0s–5m.",
-      "fix": "Use 30s by default, or 0s to disable, and restart agents.",
+      "detects": "Background preparation stagger is outside 0s–5m. Use 30s by default, or 0s to disable, and restart agents.",
+      "fix": "Background preparation stagger is outside 0s–5m. Use 30s by default, or 0s to disable, and restart agents.",
       "verify": null,
-      "docs_html": "https://zoomies.sh/problem-codes/#a-providers-preflight",
-      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#a-providers-preflight"
+      "setting": "agent.prewarm_jitter",
+      "docs_html": "https://zoomies.sh/problem-codes/#configuration-the-agent",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#configuration-the-agent"
     },
     {
       "id": "agent.prewarm_timeout",
@@ -232,11 +233,12 @@
       "category": "configuration",
       "severity": "error",
       "detection": "static",
-      "detects": "Background preparation budget is outside 1s–15m.",
-      "fix": "Use 5m by default and restart agents.",
+      "detects": "Background preparation budget is outside 1s–15m. Use 5m by default and restart agents.",
+      "fix": "Background preparation budget is outside 1s–15m. Use 5m by default and restart agents.",
       "verify": null,
-      "docs_html": "https://zoomies.sh/problem-codes/#a-providers-preflight",
-      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#a-providers-preflight"
+      "setting": "agent.prewarm_timeout",
+      "docs_html": "https://zoomies.sh/problem-codes/#configuration-the-agent",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#configuration-the-agent"
     },
     {
       "id": "agent.process_backend",
@@ -3805,11 +3807,12 @@
       "category": "configuration",
       "severity": "error",
       "detection": "static",
-      "detects": "Credential request concurrency is outside 1–16.",
-      "fix": "Use 1 by default; increase only with measured need.",
+      "detects": "Credential request concurrency is outside 1–16. Use 1 by default; increase only with measured need.",
+      "fix": "Credential request concurrency is outside 1–16. Use 1 by default; increase only with measured need.",
       "verify": null,
-      "docs_html": "https://zoomies.sh/problem-codes/#a-providers-preflight",
-      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#a-providers-preflight"
+      "setting": "scheduler.registration_concurrency",
+      "docs_html": "https://zoomies.sh/problem-codes/#configuration-the-scheduler-and-the-rest",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#configuration-the-scheduler-and-the-rest"
     },
     {
       "id": "scheduler.registration_throttled",
@@ -3901,11 +3904,12 @@
       "category": "configuration",
       "severity": "error",
       "detection": "static",
-      "detects": "The runners a host under CPU pressure may have starting at once are outside 1–8.",
-      "fix": "Use 1 by default; raise it a step at a time on a host that can carry it.",
+      "detects": "The runners the scheduler may place at once on a host under CPU pressure are outside 1–8. Use 1 by default; raise it a step at a time on a host that can carry it.",
+      "fix": "The runners the scheduler may place at once on a host under CPU pressure are outside 1–8. Use 1 by default; raise it a step at a time on a host that can carry it.",
       "verify": null,
-      "docs_html": "https://zoomies.sh/problem-codes/#a-providers-preflight",
-      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#a-providers-preflight"
+      "setting": "scheduler.starts_under_pressure",
+      "docs_html": "https://zoomies.sh/problem-codes/#configuration-the-scheduler-and-the-rest",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#configuration-the-scheduler-and-the-rest"
     },
     {
       "id": "security.auto_apply_remedies",

@@ -654,7 +654,7 @@ var registry = buildRegistry([]Setting{
 	},
 	{
 		Key: "scheduler.starts_under_pressure", Label: "Starts at once under CPU pressure", Env: "ZOOMIES_STARTS_UNDER_PRESSURE", Kind: KindInt, Scope: ScopeInstance, Live: true,
-		Summary: "How many runners a host under CPU pressure may have starting at once, and how many docker-in-docker runners its agent initialises at once (1–8). Default 1.",
+		Summary: "How many runners the scheduler may place at once on a host under CPU pressure, and how many docker-in-docker runners its agent initialises at once (1–8). Default 1.",
 	},
 	{
 		Key: "scheduler.placement_mode", Label: "Host placement policy", Env: "ZOOMIES_PLACEMENT_MODE", Kind: KindEnum, Scope: ScopeInstance, Live: true,

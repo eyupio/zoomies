@@ -412,7 +412,11 @@
   );
 
   const description = $derived(
-    `${hosts.length === 0 ? 'No hosts yet. ' : ''}${chosen.name}. Solid lines are measured by the agent; dashed ones are what the scheduler has promised or what the host holds. Each figure is a share of the machine, so they read against each other, and from ${PRESSURE}% the scheduler places ${startsAtOnce(hosts[0])}.`,
+    `${hosts.length === 0 ? 'No hosts yet. ' : ''}${chosen.name}. Solid lines are measured by the agent; dashed ones are what the scheduler has promised or what the host holds. Each figure is a share of the machine, so they read against each other${
+      hosts.length === 0
+        ? '.'
+        : `, and from ${PRESSURE}% the scheduler places ${startsAtOnce(hosts[0])}.`
+    }`,
   );
   const moment = $derived(reading ? `at ${stamp(activeAt)}` : 'now');
   const valuetext = $derived(
