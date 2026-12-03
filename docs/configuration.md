@@ -275,7 +275,7 @@ scheduler:
   drain_grace: 5m               # ZOOMIES_DRAIN_GRACE: a drained busy reusable runner's job; 0s waits for it
   registration_concurrency: 1 # ZOOMIES_REGISTRATION_CONCURRENCY -- per installation; 1–16
   max_creates_per_tick: 10      # ZOOMIES_MAX_CREATES_PER_TICK
-  starts_under_pressure: 1      # ZOOMIES_STARTS_UNDER_PRESSURE: runners starting at once on a host under CPU pressure, and DinD runners an agent initialises at once; 1–8
+  starts_under_pressure: 1      # ZOOMIES_STARTS_UNDER_PRESSURE: runners the scheduler may place at once on a host under CPU pressure, and DinD runners an agent initialises at once; 1–8
   default_runner_limits: true   # ZOOMIES_DEFAULT_RUNNER_LIMITS -- a pool with no cpus or memory_mb gets one slot's share of its host; off is warned about
   cpu_hold_percent: 95          # ZOOMIES_CPU_HOLD_PERCENT -- CPU at which the clock towards holding new starts begins
   cpu_hold_window: 30s          # ZOOMIES_CPU_HOLD_WINDOW -- how long CPU stays there before starts are held; at most 2m
@@ -824,7 +824,7 @@ the validator says so with `limits.loopback`.
 | `scheduler.interval` | `ZOOMIES_SCHEDULER_INTERVAL` | at once | Scheduler interval: How often the scheduler runs a pass even with nothing to react to. |
 | `scheduler.registration_concurrency` | `ZOOMIES_REGISTRATION_CONCURRENCY` | at once | Bound concurrent credential requests per installation; default 1, range 1–16. Excess demand waits for a later scheduling pass. Existing calls finish when lowered. |
 | `scheduler.max_creates_per_tick` | `ZOOMIES_MAX_CREATES_PER_TICK` | at once | Runners created per pass: How many runners may be created in one pass, so a thundering herd of queued jobs cannot exhaust a host in one go. |
-| `scheduler.starts_under_pressure` | `ZOOMIES_STARTS_UNDER_PRESSURE` | at once | Starts at once under CPU pressure: How many runners a host under CPU pressure may have starting at once, and how many docker-in-docker runners its agent initialises at once (1–8). Default 1. |
+| `scheduler.starts_under_pressure` | `ZOOMIES_STARTS_UNDER_PRESSURE` | at once | Starts at once under CPU pressure: How many runners the scheduler may place at once on a host under CPU pressure, and how many docker-in-docker runners its agent initialises at once (1–8). Default 1. |
 | `scheduler.max_runner_lifetime` | `ZOOMIES_MAX_RUNNER_LIFETIME` | at once | Maximum runner lifetime: Drain a runner that has lived this long, next time it is not busy. It bounds how long a runner's credentials live; it never ends a job. |
 | `scheduler.provision_timeout` | `ZOOMIES_PROVISION_TIMEOUT` | at once | Provision timeout: Fail a runner that never finishes registering, so a bad image does not hold a host slot for ever. |
 | `scheduler.scale_up_delay` | `ZOOMIES_SCALE_UP_DELAY` | at once | Scale-up delay: How long a job must have been queued before it counts as demand. It damps churn when jobs arrive in bursts; 0 reacts at once. |
@@ -2977,12 +2977,12 @@ and take every admission while the higher-priority pool waited.
 
 ### `scheduler.starts_under_pressure`
 
-How many runners a host may have starting at once while its CPU is under
-pressure, and how many docker-in-docker runners its agent initialises at once
-whatever the CPU. The default of **1** is what every host had before this was a
-setting: a busy host takes no other runner until the one starting registers,
-and at most one daemon is initialising on it, so a saturated host is not asked
-to bring several up together.
+How many runners the scheduler may place at once on a host while its CPU is
+under pressure, and how many docker-in-docker runners its agent initialises at
+once whatever the CPU. The default of **1** is what every host had before this
+was a setting: a busy host takes no other runner until the one starting
+registers, and at most one daemon is initialising on it, so a saturated host is
+not asked to bring several up together.
 
 On a host that can carry it, more shortens the wait for that turn. On one host
 at 92–94% CPU, with docker-in-docker runners and jobs of a few minutes, **2**
@@ -2995,6 +2995,10 @@ a time and watch the starts that fail.
 The agent is told the figure on every heartbeat, so a change reaches it without
 a restart. An agent older than the setting starts one DinD runner at a time
 whatever it says.
+
+On the agent, the figure widens only the docker-in-docker startup lane; runners
+that bring no daemon still start one at a time there, so the gain is mostly a
+shorter wait for daemons under pressure.
 
 ### `agent.prewarm_timeout`
 

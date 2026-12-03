@@ -455,7 +455,18 @@ const REASONS: {
       usage_fresh: true,
       usage: { cpu_percent: 91, memory_available_mb: 20000, sampled_at: NOW_ISO() },
     }),
-    sentence: 'CPU is busy. New runners start one at a time while pressure clears.',
+    sentence: 'CPU is busy. The scheduler places one runner at a time here while pressure clears.',
+  },
+  {
+    name: 'a CPU that is busy with more starts allowed',
+    change: (host) => ({
+      ...host,
+      starts_under_pressure: 2,
+      usage_fresh: true,
+      usage: { cpu_percent: 91, memory_available_mb: 20000, sampled_at: NOW_ISO() },
+    }),
+    sentence:
+      'CPU is busy. The scheduler places up to 2 runners at a time here while pressure clears.',
   },
   {
     name: 'an image that will not pull',
