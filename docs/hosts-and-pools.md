@@ -1388,7 +1388,7 @@ because that figure is what its jobs need.
 | Observation | New runner placement |
 | --- | --- |
 | CPU below 85% | Balance across eligible hosts using CPU and memory headroom. |
-| CPU at least 85% | Start at most one runner at a time on that host. Other compatible hosts remain available. |
+| CPU at least 85% | Start at most one runner at a time on that host, or as many as `scheduler.starts_under_pressure` allows. Other compatible hosts remain available. |
 | CPU at least 95% for 30 seconds across fresh samples | Hold new starts until CPU falls below 85%. |
 | Available memory at or below the host reserve | Hold new starts until memory becomes available. A pool whose next runner would not fit waits too. |
 | Usage missing, older than 90 seconds, or inconsistent with the reported host size | Use configured capacity and reservations; show usage as unavailable. |

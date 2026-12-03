@@ -16300,6 +16300,12 @@ components:
           description: >-
             False until a pass has run, because zero would read as an idle machine rather
             than as a question nobody has answered yet.
+        starts_under_pressure:
+          type: integer
+          minimum: 1
+          description: >-
+            How many runners this host may have starting at once while its CPU is under
+            pressure (`scheduler.starts_under_pressure`, one by default).
         resources_known:
           type: boolean
           description: >-

@@ -1175,6 +1175,7 @@ func (c *Controller) Heartbeat(ctx context.Context, hostID string, req agent.Hea
 		UnknownRunners:     c.unknownRunners(ctx, hostID, req.Runners),
 		Throttle:           c.throttleDirective(ctx, h),
 		ElasticCPU:         elasticCPU,
+		DinDStartsAtOnce:   c.cfg().Scheduler.StartsUnderPressure,
 		ElasticMemory:      elasticMemory,
 		CachePolicies:      c.cachePolicies(ctx, h),
 		UpdateHeld:         updateHeld,

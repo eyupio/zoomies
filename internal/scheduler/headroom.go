@@ -109,7 +109,9 @@ func (hs *hostSet) readyDelay(h *store.Host, p *store.Pool) time.Duration {
 	// Counting the whole host made a host look slow to every pool whenever its
 	// DinD lane was busy, and could place a runner elsewhere for no reason.
 	if p.DockerMode == store.DockerDinD {
-		warming = hs.warmingDinD[h.ID]
+		// The DinD lane admits as many at once as scheduler.starts_under_pressure
+		// tells the agent, so the runners ahead are served that many at a time.
+		warming = hs.warmingDinD[h.ID] / max(hs.startsUnderPressure, 1)
 	} else {
 		warming -= hs.warmingDinD[h.ID]
 	}

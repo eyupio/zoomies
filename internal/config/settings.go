@@ -653,6 +653,10 @@ var registry = buildRegistry([]Setting{
 		Summary: "How many runners may be created in one pass, so a thundering herd of queued jobs cannot exhaust a host in one go.",
 	},
 	{
+		Key: "scheduler.starts_under_pressure", Label: "Starts at once under CPU pressure", Env: "ZOOMIES_STARTS_UNDER_PRESSURE", Kind: KindInt, Scope: ScopeInstance, Live: true,
+		Summary: "How many runners a host under CPU pressure may have starting at once, and how many docker-in-docker runners its agent initialises at once (1–8). Default 1.",
+	},
+	{
 		Key: "scheduler.placement_mode", Label: "Host placement policy", Env: "ZOOMIES_PLACEMENT_MODE", Kind: KindEnum, Scope: ScopeInstance, Live: true,
 		Choices: []string{"headroom", "shadow", "readiness"},
 		Summary: "Headroom preserves resource-based placement. Shadow compares startup history and queued starts without changing placement. Readiness opts into the measured policy; all capacity and pressure checks still apply.",

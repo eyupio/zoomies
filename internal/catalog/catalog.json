@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_from": "fdd2489",
+  "generated_from": "b82b1913",
   "entries": [
     {
       "id": "agent.backend_missing",
@@ -3893,6 +3893,19 @@
       "setting": "scheduler.size_class_hold",
       "docs_html": "https://zoomies.sh/problem-codes/#configuration-the-scheduler-and-the-rest",
       "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#configuration-the-scheduler-and-the-rest"
+    },
+    {
+      "id": "scheduler.starts_under_pressure",
+      "kind": "problem",
+      "title": "scheduler.starts_under_pressure",
+      "category": "configuration",
+      "severity": "error",
+      "detection": "static",
+      "detects": "The runners a host under CPU pressure may have starting at once are outside 1–8.",
+      "fix": "Use 1 by default; raise it a step at a time on a host that can carry it.",
+      "verify": null,
+      "docs_html": "https://zoomies.sh/problem-codes/#a-providers-preflight",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#a-providers-preflight"
     },
     {
       "id": "security.auto_apply_remedies",

@@ -274,8 +274,9 @@ type Agent struct {
 	// own. Such a create holds its turn until the sidecar's daemon answers,
 	// seconds on a busy host, and a runner that starts no daemon used to wait
 	// behind every one of them for a create that takes a fraction of that.
-	// Each lane still starts one runner at a time, so at most one daemon is
-	// initialising on the host.
+	// The other lane starts one runner at a time; this one as many as the
+	// controller's scheduler.starts_under_pressure says, one by default, so
+	// by default at most one daemon is initialising on the host.
 	dindStartup startupQueue
 	warmed      map[warmKey]warmResult
 	// fill runs tool cache fills one at a time: two pools' fills at once are
@@ -1179,6 +1180,10 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		a.applyResourceDirectives(hctx, resp.Throttle, resp.ElasticCPU)
 		a.applyMemoryDirective(resp.ElasticMemory)
 	}
+
+	// Set on every beat, as the throttle is, so a changed setting reaches the
+	// lane without a restart and an agent that restarted picks it up again.
+	a.dindStartup.setWidth(resp.DinDStartsAtOnce)
 
 	if resp.ResyncRequested {
 		// The controller restarted and lost its cache, so re-probe rather than

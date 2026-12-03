@@ -11711,6 +11711,8 @@ export interface components {
             reserved_memory_mb?: number;
             /** @description False until a pass has run, because zero would read as an idle machine rather than as a question nobody has answered yet. */
             reserved_known?: boolean;
+            /** @description How many runners this host may have starting at once while its CPU is under pressure (`scheduler.starts_under_pressure`, one by default). */
+            starts_under_pressure?: number;
             /** @description Whether this host has reported what machine it is at all. An agent too old to say is placed by slots alone, which is what keeps an upgrade from emptying a fleet. */
             resources_known?: boolean;
             platform?: components["schemas"]["Platform"];

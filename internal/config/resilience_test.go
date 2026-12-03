@@ -14,6 +14,8 @@ func TestResilienceSettingsDefaultsAndBounds(t *testing.T) {
 		key    string
 		change func(*Config)
 	}{
+		{"scheduler.starts_under_pressure", func(c *Config) { c.Scheduler.StartsUnderPressure = 0 }},
+		{"scheduler.starts_under_pressure", func(c *Config) { c.Scheduler.StartsUnderPressure = 9 }},
 		{"scheduler.registration_concurrency", func(c *Config) { c.Scheduler.RegistrationConcurrency = 0 }},
 		{"scheduler.registration_concurrency", func(c *Config) { c.Scheduler.RegistrationConcurrency = 17 }},
 		{"agent.prewarm_timeout", func(c *Config) { c.Agent.PrewarmTimeout = 0 }},

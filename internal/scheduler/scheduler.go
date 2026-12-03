@@ -147,6 +147,9 @@ type Policy struct {
 	// thundering herd of queued jobs cannot fill every host at once. Pools are
 	// shared fairly among pools at the same priority; zero means no cap.
 	MaxCreatesPerTick int
+	// StartsUnderPressure is how many runners a host under CPU pressure may
+	// have starting at once. Zero is one.
+	StartsUnderPressure int
 	// MaxRunners is limits.runners: the most live runners the whole fleet may
 	// hold, across every pool. Zero means no ceiling. Unlike the per-tick
 	// budget it does not refill on the next pass -- only a runner ending makes
@@ -390,7 +393,7 @@ func Decide(s Snapshot) Plan {
 	t := &tick{
 		now:                s.Now,
 		policy:             s.Policy,
-		hosts:              newHostSet(s.Hosts, pools, s.Runners, s.Now),
+		hosts:              newHostSet(s.Hosts, pools, s.Runners, s.Now).startingAtOnce(s.Policy.StartsUnderPressure),
 		budget:             s.Policy.MaxCreatesPerTick,
 		activeByRepository: s.ActiveByRepository,
 		poolCount:          len(pools),
@@ -1398,8 +1401,11 @@ type hostSet struct {
 	warming         map[string]int
 	// warmingDinD is the part of warming that waits in the DinD startup lane.
 	// readyDelay keeps the two lanes apart; the CPU-pressure rule still uses
-	// the whole count, because one warming runner of either kind is enough.
+	// the whole count, because it limits the runners starting of either kind.
 	warmingDinD map[string]int
+	// startsUnderPressure is how many runners a host under CPU pressure may
+	// have starting at once (Policy.StartsUnderPressure); zero is one.
+	startsUnderPressure int
 	// left is the room still unpromised on each host, and alloc what the host
 	// had to begin with. They are separate because the second says which
 	// figures were measured at all, and an unmeasured figure constrains
@@ -1424,6 +1430,30 @@ type hostSet struct {
 	// maxMultiple is how many times its slot's share of memory a runner sized from
 	// history may be given; see Snapshot.HistoryMaxMultiple.
 	maxMultiple int
+}
+
+// startingAtOnce sets how many runners a host under CPU pressure may have
+// starting at once; zero or less is one.
+func (hs *hostSet) startingAtOnce(n int) *hostSet {
+	hs.startsUnderPressure = max(n, 1)
+	return hs
+}
+
+// startingAtOnceReason is why a host under CPU pressure takes no other runner:
+// it is starting as many as scheduler.starts_under_pressure lets it, one unless
+// the operator raised it.
+func startingAtOnceReason(n int) string {
+	if n <= 1 {
+		return "starting one runner at a time while CPU is busy"
+	}
+	return fmt.Sprintf("starting %d runners at a time while CPU is busy", n)
+}
+
+// startsFull reports whether a host under CPU pressure already has as many
+// runners starting as it may have at once, so it takes no other until one of
+// them registers.
+func (hs *hostSet) startsFull(h *store.Host) bool {
+	return hostUnderCPUPressure(h, hs.now) && hs.warming[h.ID] >= max(hs.startsUnderPressure, 1)
 }
 
 // newHostSet seeds each host with its allocatable resources less what the
@@ -1607,7 +1637,7 @@ func (hs *hostSet) pickReduced(p *store.Pool, avoid map[string]bool) (*store.Hos
 	var best, bestAvoided *option
 	for _, h := range hs.hosts {
 		if hs.free[h.ID] <= 0 || !HostCanRun(h, p, hs.now) || !hs.platform.matches(p, h) ||
-			(hostUnderCPUPressure(h, hs.now) && hs.warming[h.ID] > 0) ||
+			hs.startsFull(h) ||
 			(hs.need != nil && hs.shortOf(h, p, *hs.need) != "") {
 			continue
 		}
@@ -1687,7 +1717,7 @@ func (hs *hostSet) eligible(h *store.Host, p *store.Pool) bool {
 // would take a runner of p at the pool's own size.
 func (hs *hostSet) eligibleAsSized(h *store.Host, p *store.Pool) bool {
 	return hs.free[h.ID] > 0 && hs.hasRoom(h, p) && HostCanRun(h, p, hs.now) && hs.platform.matches(p, h) &&
-		!(hostUnderCPUPressure(h, hs.now) && hs.warming[h.ID] > 0)
+		!hs.startsFull(h)
 }
 
 // hasRoom reports whether what is still unpromised on the host covers one more
@@ -1900,7 +1930,7 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 			if detail == "" {
 				detail = naming.ForSentence(h.Name) + ": " + HostAdmissionReason(h, hs.now)
 			}
-		case hostUnderCPUPressure(h, hs.now) && hs.warming[h.ID] > 0:
+		case hs.startsFull(h):
 			warming++
 		case h.Throttle.Active() && hs.free[h.ID] <= 0 && h.ActiveRunners < h.Slots():
 			// Slots the operator configured and the throttle has taken back.
@@ -1998,7 +2028,7 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 	add(shortCPU, "short of CPU")
 	add(lowDisk, "low on disk ("+strings.Join(lowDiskHosts, ", ")+")")
 	add(held, "holding new starts while host pressure clears")
-	add(warming, "starting one runner at a time while CPU is busy")
+	add(warming, startingAtOnceReason(hs.startsUnderPressure))
 	add(throttled, "throttled after sustained pressure")
 	add(full, "at capacity")
 	// onlyFull is the fleet whose every host that could run the pool is out of
