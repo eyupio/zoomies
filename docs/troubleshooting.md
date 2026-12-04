@@ -608,6 +608,9 @@ whether it is yours to deal with.
   Docker daemon to reduce unused cache toward `agent.docker_build_cache_mb`
   (disabled by default; set a positive target to opt in). Active cache is protected; this is a target, not a quota.
   Set `0` to disable it. Separate Buildx container builders are not covered.
+* **Superseded runner images.** A moving tag such as `:dev` can leave an
+  untagged image behind. The agent removes eligible images left by its own
+  pulls. See [what the agent owns](security.md#what-the-agent-owns-on-a-host).
 * **Container logs.** New Docker runner and sidecar containers rotate their
   logs at 10 MiB with three files retained.
 * **Untracked workloads on a host.** Anything carrying Zoomies' own labels that
@@ -620,16 +623,40 @@ whether it is yours to deal with.
 * **History.** Jobs, deliveries, audit rows and samples are pruned on their own
   retention settings.
 
-**What it never removes:**
+* **Automatic Docker image housekeeping.** Set
+  `agent.docker_image_housekeeping: true` and restart the agent on a host with a
+  local Docker daemon. The agent checks hourly, with another attempt on the next
+  maintenance tick if it could not run. It covers stock Zoomies runner,
+  runner-docker and runner-full release repositories. Before deleting anything
+  it confirms which images the controller's pools use. It retains those images,
+  the two newest releases per variant, images created within seven days and
+  images used by containers.
 
-* **Container images, with one exception.** Zoomies pulls images and does not
-  delete them, except the untagged ones its own pulls leave behind when a
-  runner image's tag moves on (see [What the agent owns on a
-  host](security.md#what-the-agent-owns-on-a-host)). Those go automatically,
-  never while a container uses them. Everything else a host accumulates, such
-  as an older version tag after an upgrade or the images of other pools that
-  no longer run, is yours to remove, with `docker image prune` or
-  `docker image rm`.
+**Items that need an operator:**
+
+* **Run image housekeeping now.** An administrator can open a connected Docker
+  host in the web UI and select **Run image housekeeping**. The host's agent
+  uses the same release policy as automatic housekeeping and reports how many
+  images it removed. This works with the automatic schedule turned off.
+
+* **Old tagged Docker images.** The agent leaves these on the host. Use
+  `zoomies housekeeping` on a Docker runner host to review the old releases in
+  one repository. It recognises release tags such as `v1.4.2` and
+  `ubuntu-2404-v1.4.2`. It retains the two newest releases per image variant
+  by default and considers images created more than seven days ago.
+
+    ```sh
+    zoomies housekeeping --repository ghcr.io/eyupio/zoomies-runner-docker
+    ```
+
+    Check the preview against your pool images. Use `--protect <image>` for each
+    older image pin, by tag, repository digest or image ID. Drain the host and
+    repeat the command with `--apply` to remove eligible images. Moving tags,
+    images with multiple tags, images without a registry digest and images
+    referenced by running or stopped containers are retained. Use `--docker-host`
+    to select a particular local Docker socket. The seven-day threshold
+    measures image creation time. Use `--older-than` to change it and `--keep`
+    to retain more releases.
 * **A job that is running.** No maximum job duration exists by design; a
   workflow's own `timeout-minutes` is the right place for that, and it is the
   one GitHub reports honestly.

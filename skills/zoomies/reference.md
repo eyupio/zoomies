@@ -3800,6 +3800,30 @@ Examples:
   sudo zoomies tune --dedicated --only service.snapd
 ```
 
+### zoomies housekeeping
+
+Review and remove old Docker release images on this host
+
+```text
+Review old Docker release images on this host, or remove them with explicit approval.
+
+Usage:
+  zoomies housekeeping --repository <image-repository> [--apply]
+
+Flags:
+  --apply                    remove eligible images after reviewing the preview and draining the host
+  --config                   local Zoomies configuration file
+  --docker-host              local Docker UNIX socket
+  --keep=2                   number of recent releases to retain per image variant (minimum 2)
+  --older-than=168h0m0s      minimum age since the image was built
+  --protect                  image tag, digest reference or image ID to retain (repeatable)
+  --repository               exact image repository, without a tag or digest
+
+Examples:
+  zoomies housekeeping --repository ghcr.io/eyupio/zoomies-runner-docker
+  zoomies housekeeping --repository ghcr.io/eyupio/zoomies-runner-docker --apply
+```
+
 ### zoomies doctor
 
 Check host OS health and explain recommended changes

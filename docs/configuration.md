@@ -240,6 +240,7 @@ agent:
   bootstrap_cpu_grace: 2m       # ZOOMIES_AGENT_BOOTSTRAP_CPU_GRACE -- 0 applies pressure throttling immediately; maximum 10m
   finished_retention: 0s        # ZOOMIES_AGENT_FINISHED_RETENTION -- 0 removes a finished workload after its report is acknowledged
   docker_build_cache_mb: 0      # ZOOMIES_AGENT_DOCKER_BUILD_CACHE_MB -- target for unused builder cache; 0 prunes nothing
+  docker_image_housekeeping: false # ZOOMIES_AGENT_DOCKER_IMAGE_HOUSEKEEPING
   registry_mirror:
     enabled: false              # ZOOMIES_AGENT_REGISTRY_MIRROR_ENABLED: keep the public Docker Hub images dind sidecars pull on this host
     max_bytes: 0                # ZOOMIES_AGENT_REGISTRY_MIRROR_MAX_BYTES: 0 is 10 GiB, otherwise at least 1073741824
@@ -426,6 +427,7 @@ settings page reports rather than refusing the edit.
 | `agent.client_key_file` | `ZOOMIES_AGENT_CLIENT_KEY_FILE` | on the agent's own host | Client private key: The key for that client certificate. It is configured on that agent's own host. |
 | `agent.controller_url` | `ZOOMIES_CONTROLLER_URL` | on the agent's own host | Controller URL: The controller a standalone agent connects to. It is configured on that agent's own host. |
 | `agent.docker_build_cache_mb` | `ZOOMIES_AGENT_DOCKER_BUILD_CACHE_MB` | next restart | Docker build cache target: The target size for unused Docker builder cache. 0 leaves a shared or externally managed daemon alone. |
+| `agent.docker_image_housekeeping` | `ZOOMIES_AGENT_DOCKER_IMAGE_HOUSEKEEPING` | next restart | Automatic Docker image housekeeping: Remove eligible old stock Zoomies runner images from this host. Off by default. |
 | `agent.docker_host` | `ZOOMIES_DOCKER_HOST` | next restart | Docker socket: The Docker or Podman socket. Empty finds one, preferring a rootless socket over the root one. |
 | `agent.extra_ca_file` | `ZOOMIES_AGENT_EXTRA_CA_FILE` | next restart | Extra CA for runners: A PEM bundle on this host that container runners and their Docker sidecars trust as well as the image's own, for a network whose proxy re-signs TLS. |
 | `agent.dind_image` | `ZOOMIES_AGENT_DIND_IMAGE` | next restart | Docker-in-Docker sidecar image: The image a docker-in-docker pool's sidecar runs, for a host that carries its own registry mirrors or certificates. Empty uses docker:27-dind. The image runs privileged and must provide dockerd. |

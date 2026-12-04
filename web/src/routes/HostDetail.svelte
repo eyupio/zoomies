@@ -17,6 +17,7 @@
   import { fleet } from '$lib/state/fleet.svelte';
   import { diskProblemFor } from '$lib/hosts/disk';
   import HostCacheStorage from '$lib/hosts/HostCacheStorage.svelte';
+  import HostImageHousekeeping from '$lib/hosts/HostImageHousekeeping.svelte';
   import { freshness } from '$lib/hosts/freshness';
   import { session } from '$lib/state/session.svelte';
   import {
@@ -587,6 +588,11 @@
   {/if}
 </PageHeader>
 {#if host}<HostCacheStorage {host} />{/if}
+{#if canAdmin && host?.features?.includes('image-housekeeping')}
+  {#key host.id}
+    <HostImageHousekeeping {host} />
+  {/key}
+{/if}
 {#if diskProblem}
   <section id="disk-admission" aria-label="Disk admission" class="disk-admission">
     <Panel title="Disk prevents placement" description={diskProblem.detail}>

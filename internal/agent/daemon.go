@@ -182,8 +182,9 @@ type Options struct {
 	// BootstrapCPUGrace preserves normal quotas before host-pressure reductions.
 	BootstrapCPUGrace time.Duration
 	// DockerBuildCacheMB targets unused host Docker builder cache; 0 disables it.
-	DockerBuildCacheMB int
-	Logger             *slog.Logger
+	DockerBuildCacheMB      int
+	DockerImageHousekeeping bool
+	Logger                  *slog.Logger
 	// Clock is injectable so tests do not have to sleep.
 	Clock func() time.Time
 	// RandomFloat64 supplies jitter draws; nil uses the concurrency-safe system source.
@@ -245,14 +246,15 @@ type Options struct {
 //
 // Everything it does is outbound. Nothing dials an agent.
 type Agent struct {
-	mutationsPaused atomic.Bool
-	boostRenewedAt  time.Time
-	usageSampler    machine.UsageSampler
-	opts            Options
-	log             *slog.Logger
-	tr              Transport
-	clock           func() time.Time
-	heartbtI        time.Duration
+	mutationsPaused   atomic.Bool
+	imageHousekeeping sync.Mutex
+	boostRenewedAt    time.Time
+	usageSampler      machine.UsageSampler
+	opts              Options
+	log               *slog.Logger
+	tr                Transport
+	clock             func() time.Time
+	heartbtI          time.Duration
 	// retention is Options.FinishedRetention: how long a finished runner's
 	// workload outlives its report before the reconciler deletes it.
 	retention time.Duration
@@ -1061,6 +1063,10 @@ func (a *Agent) heartbeatLoop(ctx context.Context) error {
 }
 
 func (a *Agent) heartbeat(ctx context.Context) error {
+	return a.sendHeartbeat(ctx, nil)
+}
+
+func (a *Agent) sendHeartbeat(ctx context.Context, imageProtection *[]string) error {
 	hctx, cancel := context.WithTimeout(ctx, reportTimeout)
 	defer cancel()
 
@@ -1076,27 +1082,28 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	// disagree about a disk that is changing under them.
 	pause := a.diskPause()
 	resp, err := a.tr.Heartbeat(hctx, HeartbeatRequest{
-		Doctor:            a.latestDoctor(ctx),
-		Usage:             a.hostUsage(infos, cpus, memoryMB),
-		ProtocolVersion:   ProtocolVersion,
-		Features:          features,
-		Capacity:          a.opts.Capacity,
-		Version:           version.Version,
-		CPUs:              cpus,
-		MemoryMB:          memoryMB,
-		CPUMHz:            m.CPUMHz,
-		MemoryMTs:         m.MemoryMTs,
-		DiskKind:          m.DiskKind,
-		DiskTotalMB:       total,
-		DiskFreeMB:        free,
-		Backends:          a.diskBackends(infos, pause),
-		Runners:           runners,
-		Runtime:           a.runtimeReport(),
-		Update:            update,
-		UpdateUnsupported: string(a.updateUnsupported(features, infos)),
-		Caches:            a.opts.Backends.CacheStats(),
-		RegistryMirror:    a.opts.Backends.RegistryMirrorReport(),
-		DiskPause:         pause,
+		Doctor:                 a.latestDoctor(ctx),
+		Usage:                  a.hostUsage(infos, cpus, memoryMB),
+		ProtocolVersion:        ProtocolVersion,
+		Features:               features,
+		Capacity:               a.opts.Capacity,
+		Version:                version.Version,
+		CPUs:                   cpus,
+		MemoryMB:               memoryMB,
+		CPUMHz:                 m.CPUMHz,
+		MemoryMTs:              m.MemoryMTs,
+		DiskKind:               m.DiskKind,
+		DiskTotalMB:            total,
+		DiskFreeMB:             free,
+		Backends:               a.diskBackends(infos, pause),
+		Runners:                runners,
+		Runtime:                a.runtimeReport(),
+		Update:                 update,
+		UpdateUnsupported:      string(a.updateUnsupported(features, infos)),
+		Caches:                 a.opts.Backends.CacheStats(),
+		RegistryMirror:         a.opts.Backends.RegistryMirrorReport(),
+		DiskPause:              pause,
+		RequestImageProtection: imageProtection != nil,
 	})
 	if err != nil {
 		a.expireBoosts(ctx)
@@ -1119,6 +1126,9 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 	// The beat carried every runner the agent tracks, so the controller now
 	// knows how each finished one ended, and its workload may go.
 	a.mutationsPaused.Store(resp.MutationsPaused)
+	if imageProtection != nil && resp.OK && !resp.MutationsPaused && !resp.Incompatible {
+		*imageProtection = resp.ImageProtection
+	}
 	if !resp.MutationsPaused && !resp.Incompatible {
 		a.opts.Backends.SetCachePolicies(resp.CachePolicies)
 	} else {
@@ -1458,6 +1468,13 @@ func (a *Agent) dispatch(ctx context.Context, task Task) {
 			a.runLogTask(ctx, task)
 		}()
 		return
+	case TaskImageHousekeeping:
+		a.tasks.Add(1)
+		go func() {
+			defer a.tasks.Done()
+			a.handleImageHousekeeping(ctx, task)
+		}()
+		return
 	case TaskCheckHost:
 		// A check is neither lifecycle work nor a runner's: it must answer on a
 		// full or cordoned host alike, and in a capacity slot it would stop
@@ -1692,7 +1709,7 @@ func validateTask(task Task) error {
 		if len(task.Tools) == 0 {
 			return errors.New("fill_tool_cache task names no toolchains to fill")
 		}
-	case TaskCheckHost:
+	case TaskCheckHost, TaskImageHousekeeping:
 		// Nothing to check beyond the ID: it names no runner and carries no spec.
 	case TaskMergeConflict:
 		if task.MergeID == "" {

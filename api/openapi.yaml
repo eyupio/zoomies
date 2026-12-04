@@ -4567,6 +4567,29 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /hosts/{id}/image-housekeeping:
+    parameters: [{ $ref: "#/components/parameters/PathID" }]
+    post:
+      operationId: requestHostImageHousekeeping
+      tags: [hosts]
+      summary: Run Docker image housekeeping on a host
+      description: >-
+        Queues a local pass over old stock Zoomies runner images. The agent requests
+        the current pool image pins before it acts. The host view reports the
+        result in `image_housekeeping` and publishes it in `host.updated`.
+        Repeated requests while a pass is queued reuse that pass.
+        Scope `hosts:housekeeping`. Audited as `host.image_housekeeping_requested`.
+      x-zoomies-role: admin
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Host" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /hosts/{id}/update:
     parameters: [{ $ref: "#/components/parameters/PathID" }]
     post:
@@ -16113,6 +16136,14 @@ components:
         retired: { type: boolean }
         recovery_state: { type: string, enum: [awaiting_recovery, verified, retired] }
         health_check: { $ref: "#/components/schemas/HostHealthCheck" }
+        image_housekeeping:
+          type: object
+          description: The last requested image housekeeping pass in this controller session.
+          required: [state, requested_at, images_removed]
+          properties:
+            state: { type: string, enum: [queued, done, failed] }
+            requested_at: { type: string, format: date-time }
+            images_removed: { type: integer, minimum: 0 }
         doctor: { $ref: "#/components/schemas/HostDoctorView" }
         usage: { $ref: "#/components/schemas/HostUsage" }
         usage_fresh: { type: boolean, description: Usage is less than 90 seconds old. Unknown or stale readings retain reservation-based placement. }
@@ -18500,6 +18531,7 @@ components:
     AgentHeartbeatRequest:
       type: object
       properties:
+        request_image_protection: { type: boolean, description: Request current pool image protection before a housekeeping pass. }
         doctor: { $ref: "#/components/schemas/HostDoctor" }
         usage: { $ref: "#/components/schemas/HostUsage" }
         protocol_version: { type: integer }
@@ -18537,6 +18569,10 @@ components:
     AgentHeartbeatResponse:
       type: object
       properties:
+        image_protection:
+          type: array
+          items: { type: string }
+          description: Complete pool image protection for a requested housekeeping pass. Absence prevents the pass.
         mutations_paused: { type: boolean, description: Preserve workloads and quotas while controller authority is paused. }
         ok: { type: boolean }
         cordoned: { type: boolean, description: Mirrors the host's cordon flag so the agent stops asking for work at once. }
@@ -18680,7 +18716,7 @@ components:
       description: >-
         `update_agent` is queued only for a host whose agent advertises the `self-update` feature;
         an older agent would report it failed as an unknown kind.
-      enum: [create_runner, stop_runner, remove_runner, stream_logs, cancel_logs, prewarm_image, fill_tool_cache, update_agent]
+      enum: [create_runner, stop_runner, remove_runner, stream_logs, cancel_logs, prewarm_image, fill_tool_cache, check_host, update_agent, image_housekeeping]
     AgentTask:
       type: object
       description: One unit of work for an agent. Tasks are idempotent; the controller may redeliver one after a restart.
@@ -18758,6 +18794,7 @@ components:
       type: object
       required: [task_id, ok, completed_at]
       properties:
+        images_removed: { type: integer, minimum: 0, description: Images removed by an image_housekeeping task. }
         task_id: { type: string }
         kind: { $ref: "#/components/schemas/AgentTaskKind" }
         runner_id: { type: string }

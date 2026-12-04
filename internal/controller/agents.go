@@ -219,6 +219,8 @@ func requeueAfter(kind agent.TaskKind) time.Duration {
 		return toolFillLease
 	case agent.TaskCheckHost:
 		return hostCheckLease
+	case agent.TaskImageHousekeeping:
+		return imageHousekeepingLease
 	case agent.TaskUpdateAgent:
 		return updateLease
 	case agent.TaskMergeConflict:
@@ -237,7 +239,7 @@ func requeueAfter(kind agent.TaskKind) time.Duration {
 // before a third delivery, so it gets one; every other kind keeps the shared
 // bound.
 func maxAttempts(kind agent.TaskKind) int {
-	if kind == agent.TaskCheckHost {
+	if kind == agent.TaskCheckHost || kind == agent.TaskImageHousekeeping {
 		return 1
 	}
 	return maxTaskAttempts
@@ -283,6 +285,9 @@ func (q *taskQueue) take(n int, now time.Time) []agent.Task {
 	n = min(n, len(q.pending))
 	out := make([]agent.Task, 0, n)
 	for _, lt := range q.pending[:n] {
+		if lt.task.Kind == agent.TaskImageHousekeeping && now.Sub(lt.task.IssuedAt) >= imageHousekeepingPending {
+			continue
+		}
 		lt.attempts++
 		lt.task.IssuedAt = now
 		lt.task.Attempt = lt.attempts
@@ -440,7 +445,8 @@ func (q *taskQueue) sweep(now time.Time) (requeued int, dropped []agent.Task) {
 	// only ever sees one that has not been delivered.
 	kept := q.pending[:0]
 	for _, lt := range q.pending {
-		if lt.task.Kind == agent.TaskCheckHost && now.Sub(lt.task.IssuedAt) > hostCheckPendingTTL {
+		if (lt.task.Kind == agent.TaskCheckHost && now.Sub(lt.task.IssuedAt) > hostCheckPendingTTL) ||
+			(lt.task.Kind == agent.TaskImageHousekeeping && now.Sub(lt.task.IssuedAt) >= imageHousekeepingPending) {
 			dropped = append(dropped, lt.task)
 			continue
 		}
@@ -1178,6 +1184,7 @@ func (c *Controller) Heartbeat(ctx context.Context, hostID string, req agent.Hea
 		DinDStartsAtOnce:   c.cfg().Scheduler.StartsUnderPressure,
 		ElasticMemory:      elasticMemory,
 		CachePolicies:      c.cachePolicies(ctx, h),
+		ImageProtection:    c.imageProtection(ctx, h, req.RequestImageProtection),
 		UpdateHeld:         updateHeld,
 	}, nil
 }
@@ -1436,6 +1443,13 @@ func (c *Controller) ReportResult(ctx context.Context, hostID string, res agent.
 		// honest answer for a host that never stays up long enough.
 	}
 	task, known := c.queues.get(hostID).peek(res.TaskID)
+	if known && task.Kind == agent.TaskImageHousekeeping {
+		c.finishImageHousekeeping(ctx, hostID, task.ID, res.OK, res.ImagesRemoved)
+		return nil
+	}
+	if res.Kind == agent.TaskImageHousekeeping {
+		return nil
+	}
 	if known && task.Kind == agent.TaskFillToolCache {
 		c.recordToolFill(hostID, task, res)
 		return nil
@@ -2371,23 +2385,24 @@ func (c *Controller) StartEmbeddedAgent(ctx context.Context, cfg *config.Config)
 
 	tr := c.EmbeddedTransport()
 	a, err := agent.New(agent.Options{
-		StopFreeGiB:        cfg.Agent.Disk.StopFreeGiB,
-		Doctor:             c.doctor,
-		Name:               cfg.Agent.Name,
-		WorkDir:            cfg.Agent.WorkDir,
-		Capacity:           cfg.Agent.Capacity,
-		Labels:             cfg.Agent.Labels,
-		Backends:           c.backends,
-		DefaultBackend:     store.BackendKind(cfg.Agent.Backend),
-		Transport:          tr,
-		HeartbeatInterval:  cfg.Agent.HeartbeatInterval,
-		FinishedRetention:  cfg.Agent.FinishedRetention,
-		BootstrapCPUGrace:  cfg.Agent.BootstrapCPUGrace,
-		PrewarmJitter:      cfg.Agent.PrewarmJitter,
-		PrewarmTimeout:     cfg.Agent.PrewarmTimeout,
-		DockerBuildCacheMB: cfg.Agent.DockerBuildCacheMB,
-		Logger:             c.log,
-		Clock:              c.clock,
+		StopFreeGiB:             cfg.Agent.Disk.StopFreeGiB,
+		Doctor:                  c.doctor,
+		Name:                    cfg.Agent.Name,
+		WorkDir:                 cfg.Agent.WorkDir,
+		Capacity:                cfg.Agent.Capacity,
+		Labels:                  cfg.Agent.Labels,
+		Backends:                c.backends,
+		DefaultBackend:          store.BackendKind(cfg.Agent.Backend),
+		Transport:               tr,
+		HeartbeatInterval:       cfg.Agent.HeartbeatInterval,
+		FinishedRetention:       cfg.Agent.FinishedRetention,
+		BootstrapCPUGrace:       cfg.Agent.BootstrapCPUGrace,
+		PrewarmJitter:           cfg.Agent.PrewarmJitter,
+		PrewarmTimeout:          cfg.Agent.PrewarmTimeout,
+		DockerBuildCacheMB:      cfg.Agent.DockerBuildCacheMB,
+		DockerImageHousekeeping: cfg.Agent.DockerImageHousekeeping,
+		Logger:                  c.log,
+		Clock:                   c.clock,
 	})
 	if err != nil {
 		return err
