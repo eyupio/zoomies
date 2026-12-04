@@ -132,7 +132,7 @@ func (c *APIClient) HousekeepImages(ctx context.Context, opts ImageHousekeepingO
 	inUse := make(map[string]bool, len(containers))
 	for _, container := range containers {
 		if !validImageID(container.ImageID) {
-			return nil, fmt.Errorf("Docker did not report a valid image ID for container %q", container.ID)
+			return nil, fmt.Errorf("the Docker daemon reported no valid image ID for container %q", container.ID)
 		}
 		inUse[container.ImageID] = true
 		inUse[canonicalImageRef(container.Image)] = true

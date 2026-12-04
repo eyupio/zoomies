@@ -16136,7 +16136,6 @@ components:
         retired: { type: boolean }
         recovery_state: { type: string, enum: [awaiting_recovery, verified, retired] }
         health_check: { $ref: "#/components/schemas/HostHealthCheck" }
-        incompatible: { type: boolean, description: The controller cannot use this agent protocol. }
         image_housekeeping:
           type: object
           description: The last requested image housekeeping pass in this controller session.
