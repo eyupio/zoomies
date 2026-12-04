@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -281,6 +282,40 @@ func TestADrainedRunnerGitHubStillCallsBusyIsLeftForTheNextSweep(t *testing.T) {
 	}
 	if got := h.runnerByID(t, r.ID); !got.DrainAfterJob || got.State != store.RunnerDraining {
 		t.Fatalf("runner = %s (after job %v), want it still draining after its job", got.State, got.DrainAfterJob)
+	}
+}
+
+// The drain timeout catches a stop that was issued and never carried out, so it
+// is counted from when the stop goes out. Counted from the start of the drain, a
+// job longer than the timeout left the runner overdue the moment its stop was
+// issued, and the next pass failed it while the stop was still on its way.
+func TestADrainedRunnerIsTimedFromItsStopNotFromTheJobItWaitedFor(t *testing.T) {
+	// One clock for the store and the controller, since the store stamps the
+	// drain and the controller times it.
+	var at atomic.Int64
+	at.Store(time.Now().UnixNano())
+	h := newHarnessAt(t, func() time.Time { return time.Unix(0, at.Load()) })
+	h.cfg.Scheduler.DrainGrace = 0
+	r, host, _ := h.busyReusableRunner(t)
+	if _, err := h.c.DrainRunner(h.ctx, r.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	at.Add(int64(2 * h.c.cfg().Scheduler.DrainTimeout))
+	j, err := h.st.GetJob(h.ctx, r.CurrentJobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.deliverJob(jobEvent{Action: "completed", JobID: j.GitHubJobID, RunID: j.GitHubRunID, Name: j.JobName,
+		Workflow: j.Workflow, Labels: j.Labels, RunnerName: r.Name, Conclusion: "success"})
+	h.gh.SetRunnerBusy(r.Name, false)
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if !h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("the drained runner was not stopped once its job had ended")
+	}
+
+	got := h.runnerByID(t, r.ID)
+	if got.DrainingSince == nil || h.c.Now().Sub(*got.DrainingSince) >= h.c.cfg().Scheduler.DrainTimeout {
+		t.Fatalf("draining since %v: the runner is overdue the moment its stop was issued", got.DrainingSince)
 	}
 }
 

@@ -1988,6 +1988,24 @@ func TestADrainStillFinishingItsJobIsNeverFailedForTakingTooLong(t *testing.T) {
 	}
 }
 
+// A busy reusable runner that is drained is left to finish its job, which can
+// take far longer than the drain timeout, and its stop is issued only once the
+// job has ended and its registration is withdrawn. Until then nothing was lost:
+// the wait belongs to the controller's sweep, and failing the runner the moment
+// its long job ends would mark a clean drain as a fault, with a reason that says
+// a stop was never carried out when none was ever issued.
+func TestADrainWaitingOnItsJobIsNotFailedWhenTheJobEnds(t *testing.T) {
+	p := testPool("builders", "self-hosted")
+	r := drainingRunner("run_waited", p, 40*time.Minute)
+	r.DrainAfterJob = true
+
+	plan := Decide(snap([]*store.Pool{p}, []*store.Runner{r}, nil, []*store.Host{testHost("host_a", 4, 1)}))
+
+	if fails := actionsOf(plan.Actions, ActionFail); len(fails) != 0 {
+		t.Fatalf("a drain still waiting for its stop to be issued was failed: %+v", fails)
+	}
+}
+
 // Zero is off, which is what a deployment that has never set it had before.
 func TestNoDrainTimeoutLeavesADrainAlone(t *testing.T) {
 	p := testPool("builders", "self-hosted")
