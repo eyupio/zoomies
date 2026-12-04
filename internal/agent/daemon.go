@@ -1489,6 +1489,15 @@ func (a *Agent) dispatch(ctx context.Context, task Task) {
 			a.handleToolFill(ctx, task)
 		}()
 		return
+	case TaskFillActionCache:
+		// Downloads, like a tool cache fill, and beside everything for the
+		// same reason.
+		a.tasks.Add(1)
+		go func() {
+			defer a.tasks.Done()
+			a.handleActionFill(ctx, task)
+		}()
+		return
 	case TaskUpdateAgent:
 		// An update names no runner and holds no slot, and it is not refused to
 		// a cordoned or incompatible host: an incompatible host is exactly the
@@ -1691,6 +1700,10 @@ func validateTask(task Task) error {
 		}
 		if len(task.Tools) == 0 {
 			return errors.New("fill_tool_cache task names no toolchains to fill")
+		}
+	case TaskFillActionCache:
+		if len(task.Actions) == 0 {
+			return errors.New("fill_action_cache task names no actions to keep")
 		}
 	case TaskCheckHost:
 		// Nothing to check beyond the ID: it names no runner and carries no spec.

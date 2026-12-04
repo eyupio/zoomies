@@ -2077,7 +2077,7 @@ export interface paths {
         };
         /**
          * What each pool's jobs install, read from their workflows
-         * @description The latest workflow scan: for each pool, every setup-python, setup-node, setup-go, setup-java and setup-dotnet version its jobs ask for, with how many jobs and which repositories. A job is counted against the pool the scheduler would give it. A version the workflows do not state -- read from a file in the repository, or chosen by an expression -- is listed with the reason rather than guessed. Empty until the first scan finishes.
+         * @description The latest workflow scan: for each pool, every setup-python, setup-node, setup-go, setup-java and setup-dotnet version its jobs ask for, with how many jobs and which repositories. A job is counted against the pool the scheduler would give it. A version the workflows do not state -- read from a file in the repository, or chosen by an expression -- is listed with the reason rather than guessed. Empty until the first scan finishes. `actions` lists every action the workflows pin to a commit, under the name GitHub gives its repository, and `action_fills` each host's latest fill of its action archive cache.
          */
         get: operations["getToolchains"];
         put?: never;
@@ -2099,7 +2099,7 @@ export interface paths {
         put?: never;
         /**
          * Scan every installation's workflows for the toolchains they install
-         * @description Starts a scan in the background and answers at once; GET /toolchains says when it has finished. A scan reads every workflow file every installation can see, which spends the GitHub quota the scheduler shares. When it finishes, every pool that keeps a tool cache is filled with the versions it found, on each host that can run the pool; GET /toolchains reports each fill under `fills`.
+         * @description Starts a scan in the background and answers at once; GET /toolchains says when it has finished. A scan reads every workflow file every installation can see, which spends the GitHub quota the scheduler shares. When it finishes, every pool that keeps a tool cache is filled with the versions it found, on each host that can run the pool; GET /toolchains reports each fill under `fills`. Every host that can run a pool with `cache.actions` set is sent the actions the workflows pin to a commit, and reports under `action_fills`.
          */
         post: operations["scanToolchains"];
         delete?: never;
@@ -8550,6 +8550,48 @@ export interface components {
             /** Format: date-time */
             finished_at?: string;
         };
+        /** @description One action at one commit, and the repositories whose workflows use it. */
+        ActionDemand: {
+            /** @description The action's repository as GitHub names it, which is the name a runner looks its archive up under. */
+            repository: string;
+            /** @description The full commit the workflows pin it to. */
+            sha: string;
+            repositories: string[];
+        };
+        /** @description What an action archive fill did with one action. */
+        ActionFill: {
+            repository: string;
+            sha: string;
+            /**
+             * @description present means the host already held the archive.
+             * @enum {string}
+             */
+            outcome: "fetched" | "present" | "failed";
+            /**
+             * Format: int64
+             * @description The archive's size, for fetched and present.
+             */
+            bytes?: number;
+            /** @description Why, for failed. An action in a private repository fails here and its jobs download it as before. */
+            reason?: string;
+        };
+        /** @description One host's fill of its action archive cache, the latest there has been. */
+        ActionCacheFill: {
+            host_id: string;
+            host_name: string;
+            /**
+             * @description A fill that succeeded may still have archives it could not fetch; actions says which.
+             * @enum {string}
+             */
+            state: "pending" | "succeeded" | "failed";
+            requested: number;
+            actions: components["schemas"]["ActionFill"][];
+            error?: string;
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: date-time */
+            finished_at?: string;
+        };
         ToolchainScan: {
             running: boolean;
             /** Format: date-time */
@@ -8567,6 +8609,10 @@ export interface components {
             fills: {
                 [key: string]: components["schemas"]["ToolCacheFill"][];
             };
+            /** @description Every action the workflows pin to a commit, the ones most repositories use first. */
+            actions: components["schemas"]["ActionDemand"][];
+            /** @description Each host's latest fill of its action archive cache, for the hosts that can run a pool with `cache.actions` set. */
+            action_fills: components["schemas"]["ActionCacheFill"][];
         };
         PoolPrewarm: {
             pool_id?: string;
@@ -8715,6 +8761,11 @@ export interface components {
              * @default false
              */
             service: boolean;
+            /**
+             * @description Give this pool's runners the host's action archive cache: the archives of the actions the workflows pin to a commit, downloaded once by the agent after a workflow scan (/var/lib/zoomies/shared/cache/actions) and mounted read-only at /opt/zoomies-actions, so a job reads them from the host instead of downloading them when it starts. One folder serves every pool on the host, because no job can write to it. Does not need `enabled`; needs a container backend. Only actions in public repositories are kept, and only ones pinned to a full commit: a tag or a branch can move. An older agent ignores it.
+             * @default false
+             */
+            actions: boolean;
         };
         /** @description One runner folder kept in memory. */
         TmpfsMount: {
@@ -13632,10 +13683,10 @@ export interface components {
             memory_limit?: number;
         };
         /**
-         * @description `update_agent` is queued only for a host whose agent advertises the `self-update` feature; an older agent would report it failed as an unknown kind.
+         * @description `update_agent` is queued only for a host whose agent advertises the `self-update` feature, and `fill_action_cache` only for one that advertises `action-cache-fill`; an older agent would report either failed as an unknown kind.
          * @enum {string}
          */
-        AgentTaskKind: "create_runner" | "stop_runner" | "remove_runner" | "stream_logs" | "cancel_logs" | "prewarm_image" | "fill_tool_cache" | "update_agent";
+        AgentTaskKind: "create_runner" | "stop_runner" | "remove_runner" | "stream_logs" | "cancel_logs" | "prewarm_image" | "fill_tool_cache" | "fill_action_cache" | "update_agent";
         /** @description One unit of work for an agent. Tasks are idempotent; the controller may redeliver one after a restart. */
         AgentTask: {
             id: string;
@@ -13659,6 +13710,11 @@ export interface components {
                 tool: string;
                 version: string;
                 distribution?: string;
+            }[];
+            /** @description What a fill_action_cache task keeps in the host's action archive cache. */
+            actions?: {
+                repository: string;
+                sha: string;
             }[];
             /** @description For an update_agent task: the update attempt the controller recorded, which the agent echoes in its heartbeat's `update` report. */
             update_id?: string;
@@ -13758,6 +13814,8 @@ export interface components {
             state?: components["schemas"]["RunnerState"];
             /** @description What a fill_tool_cache task did with each request. */
             tool_fills?: components["schemas"]["ToolFill"][];
+            /** @description What a fill_action_cache task did with each action. */
+            action_fills?: components["schemas"]["ActionFill"][];
             /** Format: date-time */
             completed_at: string;
         };

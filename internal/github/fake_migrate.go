@@ -171,13 +171,16 @@ func fullName(r *http.Request) string {
 }
 
 func (f *FakeGitHub) getRepo(w http.ResponseWriter, r *http.Request) {
-	full := fullName(r)
+	asked := fullName(r)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !slices.Contains(f.repos, full) {
+	// GitHub answers a name in any case with the repository as it is named.
+	i := slices.IndexFunc(f.repos, func(name string) bool { return strings.EqualFold(name, asked) })
+	if i < 0 {
 		writeError(w, http.StatusNotFound, "Not Found")
 		return
 	}
+	full := f.repos[i]
 	repo := f.repoLocked(full)
 	owner, name, _ := SplitTarget(full)
 	f.writeETagged(w, r, map[string]any{

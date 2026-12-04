@@ -3111,7 +3111,9 @@ paths:
         against the pool the scheduler would give it. A version the workflows
         do not state -- read from a file in the repository, or chosen by an
         expression -- is listed with the reason rather than guessed. Empty
-        until the first scan finishes.
+        until the first scan finishes. `actions` lists every action the
+        workflows pin to a commit, under the name GitHub gives its repository,
+        and `action_fills` each host's latest fill of its action archive cache.
       x-zoomies-role: viewer
       responses:
         "200":
@@ -3131,7 +3133,9 @@ paths:
         installation can see, which spends the GitHub quota the scheduler
         shares. When it finishes, every pool that keeps a tool cache is filled
         with the versions it found, on each host that can run the pool;
-        GET /toolchains reports each fill under `fills`.
+        GET /toolchains reports each fill under `fills`. Every host that can
+        run a pool with `cache.actions` set is sent the actions the workflows
+        pin to a commit, and reports under `action_fills`.
       x-zoomies-role: operator
       responses:
         "202":
@@ -12792,9 +12796,47 @@ components:
         queued_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
 
+    ActionDemand:
+      type: object
+      description: One action at one commit, and the repositories whose workflows use it.
+      required: [repository, sha, repositories]
+      properties:
+        repository: { type: string, description: "The action's repository as GitHub names it, which is the name a runner looks its archive up under." }
+        sha: { type: string, description: The full commit the workflows pin it to. }
+        repositories: { type: array, items: { type: string } }
+    ActionFill:
+      type: object
+      description: What an action archive fill did with one action.
+      required: [repository, sha, outcome]
+      properties:
+        repository: { type: string }
+        sha: { type: string }
+        outcome:
+          type: string
+          enum: [fetched, present, failed]
+          description: present means the host already held the archive.
+        bytes: { type: integer, format: int64, description: "The archive's size, for fetched and present." }
+        reason: { type: string, description: "Why, for failed. An action in a private repository fails here and its jobs download it as before." }
+    ActionCacheFill:
+      type: object
+      description: One host's fill of its action archive cache, the latest there has been.
+      required: [host_id, host_name, state, requested, actions, queued_at]
+      properties:
+        host_id: { type: string }
+        host_name: { type: string }
+        state:
+          type: string
+          enum: [pending, succeeded, failed]
+          description: A fill that succeeded may still have archives it could not fetch; actions says which.
+        requested: { type: integer }
+        actions: { type: array, items: { $ref: "#/components/schemas/ActionFill" } }
+        error: { type: string }
+        queued_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+
     ToolchainScan:
       type: object
-      required: [running, pools, unmatched, installations, fills]
+      required: [running, pools, unmatched, installations, fills, actions, action_fills]
       properties:
         running: { type: boolean }
         started_at: { type: string, format: date-time }
@@ -12818,6 +12860,14 @@ components:
           additionalProperties:
             type: array
             items: { $ref: "#/components/schemas/ToolCacheFill" }
+        actions:
+          type: array
+          description: Every action the workflows pin to a commit, the ones most repositories use first.
+          items: { $ref: "#/components/schemas/ActionDemand" }
+        action_fills:
+          type: array
+          description: Each host's latest fill of its action archive cache, for the hosts that can run a pool with `cache.actions` set.
+          items: { $ref: "#/components/schemas/ActionCacheFill" }
 
     PoolPrewarm:
       type: object
@@ -13013,6 +13063,20 @@ components:
             cache above, and a job that can write to it can plant an entry the
             next job restores. Needs `enabled`, and a container backend. A host
             that cannot run the service leaves its runners on GitHub's cache.
+        actions:
+          type: boolean
+          default: false
+          description: >-
+            Give this pool's runners the host's action archive cache: the
+            archives of the actions the workflows pin to a commit, downloaded
+            once by the agent after a workflow scan
+            (/var/lib/zoomies/shared/cache/actions) and mounted read-only at
+            /opt/zoomies-actions, so a job reads them from the host instead of
+            downloading them when it starts. One folder serves every pool on
+            the host, because no job can write to it. Does not need `enabled`;
+            needs a container backend. Only actions in public repositories are
+            kept, and only ones pinned to a full commit: a tag or a branch can
+            move. An older agent ignores it.
 
     TmpfsMount:
       type: object
@@ -18678,9 +18742,10 @@ components:
     AgentTaskKind:
       type: string
       description: >-
-        `update_agent` is queued only for a host whose agent advertises the `self-update` feature;
-        an older agent would report it failed as an unknown kind.
-      enum: [create_runner, stop_runner, remove_runner, stream_logs, cancel_logs, prewarm_image, fill_tool_cache, update_agent]
+        `update_agent` is queued only for a host whose agent advertises the `self-update` feature,
+        and `fill_action_cache` only for one that advertises `action-cache-fill`;
+        an older agent would report either failed as an unknown kind.
+      enum: [create_runner, stop_runner, remove_runner, stream_logs, cancel_logs, prewarm_image, fill_tool_cache, fill_action_cache, update_agent]
     AgentTask:
       type: object
       description: One unit of work for an agent. Tasks are idempotent; the controller may redeliver one after a restart.
@@ -18707,6 +18772,15 @@ components:
               tool: { type: string }
               version: { type: string }
               distribution: { type: string }
+        actions:
+          type: array
+          description: What a fill_action_cache task keeps in the host's action archive cache.
+          items:
+            type: object
+            required: [repository, sha]
+            properties:
+              repository: { type: string }
+              sha: { type: string }
         update_id: { type: string, description: "For an update_agent task: the update attempt the controller recorded, which the agent echoes in its heartbeat's `update` report." }
         update_tag: { type: string, description: "For an update_agent task: the release to move to, exactly vMAJOR.MINOR.PATCH. It is the whole instruction; no URL, path or flag travels with it." }
         issued_at: { type: string, format: date-time }
@@ -18772,6 +18846,7 @@ components:
         digest: { type: string }
         state: { $ref: "#/components/schemas/RunnerState" }
         tool_fills: { type: array, items: { $ref: "#/components/schemas/ToolFill" }, description: What a fill_tool_cache task did with each request. }
+        action_fills: { type: array, items: { $ref: "#/components/schemas/ActionFill" }, description: What a fill_action_cache task did with each action. }
         completed_at: { type: string, format: date-time }
     AgentTaskBatch:
       type: object

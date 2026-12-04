@@ -902,6 +902,12 @@ func (s *Server) validatePool(ctx context.Context, p *store.Pool, existingID str
 	} else if p.Cache.Service && p.Backend == store.BackendProcess {
 		add("cache.service", "a process runner is not on a container network the cache service could listen on; the cache service is for container runners")
 	}
+	// The action archives are a host folder bound read-only into a container.
+	// They need no pool cache: no job writes to them, so there is no scope to
+	// take from one.
+	if p.Cache.Actions && p.Backend == store.BackendProcess {
+		add("cache.actions", "the action archive cache is a folder bound into a container; it is for container runners")
+	}
 	if p.Cache.Enabled {
 		if !p.Cache.Scope.Valid() {
 			add("cache.scope", "use pool or repository")

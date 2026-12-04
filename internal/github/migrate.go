@@ -110,6 +110,25 @@ func (c *appClient) listRepositories(ctx context.Context, client *gh.Client, lim
 	return out, nil
 }
 
+// GetRepository reads one repository by name. GitHub answers a name in another
+// case, and a name the repository no longer has, with the repository as it is
+// named now, which is what a caller comparing names needs.
+func (c *appClient) GetRepository(ctx context.Context, repo string) (Repository, error) {
+	owner, name, err := splitRepo(repo)
+	if err != nil {
+		return Repository{}, err
+	}
+	r, resp, err := c.asInstallation.Repositories.Get(ctx, owner, name)
+	if err != nil {
+		e := classify(resp, err)
+		if errors.Is(e, ErrNotFound) {
+			return Repository{}, fmt.Errorf("%s: %w", repo, ErrNotFound)
+		}
+		return Repository{}, c.fail("read repository "+repo, resp, err)
+	}
+	return repositoryOf(r), nil
+}
+
 func repositoryOf(r *gh.Repository) Repository {
 	vis := r.GetVisibility()
 	if vis == "" {
