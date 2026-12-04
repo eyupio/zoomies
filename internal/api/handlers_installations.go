@@ -1124,7 +1124,16 @@ func (s *Server) probeWebhookURL(ctx context.Context, url string) (bool, string,
 	}
 	req.Header.Set("User-Agent", "zoomies/"+version.Version+" (webhook reachability check)")
 
-	client := &http.Client{Timeout: webhookProbeTimeout}
+	// A redirect is never followed. The probe only reports whether the operator's
+	// configured webhook address answers, and following a redirect would turn that
+	// into a HEAD against whatever a reverse proxy in front named next, a route
+	// an unauthenticated stranger can choose when they control that proxy's
+	// response. Every other outbound http.Client in this codebase refuses
+	// redirects for the same reason.
+	client := &http.Client{
+		Timeout:       webhookProbeTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return false,
