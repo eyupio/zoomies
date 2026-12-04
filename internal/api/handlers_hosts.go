@@ -500,6 +500,24 @@ func (s *Server) handleRequestHostUpdate(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusAccepted, view.For(isPlatform(r)))
 }
 
+func (s *Server) handleImageHousekeeping(w http.ResponseWriter, r *http.Request) {
+	id := chiURLParam(r, "id")
+	h, queued, err := s.ctrl.RequestImageHousekeeping(r.Context(), id)
+	if err != nil {
+		var refused *controller.HostCheckError
+		if errors.As(err, &refused) {
+			conflict(w, refused.Message)
+		} else {
+			s.fail(w, r, "requesting image housekeeping", err)
+		}
+		return
+	}
+	if queued {
+		s.auth.Auditor().Act(context.WithoutCancel(r.Context()), Identity(r.Context()), "host.image_housekeeping_requested", "host", id, nil)
+	}
+	writeJSON(w, http.StatusAccepted, s.ctrl.HostView(h).For(isPlatform(r)))
+}
+
 // handleDeleteHost removes a host.
 //
 // It refuses while the host still has live runners unless forced, because

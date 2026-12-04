@@ -143,6 +143,7 @@ minutes.
 * `zoomies transfer prepare`, `zoomies transfer cancel`, `zoomies transfer export`
 * `zoomies release keygen`, `zoomies release sign` (the first mints a key pair and writes both halves to files, one of them a credential; the second signs a checksums file with a private key)
 * `zoomies tune`
+* `zoomies housekeeping`. Show its preview before asking to run it with `--apply`.
 
 Some MCP tools are not offered until the controller has been told to offer
 them. `apply_remedy`, `prewarm_pool`, `update_pool`, `update_host`, `rerun_job` and

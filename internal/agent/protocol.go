@@ -238,6 +238,8 @@ type HeartbeatRequest struct {
 	// beat. It carries numbers only: the controller words the problem itself. An
 	// older controller ignores it, so ProtocolVersion does not move.
 	DiskPause *DiskPause `json:"disk_pause,omitempty"`
+	// RequestImageProtection asks for the pool image pins immediately before housekeeping.
+	RequestImageProtection bool `json:"request_image_protection,omitempty"`
 }
 
 // UpdateStuck is what an agent found when the update helper on its host was not
@@ -331,6 +333,8 @@ const (
 
 // HeartbeatResponse tells the agent whether the controller still recognises it.
 type HeartbeatResponse struct {
+	// Absence means the controller could not confirm pool image protection.
+	ImageProtection []string `json:"image_protection,omitempty"`
 	// CachePolicies refreshes idle-time limits even when no runner is placed.
 	// Nil from an older controller disables maintenance rather than authorising
 	// deletion under settings the controller no longer confirms.
@@ -513,6 +517,8 @@ const (
 	// send the report back in the result. It names no runner and carries no
 	// spec, and nothing on the host is changed.
 	TaskCheckHost TaskKind = "check_host"
+	// TaskImageHousekeeping asks Docker to remove eligible old stock runner images.
+	TaskImageHousekeeping TaskKind = "image_housekeeping"
 	// TaskUpdateAgent asks the agent to replace its own binary with the release
 	// UpdateTag names and restart. It names no runner, and the outcome comes back
 	// as HeartbeatRequest.Update rather than as a result. The controller queues
@@ -582,6 +588,7 @@ type Task struct {
 
 // TaskResult reports the outcome of a task back to the controller.
 type TaskResult struct {
+	ImagesRemoved     int            `json:"images_removed,omitempty"`
 	StartupWait       *time.Duration `json:"startup_wait,omitempty"`
 	DinDReadyDuration *time.Duration `json:"dind_ready_duration,omitempty"`
 	// PrewarmCached distinguishes preparation reused on the host from work sent

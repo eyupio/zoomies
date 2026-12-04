@@ -202,6 +202,9 @@ func (a *Agent) features() []string {
 	if a.selfUpdateReady() {
 		out = append(out, FeatureSelfUpdate)
 	}
+	if a.imageHousekeeper() != nil {
+		out = append(out, FeatureImageHousekeeping)
+	}
 	if a.canRunMergeWorker() {
 		out = append(out, FeatureMergeWorker)
 	}

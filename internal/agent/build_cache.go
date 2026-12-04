@@ -13,10 +13,18 @@ import (
 func (a *Agent) buildCacheLoop(ctx context.Context) error {
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
+	var nextImageHousekeeping time.Time
 	for {
 		a.pruneBuildCache(ctx)
 		a.sweepExternals(ctx)
 		a.sweepImages(ctx)
+		if a.opts.DockerImageHousekeeping && a.imageHousekeeper() != nil && !a.now().Before(nextImageHousekeeping) {
+			if _, err := a.runImageHousekeeping(ctx); err == nil {
+				nextImageHousekeeping = a.now().Add(time.Hour)
+			} else if ctx.Err() == nil {
+				a.log.Debug("automatic image housekeeping deferred", "error", err)
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return nil

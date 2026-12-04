@@ -87,10 +87,11 @@ type HostView struct {
 	// HealthCheck is the last "Check now" asked of this host's agent, in memory
 	// only and omitted when there is nothing to say: no request, or one old
 	// enough that the page has no use for it.
-	HealthCheck *HostCheckView   `json:"health_check,omitempty"`
-	Doctor      *DoctorView      `json:"doctor,omitempty"`
-	Usage       *store.HostUsage `json:"usage,omitempty"`
-	UsageFresh  bool             `json:"usage_fresh"`
+	ImageHousekeeping *HostImageHousekeepingView `json:"image_housekeeping,omitempty"`
+	HealthCheck       *HostCheckView             `json:"health_check,omitempty"`
+	Doctor            *DoctorView                `json:"doctor,omitempty"`
+	Usage             *store.HostUsage           `json:"usage,omitempty"`
+	UsageFresh        bool                       `json:"usage_fresh"`
 	// DiskBound is true while the host has been waiting on its disk for a
 	// sustained stretch (I/O wait above 20% for ten minutes), the condition the
 	// in-memory scratch advice rests on. It is worked out here rather than
@@ -319,6 +320,7 @@ func (c *Controller) HostView(h *store.Host) HostView {
 		// answer about what counts.
 		Doctor:              doctorView(h.JudgedDoctor(c.Now())),
 		HealthCheck:         c.hostCheckView(h),
+		ImageHousekeeping:   c.imageHousekeepingView(h.ID),
 		ID:                  h.ID,
 		Name:                h.Name,
 		Address:             h.Address,

@@ -490,6 +490,11 @@ var registry = buildRegistry([]Setting{
 		RestartReason: "the agent is told its cache target when it starts",
 	},
 	{
+		Key: "agent.docker_image_housekeeping", Label: "Automatic Docker image housekeeping", Env: "ZOOMIES_AGENT_DOCKER_IMAGE_HOUSEKEEPING", Kind: KindBool, Scope: ScopeInstance,
+		Summary:       "Periodically remove eligible old Zoomies runner release images from the local Docker daemon. Off by default.",
+		RestartReason: "the agent reads the housekeeping setting when it starts",
+	},
+	{
 		Key: "agent.registry_mirror.enabled", Label: "Registry mirror", Env: "ZOOMIES_AGENT_REGISTRY_MIRROR_ENABLED", Kind: KindBool, Scope: ScopeInstance,
 		Summary:       "Keep the Docker Hub images this host's docker-in-docker sidecars pull, so the next job's pull is served from the host's disk. Public images only; a sidecar that uses a custom image is left alone. Off by default.",
 		RestartReason: "the backend is built with it",

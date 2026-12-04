@@ -603,6 +603,7 @@ type ContainerSummary struct {
 	ID      string            `json:"Id"`
 	Names   []string          `json:"Names"`
 	Image   string            `json:"Image"`
+	ImageID string            `json:"ImageID"`
 	State   string            `json:"State"`
 	Status  string            `json:"Status"`
 	Labels  map[string]string `json:"Labels"`
@@ -1275,6 +1276,7 @@ func (c *APIClient) VolumeRemove(ctx context.Context, name string) error {
 // it was pulled from. A locally built image has no repository digest.
 type ImageSummary struct {
 	ID          string   `json:"Id"`
+	Created     int64    `json:"Created"`
 	RepoTags    []string `json:"RepoTags"`
 	RepoDigests []string `json:"RepoDigests"`
 }
@@ -1299,9 +1301,8 @@ func (c *APIClient) ImageList(ctx context.Context, filters map[string][]string) 
 // ImageRemove deletes one image by ID, without force and without pruning its
 // untagged parents. The daemon refuses, with a 409, an image that any container
 // still uses, running or stopped, and that refusal is the guard this relies on.
-// Its one caller is SweepImages, which removes only superseded images of a
-// repository the agent itself prepared a runner from; agent_owns_test.go fails
-// if another appears.
+// The agent uses it for superseded images. Release housekeeping uses it to
+// apply the configured or requested release retention policy.
 func (c *APIClient) ImageRemove(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, "/images/"+id, url.Values{"noprune": {"true"}}, nil, nil)
 }

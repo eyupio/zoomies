@@ -49,7 +49,7 @@ func TestEveryActionHasARole(t *testing.T) {
 		ActionRunnersRead, ActionRunnersDrain, ActionRunnersDelete,
 		ActionJobsRead,
 		ActionJobsCancel, ActionProvisioningWrite,
-		ActionHostsRead, ActionHostsCordon, ActionHostsDelete, ActionHostsAccept, ActionHostsCheck, ActionHostsUpdate,
+		ActionHostsRead, ActionHostsCordon, ActionHostsDelete, ActionHostsAccept, ActionHostsCheck, ActionHostsUpdate, ActionHostsHousekeeping,
 		ActionInstallationsRead, ActionInstallationsWrite, ActionInstallationsDelete,
 		ActionAuditRead,
 		ActionUsersRead, ActionUsersWrite,

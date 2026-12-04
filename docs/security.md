@@ -224,10 +224,23 @@ can do is ask it for a release. This is the whole list, as the code does it:
 | The update helper, only where its owner installed it | `zoomies-update.path` and `zoomies-update.service`, systemd units that run as root, `zoomies-update-repair.path` and `zoomies-update-repair.service`, a second pair that repairs them, and root's own folder `/var/lib/zoomies-update` for the helper's limits and its record of where the update folder is | Not the agent, and not installed by it: only the host's owner puts it there, with `sudo zoomies updates helper install` or a yes to the question `zoomies init`, `zoomies agent join` and `zoomies upgrade` ask at a terminal (never `--yes`), or `--update-helper` typed by the person at the host (`update_helper: true` in the answer file they wrote for `zoomies init`), and `sudo zoomies updates helper remove` or `zoomies uninstall` takes it away. For a request it runs `zoomies upgrade --version <tag> --non-interactive` for the release named, never with `--yes`, at most twice for one release and once in ten minutes. Its unit loads no environment file the service could write, and keeps home directories read-only. The agent never touches these units: when a request sits unread it only looks (`systemctl is-active` and `is-enabled`, which need no privilege), and if the helper is stopped it writes `repair.json` naming the attempt and nothing else. The repair unit looks again as root and acts only on what it finds: it clears the failed state, rewrites and starts the path unit, and only then removes a request or lock that is provably abandoned (older than 15 minutes, no helper or upgrade running), at most three times a day and ten minutes apart. |
 | The update folder, only with the helper | `update/` under the state directory (`/var/lib/zoomies/update` for a root install), or under the shared folder for a container deployment, owned by the account Zoomies runs as | Made by the helper's install and by nothing else. The service writes `request.json` there, naming one release and nothing more; the helper reads it as untrusted input, removes it, and answers in `result.json`. `helper.json` says the helper is installed. |
 
-Apart from the superseded runner images above, it never removes an image, and
-it never removes a container without its label. The only volumes it removes are
-the anonymous volumes of its own containers and its superseded externals
-volumes, above; a test in the agent's own suite fails if that ever widens.
+The agent removes labelled containers, their anonymous volumes, superseded
+externals volumes and eligible runner images. The image policies below define
+the scope of release image removal.
+
+The separate [local housekeeping command](troubleshooting.md#what-zoomies-cleans-up-and-what-it-leaves)
+requires an operator with access to the local Docker socket. Its preview reads
+image and container inventories. Applying it explicitly removes eligible old
+release images from the selected repository, by full image ID and with Docker's
+non-forced removal. Image reference changes and containers that use the image
+prevent removal.
+
+An administrator can request the agent's fixed stock-runner image policy through
+`hosts:housekeeping`. The agent can also run this policy on its own schedule
+when the host enables `agent.docker_image_housekeeping`. Both require fresh
+pool references from the controller and a local Docker daemon. The agent keeps
+the newest two releases per variant and checks for running and stopped
+containers before a removal.
 
 **The builder cache is the one thing that is not only Zoomies'.** With the
 `docker` backend, the agent asks the daemon every five minutes, and at start,

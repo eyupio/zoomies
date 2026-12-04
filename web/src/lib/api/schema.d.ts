@@ -2773,6 +2773,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/hosts/{id}/image-housekeeping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource ID, e.g. `pool_k3f9qz2m`. */
+                id: components["parameters"]["PathID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Docker image housekeeping on a host
+         * @description Queues a local pass over old stock Zoomies runner images. The agent requests the current pool image pins before it acts. The host view reports the result in `image_housekeeping` and publishes it in `host.updated`. Repeated requests while a pass is queued reuse that pass. Scope `hosts:housekeeping`. Audited as `host.image_housekeeping_requested`.
+         */
+        post: operations["requestHostImageHousekeeping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hosts/{id}/update": {
         parameters: {
             query?: never;
@@ -11565,6 +11588,14 @@ export interface components {
             /** @enum {string} */
             recovery_state?: "awaiting_recovery" | "verified" | "retired";
             health_check?: components["schemas"]["HostHealthCheck"];
+            /** @description The last requested image housekeeping pass in this controller session. */
+            image_housekeeping?: {
+                /** @enum {string} */
+                state: "queued" | "done" | "failed";
+                /** Format: date-time */
+                requested_at: string;
+                images_removed: number;
+            };
             doctor?: components["schemas"]["HostDoctorView"];
             usage?: components["schemas"]["HostUsage"];
             /** @description Usage is less than 90 seconds old. Unknown or stale readings retain reservation-based placement. */
@@ -13401,6 +13432,8 @@ export interface components {
             heartbeat_interval?: components["schemas"]["Duration"];
         };
         AgentHeartbeatRequest: {
+            /** @description Request current pool image protection before a housekeeping pass. */
+            request_image_protection?: boolean;
             doctor?: components["schemas"]["HostDoctor"];
             usage?: components["schemas"]["HostUsage"];
             protocol_version?: number;
@@ -13439,6 +13472,8 @@ export interface components {
             finished_at: string;
         };
         AgentHeartbeatResponse: {
+            /** @description Complete pool image protection for a requested housekeeping pass. Absence prevents the pass. */
+            image_protection?: string[];
             /** @description Preserve workloads and quotas while controller authority is paused. */
             mutations_paused?: boolean;
             ok?: boolean;
@@ -13635,7 +13670,7 @@ export interface components {
          * @description `update_agent` is queued only for a host whose agent advertises the `self-update` feature; an older agent would report it failed as an unknown kind.
          * @enum {string}
          */
-        AgentTaskKind: "create_runner" | "stop_runner" | "remove_runner" | "stream_logs" | "cancel_logs" | "prewarm_image" | "fill_tool_cache" | "update_agent";
+        AgentTaskKind: "create_runner" | "stop_runner" | "remove_runner" | "stream_logs" | "cancel_logs" | "prewarm_image" | "fill_tool_cache" | "check_host" | "update_agent" | "image_housekeeping";
         /** @description One unit of work for an agent. Tasks are idempotent; the controller may redeliver one after a restart. */
         AgentTask: {
             id: string;
@@ -13726,6 +13761,8 @@ export interface components {
             Timestamps?: boolean;
         };
         AgentTaskResult: {
+            /** @description Images removed by an image_housekeeping task. */
+            images_removed?: number;
             task_id: string;
             kind?: components["schemas"]["AgentTaskKind"];
             runner_id?: string;
@@ -19348,6 +19385,32 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
+        };
+    };
+    requestHostImageHousekeeping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource ID, e.g. `pool_k3f9qz2m`. */
+                id: components["parameters"]["PathID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Host"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     requestHostUpdate: {
