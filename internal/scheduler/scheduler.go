@@ -1795,6 +1795,13 @@ func HostCouldRun(h *store.Host, p *store.Pool) bool {
 // with no platform still goes anywhere and a host whose agent has not reported
 // one is never ruled out.
 func HostIsPlatform(h *store.Host, p *store.Pool) bool {
+	// A pool that names no platform matches every host, so the host's platform
+	// is not worth working out. This is asked of every host for every pool on
+	// each pass, and normalising the host's fields (and both sides again inside
+	// Matches) was most of what it cost, spent on the commonest case.
+	if p.Platform.Empty() {
+		return true
+	}
 	return p.Platform.Matches(h.Platform())
 }
 

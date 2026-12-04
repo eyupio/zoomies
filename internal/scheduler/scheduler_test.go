@@ -1876,6 +1876,24 @@ func TestAPoolWithNoPlatformStillGoesAnywhere(t *testing.T) {
 	}
 }
 
+func TestHostIsPlatformAgreesWithMatchesForAPoolWithNoPlatform(t *testing.T) {
+	// HostIsPlatform answers a pool with no platform without asking the host
+	// for its own. That shortcut is only sound while Matches says the same,
+	// whatever the host reports, including fields it cannot normalise.
+	pool := testPool("any", "any")
+	hosts := []*store.Host{
+		testHost("host_blank", 2, 0),
+		hostOn("host_ubuntu", "ubuntu", "24.04", "arm64", 2),
+		hostOn("host_odd", " Plan9 ", "x", "mips", 2),
+	}
+	for _, h := range hosts {
+		want := pool.Platform.Matches(h.Platform())
+		if got := HostIsPlatform(h, pool); got != want || !got {
+			t.Errorf("%s: HostIsPlatform = %v, Matches = %v; a pool with no platform must match every host", h.ID, got, want)
+		}
+	}
+}
+
 func TestAPlatformMismatchExplainsItselfWithTheMachineToAdd(t *testing.T) {
 	pool := testPool("zoomies-4vcpu-ubuntu-2404-arm64", "zoomies-4vcpu-ubuntu-2404-arm64")
 	pool.Platform = store.Platform{OS: "ubuntu", OSVersion: "24.04", Arch: "arm64"}
