@@ -2825,6 +2825,9 @@ cache:
   actions: true
 ```
 
+Turn it on in the pool editor's **Speed-ups** section, or with
+`zoomies pools edit --cache-actions`.
+
 The folder is filled by the agent, not by the jobs. The
 [toolchain scan](#githubtoolchain_scan_interval-what-each-pools-jobs-install)
 reads every `uses:` in every workflow and in the local actions they call, and
