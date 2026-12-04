@@ -30,6 +30,15 @@ var (
 	ErrUnsafeRepository = errors.New("gitmerge: repository configures an external merge driver")
 )
 
+// Git tree entry modes. A symlink's blob is a target path and a gitlink names
+// a commit in another repository, so neither is text a model can merge.
+const (
+	modeRegular    = "100644"
+	modeExecutable = "100755"
+	modeSymlink    = "120000"
+	modeGitlink    = "160000"
+)
+
 const (
 	defaultMaxConflicts = 50
 	defaultMaxFileBytes = 256 << 10
@@ -217,9 +226,9 @@ func readChanges(ctx context.Context, in Request, tree string) ([]Change, error)
 		case "A", "M", "T":
 			change := Change{Path: path, Mode: mode}
 			switch mode {
-			case "160000":
+			case modeGitlink:
 				change.SHA = object
-			case "100644", "100755", "120000":
+			case modeRegular, modeExecutable, modeSymlink:
 				blobs = append(blobs, object)
 				blobAt = append(blobAt, len(changes))
 			default:
@@ -350,16 +359,22 @@ func readConflict(ctx context.Context, in Request, path string, total *int) (Con
 	if ancestor.Absent && (base.Mode != head.Mode) {
 		return Conflict{}, "added on both sides with different file modes"
 	}
-	if !ancestor.Absent && base.Mode != ancestor.Mode || !ancestor.Absent && head.Mode != ancestor.Mode || base.Mode != head.Mode {
+	if base.Mode != head.Mode || !ancestor.Absent && base.Mode != ancestor.Mode {
 		return Conflict{}, "file mode differs across the merge"
 	}
-	if base.Mode == "120000" || base.Mode == "160000" || head.Mode == "120000" || head.Mode == "160000" || ancestor.Mode == "120000" || ancestor.Mode == "160000" {
+	if notText(base.Mode) || notText(head.Mode) || notText(ancestor.Mode) {
 		return Conflict{}, "symlinks and submodules are not resolved by a model"
 	}
 	if base.Binary || head.Binary || ancestor.Binary {
 		return Conflict{}, "binary content is not resolved by a model"
 	}
 	return Conflict{Path: path, Mode: base.Mode, Ancestor: ancestor.Text, Base: base.Text, Head: head.Text}, ""
+}
+
+// notText reports whether an entry's mode makes its content something other
+// than file text, whatever bytes the blob happens to hold.
+func notText(mode string) bool {
+	return mode == modeSymlink || mode == modeGitlink
 }
 
 type blobSide struct {
@@ -387,7 +402,7 @@ func side(ctx context.Context, in Request, commit, path string, total *int) (blo
 		return blobSide{}, "tree entry is malformed"
 	}
 	mode, kind, object := fields[0], fields[1], fields[2]
-	if kind != "blob" || mode == "120000" || mode == "160000" {
+	if kind != "blob" || notText(mode) {
 		return blobSide{Mode: mode}, ""
 	}
 	sizeOut, err := run(ctx, in.Dir, "cat-file", "-s", object)
