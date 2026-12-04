@@ -1111,6 +1111,7 @@ func cpuResourceView(r *store.Runner, p *store.Pool, h *store.Host) *CPUResource
 		return nil
 	}
 	guaranteed := r.AllocatedCPUs
+	p = p.AsCreated(r)
 	if p.DockerMode == store.DockerDinD && !p.Resources.SplitsTypedCPU() && (r.AllocationSource == store.AllocationFromPool ||
 		((r.AllocationSource == store.AllocationReduced || r.AllocationSource == store.AllocationHistory) && p.Resources.CPUs > 0)) {
 		// A fixed DinD allocation is per container and the host ledger charges

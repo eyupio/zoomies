@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_from": "d4e96a3fc",
+  "generated_from": "ed543dbd",
   "entries": [
     {
       "id": "agent.backend_missing",
@@ -2468,6 +2468,20 @@
       "fix": "No host can run the pool, and a host's runner profile is why for at least one of them: a host's minimum runner size is above the size the pool states, or a host's standard is below the floor of a pool that takes its size from the host. The entry names each host with the limit that left it out, in the same words the pool's page and the refusal of a host edit use. The pool looks healthy and starts no runner while this holds, so nothing else on any page says why. It is raised only where a profile is involved; a pool no host can run for any other reason keeps the explanations it always had. Change those hosts' minimum or standard runner size, change the pool's size or minimum, or add a host whose profile suits it.",
       "verify": "The pool's page lists at least one host that can run it and the entry leaves the list.",
       "status_sentence": "A pool has no host that can run it, because the hosts' runner profiles keep it off them.",
+      "docs_html": "https://zoomies.sh/problem-codes/#runtime-pools-jobs-and-runners",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#runtime-pools-jobs-and-runners"
+    },
+    {
+      "id": "pool.pair_size_unsupported",
+      "kind": "problem",
+      "title": "pool.pair_size_unsupported",
+      "category": "capacity",
+      "severity": "warning",
+      "detection": "runtime",
+      "detects": "A Docker-in-Docker pool says its typed size is the pair's (`pair_size`), and some of the hosts it can land on run an agent too old to divide it. A runner placed there is given the whole figure for each container, so the pair holds it twice and the host is charged for both. Upgrade the agent on those hosts, or point the pool at other hosts with its host selector until they are.",
+      "fix": "A Docker-in-Docker pool says its typed size is the pair's (`pair_size`), and some of the hosts it can land on run an agent too old to divide it. A runner placed there is given the whole figure for each container, so the pair holds it twice and the host is charged for both. Upgrade the agent on those hosts, or point the pool at other hosts with its host selector until they are.",
+      "verify": "After the agents are upgraded, the pool's page lists no host that cannot divide its size and the entry leaves the list.",
+      "status_sentence": "Some machines give both containers of a Docker-in-Docker runner the pool's whole typed size, until their agent is upgraded.",
       "docs_html": "https://zoomies.sh/problem-codes/#runtime-pools-jobs-and-runners",
       "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#runtime-pools-jobs-and-runners"
     },

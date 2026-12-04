@@ -122,6 +122,7 @@ func grantedSize(p *store.Pool, r *store.Runner) (cpus float64, memoryMB int64) 
 	if p == nil || p.DockerMode != store.DockerDinD {
 		return cpus, memoryMB
 	}
+	p = p.AsCreated(r)
 	if typedAllocation(r, p.Resources.CPUs > 0) && !p.Resources.SplitsTypedCPU() {
 		cpus *= 2
 	}

@@ -926,6 +926,20 @@ func (p *Pool) TypedMemoryPerContainer() bool {
 	return p.DockerMode == DockerDinD && p.Resources.MemoryMB > 0 && !p.Resources.SplitsTypedMemory()
 }
 
+// AsCreated is p as it was sized for r: the pool with its pair_size as the
+// runner was given it. A runner keeps the limits it was created with, so what
+// it is charged, and how its size reads, follow what it holds and not a
+// setting changed since; every other field is the pool's own. It is p itself
+// where nothing differs, and where there is no runner to read.
+func (p *Pool) AsCreated(r *Runner) *Pool {
+	if p == nil || r == nil || p.DockerMode != DockerDinD || p.Resources.PairSize == r.PairSized {
+		return p
+	}
+	c := *p
+	c.Resources.PairSize = r.PairSized
+	return &c
+}
+
 // CPUFromHost reports whether this pool leaves its runners' CPU to the host,
 // whatever it says about memory. A pool that types only its memory still has a
 // slot's share of the host's CPU as its guarantee, which is all CPU elasticity
@@ -1711,6 +1725,14 @@ type Runner struct {
 	// because a pool edited since would give a different answer than the one
 	// the running job was started with.
 	SizedForCPUs int `json:"sized_for_cpus,omitempty"`
+	// PairSized is whether this docker-in-docker runner's typed size was the
+	// pair's (pool resources.pair_size), divided between the runner and its
+	// daemon, rather than given to each container in full. It is the pool's
+	// setting when the runner was created and the host's agent divided by it,
+	// recorded for the reason the allocation is: the setting may be changed while
+	// the runner lives, and the runner keeps the limits it was given (see
+	// Pool.AsCreated).
+	PairSized bool `json:"pair_sized,omitempty"`
 	// FaultKind categorises why a failed runner failed. Message says it in the
 	// backend's or GitHub's own words; this is what makes "every runner in this
 	// pool fails to start, and always for the same reason" visible from

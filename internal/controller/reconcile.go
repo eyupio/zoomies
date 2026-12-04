@@ -559,6 +559,10 @@ func (c *Controller) createRunner(ctx context.Context, pool *store.Pool, host *s
 		AllocatedMemoryMB: resources.MemoryMB,
 		AllocationSource:  source,
 		SizedForCPUs:      buildSizedCPUs(pool, host, resources.CPUs),
+		// Whether the typed size is divided between the pair: what the pool asks
+		// for, where the host's agent does it. An agent too old to divide gives
+		// each container the whole figure, and the row says what the runner holds.
+		PairSized: pool.DockerMode == store.DockerDinD && pool.Resources.PairSize && host.Supports(agent.FeaturePairSize),
 	}
 	if err := c.st.CreateRunner(ctx, r); err != nil {
 		return fmt.Errorf("creating the runner row for %s: %w", name, err)
@@ -654,7 +658,9 @@ func (c *Controller) finishCreateRunner(ctx context.Context, inst *store.Install
 		DaemonSharePercent:       pool.Resources.DaemonSharePercent,
 		DaemonCPUSharePercent:    pool.Resources.DaemonCPUSharePercent,
 		DaemonMemorySharePercent: pool.Resources.DaemonMemorySharePercent,
-		PairSize:                 pool.Resources.PairSize,
+		// What the row records: the pool's setting where this host's agent
+		// divides by it, so the pair holds what its host is charged for.
+		PairSize: r.PairSized,
 		// An organisation installation's target is the organisation, which is
 		// no repository at all; a pool under one names its cache's repository
 		// itself, and that is the identity the runner should carry.

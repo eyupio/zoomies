@@ -1130,12 +1130,12 @@ const runnerCols = `id, pool_id, host_id, name, state, github_runner_id, contain
 	draining_since, create_task_issued_at, host_removed_at, cleanup_estimated_at,
 	allocated_cpus, allocated_memory_mb, allocation_source, fault_kind, resource_sample,
 	host_cleanup_error, registration_cleanup_error, sized_for_cpus, lent_memory_mb, scratch, repo,
-	drain_after_job`
+	drain_after_job, pair_sized`
 
 func scanRunner(sc interface{ Scan(...any) error }) (*Runner, error) {
 	var r Runner
 	var resourceSample, scratch string
-	var ephemeral, drainAfterJob int
+	var ephemeral, drainAfterJob, pairSized int
 	var created int64
 	var started, idle, finished, pullMS, containerStarted, registered, taskIssued sql.NullInt64
 	var cleanupFailed, registrationDeleted, cleanedUp, drainingSince sql.NullInt64
@@ -1148,7 +1148,7 @@ func scanRunner(sc interface{ Scan(...any) error }) (*Runner, error) {
 		&drainingSince, &createIssued, &hostRemoved, &cleanupEstimated,
 		&r.AllocatedCPUs, &r.AllocatedMemoryMB, &r.AllocationSource, &r.FaultKind, &resourceSample,
 		&r.HostCleanupError, &r.RegistrationCleanupError, &r.SizedForCPUs, &r.LentMemoryMB, &scratch, &r.Repo,
-		&drainAfterJob)
+		&drainAfterJob, &pairSized)
 	if err != nil {
 		return nil, err
 	}
@@ -1158,6 +1158,7 @@ func scanRunner(sc interface{ Scan(...any) error }) (*Runner, error) {
 	r.ResourceSample = []byte(resourceSample)
 	r.Ephemeral = ephemeral == 1
 	r.DrainAfterJob = drainAfterJob == 1
+	r.PairSized = pairSized == 1
 	r.CreatedAt = at(created)
 	r.StartedAt, r.LastIdleAt, r.FinishedAt = atp(started), atp(idle), atp(finished)
 	if pullMS.Valid {
@@ -1183,7 +1184,7 @@ func (s *Store) CreateRunner(ctx context.Context, r *Runner) error {
 	}
 	r.CreatedAt = s.Now()
 	_, err := s.exec(ctx, `INSERT INTO runners (`+runnerCols+`)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.ID, r.PoolID, r.HostID, r.Name, string(r.State), r.GitHubRunnerID, r.ContainerID,
 		boolInt(r.Ephemeral), r.Labels, r.Image, r.ImageDigest, r.RunnerVersion, r.CurrentJobID,
 		ms(r.CreatedAt), msp(r.StartedAt), msp(r.LastIdleAt), msp(r.FinishedAt),
@@ -1194,7 +1195,7 @@ func (s *Store) CreateRunner(ctx context.Context, r *Runner) error {
 		msp(r.CreateTaskIssuedAt), msp(r.HostRemovedAt), msp(r.CleanupEstimatedAt),
 		r.AllocatedCPUs, r.AllocatedMemoryMB, r.AllocationSource, r.FaultKind, runnerSampleJSON(r.ResourceSample),
 		r.HostCleanupError, r.RegistrationCleanupError, r.SizedForCPUs, r.LentMemoryMB, scratchJSON(r.Scratch), r.Repo,
-		boolInt(r.DrainAfterJob))
+		boolInt(r.DrainAfterJob), boolInt(r.PairSized))
 	return wrapWrite(err)
 }
 
