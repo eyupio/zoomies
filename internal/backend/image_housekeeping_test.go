@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -23,6 +24,7 @@ func TestHousekeepingPreviewsAndRemovesOnlyEligibleDockerReleaseImages(t *testin
 	eligible := image(1, "v1.2.0")
 	stopped := image(2, "v1.2.1")
 	pinned := image(3, "v1.2.2")
+	taggedPin := image(16, "v1.2.10")
 	moving := image(4, "v1.2.3")
 	moving.RepoTags = append(moving.RepoTags, ref("latest"))
 	changed := image(5, "v1.2.4")
@@ -40,7 +42,7 @@ func TestHousekeepingPreviewsAndRemovesOnlyEligibleDockerReleaseImages(t *testin
 	variantOld := image(13, "ubuntu-2604-v1.1.0")
 	variantRollback := image(14, "ubuntu-2604-v1.2.0")
 	variantCurrent := image(15, "ubuntu-2604-v1.3.0")
-	images := []ImageSummary{local, rollback, current, eligible, stopped, pinned, moving, changed, raced, recent, unrelated, variant, variantOld, variantRollback, variantCurrent}
+	images := []ImageSummary{local, rollback, current, eligible, stopped, pinned, taggedPin, moving, changed, raced, recent, unrelated, variant, variantOld, variantRollback, variantCurrent}
 	var deletions []string
 	f := newFakeEngine(t, map[string]http.HandlerFunc{
 		"GET " + v + "/version": func(w http.ResponseWriter, _ *http.Request) {
@@ -77,7 +79,7 @@ func TestHousekeepingPreviewsAndRemovesOnlyEligibleDockerReleaseImages(t *testin
 	})
 	b := dockerBackendFor(t, f, DockerOptions{})
 	ctx := context.Background()
-	opts := ImageHousekeepingOptions{Repository: runnerRepo, Keep: 2, Before: now.Add(-7 * 24 * time.Hour), Protect: []string{pinned.RepoDigests[0]}}
+	opts := ImageHousekeepingOptions{Repository: runnerRepo, Keep: 2, Before: now.Add(-7 * 24 * time.Hour), Protect: []string{pinned.RepoDigests[0], strings.Replace(taggedPin.RepoDigests[0], "@", ":retired@", 1)}}
 	preview, err := b.api.HousekeepImages(ctx, opts)
 	if err != nil {
 		t.Fatal(err)

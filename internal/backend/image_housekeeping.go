@@ -287,6 +287,8 @@ func onlyRepositoryDigests(img ImageSummary, repo string) bool {
 
 func canonicalImageRef(ref string) string {
 	if name, digest, ok := strings.Cut(ref, "@"); ok {
+		// Docker stores repository digests without the optional tag.
+		name, _ = splitImageRef(name)
 		return canonicalRepository(name) + "@" + digest
 	}
 	name, tag := splitImageRef(ref)
