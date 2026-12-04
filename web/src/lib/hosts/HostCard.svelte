@@ -32,6 +32,7 @@
   import { formatMegabytes, formatNumber, onClockTick, toMillis } from '$lib/format';
   import { hostStatus, throttled } from '$lib/status';
   import { cpuLabel, memoryLabel } from '$lib/pools/sizing';
+  import { startsAtOnce } from '$lib/insights/hostSeries';
   import { autoPoolLine, classWord, hostTagRows, overrideNote, pendingMove } from './tags';
   import { isPinned, prioritySourceWords } from './priority';
   import Badge from '$lib/components/Badge.svelte';
@@ -660,8 +661,10 @@
       <p class="cordoned throttled">{host.throttle_reason}</p>
     {:else if host.admission_reason}
       <p class="cordoned">{host.admission_reason}. Running jobs continue.</p>
-    {:else if host.usage_fresh && (host.usage?.cpu_percent ?? 0) >= 85}
-      <p class="cordoned">CPU is busy. New runners start one at a time while pressure clears.</p>
+    {:else if vitals.items.find((item) => item.key === 'cpu')?.tight}
+      <p class="cordoned">
+        CPU is busy. The scheduler places {startsAtOnce(host)} here while pressure clears.
+      </p>
     {/if}
 
     {#if recovering}

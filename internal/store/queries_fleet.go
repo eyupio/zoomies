@@ -2138,12 +2138,17 @@ func (s *Store) RunnersDrainingAfterJob(ctx context.Context) ([]*Runner, error) 
 
 // SetRunnerDrainAfterJob records whether a draining runner is waiting for its
 // job to end before it is stopped (Runner.DrainAfterJob).
+//
+// Ending the wait is when its stop is issued, so draining_since restarts then:
+// the drain timeout catches a stop that was never carried out, and counted
+// from the start of a drain that waited out a long job it would fail the
+// runner while its stop was still on the way.
 func (s *Store) SetRunnerDrainAfterJob(ctx context.Context, id string, on bool) error {
-	v := 0
 	if on {
-		v = 1
+		_, err := s.exec(ctx, `UPDATE runners SET drain_after_job=1 WHERE id=?`, id)
+		return err
 	}
-	_, err := s.exec(ctx, `UPDATE runners SET drain_after_job=? WHERE id=?`, v, id)
+	_, err := s.exec(ctx, `UPDATE runners SET drain_after_job=0, draining_since=? WHERE id=?`, ms(s.Now()), id)
 	return err
 }
 

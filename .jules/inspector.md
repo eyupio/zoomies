@@ -35,3 +35,14 @@ in code that hasn't yet had a review pass than in the long-settled core. If a fu
 nothing unambiguous, stop and skip the PR rather than forcing a low-value fix (a copy tweak, a comment
 change) to have something to show; the instructions explicitly allow ending with no PR, and a previous run
 already did exactly that for the same reason.
+
+## 2026-12-04 - `h.advance` moves the controller's clock, not the store's
+**Finding:** A controller test that advanced time with `h.advance` and then checked a timestamp the
+store wrote (`draining_since`) failed against the fix as well as without it. With a looser assertion it
+"failed without the fix" only by the two milliseconds between two calls.
+**Learning:** `newHarness` opens the store on the wall clock and gives only the controller the
+`offset` clock that `advance` moves. Any row stamped by the store (`TransitionRunner`, `CompleteRunnerJob`)
+is on a different clock from `c.Now()` once a test has advanced.
+**Prevention:** When a test compares a store-written time with the controller's clock, build it with
+`newHarnessAt` and a clock the test moves, so both read the same time. Then confirm the test fails with
+the fix stashed by a margin that cannot be scheduling noise.

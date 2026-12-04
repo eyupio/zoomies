@@ -54,7 +54,9 @@
         <span class="mono">scheduler.auto_pools</span>
         or <span class="mono">scheduler.size_routing</span>, and each has a setting that only
         reports.
-        <a href={AUTO_POOLS_URL} target="_blank" rel="noopener noreferrer">How it works</a>
+        <a href={AUTO_POOLS_URL} target="_blank" rel="noopener noreferrer"
+          >How it works<span class="sr-only"> (opens in a new tab)</span></a
+        >
       </p>
     </details>
   {:else}
@@ -183,7 +185,9 @@
             make the pool again; pause it to take it out of use. With the setting at report only or
             off, a pool it left behind can be deleted.
             {#if status.at}Last pass <RelativeTime value={status.at} plain />.{/if}
-            <a href={AUTO_POOLS_URL} target="_blank" rel="noopener noreferrer">How it works</a>
+            <a href={AUTO_POOLS_URL} target="_blank" rel="noopener noreferrer"
+              >How it works<span class="sr-only"> (opens in a new tab)</span></a
+            >
           </p>
         </section>
       </div>

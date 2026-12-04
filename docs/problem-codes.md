@@ -158,6 +158,8 @@ than about what any one setting says.
 | `agent.finished_retention_long` | warning | `agent.finished_retention` | Finished runners stay on the host this long, holding disk and, for a non-ephemeral pool, whatever the job left behind. |
 | `agent.heartbeat_interval_long` | warning | `agent.heartbeat_interval` | Hosts heartbeat less often than the controller's timeout, so a healthy host will be counted lost. |
 | `agent.none` | info | `agent.embedded` | This controller hosts no runners itself, so at least one standalone agent has to join it. |
+| `agent.prewarm_timeout` | error | `agent.prewarm_timeout` | Background preparation budget is outside 1s–15m. Use 5m by default and restart agents. |
+| `agent.prewarm_jitter` | error | `agent.prewarm_jitter` | Background preparation stagger is outside 0s–5m. Use 30s by default, or 0s to disable, and restart agents. |
 
 ## Configuration: the scheduler and the rest
 
@@ -186,6 +188,8 @@ than about what any one setting says.
 | `scheduler.size_routing_without_pools` | info | `scheduler.auto_pools` | Size routing is on and automatic pools are off, so no pool is kept for a class and a job is only answered by a pool of yours that carries its size label. Turn `scheduler.auto_pools` on, or label your own pools `zoomies-small`, `zoomies-medium` and `zoomies-large`. |
 | `scheduler.interval` | error | `scheduler.interval` | Must be positive. |
 | `scheduler.burst` | error | `scheduler.max_creates_per_tick` | Must be at least 1. |
+| `scheduler.registration_concurrency` | error | `scheduler.registration_concurrency` | Credential request concurrency is outside 1–16. Use 1 by default; increase only with measured need. |
+| `scheduler.starts_under_pressure` | error | `scheduler.starts_under_pressure` | The runners the scheduler may place at once on a host under CPU pressure are outside 1–8. Use 1 by default; raise it a step at a time on a host that can carry it. |
 | `scheduler.lifetime_short` | warning | `scheduler.max_runner_lifetime` | Idle runners are recycled sooner than a long job takes, so work may be interrupted. |
 | `scheduler.provision_timeout_short` | warning | `scheduler.provision_timeout` | Runners are failed sooner than they may legitimately take to start. An agent allows itself fifteen minutes for a create, because a cold image pull on a slow link is minutes rather than seconds, and a runner on a pool that provides Docker then waits for that daemon before it registers. A timeout inside the two together condemns runners that are still coming up, and the replacement pulls the same image over the same link. Set it above both, such as `20m`. |
 | `scheduler.default_runner_limits_off` | warning | `scheduler.default_runner_limits` | A pool that sets no `cpus` or `memory_mb` gets runners with no cgroup limit at all, so a host's worth of them can each take every core and all of the memory; the shape that stops Docker answering. Leave it on, or set both on every pool. |
@@ -442,11 +446,6 @@ that is not a template are *answers*, not failures.
 | `proxmox.template_no_agent` | warning | The template does not have the QEMU guest agent enabled. Enrolment reaches the guest through it, so a machine made from this template will boot, cost money and never join. | Install `qemu-guest-agent` in the image and set `agent: enabled=1`. |
 | `proxmox.vmid_range` | error | No VMID range is configured, or its bounds are the wrong way round. The range is both a budget and a blast radius: a VM outside it is by construction not ours. | Give a block nothing else allocates from. |
 | `proxmox.vmid_range_reserved` | warning | Guests already exist inside the configured range. They are not touched, but the range is meant to be Zoomies' alone. | Move the range, or move those guests. |
-
-| `scheduler.registration_concurrency` | error | Credential request concurrency is outside 1–16. | Use 1 by default; increase only with measured need. |
-| `scheduler.starts_under_pressure` | error | The runners a host under CPU pressure may have starting at once are outside 1–8. | Use 1 by default; raise it a step at a time on a host that can carry it. |
-| `agent.prewarm_timeout` | error | Background preparation budget is outside 1s–15m. | Use 5m by default and restart agents. |
-| `agent.prewarm_jitter` | error | Background preparation stagger is outside 0s–5m. | Use 30s by default, or 0s to disable, and restart agents. |
 
 ## What the status page says
 

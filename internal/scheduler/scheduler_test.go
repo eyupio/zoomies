@@ -1876,6 +1876,24 @@ func TestAPoolWithNoPlatformStillGoesAnywhere(t *testing.T) {
 	}
 }
 
+func TestHostIsPlatformAgreesWithMatchesForAPoolWithNoPlatform(t *testing.T) {
+	// HostIsPlatform answers a pool with no platform without asking the host
+	// for its own. That shortcut is only sound while Matches says the same,
+	// whatever the host reports, including fields it cannot normalise.
+	pool := testPool("any", "any")
+	hosts := []*store.Host{
+		testHost("host_blank", 2, 0),
+		hostOn("host_ubuntu", "ubuntu", "24.04", "arm64", 2),
+		hostOn("host_odd", " Plan9 ", "x", "mips", 2),
+	}
+	for _, h := range hosts {
+		want := pool.Platform.Matches(h.Platform())
+		if got := HostIsPlatform(h, pool); got != want || !got {
+			t.Errorf("%s: HostIsPlatform = %v, Matches = %v; a pool with no platform must match every host", h.ID, got, want)
+		}
+	}
+}
+
 func TestAPlatformMismatchExplainsItselfWithTheMachineToAdd(t *testing.T) {
 	pool := testPool("zoomies-4vcpu-ubuntu-2404-arm64", "zoomies-4vcpu-ubuntu-2404-arm64")
 	pool.Platform = store.Platform{OS: "ubuntu", OSVersion: "24.04", Arch: "arm64"}
@@ -1967,6 +1985,24 @@ func TestADrainStillFinishingItsJobIsNeverFailedForTakingTooLong(t *testing.T) {
 
 	if fails := actionsOf(plan.Actions, ActionFail); len(fails) != 0 {
 		t.Fatalf("a runner still running a job was failed for draining slowly: %+v", fails)
+	}
+}
+
+// A busy reusable runner that is drained is left to finish its job, which can
+// take far longer than the drain timeout, and its stop is issued only once the
+// job has ended and its registration is withdrawn. Until then nothing was lost:
+// the wait belongs to the controller's sweep, and failing the runner the moment
+// its long job ends would mark a clean drain as a fault, with a reason that says
+// a stop was never carried out when none was ever issued.
+func TestADrainWaitingOnItsJobIsNotFailedWhenTheJobEnds(t *testing.T) {
+	p := testPool("builders", "self-hosted")
+	r := drainingRunner("run_waited", p, 40*time.Minute)
+	r.DrainAfterJob = true
+
+	plan := Decide(snap([]*store.Pool{p}, []*store.Runner{r}, nil, []*store.Host{testHost("host_a", 4, 1)}))
+
+	if fails := actionsOf(plan.Actions, ActionFail); len(fails) != 0 {
+		t.Fatalf("a drain still waiting for its stop to be issued was failed: %+v", fails)
 	}
 }
 

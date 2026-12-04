@@ -355,6 +355,44 @@ func TestExchangeRefusesAPrivateAPIBaseURLWithoutDialingIt(t *testing.T) {
 	}
 }
 
+// The webhook probe is a HEAD against the admin's external_url. A reverse
+// proxy in front of it could redirect, which would turn the probe into a
+// second HEAD against an address the controller never agreed to, so the
+// probe stops at the first response.
+func TestWebhookProbeDoesNotFollowRedirects(t *testing.T) {
+	var redirectHits, targetHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(target.Close)
+
+	redirecter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectHits.Add(1)
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	t.Cleanup(redirecter.Close)
+
+	h := newHarness(t, func(c *config.Config) {
+		c.Server.ExternalURL = redirecter.URL
+	})
+	operator, _ := h.user("operator", store.RoleOperator)
+
+	check := h.do(request{method: http.MethodPost, path: "/api/v1/webhook-test", cookie: h.session(operator)})
+	check.mustStatus(t, http.StatusOK, "webhook test")
+	if redirectHits.Load() == 0 {
+		t.Fatal("the probe never reached the configured webhook address")
+	}
+	if n := targetHits.Load(); n != 0 {
+		t.Errorf("the probe followed a redirect to a second address %d time(s); the admin's external_url names the only address worth probing", n)
+	}
+	var verdict webhookCheckResponse
+	check.into(t, &verdict)
+	if !verdict.Reachable {
+		t.Errorf("the probe treated a 3xx response as unreachable; message=%q", verdict.Message)
+	}
+}
+
 // The last step, arriving after the credentials it relies on are gone, has to
 // say so and say what to do instead; "paste the private key" on a step with no
 // such field is a dead end.

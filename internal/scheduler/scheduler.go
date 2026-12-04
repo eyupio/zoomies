@@ -1218,13 +1218,15 @@ func (t *tick) reap(p *store.Pool, runners []*store.Runner) (actions []Action, r
 			fails = append(fails, t.action(ActionFail, p, r, fmt.Sprintf(
 				"stuck in %s for %s, past the %s provision timeout; check the host's agent log",
 				r.State, formatDuration(age), formatDuration(pol.ProvisionTimeout))))
-		case r.State == store.RunnerDraining && r.CurrentJobID == "" &&
+		case r.State == store.RunnerDraining && r.CurrentJobID == "" && !r.DrainAfterJob &&
 			pol.DrainTimeout > 0 && drainingFor(r, t.now) > pol.DrainTimeout:
 			// Only a drain with nothing left to wait for. A runner draining
 			// with a job still on it is doing exactly what a drain asks, for
 			// as long as that job takes; there is no maximum job duration in
 			// this system by design, and inventing one here would kill
-			// somebody's build from the wrong end of the fleet.
+			// somebody's build from the wrong end of the fleet. A drain
+			// waiting on its job (DrainAfterJob) has had no stop issued yet;
+			// the controller's sweep owns it until it does.
 			fails = append(fails, t.action(ActionFail, p, r, fmt.Sprintf(
 				"draining with no job for %s, past the %s drain timeout; its stop was never carried out, so the slot is being taken back",
 				formatDuration(drainingFor(r, t.now)), formatDuration(pol.DrainTimeout))))
@@ -1795,6 +1797,13 @@ func HostCouldRun(h *store.Host, p *store.Pool) bool {
 // with no platform still goes anywhere and a host whose agent has not reported
 // one is never ruled out.
 func HostIsPlatform(h *store.Host, p *store.Pool) bool {
+	// A pool that names no platform matches every host, so the host's platform
+	// is not worth working out. This is asked of every host for every pool on
+	// each pass, and normalising the host's fields (and both sides again inside
+	// Matches) was most of what it cost, spent on the commonest case.
+	if p.Platform.Empty() {
+		return true
+	}
 	return p.Platform.Matches(h.Platform())
 }
 
