@@ -8,9 +8,9 @@ import (
 )
 
 // BenchmarkListWorkflowRuns is the Workflows page: a page of runs and the count
-// of every run the page's filters match, for the views the page opens on and the
-// one it falls back to. Running is the page's default, so it is the one an
-// operator waits for every time they open it.
+// of every run the page's filters match, for each view, sent as the page sends
+// it. Running is the page's default, so it is the one an operator waits for
+// every time they open it; All names every state rather than none.
 //
 // The history is the Jobs page's, in which every job is a run of its own (the
 // repository moves with each job and the run number with every third), so each
@@ -40,7 +40,9 @@ func BenchmarkListWorkflowRuns(b *testing.B) {
 			}{
 				{"running", JobFilter{ManagedOnly: true, States: []JobState{JobInProgress}, Cancelling: &notCancelling}, want.running},
 				{"queued", JobFilter{ManagedOnly: true, States: []JobState{JobQueued}, Cancelling: &notCancelling}, want.queued},
-				{"all", JobFilter{ManagedOnly: true}, want.all},
+				{"failed", JobFilter{ManagedOnly: true, FailedOnly: true}, want.failed},
+				{"finished", JobFilter{ManagedOnly: true, States: []JobState{JobCompleted}}, want.finished},
+				{"all", JobFilter{ManagedOnly: true, States: []JobState{JobWaiting, JobQueued, JobInProgress, JobCompleted}}, want.all},
 			}
 			page := Page{Limit: 50, Desc: true}
 			for _, v := range views {

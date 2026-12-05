@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -163,19 +164,79 @@ var workflowRunSortCols = map[string]string{
 // a job, and keeps a run whenever any job of it matches: a run in a
 // repository, a run with a job on this pool, a run with a job still unmatched.
 func (s *Store) ListWorkflowRuns(ctx context.Context, f JobFilter, p Page) ([]*WorkflowRun, int, error) {
-	if runs, total, ok, err := s.listWorkflowRunsNewestFirst(ctx, f, p); err != nil || ok {
-		return runs, total, err
+	if everyState(f.States) {
+		// The All view names every state; every run is in one, so it is no filter.
+		f.States = nil
 	}
-	restrict, restrictArgs := inHandRuns(f.States)
-	from, args := workflowRunsFromRestricted(f, restrict, restrictArgs, s.Now())
-	var total int
-	if err := s.read.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total); err != nil {
+	total, err := s.countWorkflowRuns(ctx, f)
+	if err != nil {
 		return nil, 0, err
 	}
+	if runs, ok, err := s.listWorkflowRunsNewestFirst(ctx, f, p, total); err != nil || ok {
+		return runs, total, err
+	}
+	restrict, restrictArgs := "", []any(nil)
+	if pred, predArgs := runNarrowing(f); pred != "" {
+		restrict, restrictArgs = wholeRuns(pred), predArgs
+	}
+	from, args := workflowRunsFromRestricted(f, restrict, restrictArgs, s.Now())
 	q := `SELECT ` + workflowRunCols + ` ` + from +
 		` ORDER BY ` + p.orderBy(workflowRunSortCols, "queued_at DESC") + `, repo ASC, github_run_id ASC LIMIT ? OFFSET ?`
 	args = append(args, p.limit(50, 500), max(p.Offset, 0))
 	return s.queryWorkflowRuns(ctx, q, args, total)
+}
+
+// countWorkflowRuns is how many runs a filter keeps, worked out without summing
+// every job in the table wherever that can be shown to give the same number.
+func (s *Store) countWorkflowRuns(ctx context.Context, f JobFilter) (int, error) {
+	var total int
+	statusFree := len(f.States) == 0 && len(f.Conclusions) == 0 && !f.FailedOnly && !f.FaultedOnly &&
+		!f.WorkflowFailedOnly && f.Cancelling == nil
+	if statusFree {
+		// Only the job half: no run needs summing to know whether it is kept.
+		where, args := jobWhere(f, s.Now())
+		err := s.read.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM (SELECT 1 FROM jobs `+where+` GROUP BY repo, github_run_id)`, args...).Scan(&total)
+		return total, err
+	}
+	if pred, predArgs := runNarrowing(f); pred != "" {
+		from, args := workflowRunsFromRestricted(f, wholeRuns(pred), predArgs, s.Now())
+		err := s.read.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total)
+		return total, err
+	}
+	if len(f.Conclusions) == 0 && !f.FailedOnly && !f.FaultedOnly && !f.WorkflowFailedOnly && f.Cancelling == nil {
+		// The Finished view. Every run is in exactly one state, so the runs in
+		// the asked ones are every run less those in the others; the others
+		// are all still in hand, which runNarrowing counts cheaply. States is
+		// not all four (ListWorkflowRuns cleared that), so others is not empty.
+		var others []JobState
+		for _, st := range []JobState{JobWaiting, JobQueued, JobInProgress, JobCompleted} {
+			if !slices.Contains(f.States, st) {
+				others = append(others, st)
+			}
+		}
+		every, rest := f, f
+		every.States, rest.States = nil, others
+		all, err := s.countWorkflowRuns(ctx, every)
+		if err != nil {
+			return 0, err
+		}
+		inOthers, err := s.countWorkflowRuns(ctx, rest)
+		return all - inOthers, err
+	}
+	from, args := workflowRunsFrom(f, s.Now())
+	err := s.read.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total)
+	return total, err
+}
+
+// everyState reports whether states names all four, which keeps every run.
+func everyState(states []JobState) bool {
+	for _, st := range []JobState{JobWaiting, JobQueued, JobInProgress, JobCompleted} {
+		if !slices.Contains(states, st) {
+			return false
+		}
+	}
+	return true
 }
 
 const workflowRunCols = `repo, github_run_id, workflow, run_number, run_attempt, head_branch, head_sha,
@@ -200,11 +261,10 @@ func (s *Store) queryWorkflowRuns(ctx context.Context, q string, args []any, tot
 	return out, total, rows.Err()
 }
 
-// listWorkflowRunsNewestFirst answers the listing's default question -- the
-// newest runs, with no condition on a run's own status -- without summing
-// every job in the table to answer it. ok is false when the question is not
-// that one, or the shortcut cannot prove its answer, and the caller does it
-// the long way.
+// listWorkflowRunsNewestFirst answers the listing's default order, the newest
+// runs first, without summing every job in the table to answer it. ok is false
+// when the question is not that one, or the shortcut cannot prove its answer,
+// and the caller does it the long way. total is the filter's exact count.
 //
 // The long way windows and aggregates every job row before it can sort, so its
 // cost is the whole retained history however small the page: nineteen seconds
@@ -215,87 +275,113 @@ func (s *Store) queryWorkflowRuns(ctx context.Context, q string, args []any, tot
 // The proof is the one line that makes it exact rather than approximate. A
 // run's queued_at is the earliest of its latest-attempt jobs. Let M be the
 // queued_at of the newest-but-Jth job in the table. Every run with a job at or
-// after M is a candidate and is summed in full; every other run has all of its
-// jobs, of every attempt, before M, so its own queued_at is before M too. If
-// the page's last row is at or after M, nothing outside the candidates can
-// outrank it, and the page is the page the long way would have returned. If it
-// is not, J grows fourfold; and if it will not settle, the long way runs.
-func (s *Store) listWorkflowRunsNewestFirst(ctx context.Context, f JobFilter, p Page) ([]*WorkflowRun, int, bool, error) {
-	// Only the default order, and only a filter that says nothing about a run's
-	// status: those are applied to the sums, which is what this avoids.
+// after M is a candidate and is summed in full, so a filter on its own status
+// is judged on the whole run; every other run has all of its jobs, of every
+// attempt, before M, so its own queued_at is before M too. If the page's last
+// row is at or after M, nothing outside the candidates can outrank it, and the
+// page is the page the long way would have returned. So is a page that holds
+// all total of the filter's runs. Otherwise J grows fourfold; and if it will
+// not settle, the long way runs.
+//
+// Where runNarrowing names a job every kept run must have, M is taken among
+// those jobs alone, which is what lets Failed settle where failures are rare:
+// a kept run outside the candidates has such a job before M, and its own
+// queued_at is no later than that job's.
+func (s *Store) listWorkflowRunsNewestFirst(ctx context.Context, f JobFilter, p Page, total int) ([]*WorkflowRun, bool, error) {
+	// Only the default order.
 	if _, known := workflowRunSortCols[p.Sort]; known && !(p.Sort == "queued_at" && p.Desc) {
-		return nil, 0, false, nil
-	}
-	if len(f.States) > 0 || len(f.Conclusions) > 0 || f.FailedOnly || f.FaultedOnly ||
-		f.WorkflowFailedOnly || f.Cancelling != nil {
-		return nil, 0, false, nil
+		return nil, false, nil
 	}
 	limit, offset := p.limit(50, 500), max(p.Offset, 0)
 	need := offset + limit
-
-	where, whereArgs := jobWhere(f, s.Now())
-	var total int
-	if err := s.read.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM (SELECT 1 FROM jobs `+where+` GROUP BY repo, github_run_id)`, whereArgs...).Scan(&total); err != nil {
-		return nil, 0, false, err
+	if total == 0 {
+		return nil, true, nil
 	}
-	if total <= need {
-		// Everything is on this page, so there is nothing to rank against.
-		return nil, 0, false, nil
+	pred, predArgs := runNarrowing(f)
+	if pred == "" {
+		pred = "1"
 	}
 
 	for newest := max(need*20, 1000); newest <= 200_000; newest *= 4 {
 		var bound int64
 		err := s.read.QueryRowContext(ctx,
-			`SELECT queued_at FROM jobs ORDER BY queued_at DESC, id ASC LIMIT 1 OFFSET ?`, newest-1).Scan(&bound)
+			`SELECT queued_at FROM jobs WHERE `+pred+` ORDER BY queued_at DESC, id ASC LIMIT 1 OFFSET ?`,
+			append(append([]any{}, predArgs...), newest-1)...).Scan(&bound)
 		if errors.Is(err, sql.ErrNoRows) {
-			// Fewer jobs than that: the whole table is cheap to sum.
-			return nil, 0, false, nil
+			// Fewer jobs than that: the long way, narrowed, is as cheap.
+			return nil, false, nil
 		}
 		if err != nil {
-			return nil, 0, false, err
+			return nil, false, err
 		}
-		restrict := `(github_run_id, repo) IN (SELECT github_run_id, repo FROM jobs WHERE queued_at >= ?)`
-		from, args := workflowRunsFromRestricted(f, restrict, []any{bound}, s.Now())
+		from, args := workflowRunsFromRestricted(f, wholeRuns(`(`+pred+`) AND queued_at >= ?`),
+			append(append([]any{}, predArgs...), bound), s.Now())
 		q := `SELECT ` + workflowRunCols + ` ` + from +
 			` ORDER BY queued_at DESC, repo ASC, github_run_id ASC LIMIT ?`
 		runs, _, err := s.queryWorkflowRuns(ctx, q, append(args, need), total)
 		if err != nil {
-			return nil, 0, false, err
+			return nil, false, err
 		}
-		if len(runs) < need || ms(runs[need-1].QueuedAt) < bound {
-			continue
+		if len(runs) == total {
+			return runs[min(offset, len(runs)):], true, nil
 		}
-		return runs[offset:need], total, true, nil
+		if len(runs) == need && ms(runs[need-1].QueuedAt) >= bound {
+			return runs[offset:need], true, nil
+		}
 	}
-	return nil, 0, false, nil
+	return nil, false, nil
 }
 
-// inHandRuns narrows a run listing to the runs with a job in one of the asked
-// states, when none of them is completed. The Running and Queued views are the
-// Workflows page's default, and without this they summed every job in the
-// table to find the handful of runs still going: two seconds at forty thousand
-// jobs, on every load and every job.updated frame.
+// runNarrowing is a condition on one job that every run the filter's status
+// half keeps has a job of its latest attempt meeting, or "" when there is none
+// worth asking. Running and Queued are the Workflows page's default, Failed
+// its next stop, and without this each summed every job in the table to list
+// the few runs it shows: two seconds at forty thousand jobs, on every load and
+// every job.updated frame.
 //
-// It is exact, not a guess. A run is in a state other than completed only while
-// a job of its latest attempt is in that very state (runStateSQL), so every run
-// the view can list has a job the clause keeps, and keeping all of a candidate
-// run's jobs lets the window and the sums see it whole. Completed is left out
-// because nearly every run is, so it would narrow nothing.
-func inHandRuns(states []JobState) (string, []any) {
-	if len(states) == 0 {
-		return "", nil
-	}
-	ph := make([]string, len(states))
-	args := make([]any, len(states))
-	for i, st := range states {
-		if st == JobCompleted {
-			return "", nil
+// Each is exact because it repeats what the run's own status is summed from. A
+// run is in a state other than completed only while a job is in that very
+// state (runStateSQL); it has failed, failed here, or failed in its workflow
+// only while a job meets the same test (the failed, faulted and
+// workflow_failed sums); and its conclusion is a job's, or failure from a job
+// that failed (runConclusionSQL). Completed is left out because nearly every
+// run is, so it would narrow nothing; ListWorkflowRuns counts it the other way.
+func runNarrowing(f JobFilter) (string, []any) {
+	if len(f.States) > 0 && !slices.Contains(f.States, JobCompleted) {
+		ph := make([]string, len(f.States))
+		args := make([]any, len(f.States))
+		for i, st := range f.States {
+			ph[i], args[i] = "?", string(st)
 		}
-		ph[i], args[i] = "?", string(st)
+		return `state IN (` + strings.Join(ph, ",") + `)`, args
 	}
-	return `(github_run_id, repo) IN (SELECT github_run_id, repo FROM jobs WHERE state IN (` +
-		strings.Join(ph, ",") + `))`, args
+	switch {
+	case f.FaultedOnly:
+		return fleetFailedJobSQL(), nil
+	case f.WorkflowFailedOnly:
+		return workflowFailedJobSQL(), nil
+	case f.FailedOnly:
+		return failedJobSQL(), nil
+	}
+	if len(f.Conclusions) > 0 && !slices.Contains(f.Conclusions, "") {
+		ph := make([]string, len(f.Conclusions))
+		args := make([]any, len(f.Conclusions))
+		for i, c := range f.Conclusions {
+			ph[i], args[i] = "?", c
+		}
+		cond := `conclusion IN (` + strings.Join(ph, ",") + `)`
+		if slices.Contains(f.Conclusions, "failure") {
+			cond = `(` + cond + ` OR ` + failedJobSQL() + `)`
+		}
+		return cond, args
+	}
+	return "", nil
+}
+
+// wholeRuns keeps every job of the runs with a job meeting cond, named
+// (github_run_id, repo) in that order so that idx_jobs_run finds them.
+func wholeRuns(cond string) string {
+	return `(github_run_id, repo) IN (SELECT github_run_id, repo FROM jobs WHERE ` + cond + `)`
 }
 
 // workflowRunsFrom renders the FROM and WHERE of a run listing: the jobs
