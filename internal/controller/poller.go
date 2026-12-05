@@ -689,7 +689,9 @@ func (c *Controller) releaseRunnersOfCompletedJobs(ctx context.Context) {
 // quota of any and an operator who raises github.poll_interval to relieve a
 // rate limit needs it retuned now, not at the next restart. Any setting wakes
 // it, so it retunes and keeps waiting rather than sweeping: a change to
-// something unrelated must not cost ten GitHub calls.
+// something unrelated must not cost a sweep's GitHub calls, which are up to
+// twenty-five, one for each job checked: ten from the rotation, five for jobs
+// in progress and ten for the queue of a pool with a runner idle.
 func (c *Controller) awaitRecoveryTick(ctx context.Context, ticker *time.Ticker, interval *time.Duration) bool {
 	for {
 		select {
