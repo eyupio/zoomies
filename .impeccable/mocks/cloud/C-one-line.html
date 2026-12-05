@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option C, One line: Zoomies Cloud mock</title>
+<!--
+OPTION C, "ONE LINE". Mock for the zoomies.sh Cloud landing, frames home-1, home-2, cloud-1.
+
+Idea: the free-first hero stays exactly as shipped; a real Cloud door sits directly under
+its actions, and Cloud then owns the second screen and /cloud/ with the one thing only this
+product can prove: one command on a machine you already own joins a hosted controller, and
+the machine dials OUT, so nothing is opened inbound.
+
+SIGNATURE INTERACTION: "the line joins the machine". When the proof scene (home-2, and the
+compact copy on cloud-1) scrolls into view, the terminal types its lines in sequence. As each
+line completes ("ok"), the Lab VM's link advances one honest stage: line 1 (dialling) draws the
+dashed outbound run to the Zoomies Cloud boundary; line 2 (registering) draws the solid run into
+the controller; line 3 (agent started) settles the tile from muted and dashed to healthy idle;
+line 4 (joined) gives the Lab VM its cyan busy dot, "running a job". The other three machines
+are the same fleet and settle quietly in a short stagger as the scene enters.
+Technique: IntersectionObserver, fires once, no loop. Each link is revealed by an SVG mask whose
+stroke is drawn with stroke-dashoffset (pathLength 1, 600 to 900ms, ease-out), so the visible
+dashed and solid lines, and their arrowheads, keep their own styling. Tiles are CSS classes
+(pending, calm); the typing is plain text updates.
+STATIC FALLBACK: the markup IS the final state (all links drawn, Lab VM busy, full terminal).
+Script only arms the animation when JS runs AND prefers-reduced-motion is not set, so no-JS and
+reduced-motion visitors see the resting state at once; the caret then stops blinking too.
+Cyan is busy: the only cyan on any frame is the Lab VM's busy dot and ring.
+-->
+<link rel="stylesheet" href="./base.css">
+<script src="./theme.js"></script>
+<style>
+/* Terminal palette: the site's own dark tokens, so the terminal is a dark object on both themes. */
+:root{--t-bg:#14191a;--t-bar:#1b2223;--t-line:#354144;--t-ink:#f0f3e9;--t-muted:#abb6b4;--t-idle:#5fd68c}
+[data-theme=dark]{--t-bg:#1b2223;--t-bar:#202a2c}
+body{background:#8e938d;padding:40px 0;display:flex;flex-direction:column;align-items:center;gap:40px;min-width:1520px}
+[data-theme=dark] body{background:#07090a}
+.frame{width:1440px;height:900px;overflow:hidden;position:relative;background:var(--paper);flex:none}
+.stage{height:814px;overflow:hidden;position:relative}
+#home-1 .nav a.on{color:var(--ink);border-color:transparent}
+
+/* home-1: the shipped hero, then the Cloud door */
+.hero{display:grid;grid-template-columns:1.25fr 1fr;gap:32px;align-items:center;padding-top:44px}
+.hero h1{font-size:clamp(62px,6.1vw,88px);line-height:1.045;letter-spacing:-.02em}
+.hero h1 em{font-style:normal;color:var(--blue);white-space:nowrap}
+.hero-intro{font-size:18px;line-height:1.65;margin-top:22px}
+.hero-actions{display:flex;align-items:center;gap:24px;margin-top:30px;flex-wrap:wrap}
+.hero-art{display:flex;justify-content:center}
+.hero-art img{width:320px;height:320px}
+.door{position:relative;display:grid;grid-template-columns:minmax(0,1.1fr) auto auto;align-items:center;gap:30px;height:96px;margin-top:30px;padding:0 22px 0 24px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.legend{position:absolute;left:18px;top:-10px;padding:0 8px;font:500 11.5px/20px var(--sans);color:var(--muted);background:linear-gradient(var(--paper) 50%,var(--surface) 50%)}
+.door-id{display:flex;align-items:center;gap:14px;min-width:0}
+.door-id img{width:34px;height:34px;flex:none}
+.door-id strong{display:block;font:600 15px/1.3 var(--sans)}
+.door-id span{display:block;font-size:13px;line-height:1.45;color:var(--muted);margin-top:2px}
+.door-line{display:flex;flex-direction:column;gap:7px}
+.door-line small{font-size:11.5px;line-height:1.3;color:var(--muted)}
+.pill,.term{--ok:var(--t-idle)}
+.pill{display:inline-flex;align-items:center;gap:9px;height:40px;padding:0 18px 0 16px;border-radius:20px;background:var(--t-bg);border:1px solid var(--t-line);color:var(--t-ink);font:12.5px/1 var(--mono);white-space:nowrap}
+.pr{color:var(--t-muted)}
+.caret{display:inline-block;width:.58em;height:1.2em;background:var(--t-ink);vertical-align:-.22em;margin-left:2px;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.door-go{display:flex;flex-direction:column;gap:6px;width:218px}
+.door-go .button{padding:11px 18px;justify-content:space-between}
+.door-go .note{font-size:12px;line-height:1.4}
+.peek{margin-top:32px}
+.peek .screen{border:1px solid var(--line);border-radius:8px 8px 0 0;background:var(--surface);overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+.peek .top{height:40px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:var(--subtle);font-size:12px;color:var(--muted)}
+.peek img{display:block;width:100%;height:auto}
+
+/* the terminal */
+.term{background:var(--t-bg);border:1px solid var(--t-line);border-radius:8px;color:var(--t-ink);font:13px/1.75 var(--mono);overflow:hidden}
+.term-bar{display:flex;justify-content:space-between;padding:0 18px;height:36px;align-items:center;background:var(--t-bar);border-bottom:1px solid var(--t-line);font-size:11.5px;color:var(--t-muted)}
+.term-body{padding:16px 22px 18px}
+.tl{display:flex;gap:1ch;min-height:1.75em}
+.tl .pr{flex:none}
+.tl .tx{white-space:pre-wrap}
+.tl.step{color:var(--t-muted)}.tl.step .tx{flex:none;width:36ch}
+.tl.cmd .tx{color:var(--t-ink)}
+.ok{color:var(--ok)}
+.tl.done{margin-top:6px;min-height:3.5em}
+.tl.prompt .caret{margin-left:0}
+.term.sm{font-size:12px}.term.sm .term-body{padding:12px 20px 14px}.term.sm .tl{line-height:1.7}
+
+/* proof scene: home-2 */
+.proof{padding-top:104px}
+.proof .eyebrow{margin-bottom:14px}
+.proof-head{display:grid;grid-template-columns:486fr 770fr;align-items:end}
+.proof h2{font-size:48px;line-height:1.06;letter-spacing:-.02em}
+.proof h2 span{white-space:nowrap}
+.proof-head p{padding-left:40px;max-width:600px;font-size:17px;line-height:1.6}
+.scene{display:grid;grid-template-columns:486fr 770fr}
+.scene-l{display:flex;flex-direction:column;justify-content:space-between}
+.proof .scene{margin-top:62px}
+.scene-cta{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.scene-cta .row{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.scene-cta .note{font-size:12.5px}
+.dg{display:block;width:100%;height:auto;overflow:visible}
+.cap{display:flex;justify-content:space-between;align-items:flex-start;gap:28px;grid-column:2;margin-top:22px;padding-left:40px}
+.cap p{font-size:14px;line-height:1.6;color:var(--muted);max-width:620px}
+.tag{flex:none;font:11px/1 var(--mono);color:var(--muted);border:1px solid var(--line);padding:4px 9px;border-radius:4px;margin-top:4px}
+
+/* diagram parts */
+.dg text{font-family:var(--sans)}
+.zone{fill:var(--subtle);stroke:var(--line)}
+.t-zone{font:500 12.5px var(--sans);fill:var(--ink)}
+.t-name{font:500 14px var(--sans);fill:var(--ink)}
+.t-host{font:11.5px var(--mono);fill:var(--muted)}
+.t-state{font:12.5px var(--sans);fill:var(--ink)}
+.t-node{font:600 22px var(--display);fill:var(--ink);letter-spacing:-.01em}
+.t-sub{font:12.5px var(--sans);fill:var(--muted)}
+.t-item{font:500 14.5px var(--sans);fill:var(--ink)}
+.t-mono{font:11px var(--mono);fill:var(--muted)}
+.dg.sm .t-name{font-size:13.5px}.dg.sm .t-node{font-size:19px}.dg.sm .t-item{font-size:13.5px}.dg.sm .t-state{font-size:12px}
+.box{fill:var(--surface);stroke:var(--line);stroke-width:1}
+.node{fill:var(--surface);stroke:var(--ink);stroke-width:1.5}
+.ln{fill:none;stroke:var(--ink);stroke-width:1.5}
+.ln.dash{stroke:var(--muted);stroke-dasharray:4 5}
+.ah{fill:var(--ink)}.chev{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.rev{fill:none;stroke:#fff;stroke-width:18;stroke-dasharray:1;stroke-dashoffset:0;transition:stroke-dashoffset .8s cubic-bezier(.22,.61,.36,1)}
+.rule{stroke:var(--line);stroke-width:1}
+.ck{fill:none;stroke:var(--ink);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.lead{stroke:var(--muted);stroke-width:1.25;stroke-dasharray:1 3;stroke-linecap:round}.lead-dot{fill:var(--muted)}
+.di{fill:var(--idle)}.db{fill:var(--busy)}.dr{fill:none;stroke:var(--busy);stroke-width:1.5}.dw{fill:none;stroke:var(--muted);stroke-width:1.5}
+.st>g{display:none}
+.tile .st-idle{display:inline}
+.tile.lab .st-idle{display:none}.tile.lab .st-busy{display:inline}
+.tile.lab.calm .st-busy{display:none}.tile.lab.calm .st-idle{display:inline}
+.tile.pending .st-idle,.tile.pending .st-busy{display:none}.tile.pending .st-wait{display:inline}
+.tile .c{transition:opacity .6s}.tile.pending .c{opacity:.5}
+.tile .box{transition:stroke .6s}.tile.pending .box{stroke-dasharray:3 4}
+
+/* armed state: only ever set by the script, so without it the markup is the final state */
+.arm .tl{visibility:hidden}.arm .tl.shown{visibility:visible}
+.arm .ok{opacity:0}.arm .ok.shown{opacity:1}
+.arm .caret{display:none}.arm .tl.typing .caret,.arm .tl.prompt.shown .caret{display:inline-block}
+.arm .st>g{animation:fade .5s ease-out}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.caret{animation:none}.rev,.tile .c,.tile .box{transition:none}.arm .st>g{animation:none}}
+
+/* cloud-1 */
+.cloud{display:grid;grid-template-columns:.92fr 1.08fr;gap:64px;padding-top:52px}
+.cloud h1{font-size:58px;line-height:1.05;letter-spacing:-.02em}
+.cloud .lede{font-size:18px;line-height:1.65;margin-top:20px;max-width:540px}
+.cloud .actions{display:flex;align-items:center;gap:14px;margin-top:28px}
+.cloud .terms{margin-top:18px;font-size:13.5px;line-height:1.6;color:var(--muted);max-width:520px}
+.cloud .terms b{font-weight:500;color:var(--ink)}
+.cloud .fn{display:block;margin-top:4px;font:11.5px/1.5 var(--mono)}
+.cloud .quiet{margin-top:22px;font-size:14px;color:var(--muted)}
+.cloud .quiet a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.cloud-r{display:flex;flex-direction:column;gap:22px;padding-top:6px}
+.cloud-r .cap{padding-left:0;margin-top:0}
+.cloud-r .cap p{font-size:12.5px;max-width:480px}
+.gets{margin-top:34px}
+.gets h2{font-size:30px}
+.gets ul{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:0 32px}
+.gets li{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:var(--muted)}
+.gets li b{display:block;font:600 16px/1.4 var(--sans);color:var(--ink);margin-bottom:3px}
+@media (max-width:1000px){.hero,.cloud,.proof-head,.scene{grid-template-columns:1fr}.door{grid-template-columns:1fr;height:auto;padding:24px 20px;gap:16px}.cap{grid-column:1;padding-left:0}.proof-head p{padding-left:0}.frame{width:auto;height:auto}.stage{height:auto}}
+</style>
+</head>
+<body>
+
+<section class="frame" id="home-1">
+<header class="header"><div class="wrap header-inner">
+<a class="brand" href="#"><img class="paw on-light" src="../../../docs/brand/paw-swish-black-96.png" alt=""><img class="paw on-dark" src="../../../docs/brand/paw-swish-white-96.png" alt=""><img class="word on-light" src="../../../docs/brand/wordmark-black-transparent.svg" alt="Zoomies"><img class="word on-dark" src="../../../docs/brand/wordmark-white-transparent.svg" alt="Zoomies"><span class="ver">v1.4.6</span></a>
+<nav class="nav"><a href="#">Product</a><a href="#">Docs</a><a href="#">Field guide</a><a href="#">Compare</a><a class="on" href="#">Cloud</a></nav>
+<div class="header-actions"><a class="trial" href="#"><i></i>Start free trial</a><button class="themer" id="themer" aria-label="Switch theme"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button><a class="button" href="#">Get started <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+</div></header>
+<div class="stage">
+<section class="hero wrap">
+<div class="hero-copy">
+<div class="eyebrow">Self-hosted GitHub Actions runners</div>
+<h1>Big jobs.<br> <em>Happy runners.</em></h1>
+<p class="hero-intro">Your hardware. A fresh runner for every job.<br> A fleet that knows when to get moving.</p>
+<div class="hero-actions"><a class="button" href="#">Run your first job <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a class="text-link" href="#">Try the live demo <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a></div>
+</div>
+<div class="hero-art"><img class="on-light" src="../../../docs/brand/logo-black-transparent.svg" alt="The Zoomies running cocker spaniel and circular swish" width="320" height="320"><img class="on-dark" src="../../../docs/brand/logo-white-transparent.svg" alt="The Zoomies running cocker spaniel and circular swish" width="320" height="320"></div>
+</section>
+<div class="wrap">
+<aside class="door" aria-label="Zoomies Cloud, the hosted controller">
+<span class="legend">Optional: we run the controller for you</span>
+<div class="door-id"><img class="on-light" src="../../../docs/brand/paw-swish-black-96.png" alt="" width="34" height="34"><img class="on-dark" src="../../../docs/brand/paw-swish-white-96.png" alt="" width="34" height="34"><div><strong>Zoomies Cloud, the hosted controller</strong><span>We keep it upgraded and backed up. Your jobs run on your machines.</span></div></div>
+<div class="door-line"><small>One line joins a machine. It dials out, so no inbound port.</small><div class="pill"><span class="pr">$</span><span>sudo sh join.sh --controller https://your-controller</span><i class="caret"></i></div></div>
+<div class="door-go"><a class="button" href="https://cloud.zoomies.sh/signup?start=1">Start free trial <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><span class="note">14 days free. Card taken, nothing charged until it ends.</span></div>
+</aside>
+</div>
+<div class="wrap peek"><div class="screen"><div class="top"><span>Live fleet overview</span><span class="mono">Example fleet</span></div>
+<img class="on-light" src="../../../docs/screenshots/overview-light.webp" alt="Zoomies Overview, showing runner activity, fleet health, capacity and recent events (example fleet)" width="2880" height="1800"><img class="on-dark" src="../../../docs/screenshots/overview-dark.webp" alt="" width="2880" height="1800"></div></div>
+</div>
+</section>
+
+<section class="frame" id="home-2">
+<div class="wrap proof">
+<div class="eyebrow">Zoomies Cloud, from the machine's side</div>
+<div class="proof-head"><h2><span>One line.</span><br><span>Your machine joins.</span></h2>
+<p>Run one command on a machine you already own. It dials out to your hosted controller and registers as a host, so there is no inbound port to open and no public IP to find.</p></div>
+<div class="scene" data-scene>
+<div class="scene-l"><div class="term "><div class="term-bar"><span>lab-vm-2</span><span>Example output</span></div><div class="term-body"><div class="tl cmd"><span class="pr">$</span><span class="tx">sudo sh join.sh --controller https://your-controller</span></div><div class="tl step"><span class="tx">Dialling your controller ...</span><span class="ok">ok</span></div><div class="tl step"><span class="tx">Registering lab-vm-2 as a host ...</span><span class="ok">ok</span></div><div class="tl step"><span class="tx">Starting the agent ...</span><span class="ok">ok</span></div><div class="tl done"><span class="tx">lab-vm-2 joined.
+Jobs with runs-on: [self-hosted, zoomies] run here now.</span></div><div class="tl prompt"><span class="pr">$</span><i class="caret"></i></div></div></div>
+<div class="scene-cta"><div class="row"><a class="button" href="https://cloud.zoomies.sh/signup?start=1">Start free trial <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a class="text-link" href="#">Or run the controller yourself, free <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div><span class="note">14 days free. Card taken, nothing charged until it ends.</span></div></div>
+<div><svg class="dg" viewBox="-40 0 770 428" role="img" aria-label="Four machines (Cloud VPS, Lab VM, Desktop, Laptop) each open an outbound connection across the internet into the Zoomies Cloud boundary, where the hosted controller is upgraded, backed up and recoverable by Zoomies. Illustrative."><defs><mask id="mf0a" maskUnits="userSpaceOnUse" x="-60" y="-30" width="850" height="488"><path class="rev" data-k="0" data-seg="a" pathLength="1" d="M180 42C243.8 42 256.7 62.4 300 70.6"/></mask><mask id="mf0b" maskUnits="userSpaceOnUse" x="-60" y="-30" width="850" height="488"><path class="rev" data-k="0" data-seg="b" pathLength="1" d="M300 70.6C310.9 72.7 323.8 74 340 74"/></mask><mask id="mf1a" maskUnits="userSpaceOnUse" x="-60" y="-30" width="850" height="488"><path class="rev" data-k="1" data-seg="a" pathLength="1" d="M180 156.7C243.8 156.7 256.7 116.8 300 100.6"/></mask><mask id="mf1b" maskUnits="userSpaceOnUse" x="-60" y="-30" width="850" height="488"><path class="rev" data-k="1" data-seg="b" pathLength="1" d="M300 100.6C310.9 96.6 323.8 94 340 94"/></mask><mask id="mf2a" maskUnits="userSpaceOnUse" x="-60" y="-30" width="850" height="488"><path class="rev" data-k="2" data-seg="a" pathLength="1" d="M180 271.3C243.8 271.3 256.7 171.1 300 130.7"/></mask><mask id="mf2b" maskUnits="userSpaceOnUse" x="-60" y="-30" width="850" height="488"><path class="rev" data-k="2" data-seg="b" pathLength="1" d="M300 130.7C310.9 120.4 323.8 114 340 114"/></mask><mask id="mf3a" maskUnits="userSpaceOnUse" x="-60" y="-30" width="850" height="488"><path class="rev" data-k="3" data-seg="a" pathLength="1" d="M180 386C243.8 386 256.7 225.5 300 160.7"/></mask><mask id="mf3b" maskUnits="userSpaceOnUse" x="-60" y="-30" width="850" height="488"><path class="rev" data-k="3" data-seg="b" pathLength="1" d="M300 160.7C310.9 144.3 323.8 134 340 134"/></mask><marker id="ahf" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker><marker id="chf" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="chev" d="M2 1L8 5L2 9"/></marker></defs><rect class="zone" x="300.5" y="0.5" width="429" height="427" rx="8"/><text class="t-zone" x="324" y="31">Zoomies Cloud keeps this part running</text><line class="lead" x1="-40" x2="-8" y1="156.67000000000002" y2="156.67000000000002"/><circle class="lead-dot" cx="-4" cy="156.67000000000002" r="2.5"/><g mask="url(#mf0a)"><path class="ln dash" d="M180 42C243.8 42 256.7 62.4 300 70.6" marker-end="url(#chf)"/></g><g mask="url(#mf0b)"><path class="ln" d="M300 70.6C310.9 72.7 323.8 74 340 74" marker-end="url(#ahf)"/></g><g mask="url(#mf1a)"><path class="ln dash" d="M180 156.7C243.8 156.7 256.7 116.8 300 100.6" marker-end="url(#chf)"/></g><g mask="url(#mf1b)"><path class="ln" d="M300 100.6C310.9 96.6 323.8 94 340 94" marker-end="url(#ahf)"/></g><g mask="url(#mf2a)"><path class="ln dash" d="M180 271.3C243.8 271.3 256.7 171.1 300 130.7" marker-end="url(#chf)"/></g><g mask="url(#mf2b)"><path class="ln" d="M300 130.7C310.9 120.4 323.8 114 340 114" marker-end="url(#ahf)"/></g><g mask="url(#mf3a)"><path class="ln dash" d="M180 386C243.8 386 256.7 225.5 300 160.7" marker-end="url(#chf)"/></g><g mask="url(#mf3b)"><path class="ln" d="M300 160.7C310.9 144.3 323.8 134 340 134" marker-end="url(#ahf)"/></g><g class="tile" data-k="0"><rect class="box" x="0.5" y="0.5" width="179" height="83" rx="6"/><g class="c"><text class="t-name" x="16" y="28">Cloud VPS</text><text class="t-host" x="16" y="46">cloud-vps-1</text></g><g class="st"><g class="st-wait"><circle class="dw" cx="22" cy="66" r="3.6"/><text class="t-state" x="34" y="70.5">waiting</text></g><g class="st-idle"><circle class="di" cx="22" cy="66" r="4"/><text class="t-state" x="34" y="70.5">idle</text></g></g></g><g class="tile lab" data-k="1"><rect class="box" x="0.5" y="115.17" width="179" height="83" rx="6"/><g class="c"><text class="t-name" x="16" y="142.67000000000002">Lab VM</text><text class="t-host" x="16" y="160.67000000000002">lab-vm-2</text></g><g class="st"><g class="st-wait"><circle class="dw" cx="22" cy="180.67000000000002" r="3.6"/><text class="t-state" x="34" y="185.17000000000002">waiting</text></g><g class="st-idle"><circle class="di" cx="22" cy="180.67000000000002" r="4"/><text class="t-state" x="34" y="185.17000000000002">idle</text></g><g class="st-busy"><circle class="db" cx="22" cy="180.67000000000002" r="4"/><circle class="dr" cx="22" cy="180.67000000000002" r="7.5"/><text class="t-state" x="36" y="185.17000000000002">running a job</text></g></g></g><g class="tile" data-k="2"><rect class="box" x="0.5" y="229.84" width="179" height="83" rx="6"/><g class="c"><text class="t-name" x="16" y="257.34000000000003">Desktop</text><text class="t-host" x="16" y="275.34000000000003">desktop-1</text></g><g class="st"><g class="st-wait"><circle class="dw" cx="22" cy="295.34000000000003" r="3.6"/><text class="t-state" x="34" y="299.84000000000003">waiting</text></g><g class="st-idle"><circle class="di" cx="22" cy="295.34000000000003" r="4"/><text class="t-state" x="34" y="299.84000000000003">idle</text></g></g></g><g class="tile" data-k="3"><rect class="box" x="0.5" y="344.51" width="179" height="83" rx="6"/><g class="c"><text class="t-name" x="16" y="372.01">Laptop</text><text class="t-host" x="16" y="390.01">laptop-1</text></g><g class="st"><g class="st-wait"><circle class="dw" cx="22" cy="410.01" r="3.6"/><text class="t-state" x="34" y="414.51">waiting</text></g><g class="st-idle"><circle class="di" cx="22" cy="410.01" r="4"/><text class="t-state" x="34" y="414.51">idle</text></g></g></g><rect class="node" x="340" y="52" width="350" height="104" rx="6"/><text class="t-node" x="368" y="98">Hosted controller</text><text class="t-sub" x="368" y="122">The same open-source controller</text><image class="on-light" href="../../../docs/brand/paw-swish-black-96.png" x="630" y="87" width="34" height="34"/><image class="on-dark" href="../../../docs/brand/paw-swish-white-96.png" x="630" y="87" width="34" height="34"/><path class="ck" d="M0 0l3.6 3.6L10.5 -4.4" transform="translate(344 211)"/><text class="t-item" x="368" y="216">Upgrades, backed up first</text><text class="t-sub" x="368" y="236">Put back if a check fails.</text><line class="rule" x1="340" x2="690" y1="260" y2="260"/><path class="ck" d="M0 0l3.6 3.6L10.5 -4.4" transform="translate(344 283)"/><text class="t-item" x="368" y="288">Backups, verified after every one</text><text class="t-sub" x="368" y="308">Encrypted, and checked each time.</text><line class="rule" x1="340" x2="690" y1="332" y2="332"/><path class="ck" d="M0 0l3.6 3.6L10.5 -4.4" transform="translate(344 355)"/><text class="t-item" x="368" y="360">Recovery from the newest verified backup</text><text class="t-sub" x="368" y="380">A lost controller is brought back for you.</text><text class="t-mono" x="194" y="29">outbound only</text></svg></div>
+<div class="cap"><p>Machines connect outbound only, so there is no public IP to open. Optional Tailcat private connections reach machines behind a router.</p><span class="tag">Illustrative</span></div>
+</div>
+</div>
+</section>
+
+<section class="frame" id="cloud-1">
+<header class="header"><div class="wrap header-inner">
+<a class="brand" href="#"><img class="paw on-light" src="../../../docs/brand/paw-swish-black-96.png" alt=""><img class="paw on-dark" src="../../../docs/brand/paw-swish-white-96.png" alt=""><img class="word on-light" src="../../../docs/brand/wordmark-black-transparent.svg" alt="Zoomies"><img class="word on-dark" src="../../../docs/brand/wordmark-white-transparent.svg" alt="Zoomies"><span class="ver">v1.4.6</span></a>
+<nav class="nav"><a href="#">Product</a><a href="#">Docs</a><a href="#">Field guide</a><a href="#">Compare</a><a class="on" href="#">Cloud</a></nav>
+<div class="header-actions"><a class="trial" href="#"><i></i>Start free trial</a><button class="themer" id="themer" aria-label="Switch theme"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button><a class="button" href="#">Get started <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+</div></header>
+<div class="stage">
+<div class="wrap">
+<div class="cloud">
+<div>
+<div class="eyebrow">Optional, paid: the hosted controller</div>
+<h1>Zoomies Cloud:<br>the controller,<br>hosted for you</h1>
+<p class="lede">Zoomies Cloud is the paid way to run Zoomies without running the controller. It is the same open-source controller, hosted and kept current by Zoomies, and your jobs still run on machines you supply.</p>
+<div class="actions"><a class="button" href="https://cloud.zoomies.sh/signup?start=1">Start free trial <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a class="button ghost" href="https://cloud.zoomies.sh/pricing">See Cloud pricing</a></div>
+<p class="terms"><b>14 days free.</b> A card is taken, and nothing is charged until the trial ends. Then <b>£4.95 a month per controller</b>, flat: no per-runner, per-minute or per-job charge.<span class="fn">Price from cloud.zoomies.sh</span></p>
+<p class="quiet">Rather run everything yourself? <a href="#">The free controller is one command away.</a></p>
+</div>
+<div class="cloud-r" data-scene>
+<div class="term sm"><div class="term-bar"><span>lab-vm-2</span><span>Example output</span></div><div class="term-body"><div class="tl cmd"><span class="pr">$</span><span class="tx">sudo sh join.sh --controller https://your-controller</span></div><div class="tl step"><span class="tx">Dialling your controller ...</span><span class="ok">ok</span></div><div class="tl step"><span class="tx">Registering lab-vm-2 as a host ...</span><span class="ok">ok</span></div><div class="tl step"><span class="tx">Starting the agent ...</span><span class="ok">ok</span></div><div class="tl done"><span class="tx">lab-vm-2 joined.
+Jobs with runs-on: [self-hosted, zoomies] run here now.</span></div><div class="tl prompt"><span class="pr">$</span><i class="caret"></i></div></div></div>
+<svg class="dg sm" viewBox="0 0 640 304" role="img" aria-label="Four machines (Cloud VPS, Lab VM, Desktop, Laptop) each open an outbound connection across the internet into the Zoomies Cloud boundary, where the hosted controller is upgraded, backed up and recoverable by Zoomies. Illustrative."><defs><mask id="mc0a" maskUnits="userSpaceOnUse" x="-60" y="-30" width="760" height="364"><path class="rev" data-k="0" data-seg="a" pathLength="1" d="M150 32C195.8 32 205.4 49.5 236 56.8"/></mask><mask id="mc0b" maskUnits="userSpaceOnUse" x="-60" y="-30" width="760" height="364"><path class="rev" data-k="0" data-seg="b" pathLength="1" d="M236 56.8C244.2 58.8 253.8 60 266 60"/></mask><mask id="mc1a" maskUnits="userSpaceOnUse" x="-60" y="-30" width="760" height="364"><path class="rev" data-k="1" data-seg="a" pathLength="1" d="M150 112C195.8 112 205.4 89.6 236 80.1"/></mask><mask id="mc1b" maskUnits="userSpaceOnUse" x="-60" y="-30" width="760" height="364"><path class="rev" data-k="1" data-seg="b" pathLength="1" d="M236 80.1C244.2 77.6 253.8 76 266 76"/></mask><mask id="mc2a" maskUnits="userSpaceOnUse" x="-60" y="-30" width="760" height="364"><path class="rev" data-k="2" data-seg="a" pathLength="1" d="M150 192C195.8 192 205.4 129.7 236 103.4"/></mask><mask id="mc2b" maskUnits="userSpaceOnUse" x="-60" y="-30" width="760" height="364"><path class="rev" data-k="2" data-seg="b" pathLength="1" d="M236 103.4C244.2 96.4 253.8 92 266 92"/></mask><mask id="mc3a" maskUnits="userSpaceOnUse" x="-60" y="-30" width="760" height="364"><path class="rev" data-k="3" data-seg="a" pathLength="1" d="M150 272C195.8 272 205.4 169.8 236 126.7"/></mask><mask id="mc3b" maskUnits="userSpaceOnUse" x="-60" y="-30" width="760" height="364"><path class="rev" data-k="3" data-seg="b" pathLength="1" d="M236 126.7C244.2 115.3 253.8 108 266 108"/></mask><marker id="ahc" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker><marker id="chc" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="chev" d="M2 1L8 5L2 9"/></marker></defs><rect class="zone" x="236.5" y="0.5" width="403" height="303" rx="8"/><text class="t-zone" x="260" y="27">Zoomies Cloud keeps this part running</text><g mask="url(#mc0a)"><path class="ln dash" d="M150 32C195.8 32 205.4 49.5 236 56.8" marker-end="url(#chc)"/></g><g mask="url(#mc0b)"><path class="ln" d="M236 56.8C244.2 58.8 253.8 60 266 60" marker-end="url(#ahc)"/></g><g mask="url(#mc1a)"><path class="ln dash" d="M150 112C195.8 112 205.4 89.6 236 80.1" marker-end="url(#chc)"/></g><g mask="url(#mc1b)"><path class="ln" d="M236 80.1C244.2 77.6 253.8 76 266 76" marker-end="url(#ahc)"/></g><g mask="url(#mc2a)"><path class="ln dash" d="M150 192C195.8 192 205.4 129.7 236 103.4" marker-end="url(#chc)"/></g><g mask="url(#mc2b)"><path class="ln" d="M236 103.4C244.2 96.4 253.8 92 266 92" marker-end="url(#ahc)"/></g><g mask="url(#mc3a)"><path class="ln dash" d="M150 272C195.8 272 205.4 169.8 236 126.7" marker-end="url(#chc)"/></g><g mask="url(#mc3b)"><path class="ln" d="M236 126.7C244.2 115.3 253.8 108 266 108" marker-end="url(#ahc)"/></g><g class="tile" data-k="0"><rect class="box" x="0.5" y="0.5" width="149" height="63" rx="6"/><g class="c"><text class="t-name" x="16" y="25">Cloud VPS</text></g><g class="st"><g class="st-wait"><circle class="dw" cx="22" cy="47" r="3.6"/><text class="t-state" x="34" y="51.5">waiting</text></g><g class="st-idle"><circle class="di" cx="22" cy="47" r="4"/><text class="t-state" x="34" y="51.5">idle</text></g></g></g><g class="tile lab" data-k="1"><rect class="box" x="0.5" y="80.5" width="149" height="63" rx="6"/><g class="c"><text class="t-name" x="16" y="105">Lab VM</text></g><g class="st"><g class="st-wait"><circle class="dw" cx="22" cy="127" r="3.6"/><text class="t-state" x="34" y="131.5">waiting</text></g><g class="st-idle"><circle class="di" cx="22" cy="127" r="4"/><text class="t-state" x="34" y="131.5">idle</text></g><g class="st-busy"><circle class="db" cx="22" cy="127" r="4"/><circle class="dr" cx="22" cy="127" r="7.5"/><text class="t-state" x="36" y="131.5">running a job</text></g></g></g><g class="tile" data-k="2"><rect class="box" x="0.5" y="160.5" width="149" height="63" rx="6"/><g class="c"><text class="t-name" x="16" y="185">Desktop</text></g><g class="st"><g class="st-wait"><circle class="dw" cx="22" cy="207" r="3.6"/><text class="t-state" x="34" y="211.5">waiting</text></g><g class="st-idle"><circle class="di" cx="22" cy="207" r="4"/><text class="t-state" x="34" y="211.5">idle</text></g></g></g><g class="tile" data-k="3"><rect class="box" x="0.5" y="240.5" width="149" height="63" rx="6"/><g class="c"><text class="t-name" x="16" y="265">Laptop</text></g><g class="st"><g class="st-wait"><circle class="dw" cx="22" cy="287" r="3.6"/><text class="t-state" x="34" y="291.5">waiting</text></g><g class="st-idle"><circle class="di" cx="22" cy="287" r="4"/><text class="t-state" x="34" y="291.5">idle</text></g></g></g><rect class="node" x="266" y="44" width="350" height="80" rx="6"/><text class="t-node" x="294" y="82">Hosted controller</text><text class="t-sub" x="294" y="103">The same open-source controller</text><image class="on-light" href="../../../docs/brand/paw-swish-black-96.png" x="562" y="70" width="28" height="28"/><image class="on-dark" href="../../../docs/brand/paw-swish-white-96.png" x="562" y="70" width="28" height="28"/><path class="ck" d="M0 0l3.6 3.6L10.5 -4.4" transform="translate(270 165)"/><text class="t-item" x="294" y="170">Upgrades, backed up first</text><line class="rule" x1="266" x2="616" y1="198" y2="198"/><path class="ck" d="M0 0l3.6 3.6L10.5 -4.4" transform="translate(270 215)"/><text class="t-item" x="294" y="220">Backups, verified after every one</text><line class="rule" x1="266" x2="616" y1="248" y2="248"/><path class="ck" d="M0 0l3.6 3.6L10.5 -4.4" transform="translate(270 265)"/><text class="t-item" x="294" y="270">Recovery from the newest verified backup</text><text class="t-mono" x="164" y="19">outbound</text></svg>
+<div class="cap"><p>Machines connect outbound only, so there is no public IP to open.</p><span class="tag">Illustrative</span></div>
+</div>
+</div>
+<section class="gets"><h2>What you get</h2>
+<ul><li><b>A hosted controller</b>The same web UI and fleet features as a self-hosted controller, ready to open.</li><li><b>Upgrades applied for you</b>New releases are backed up first and put back if a check fails.</li><li><b>Verified backups</b>Encrypted, and checked after every one is taken.</li></ul></section>
+</div>
+</div>
+</section>
+
+<script>
+(function () {
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || !('IntersectionObserver' in window)) return;
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+  function arm(sc) {
+    sc.classList.add('arm');
+    sc.querySelectorAll('.rev').forEach(function (r) { r.style.transition = 'none'; r.style.strokeDashoffset = 1; });
+    sc.querySelectorAll('.tile').forEach(function (t) { t.classList.add('pending'); });
+    sc.querySelectorAll('.tx').forEach(function (t) { t.dataset.full = t.textContent; t.textContent = ''; });
+  }
+
+  async function play(sc) {
+    var tiles = sc.querySelectorAll('.tile'), L = sc.querySelectorAll('.tl');
+    var draw = function (k, seg, ms) {
+      var r = sc.querySelector('.rev[data-k="' + k + '"][data-seg="' + seg + '"]');
+      r.style.transition = 'stroke-dashoffset ' + ms + 'ms cubic-bezier(.22,.61,.36,1)';
+      r.style.strokeDashoffset = 0;
+      return sleep(ms);
+    };
+    var type = async function (line, ms) {
+      var tx = line.querySelector('.tx'), full = tx.dataset.full;
+      line.classList.add('shown', 'typing');
+      for (var i = 1; i <= full.length; i++) { tx.textContent = full.slice(0, i); await sleep(ms); }
+      line.classList.remove('typing');
+    };
+    var ok = async function (line) { await sleep(280); line.querySelector('.ok').classList.add('shown'); };
+
+    // The other three machines are the same fleet: they settle in a quiet stagger.
+    [0, 2, 3].forEach(function (k, i) {
+      sleep(250 + i * 260).then(function () { return draw(k, 'a', 700); })
+        .then(function () { return draw(k, 'b', 600); })
+        .then(function () { tiles[k].classList.remove('pending'); });
+    });
+
+    await sleep(300);
+    await type(L[0], 11);                       // the one line
+    await sleep(420);
+    await type(L[1], 14); await ok(L[1]);       // dialling: the dashed outbound run draws
+    draw(1, 'a', 800);
+    await sleep(500);
+    await type(L[2], 14); await ok(L[2]);       // registering: the solid run into the controller
+    draw(1, 'b', 700);
+    await sleep(500);
+    await type(L[3], 14); await ok(L[3]);       // agent started: the tile settles
+    tiles[1].classList.remove('pending'); tiles[1].classList.add('calm');
+    await sleep(500);
+    await type(L[4], 10);                       // joined: the Lab VM takes its first job
+    tiles[1].classList.remove('calm');
+    L[5].classList.add('shown');
+    sc.classList.add('done');
+  }
+
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); play(e.target); } });
+  }, { threshold: 0.5 });
+  document.querySelectorAll('[data-scene]').forEach(function (sc) { arm(sc); io.observe(sc); });
+})();
+</script>
+</body>
+</html>
