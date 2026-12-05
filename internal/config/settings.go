@@ -379,7 +379,7 @@ var registry = buildRegistry([]Setting{
 	{
 		Key: "github.poll_interval", Label: "Poll interval", Env: "ZOOMIES_POLL_INTERVAL", Kind: KindDuration, Scope: ScopeInstance, Live: true,
 		Floor:   time.Second,
-		Summary: "How often the fallback poller looks for queued jobs.",
+		Summary: "How often the fallback poller looks for queued jobs and checks unfinished ones against GitHub. Each check makes up to 25 GitHub calls, so a short interval spends the App's rate limit quickly.",
 	},
 	{
 		Key: "github.poll_fallback", Label: "Poll for queued jobs", Env: "ZOOMIES_POLL_FALLBACK", Kind: KindBool, Scope: ScopeInstance,
