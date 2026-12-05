@@ -166,7 +166,8 @@ func (s *Store) ListWorkflowRuns(ctx context.Context, f JobFilter, p Page) ([]*W
 	if runs, total, ok, err := s.listWorkflowRunsNewestFirst(ctx, f, p); err != nil || ok {
 		return runs, total, err
 	}
-	from, args := workflowRunsFrom(f, s.Now())
+	restrict, restrictArgs := inHandRuns(f.States)
+	from, args := workflowRunsFromRestricted(f, restrict, restrictArgs, s.Now())
 	var total int
 	if err := s.read.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -254,7 +255,7 @@ func (s *Store) listWorkflowRunsNewestFirst(ctx context.Context, f JobFilter, p 
 		if err != nil {
 			return nil, 0, false, err
 		}
-		restrict := ` WHERE (repo, github_run_id) IN (SELECT repo, github_run_id FROM jobs WHERE queued_at >= ?)`
+		restrict := `(github_run_id, repo) IN (SELECT github_run_id, repo FROM jobs WHERE queued_at >= ?)`
 		from, args := workflowRunsFromRestricted(f, restrict, []any{bound}, s.Now())
 		q := `SELECT ` + workflowRunCols + ` ` + from +
 			` ORDER BY queued_at DESC, repo ASC, github_run_id ASC LIMIT ?`
@@ -270,6 +271,33 @@ func (s *Store) listWorkflowRunsNewestFirst(ctx context.Context, f JobFilter, p 
 	return nil, 0, false, nil
 }
 
+// inHandRuns narrows a run listing to the runs with a job in one of the asked
+// states, when none of them is completed. The Running and Queued views are the
+// Workflows page's default, and without this they summed every job in the
+// table to find the handful of runs still going: two seconds at forty thousand
+// jobs, on every load and every job.updated frame.
+//
+// It is exact, not a guess. A run is in a state other than completed only while
+// a job of its latest attempt is in that very state (runStateSQL), so every run
+// the view can list has a job the clause keeps, and keeping all of a candidate
+// run's jobs lets the window and the sums see it whole. Completed is left out
+// because nearly every run is, so it would narrow nothing.
+func inHandRuns(states []JobState) (string, []any) {
+	if len(states) == 0 {
+		return "", nil
+	}
+	ph := make([]string, len(states))
+	args := make([]any, len(states))
+	for i, st := range states {
+		if st == JobCompleted {
+			return "", nil
+		}
+		ph[i], args[i] = "?", string(st)
+	}
+	return `(github_run_id, repo) IN (SELECT github_run_id, repo FROM jobs WHERE state IN (` +
+		strings.Join(ph, ",") + `))`, args
+}
+
 // workflowRunsFrom renders the FROM and WHERE of a run listing: the jobs
 // reduced to the latest attempt of each, summed per run, and narrowed by the
 // filter's two halves.
@@ -277,10 +305,13 @@ func workflowRunsFrom(f JobFilter, now time.Time) (string, []any) {
 	return workflowRunsFromRestricted(f, "", nil, now)
 }
 
-// workflowRunsFromRestricted is workflowRunsFrom over only the jobs a WHERE
-// clause on the jobs table keeps, applied before the window is computed so that
-// the window sees those rows and no others. restrictArgs are that clause's
-// placeholders.
+// workflowRunsFromRestricted is workflowRunsFrom over only the runs a condition
+// on the jobs table keeps, applied before the window is computed so that the
+// window sees those rows and no others. restrictArgs are the condition's
+// placeholders. It names whole runs, by (github_run_id, repo) in that order so
+// that idx_jobs_run finds them, and it narrows the filter's own scan as well:
+// without that, "the runs this fleet had a hand in" read every job's labels to
+// list a handful of runs.
 func workflowRunsFromRestricted(f JobFilter, restrict string, restrictArgs []any, now time.Time) (string, []any) {
 	// The job half of the filter keeps a run whenever any of its jobs matches.
 	// The status half is cleared here and applied to the run's own aggregates
@@ -291,7 +322,15 @@ func workflowRunsFromRestricted(f JobFilter, restrict string, restrictArgs []any
 	jobs.Cancelling = nil
 	where, args := jobWhere(jobs, now)
 	inner := `WHERE run_attempt = latest_attempt`
+	outerJobs := ""
+	if restrict != "" {
+		outerJobs = ` WHERE ` + restrict
+	}
 	if where != "" {
+		if restrict != "" {
+			where = `WHERE (` + strings.TrimPrefix(where, "WHERE ") + `) AND ` + restrict
+			args = append(args, restrictArgs...)
+		}
 		inner += ` AND (repo, github_run_id) IN (SELECT repo, github_run_id FROM jobs ` + where + `)`
 	}
 
@@ -364,8 +403,8 @@ func workflowRunsFromRestricted(f JobFilter, restrict string, restrictArgs []any
 		` + runStateSQL + ` AS run_state, ` + runConclusionSQL() + ` AS run_conclusion
 	FROM (
 		SELECT jobs.*, ` + hostedJobSQL("jobs") + ` AS hosted, ` + managedJobSQL("jobs") + ` AS managed,
-			MAX(run_attempt) OVER (PARTITION BY repo, github_run_id, job_name) AS latest_attempt
-		FROM jobs` + restrict + `
+			MAX(run_attempt) OVER (PARTITION BY github_run_id, repo, job_name) AS latest_attempt
+		FROM jobs` + outerJobs + `
 	) AS jobs
 	` + inner + `
 	GROUP BY repo, github_run_id
