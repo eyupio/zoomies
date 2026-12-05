@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<!--
+OPTION B: TWO DOORS
+
+Idea: the home page stops pretending there is one path. The hero IS the fork:
+Self-hosted on the left, Zoomies Cloud on the right (46 / 54, so Cloud has
+slightly more stage), the headline split by the divider, and the Zoomies
+paw-swish as the divider's handle. A four-row ledger runs straight across both
+doors on shared rows and proves the only claim that matters: three controller
+chores change hands (You | Us), and the fourth, "Own the runner machines", is
+You | You in both doors, held on a hairline "shared floor" band.
+
+SIGNATURE INTERACTION: a draggable, keyboard-operable divider.
+  What it does: drag the paw (or focus it and use Left / Right, Shift for big
+  steps, Home / End) and the doors rebalance live. When the divider crosses the
+  midpoint the You / Us badges of the three controller chores swap sides of
+  their cells (they hug the divider at rest, and open out to the page margins
+  past 50%) with a 220ms ease-out slide. The "Own the runner machines" row never
+  moves: it is the floor. The /cloud/ frame uses the same divider at 32%.
+  Technique: the divider is role="separator" with aria-valuenow / min / max and
+  tabindex (added by JS); it sets one custom property, --split, and the doors are
+  CSS grid-template-columns: calc(var(--split) * 1%) 1fr. Both doors share rows
+  through grid-template-rows: subgrid, so the ledger always lines up. The badge
+  swap is a FLIP (measure, flip data-side, animate the inverse delta with the Web
+  Animations API, no library).
+  Honest-swap note: the badges swap sides WITHIN their own door's cell. They never
+  cross to the other door, because a "Us" badge under the Self-hosted door would
+  be untrue.
+  Static fallback with no JS: a fixed 46 / 54 split, the divider as a plain line
+  and handle, everything readable.
+  prefers-reduced-motion: reduce: no slide, the badges swap instantly.
+  Dark theme: ?theme=dark.
+-->
+<html lang="en-GB" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option B: Two doors</title>
+<link rel="stylesheet" href="./base.css">
+<style>
+/* ---- scaffold: neutral body, frames stacked 40px apart ---- */
+html{scroll-behavior:auto}
+body{background:#b8bcb6;padding:40px;display:flex;flex-direction:column;gap:40px;align-items:flex-start;width:max-content;min-width:100%}
+[data-theme=dark] body{background:#060808}
+.frame{width:1440px;height:900px;overflow:hidden;position:relative;background:var(--paper);display:flex;flex-direction:column;flex:none}
+
+/* ---- tokens for this option only ---- */
+:root{
+  --rule:color-mix(in srgb,var(--ink) 16%,transparent);
+  --soft:color-mix(in srgb,var(--ink) 80%,transparent);
+  --m:64px;      /* outer page margin inside a door */
+  --pin:56px;    /* head text clearance from the divider */
+  --spine:32px;  /* ledger text clearance from the divider */
+  --puck:76px;--floor-h:76px;--title-h:112px;
+}
+/* base.css's dark button fill is 4.3:1 with white text; B nudges it to clear AA */
+[data-theme=dark]{--button-fill:#2f6bd1;--button-fill-hover:#2b5fbb}
+
+/* ---- the fork: one grid, two doors that share rows ---- */
+.fork{--split:46;position:relative;flex:1;min-height:0;display:grid;
+  grid-template-columns:minmax(0,calc(var(--split) * 1%)) minmax(0,1fr);
+  grid-template-rows:var(--title-h) repeat(9,auto) minmax(var(--floor-h),1fr);
+  padding-bottom:28px}
+.fork-cloud{--split:32;grid-template-rows:repeat(6,auto) 1fr;padding-bottom:0}
+.fork-title{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:subgrid;font-size:72px;line-height:1;letter-spacing:-.03em;align-items:center}
+.fork-title span{white-space:nowrap}
+.fork-title .t-l{grid-column:1;justify-self:end;padding-right:72px}
+.fork-title .t-r{grid-column:2;padding-left:72px}
+
+.door{display:grid;grid-template-rows:subgrid;grid-row:2/12;border-top:1px solid var(--rule);min-width:0}
+.fork-cloud .door{grid-row:1/8;border-top:0}
+.door-self{grid-column:1;background:var(--paper)}
+.door-cloud{grid-column:2;background:var(--tint)}
+.c{min-width:0}
+
+/* head cells */
+.door-self .head{padding-inline:var(--m) var(--pin)}
+.door-cloud .head{padding-inline:var(--pin) var(--m)}
+.c-label{padding-top:30px;padding-bottom:12px;display:flex;align-items:center;gap:12px;font:600 13px/1 var(--sans);letter-spacing:.01em}
+.tag{font:400 11.5px/1 var(--mono);border:1px solid var(--rule);border-radius:4px;padding:4px 8px;color:var(--muted);background:var(--surface)}
+.c-tag{font:600 46px/1.05 var(--display);letter-spacing:-.022em;text-wrap:balance;padding-bottom:16px}
+.c-desc{font-size:16px;line-height:1.55;color:var(--soft);padding-bottom:22px}
+.c-act{padding-bottom:14px;display:flex;align-items:center;gap:26px}
+.c-act .button{white-space:nowrap}
+.c-extra{padding-bottom:18px}
+.pill{display:inline-flex;gap:10px;align-items:center;font:400 13px/1 var(--mono);padding:13px 16px;border:1px solid var(--line);background:var(--surface);border-radius:5px;color:var(--ink);white-space:nowrap;max-width:100%}
+.pill i{font-style:normal;color:var(--muted)}
+
+/* the ledger */
+.c-cap{padding-block:18px 12px;font:500 13px/1.4 var(--sans);border-top:1px solid var(--rule);color:var(--ink)}
+.door-self .c-cap{text-align:right;padding-left:var(--m);padding-right:var(--spine)}
+.door-cloud .c-cap{padding-left:var(--spine);padding-right:var(--m)}
+.chore{display:flex;align-items:center;gap:14px;padding-block:11px;border-top:1px solid var(--rule)}
+.door-self .chore{flex-direction:row-reverse;padding-left:var(--m);padding-right:var(--spine);text-align:right}
+.door-cloud .chore{flex-direction:row;padding-left:var(--spine);padding-right:var(--m)}
+.chore-b{flex:0 1 auto;max-width:340px}
+.chore-b b{display:block;font:600 15px/1.3 var(--sans)}
+.chore-b span{display:block;font:400 13.5px/1.4 var(--sans);color:var(--muted);margin-top:2px}
+.badge{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:4px;font:600 13px/1 var(--sans);letter-spacing:.01em}
+.badge.you{background:var(--ink);color:var(--paper)}
+.badge.us{background:var(--button-fill);color:#fff}
+/* past the midpoint the badges swap sides of their own cells */
+.fork[data-side=b] .door-self .x{flex-direction:row;text-align:left}
+.fork[data-side=b] .door-cloud .x{flex-direction:row-reverse;text-align:right}
+
+/* the shared floor */
+.floor{grid-column:1/-1;grid-row:11;align-self:end;height:var(--floor-h);display:grid;grid-template-columns:subgrid;background:var(--paper);border-block:1px solid var(--ink);position:relative;z-index:3}
+.floor .chore{border-top:0;height:100%;padding-block:0}
+.floor .fl-l{flex-direction:row-reverse;padding-left:var(--m);padding-right:var(--spine);text-align:right}
+.floor .fl-r{flex-direction:row;padding-left:var(--spine);padding-right:var(--m)}
+.floor-label{position:absolute;left:calc(var(--split) * 1%);top:0;transform:translate(-50%,-50%);background:var(--ink);color:var(--paper);font:500 12.5px/1 var(--sans);letter-spacing:.01em;padding:8px 14px;border-radius:var(--button-radius);white-space:nowrap}
+
+/* the divider and its handle */
+.axis{position:absolute;left:calc(var(--split) * 1%);top:0;bottom:calc(28px + var(--floor-h));width:44px;margin-left:-22px;display:flex;flex-direction:column;align-items:center;cursor:ew-resize;touch-action:none;z-index:6;outline:0}
+.fork-cloud .axis{bottom:0}
+.puck{width:var(--puck);height:var(--puck);border-radius:50%;background:var(--paper);border:1px solid var(--ink);display:grid;place-items:center;flex:none;margin-top:calc((var(--title-h) - var(--puck)) / 2);position:relative}
+.fork-cloud .puck{margin-top:46px}
+.puck img{width:54px;height:54px}
+.axis-line{flex:1;width:1px;background:var(--ink)}
+.axis:hover .axis-line,.axis:focus-visible .axis-line,.fork.dragging .axis-line{width:2px}
+.axis:focus-visible .puck{outline:2px solid var(--blue);outline-offset:3px}
+.chev{position:absolute;top:50%;width:9px;height:16px;margin-top:-8px;color:var(--muted)}
+.chev.l{left:-20px}.chev.r{right:-20px}
+.fork.dragging,.fork.dragging *{cursor:ew-resize!important;user-select:none}
+
+/* ---- home-2: the shared floor ---- */
+#home-2{padding:52px 0 0}
+.h2-head{display:grid;grid-template-columns:1.1fr 1fr;gap:64px;align-items:end}
+.h2-head h2{font-size:54px;line-height:1.04;letter-spacing:-.025em;text-wrap:balance}
+.h2-head p{font-size:17px;color:var(--soft);max-width:520px;padding-bottom:6px}
+.dia{margin:34px 0 0;position:relative}
+.dia-nodes{position:relative;height:72px}
+.node{position:absolute;top:0;height:72px;width:31.85%;display:flex;gap:14px;align-items:center;padding:14px 18px;border:1px solid var(--ink);border-radius:6px;background:var(--surface)}
+.node.n-you{left:8.12%}
+.node.n-us{left:59.87%;background:var(--tint);border-color:var(--blue)}
+.node>div b{display:block;font:600 17px/1.25 var(--sans)}
+.node>div span{display:block;font:400 13px/1.4 var(--sans);color:var(--muted)}
+.dia-lines{display:block;width:100%;height:auto}
+.machines{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:45px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px 18px 0}
+.tile-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.tile b{display:block;font:600 17px/1.3 var(--sans)}
+.tile .sub{font:400 12px/1.4 var(--mono);color:var(--muted);margin-top:2px}
+.tile .badge{width:30px;height:30px;font-size:11.5px}
+.state{display:flex;align-items:center;gap:9px;margin-top:14px;padding-block:11px;border-top:1px solid var(--rule);font:500 13px/1 var(--sans)}
+.state .sq{width:10px;height:10px;border-radius:2px;background:var(--idle);flex:none}
+.state .dot{width:11px;height:11px;border-radius:50%;background:var(--busy);flex:none}
+.dia-floor{position:relative;margin-top:22px;border-top:1px solid var(--ink)}
+.dia-floor span{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);background:var(--ink);color:var(--paper);font:500 12.5px/1 var(--sans);padding:8px 14px;border-radius:var(--button-radius);white-space:nowrap}
+.dia figcaption{text-align:center;font:500 17px/1.4 var(--sans);padding-top:26px}
+.cmp{width:100%;border-collapse:collapse;margin-top:26px;font-size:15px}
+.cmp th,.cmp td{text-align:left;padding:10px 0;border-top:1px solid var(--rule);font-weight:400;vertical-align:middle}
+.cmp thead th{font:500 12px/1 var(--mono);color:var(--muted);border-top:0;padding-bottom:8px}
+.cmp tbody th{font-weight:600;width:27%}
+.cmp td{width:36.5%}
+.cmp .who{display:inline-flex;align-items:center;gap:12px}
+.cmp .badge{width:30px;height:30px;font-size:11.5px}
+
+/* ---- cloud-1 ---- */
+.fork-cloud .door-self .head{padding-inline:48px 44px}
+.fork-cloud .door-cloud .head{padding-inline:84px 56px}
+.fork-cloud .c-label{padding-top:52px}
+.cl-h{font:600 56px/1.04 var(--display);letter-spacing:-.025em;text-wrap:balance;padding-bottom:18px}
+.st-h{font:600 40px/1.08 var(--display);letter-spacing:-.02em;text-wrap:balance;padding-bottom:14px}
+.cl-lead{font-size:18px;line-height:1.55;color:var(--soft);max-width:660px;padding-bottom:22px}
+.st-lead{font-size:17px;line-height:1.5;color:var(--soft);padding-bottom:26px}
+.gains{list-style:none;margin:0;padding:0 0 24px;max-width:840px}
+.gains li{display:grid;grid-template-columns:184px 1fr;gap:20px;padding:8px 0;border-top:1px solid var(--rule)}
+.gains li:last-child{border-bottom:1px solid var(--rule)}
+.gains b{font:600 14.5px/1.45 var(--sans)}
+.gains span{font:400 14px/1.45 var(--sans);color:var(--soft)}
+.strip-link{display:flex;margin-top:22px}
+.fork-cloud .pill{font-size:12px;padding:12px 12px}
+.fork-cloud .c-extra{padding-bottom:26px}
+.fork-cloud .c-act{padding-bottom:20px}
+.cl-price{display:grid;grid-template-columns:auto 1fr;gap:6px 36px;align-items:baseline;max-width:840px;padding-bottom:28px}
+.price{font:500 16px/1.2 var(--sans);white-space:nowrap}
+.price .amt{font:600 38px/1 var(--display);letter-spacing:-.02em;margin-right:4px}
+.price sup{font-size:14px;margin-left:2px}
+.cl-price .note{max-width:520px}
+.foot{grid-column:1/-1;font:400 11.5px/1.4 var(--mono);color:var(--muted)}
+
+@media (prefers-reduced-motion:reduce){.button{transition:none}.button:hover{transform:none}}
+</style>
+</head>
+<body>
+
+<!-- ============ HOME 1: the fork ============ -->
+<section class="frame" id="home-1">
+<header class="header"><div class="wrap header-inner">
+<a class="brand" href="#"><img class="paw on-light" src="../../../docs/brand/paw-swish-black-96.png" alt=""><img class="paw on-dark" src="../../../docs/brand/paw-swish-white-96.png" alt=""><img class="word on-light" src="../../../docs/brand/wordmark-black-transparent.svg" alt="Zoomies"><img class="word on-dark" src="../../../docs/brand/wordmark-white-transparent.svg" alt="Zoomies"><span class="ver">v1.4.6</span></a>
+<nav class="nav"><a href="#">Product</a><a href="#">Docs</a><a href="#">Field guide</a><a href="#">Compare</a><a class="on" href="#">Cloud</a></nav>
+<div class="header-actions"><a class="trial" href="#"><i></i>Start free trial</a><button class="themer" id="themer" aria-label="Switch theme"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button><a class="button" href="#">Get started <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+</div></header>
+
+<main class="fork" data-fork data-swappable data-side="a" data-min="40" data-max="62">
+  <h1 class="fork-title"><span class="t-l">Your runners.</span><span class="t-r">Your choice.</span></h1>
+
+  <section class="door door-self" aria-labelledby="d-self">
+    <div class="c head c-label"><span id="d-self">Self-hosted</span><span class="tag">Free</span></div>
+    <h2 class="c head c-tag">Keep it all in your hands.</h2>
+    <p class="c head c-desc">Free and open source (AGPL-3.0). You install the controller; you look after its upgrades, backups and recovery.</p>
+    <div class="c head c-act"><a class="button ghost" href="#">Run your first job <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+    <div class="c head c-extra"><code class="pill"><i aria-hidden="true">$</i>curl -fsSL https://zoomies.sh/install.sh | sh</code></div>
+    <div class="c c-cap">Three chores change hands.</div>
+    <div class="c chore x"><span class="badge you">You</span><div class="chore-b"><b>Upgrade the controller</b><span>On your schedule.</span></div></div>
+    <div class="c chore x"><span class="badge you">You</span><div class="chore-b"><b>Verify the backups</b><span>Yours to check.</span></div></div>
+    <div class="c chore x"><span class="badge you">You</span><div class="chore-b"><b>Recover a lost controller</b><span>Rebuilt from your own backup.</span></div></div>
+    <div class="c"></div>
+  </section>
+
+  <section class="door door-cloud" aria-labelledby="d-cloud">
+    <div class="c head c-label"><span id="d-cloud">Zoomies Cloud</span><span class="tag">Paid, 14-day trial</span></div>
+    <h2 class="c head c-tag">One less thing to look after.</h2>
+    <p class="c head c-desc">The same open-source controller, hosted by Zoomies and kept upgraded and backed up, while your jobs run on your own machines.</p>
+    <div class="c head c-act"><a class="button" href="#">Start free trial <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a class="text-link" href="#">See Cloud pricing <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+    <div class="c head c-extra note">14 days free. A card is taken; nothing is charged until the trial ends.</div>
+    <div class="c c-cap">Your machines never do.</div>
+    <div class="c chore x"><span class="badge us">Us</span><div class="chore-b"><b>Upgrade the controller</b><span>Backed up first, and put back if a check fails.</span></div></div>
+    <div class="c chore x"><span class="badge us">Us</span><div class="chore-b"><b>Verify the backups</b><span>Encrypted, and checked after every one is taken.</span></div></div>
+    <div class="c chore x"><span class="badge us">Us</span><div class="chore-b"><b>Recover a lost controller</b><span>Brought back from its newest verified backup.</span></div></div>
+    <div class="c"></div>
+  </section>
+
+  <div class="floor" role="group" aria-label="The shared floor">
+    <span class="floor-label">Your machines, your jobs, either way</span>
+    <div class="c chore fl-l"><span class="badge you">You</span><div class="chore-b"><b>Own the runner machines</b><span>Cloud VM, lab, office server or spare laptop.</span></div></div>
+    <div class="c chore fl-r"><span class="badge you">You</span><div class="chore-b"><b>Own the runner machines</b><span>They connect outbound only; nothing opens inbound.</span></div></div>
+  </div>
+
+  <div class="axis" data-axis>
+    <div class="puck"><img class="on-light" src="../../../docs/brand/paw-swish-black-96.png" alt=""><img class="on-dark" src="../../../docs/brand/paw-swish-white-96.png" alt="">
+      <svg class="chev l" viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1.5 1.5 8 7 14.5"/></svg>
+      <svg class="chev r" viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 1.5 7.5 8 2 14.5"/></svg>
+    </div>
+    <div class="axis-line"></div>
+  </div>
+</main>
+</section>
+
+<!-- ============ HOME 2: the shared floor, drawn ============ -->
+<section class="frame" id="home-2">
+<div class="wrap">
+  <div class="h2-head">
+    <div>
+      <div class="eyebrow">How it fits together</div>
+      <h2>Same four machines. Either controller.</h2>
+    </div>
+    <p>Your runner machines never change hands. Only the controller does: yours, looked after by you, or hosted, looked after by us.</p>
+  </div>
+
+  <figure class="dia" aria-labelledby="dia-cap">
+    <div class="dia-nodes">
+      <div class="node n-you"><span class="badge you">You</span><div><b>Your controller</b><span>Self-hosted. Free and open source (AGPL-3.0).</span></div></div>
+      <div class="node n-us"><span class="badge us">Us</span><div><b>Hosted controller</b><span>Zoomies Cloud. Upgraded and backed up for you.</span></div></div>
+    </div>
+    <svg class="dia-lines" viewBox="0 0 1256 150" role="img" aria-label="Each machine's agent dials out to either controller">
+      <defs>
+        <marker id="ah-y" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10Z" style="fill:var(--ink)"/></marker>
+        <marker id="ah-u" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10Z" style="fill:var(--blue)"/></marker>
+      </defs>
+      <g fill="none" stroke-width="1.5" stroke-linejoin="round">
+        <path style="stroke:var(--ink)" d="M126 150V52M451 150V52M776 150V52M1101 150V52M126 52H1101"/>
+        <path style="stroke:var(--ink)" marker-end="url(#ah-y)" d="M302 52V1"/>
+        <path style="stroke:var(--paper)" stroke-width="7" d="M154 150V82M479 150V82M804 150V82M1129 150V82M154 82H1129M952 82V0"/>
+        <path style="stroke:var(--blue)" d="M154 150V82M479 150V82M804 150V82M1129 150V82M154 82H1129"/>
+        <path style="stroke:var(--blue)" marker-end="url(#ah-u)" d="M952 82V1"/>
+      </g>
+      <g style="fill:var(--ink)"><circle cx="126" cy="150" r="3.5"/><circle cx="451" cy="150" r="3.5"/><circle cx="776" cy="150" r="3.5"/><circle cx="1101" cy="150" r="3.5"/></g>
+      <g style="fill:var(--blue)"><circle cx="154" cy="150" r="3.5"/><circle cx="479" cy="150" r="3.5"/><circle cx="804" cy="150" r="3.5"/><circle cx="1129" cy="150" r="3.5"/></g>
+    </svg>
+    <ul class="machines">
+      <li class="tile"><div class="tile-top"><div><b>Cloud VPS</b><div class="sub">agent and runners</div></div><span class="badge you">You</span></div><div class="state"><i class="sq"></i>idle</div></li>
+      <li class="tile"><div class="tile-top"><div><b>Lab VM</b><div class="sub">agent and runners</div></div><span class="badge you">You</span></div><div class="state"><i class="dot"></i>running a job</div></li>
+      <li class="tile"><div class="tile-top"><div><b>Office server</b><div class="sub">agent and runners</div></div><span class="badge you">You</span></div><div class="state"><i class="sq"></i>idle</div></li>
+      <li class="tile"><div class="tile-top"><div><b>Spare laptop</b><div class="sub">agent and runners</div></div><span class="badge you">You</span></div><div class="state"><i class="sq"></i>idle</div></li>
+    </ul>
+    <div class="dia-floor"><span>Your machines, your jobs, either way</span></div>
+    <figcaption id="dia-cap">Agents dial out to whichever controller you choose. Nothing opens inbound.</figcaption>
+  </figure>
+
+  <table class="cmp">
+    <thead><tr><th scope="col"></th><th scope="col">SELF-HOSTED</th><th scope="col">ZOOMIES CLOUD</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Cost</th><td>Free and open source (AGPL-3.0)</td><td>A flat monthly subscription per controller</td></tr>
+      <tr><th scope="row">Upgrades, backups, recovery</th><td><span class="who"><span class="badge you">You</span>Looked after by you</span></td><td><span class="who"><span class="badge us">Us</span>Looked after by Zoomies</span></td></tr>
+      <tr><th scope="row">Runner machines and jobs</th><td><span class="who"><span class="badge you">You</span>Yours</span></td><td><span class="who"><span class="badge you">You</span>Yours</span></td></tr>
+    </tbody>
+  </table>
+</div>
+</section>
+
+<!-- ============ CLOUD 1: the same fork, re-weighted ============ -->
+<section class="frame" id="cloud-1">
+<header class="header"><div class="wrap header-inner">
+<a class="brand" href="#"><img class="paw on-light" src="../../../docs/brand/paw-swish-black-96.png" alt=""><img class="paw on-dark" src="../../../docs/brand/paw-swish-white-96.png" alt=""><img class="word on-light" src="../../../docs/brand/wordmark-black-transparent.svg" alt="Zoomies"><img class="word on-dark" src="../../../docs/brand/wordmark-white-transparent.svg" alt="Zoomies"><span class="ver">v1.4.6</span></a>
+<nav class="nav"><a href="#">Product</a><a href="#">Docs</a><a href="#">Field guide</a><a href="#">Compare</a><a class="on" href="#">Cloud</a></nav>
+<div class="header-actions"><a class="trial" href="#"><i></i>Start free trial</a><button class="themer" id="themer" aria-label="Switch theme"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button><a class="button" href="#">Get started <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+</div></header>
+
+<main class="fork fork-cloud" data-fork data-min="24" data-max="58">
+  <section class="door door-self" aria-labelledby="c-self">
+    <div class="c head c-label"><span id="c-self">Self-hosted</span><span class="tag">Free</span></div>
+    <h2 class="c head st-h">Prefer to run everything yourself?</h2>
+    <p class="c head st-lead">The free controller is one command away.</p>
+    <div class="c head c-extra"><code class="pill"><i aria-hidden="true">$</i>curl -fsSL https://zoomies.sh/install.sh | sh</code><a class="text-link strip-link" href="#">Run your first job <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+    <div class="c"></div><div class="c"></div><div class="c"></div>
+  </section>
+
+  <section class="door door-cloud" aria-labelledby="c-cloud">
+    <div class="c head c-label"><span id="c-cloud">Zoomies Cloud</span><span class="tag">Paid, 14-day trial</span></div>
+    <h1 class="c head cl-h" id="c-cloud-h">Zoomies Cloud: the controller, hosted for you</h1>
+    <p class="c head cl-lead">The same open-source controller, hosted and kept current by Zoomies. Your jobs still run on machines you supply.</p>
+    <ul class="c head gains">
+      <li><b>A hosted controller</b><span>The same web UI and fleet features as a self-hosted controller, ready to open.</span></li>
+      <li><b>Upgrades applied for you</b><span>New releases are backed up first and put back if a check fails.</span></li>
+      <li><b>Verified backups</b><span>Encrypted, and checked after every one is taken.</span></li>
+      <li><b>Recovery</b><span>A lost controller is brought back from its newest verified backup.</span></li>
+      <li><b>Team sign-in</b><span>Invite people by email with a role, with passkeys and two-step verification.</span></li>
+      <li><b>Support</b><span>Open a ticket in the Cloud portal; the people who run the service answer.</span></li>
+    </ul>
+    <div class="c head c-act"><a class="button" href="#">Start free trial <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a class="text-link" href="#">See Cloud pricing <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+    <div class="c head cl-price"><p class="price"><span class="amt">£4.95</span> a month per controller<sup>*</sup></p><p class="note">A flat subscription: no per-runner, per-minute or per-job charge. 14 days free; a card is taken, and nothing is charged until the trial ends. Cancel any time.</p><p class="foot">* Price from cloud.zoomies.sh</p></div>
+    <div class="c"></div>
+  </section>
+
+  <div class="axis" data-axis>
+    <div class="puck"><img class="on-light" src="../../../docs/brand/paw-swish-black-96.png" alt=""><img class="on-dark" src="../../../docs/brand/paw-swish-white-96.png" alt="">
+      <svg class="chev l" viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1.5 1.5 8 7 14.5"/></svg>
+      <svg class="chev r" viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 1.5 7.5 8 2 14.5"/></svg>
+    </div>
+    <div class="axis-line"></div>
+  </div>
+</main>
+</section>
+
+<script src="./theme.js"></script>
+<script>
+/* Signature interaction. No library. Without JS the CSS default split stands. */
+(function(){
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  document.querySelectorAll('[data-fork]').forEach(function(fork){
+    var axis = fork.querySelector('[data-axis]');
+    var min = +fork.dataset.min || 30, max = +fork.dataset.max || 70;
+    var swappable = fork.hasAttribute('data-swappable');
+    var p = parseFloat(getComputedStyle(fork).getPropertyValue('--split')) || 46;
+    axis.setAttribute('role','separator');
+    axis.setAttribute('aria-orientation','vertical');
+    axis.setAttribute('aria-label','Balance between Self-hosted and Zoomies Cloud. Drag, or use the arrow keys.');
+    axis.setAttribute('aria-valuemin',min);
+    axis.setAttribute('aria-valuemax',max);
+    axis.tabIndex = 0;
+    function announce(){
+      axis.setAttribute('aria-valuenow',Math.round(p));
+      axis.setAttribute('aria-valuetext','Self-hosted '+Math.round(p)+' percent, Cloud '+Math.round(100-p)+' percent');
+    }
+    function flip(side){
+      var els = fork.querySelectorAll('.x .badge, .x .chore-b');
+      var from = Array.prototype.map.call(els,function(e){return e.getBoundingClientRect().left});
+      fork.dataset.side = side;
+      if (reduce.matches) return;
+      Array.prototype.forEach.call(els,function(e,i){
+        var dx = from[i] - e.getBoundingClientRect().left;
+        if (Math.abs(dx) > 1) e.animate([{transform:'translateX('+dx+'px)'},{transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.3,1)'});
+      });
+    }
+    function set(next){
+      next = Math.min(max,Math.max(min,next));
+      if (next === p) return;
+      p = next;
+      fork.style.setProperty('--split',p);
+      var side = p > 50 ? 'b' : 'a';
+      if (swappable && side !== fork.dataset.side) flip(side);
+      announce();
+    }
+    announce();
+    var dragging = false;
+    axis.addEventListener('pointerdown',function(e){dragging = true;axis.setPointerCapture(e.pointerId);fork.classList.add('dragging');axis.focus();e.preventDefault()});
+    axis.addEventListener('pointermove',function(e){
+      if (!dragging) return;
+      var r = fork.getBoundingClientRect();
+      set((e.clientX - r.left) / r.width * 100);
+    });
+    function stop(){dragging = false;fork.classList.remove('dragging')}
+    axis.addEventListener('pointerup',stop);
+    axis.addEventListener('pointercancel',stop);
+    axis.addEventListener('keydown',function(e){
+      var step = e.shiftKey ? 10 : 2, k = e.key;
+      if (k === 'ArrowLeft') set(p - step);
+      else if (k === 'ArrowRight') set(p + step);
+      else if (k === 'Home') set(min);
+      else if (k === 'End') set(max);
+      else return;
+      e.preventDefault();
+    });
+  });
+})();
+</script>
+</body>
+</html>
