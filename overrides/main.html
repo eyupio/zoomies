@@ -58,7 +58,7 @@
     the head, before any of the body arrives, so say it plainly instead of
     waiting for the parser to find out.
   #}
-  {% if layout in ['home', 'hub', 'guides', 'compare', 'article'] %}
+  {% if layout in ['home', 'hub', 'guides', 'compare', 'article', 'cloud'] %}
   <style>@media (min-width:76.25em){.md-sidebar[id=zoomies-navigation]{display:none}}</style>
   {% endif %}
   {#
@@ -330,18 +330,18 @@
   <div id="zoomies-navigation" class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
     <div class="md-sidebar__scrollwrap"><div class="md-sidebar__inner">{% include "partials/nav.html" %}</div></div>
   </div>
-  {% if layout not in ['home', 'hub', 'guides', 'compare', 'article'] %}
+  {% if layout not in ['home', 'hub', 'guides', 'compare', 'article', 'cloud'] %}
     <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc"><div class="md-sidebar__scrollwrap"><div class="md-sidebar__inner">{% include "partials/toc.html" %}</div></div></div>
   {% endif %}
 {% endblock %}
 
 {% block container %}
-  {% if layout in ['home', 'hub', 'guides', 'compare'] %}
+  {% if layout in ['home', 'hub', 'guides', 'compare', 'cloud'] %}
     <div class="site-{{ layout }}" data-md-component="content" id="main" tabindex="-1">{% include "partials/showcase-" ~ layout ~ ".html" %}</div>
   {% elif layout == 'article' %}
     <div class="site-article" data-md-component="content" id="main" tabindex="-1">{% include "partials/field-article.html" %}</div>
   {% else %}
-    <div class="md-content z-doc" data-md-component="content" id="main" tabindex="-1"><article class="md-content__inner md-typeset{% if page and page.file and page.file.src_uri == 'cloud.md' %} z-cloud-page{% endif %}">
+    <div class="md-content z-doc" data-md-component="content" id="main" tabindex="-1"><article class="md-content__inner md-typeset">
       {% if page %}{% include "partials/crumbs-zoomies.html" %}<div class="eyebrow">The Zoomies handbook</div>{% endif %}
       {% block content %}{% include "partials/content.html" %}{% endblock %}
       {% if page %}{% include "partials/page-tools-zoomies.html" %}{% endif %}

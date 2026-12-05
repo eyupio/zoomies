@@ -1,0 +1,38 @@
+{% from "partials/icons-zoomies.html" import icon %}
+{% set price = config.extra.cloud_price %}
+<section class="cloud-hero wrap">
+<div class="cloud-copy">
+{% include "partials/crumbs-zoomies.html" %}
+<h1 id="zoomies-cloud-the-controller-hosted-for-you">Zoomies Cloud:<br> the controller,<br> <em>hosted for you.</em></h1>
+<p class="cloud-intro">Zoomies Cloud is the paid way to run Zoomies without running the controller. It is the same controller as the open-source one, hosted and kept current by Zoomies.</p>
+<p class="cloud-intro cloud-intro-2">Your jobs still run on machines you supply. The cloud VM, the lab, the office server and the spare desktop stay yours; the controller's upgrades, backups and recovery are ours.</p>
+<div class="hero-actions">
+<a class="button" href="https://cloud.zoomies.sh/signup?start=1">Start free trial {{ icon('arrow') }}</a>
+<a class="button ghost" href="https://cloud.zoomies.sh/pricing">See Cloud pricing</a>
+</div>
+<p class="cloud-trial">A trial runs for 14 days: a card is taken, and nothing is charged until it ends.</p>
+<p class="cloud-price">{% if price %}<b>{{ price }}</b> {% endif %}<span>{% if price %}a month per controller, flat.{% else %}A flat monthly subscription per controller.{% endif %} No per-runner, per-minute or per-job charge. Your runner compute is billed by your own provider.</span></p>
+<p class="cloud-alt">Would you rather run everything yourself? <a href="{{ 'quickstart/' | url }}">The free controller is one command away</a>.</p>
+</div>
+<figure class="cloud-diagram" aria-label="Where the boundary sits: the controller is hosted by Zoomies, the machines are yours">
+<div class="boundary">
+<span class="boundary-tab"><i class="sq us"></i>Ours: the hosted controller</span>
+<div class="console">
+<div class="console-top"><span><i class="ok"></i>Hosts</span><span>Hosted by Zoomies</span></div>
+<img class="on-light" src="{{ 'screenshots/hosts-light.webp' | url }}" alt="The Hosts page of an example fleet" width="2880" height="1800" loading="lazy">
+<img class="on-dark" src="{{ 'screenshots/hosts-dark.webp' | url }}" alt="The Hosts page of an example fleet" width="2880" height="1800" loading="lazy">
+</div>
+</div>
+<ul class="boundary-machines">
+<li class="boundary-tab you-tab"><i class="sq"></i>Yours: runners, jobs and code</li>
+<li><span class="up" aria-hidden="true"><svg viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 10 7 2l5.5 8"/></svg></span><span class="lbl" aria-hidden="true">dials out</span><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9.5 4.2 4.2 0 0 1 17.5 18H7Z"/></svg><b>Cloud VPS</b><span class="state"><i class="idle"></i>joined</span></li>
+<li class="busy"><span class="up" aria-hidden="true"><svg viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 10 7 2l5.5 8"/></svg></span><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></svg><b>Lab VM</b><span class="state"><i class="busy"></i>running a job</span></li>
+<li><span class="up" aria-hidden="true"><svg viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 10 7 2l5.5 8"/></svg></span><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><b>Office desktop</b><span class="state"><i class="idle"></i>joined</span></li>
+<li><span class="up" aria-hidden="true"><svg viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 10 7 2l5.5 8"/></svg></span><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/></svg><b>Spare laptop</b><span class="state"><i class="idle"></i>joined</span></li>
+</ul>
+<figcaption>Illustrative: an example fleet and example machines.{% if price %} Price from cloud.zoomies.sh.{% endif %}</figcaption>
+</figure>
+</section>
+<section class="wrap cloud-main">
+<article class="cloud-body md-typeset">{{ page.content }}{% include "partials/page-tools-zoomies.html" %}</article>
+</section>

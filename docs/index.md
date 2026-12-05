@@ -334,9 +334,11 @@ capacity, patching, network access and recovery.
 | You are weighing a move away from GitHub Actions itself | [GitHub Actions alternatives: change the runner](github-actions-alternatives.md) |
 | You are unsure the savings justify the work | [Should you self-host?](should-i-self-host.md) and [costs](costs.md) |
 
-Zoomies charges no platform fee. Machines, storage, electricity and operator
-time still count; [costs](costs.md) records the pricing assumptions and links
-to GitHub's current billing guidance.
+The software is free, and Zoomies charges no per-runner, per-minute or per-job
+fee. The optional [Zoomies Cloud](cloud.md) subscription, which hosts the
+controller for you, is per controller. Machines, storage, electricity and
+operator time still count; [costs](costs.md) records the pricing assumptions
+and links to GitHub's current billing guidance.
 
 ## A word about self-hosted runners
 

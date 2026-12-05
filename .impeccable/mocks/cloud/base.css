@@ -1,0 +1,57 @@
+/* Shared base for the three Zoomies Cloud landing mocks. Tokens, faces and the
+   header are the shipped docs site's own (docs/stylesheets/showcase.css), so the
+   only thing that differs between options is the design idea. Working material:
+   never shipped, never committed. */
+@font-face{font-family:Plex;src:url(../../../docs/stylesheets/fonts/showcase/ibm-plex-sans-latin-400-normal.woff2) format('woff2');font-weight:400}
+@font-face{font-family:Plex;src:url(../../../docs/stylesheets/fonts/showcase/ibm-plex-sans-latin-500-normal.woff2) format('woff2');font-weight:500}
+@font-face{font-family:Plex;src:url(../../../docs/stylesheets/fonts/showcase/ibm-plex-sans-latin-600-normal.woff2) format('woff2');font-weight:600}
+@font-face{font-family:Fraunces;src:url(../../../docs/stylesheets/fonts/showcase/fraunces-latin-600-normal.woff2) format('woff2');font-weight:600}
+@font-face{font-family:PlexMono;src:url(../../../docs/stylesheets/fonts/showcase/ibm-plex-mono-latin-400-normal.woff2) format('woff2');font-weight:400}
+:root{
+  --paper:#f6f7f4;--surface:#fdfefa;--ink:#222722;--muted:#646d68;--subtle:#edf0eb;--line:#daddd7;
+  --blue:#195ace;--blue-hover:#1049b1;--tint:#e7effb;
+  --button-fill:#195ace;--button-fill-hover:#1049b1;--header:rgba(246,247,244,.96);
+  /* brand roles, kept to their one meaning each: cyan is a runner executing a job, green is idle */
+  --runner-blue:#2f80ed;--busy:#0e9fb8;--idle:#2f9e63;
+  --sans:Plex,Arial,sans-serif;--display:Fraunces,Georgia,serif;--mono:PlexMono,monospace;
+  --button-radius:5px;color-scheme:light;
+}
+[data-theme=dark]{
+  --paper:#14191a;--surface:#1b2223;--ink:#f0f3e9;--muted:#abb6b4;--subtle:#202a2c;--line:#354144;
+  --blue:#91bcff;--blue-hover:#bdd6ff;--tint:#21364d;--button-fill:#4078d7;--button-fill-hover:#3169c8;
+  --header:rgba(20,25,26,.97);--busy:#22d3ee;--idle:#5fd68c;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.65 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--display);font-weight:600;letter-spacing:-.01em;line-height:1.12}
+img{max-width:100%;height:auto;vertical-align:middle}
+.wrap{width:calc(100% - 112px);max-width:1256px;margin-inline:auto}
+.icon{width:19px;height:19px;flex-shrink:0}
+.on-dark{display:none!important}[data-theme=dark] .on-dark{display:inline-block!important}[data-theme=dark] .on-light{display:none!important}
+.eyebrow{font:500 12px/1.5 var(--sans);color:var(--muted);display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.mono{font-family:var(--mono)}
+.button{display:inline-flex;align-items:center;justify-content:space-between;gap:22px;padding:15px 23px;background:var(--button-fill);color:#fff;border:1px solid var(--button-fill);border-radius:var(--button-radius);font-size:14px;font-weight:500;line-height:1.4;transition:background .18s,transform .18s}
+.button:hover{background:var(--button-fill-hover);transform:translateY(-1px)}
+.button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.button.ghost:hover{border-color:var(--ink);background:transparent}
+.text-link{display:inline-flex;align-items:center;gap:12px;font-size:14px;font-weight:500}
+.text-link:hover{color:var(--blue)}
+.note{font-size:13px;color:var(--muted)}
+/* header: the site's own, plus one persistent Cloud door */
+.header{height:86px;border-bottom:1px solid var(--line);background:var(--header);position:relative;z-index:25}
+.header-inner{display:flex;align-items:center;justify-content:space-between;height:100%;gap:32px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand .paw{width:34px;height:34px}.brand .word{height:22px;width:auto}
+.ver{font:12px var(--mono);color:var(--muted);border:1px solid var(--line);padding:2px 9px;border-radius:4px;margin-left:8px}
+.nav{display:flex;gap:34px;font-size:14px;height:86px}
+.nav a{display:flex;align-items:center;height:100%;color:var(--ink);border-bottom:2px solid transparent;margin-bottom:-1px}
+.nav a.on{color:var(--blue);border-color:var(--blue)}
+.header-actions{display:flex;align-items:center;gap:20px;font-size:13px;color:var(--muted)}
+.header-actions .trial{color:var(--ink);font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.header-actions .trial i{width:7px;height:7px;border-radius:50%;background:var(--runner-blue);display:inline-block}
+.header-actions .button{padding:10px 16px;font-size:12px}
+.themer{width:34px;height:34px;display:grid;place-items:center;border-radius:5px}
+.themer:hover{background:var(--subtle)}

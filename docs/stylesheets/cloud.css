@@ -1,86 +1,671 @@
-/* Offer controller hosting at setup decisions, using the site's own tokens. */
-.cloud-whisper {
-  margin-top: 18px;
-  font-size: 14px;
-  line-height: 1.7;
+/* Zoomies Cloud on the docs site: the home page's fork between the two ways to
+   run Zoomies, the shared-machines diagram, and the /cloud/ page. It uses the
+   site's own tokens; the only colours added are the two status ones, each kept
+   to its one meaning (cyan is a runner executing a job, green is idle). */
+:root {
+  --cloud-busy: #0e9fb8;
+  --cloud-idle: #2f9e63;
+  --cloud-rule: color-mix(in srgb, var(--ink) 16%, transparent);
+  --cloud-soft: color-mix(in srgb, var(--ink) 80%, transparent);
+  --cloud-ours: color-mix(in srgb, var(--ink) 38%, transparent);
+}
+[data-md-color-scheme='slate'] {
+  --cloud-busy: #22d3ee;
+  --cloud-idle: #5fd68c;
+}
+
+/* The fork -------------------------------------------------------------- */
+.fork {
+  margin-bottom: 56px;
+}
+.fork-grid {
+  --split: 46;
+  --edge: 64px;
+  --pin: 56px;
+  --spine: 32px;
+  --puck: 76px;
+  --title-h: 112px;
+  --floor-gap: 24px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--split) * 1%)) minmax(0, 1fr);
+  grid-template-rows: var(--title-h) repeat(6, auto);
+}
+.fork-title {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  margin: 0;
+  font-size: clamp(40px, 4.4vw, 72px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.fork-title span {
+  white-space: nowrap;
+}
+.fork-title .t-l {
+  grid-column: 1;
+  justify-self: end;
+  padding-right: calc(var(--puck) / 2 + 40px);
+}
+.fork-title .t-r {
+  grid-column: 2;
+  padding-left: calc(var(--puck) / 2 + 40px);
+}
+.fork-jump {
+  display: none;
+}
+.door {
+  grid-row: 2 / 8;
+  min-width: 0;
+  border-top: 1px solid var(--cloud-rule);
+}
+.door-self {
+  grid-column: 1;
+  background: var(--paper);
+}
+.door-cloud {
+  grid-column: 2;
+  background: var(--tint);
+}
+.door-head {
+  padding: 30px var(--pin) 22px var(--edge);
+}
+.door-cloud .door-head {
+  padding: 30px var(--edge) 22px var(--pin);
+}
+.door-head h2 {
+  margin: 0 0 16px;
+  font-size: clamp(32px, 3.2vw, 46px);
+  line-height: 1.05;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.door-head > p:not([class]) {
+  margin: 0 0 22px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--cloud-soft);
+}
+.door-head > p strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.door-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 26px;
+  margin-bottom: 14px;
+}
+.door-actions .button {
+  white-space: nowrap;
+}
+/* Two doors, one action each: the hosted door's button is the filled one. */
+.fork-grid .button.ghost,
+.cloud-copy .button.ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.fork-grid .button.ghost:hover,
+.cloud-copy .button.ghost:hover {
+  border-color: var(--ink);
+  background: transparent;
+}
+.door-cmd,
+.door-note {
+  margin: 0;
+}
+.door-cmd code {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  font: 400 13px/1 var(--mono);
+  white-space: nowrap;
+}
+.door-note {
+  max-width: 480px;
+  font-size: 13px;
+  line-height: 1.6;
   color: var(--muted);
 }
-.cloud-whisper strong {
-  color: var(--ink);
+.door-note a {
+  color: var(--blue);
   font-weight: 500;
 }
-.cloud-whisper .text-link {
-  font-size: 14px;
-  color: var(--blue);
-  gap: 5px;
-  margin-left: 4px;
+
+/* The ledger: who looks after what, one row per chore, aligned across doors. */
+.chores-cap {
+  margin: 0;
+  padding: 18px var(--spine) 12px var(--edge);
+  border-top: 1px solid var(--cloud-rule);
+  font: 500 13px/1.4 var(--sans);
+  color: var(--ink);
 }
-.cloud-whisper .icon,
-.controller-choice .text-link .icon,
-.docs-cloud-note .icon {
-  width: 15px;
-  height: 15px;
+.door-self .chores-cap {
+  text-align: right;
 }
-.controller-choice {
-  padding-block: 65px 75px;
-  border-top: 1px solid var(--line);
+.door-cloud .chores-cap {
+  padding: 18px var(--edge) 12px var(--spine);
 }
-.choice-heading {
+.chores {
+  grid-row: 3 / 7;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.chores li {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 40px;
+  align-items: center;
+  gap: 14px;
+  padding-block: 11px;
+  border-top: 1px solid var(--cloud-rule);
 }
-.choice-heading h2 {
-  font-size: var(--h-display);
+.door-self .chores li {
+  flex-direction: row-reverse;
+  padding-left: var(--edge);
+  padding-right: var(--spine);
+  text-align: right;
 }
-.choice-heading > p {
-  max-width: 440px;
-  font-size: 16px;
-  line-height: 1.8;
+.door-cloud .chores li {
+  padding-left: var(--spine);
+  padding-right: var(--edge);
 }
-.choice-columns {
+.chore-t {
+  max-width: 340px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.chore-t b {
+  display: block;
+  margin-bottom: 2px;
+  font: 600 15px/1.3 var(--sans);
+  color: var(--ink);
+}
+.who {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 64px;
-  margin-top: 38px;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 4px;
+  font: 600 13px/1 var(--sans);
 }
-.choice-columns article {
+.who.you {
+  background: var(--ink);
+  color: var(--paper);
+}
+.who.us {
+  background: var(--button-fill);
+  color: #fff;
+}
+/* The one row both doors share: the machines are the reader's either way. */
+.chores li.own {
+  margin-top: var(--floor-gap);
+  padding-block: 16px;
+  border-block: 1px solid var(--ink);
+  background: var(--paper);
+}
+.fork-floor {
+  position: absolute;
+  grid-row: 7;
+  grid-column: 1 / -1;
+  left: calc(var(--split) * 1%);
+  top: var(--floor-gap);
+  z-index: 7;
+  transform: translate(-50%, -50%);
+  padding: 8px 14px;
+  border-radius: var(--button-radius);
+  background: var(--ink);
+  color: var(--paper);
+  font: 500 12.5px/1 var(--sans);
+  white-space: nowrap;
+}
+.fork-axis {
+  position: absolute;
+  grid-row: 1 / 7;
+  grid-column: 1 / -1;
+  left: calc(var(--split) * 1%);
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 44px;
+  margin-left: -22px;
+  outline: 0;
+}
+.fork-axis .puck {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--puck);
+  height: var(--puck);
+  margin-top: calc((var(--title-h) - var(--puck)) / 2);
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.fork-axis .puck img {
+  width: 54px;
+  height: 54px;
+}
+.fork-axis .line {
+  flex: 1;
+  width: 1px;
+  background: var(--ink);
+}
+.chev {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 16px;
+  margin-top: -8px;
+  color: var(--muted);
+}
+.chev.l {
+  left: -20px;
+}
+.chev.r {
+  right: -20px;
+}
+/* The handle only promises a drag once the script has made it one. */
+.fork-grid:not(.live) .chev {
+  display: none;
+}
+.fork-grid.live .fork-axis {
+  cursor: ew-resize;
+  touch-action: none;
+}
+.fork-grid.live .fork-axis:hover .line,
+.fork-grid.live .fork-axis:focus-visible .line,
+.fork-grid.dragging .line {
+  width: 2px;
+}
+.fork-grid .fork-axis:focus-visible .puck {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.fork-grid.dragging,
+.fork-grid.dragging * {
+  cursor: ew-resize !important;
+  user-select: none;
+}
+@supports (grid-template-rows: subgrid) {
+  /* The one column must be allowed to shrink below the installer command's
+     width, or it pushes the ledger past the divider on a narrow screen. */
+  .door,
+  .chores {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+  }
+}
+
+/* Same four machines, either controller ----------------------------------- */
+.shared .section-heading em {
+  font-style: normal;
+}
+.shared-diagram {
+  margin-top: 8px;
+}
+.controllers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 45px;
+}
+.node {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 14px 18px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.node-you {
+  grid-column: 1 / 3;
+}
+.node-us {
+  grid-column: 3 / 5;
+  border-color: var(--blue);
+  background: var(--tint);
+}
+.node b {
+  display: block;
+  font: 600 17px/1.25 var(--sans);
+}
+.node span:not(.who) {
+  display: block;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.bus {
+  display: block;
+  width: 100%;
+  height: 56px;
+}
+.bus path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.bus .bus-us {
+  stroke: var(--blue);
+}
+.machines {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 45px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.machines li {
+  padding: 16px 18px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.machines .g {
+  width: 24px;
+  height: 24px;
+  color: var(--ink);
+}
+.machines b {
+  display: block;
+  margin-top: 8px;
+  font: 600 17px/1.3 var(--sans);
+}
+.state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding-block: 11px;
+  border-top: 1px solid var(--cloud-rule);
+  font: 500 13px/1 var(--sans);
+}
+.state i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--cloud-idle);
+}
+.state i.busy {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--cloud-busy);
+}
+.shared-caption {
+  margin: 26px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+.closing-cloud {
+  margin-top: 22px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.closing-cloud a {
+  color: var(--blue);
+  font-weight: 500;
+}
+
+/* The /cloud/ page ------------------------------------------------------- */
+.cloud-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 560fr) minmax(0, 648fr);
+  gap: 48px;
+  align-items: start;
+  padding-block: 40px 72px;
+}
+.cloud-copy h1 {
+  margin: 22px 0 0;
+  font-size: clamp(44px, 4.6vw, 64px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.cloud-intro {
+  max-width: 500px;
+  margin: 22px 0 0;
+  font-size: 17px;
+  line-height: 1.65;
+}
+.cloud-intro-2 {
+  margin-top: 12px;
+  color: var(--muted);
+}
+.cloud-copy .hero-actions {
+  margin-top: 28px;
+}
+.cloud-trial {
+  margin: 16px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.cloud-price {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  max-width: 540px;
+  margin: 22px 0 0;
+  padding-top: 14px;
   border-top: 1px solid var(--line);
-  padding-top: 25px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
 }
-.choice-label {
+.cloud-price b {
+  font: 600 30px var(--display);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.cloud-alt {
+  margin: 18px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.cloud-alt a {
+  color: var(--blue);
+  font-weight: 500;
+}
+.cloud-diagram {
+  margin: 0;
+}
+.boundary {
+  position: relative;
+  padding: 34px 22px 22px;
+  border: 1.5px dashed var(--cloud-ours);
+  border-radius: 12px;
+}
+.boundary-tab {
+  position: absolute;
+  top: -12px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--paper);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.boundary-tab .sq {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.boundary-tab .sq.us {
+  background: var(--button-fill);
+}
+.console {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
+}
+.console-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--subtle);
+  font-size: 12px;
+  color: var(--muted);
+}
+.console-top span:first-child {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--muted);
-  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
 }
-.choice-label small {
-  margin-left: auto;
-  font-size: 11px;
+.console-top .ok {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cloud-idle);
+}
+.console img {
+  width: 100%;
+  height: auto;
+  vertical-align: top;
+}
+.boundary-machines {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 62px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.boundary-machines .you-tab {
+  top: auto;
+  bottom: -38px;
+  left: 0;
+  padding: 0;
+  background: transparent;
+}
+.boundary-machines li:not(.boundary-tab) {
+  position: relative;
+  padding: 14px 14px 0;
   border: 1px solid var(--line);
-  padding: 1px 8px;
-  border-radius: 3px;
+  border-radius: 8px;
+  background: var(--surface);
 }
-.choice-columns h3 {
-  margin-block: 20px 15px;
-  font-size: 29px;
+.boundary-machines .g {
+  width: 24px;
+  height: 24px;
+  color: var(--ink);
 }
-.choice-columns p {
-  max-width: 440px;
-  font-size: 15px;
-  line-height: 1.9;
-}
-.choice-columns .text-link {
-  margin-top: 22px;
-  color: var(--blue);
-}
-.choice-columns article > small {
+.boundary-machines b {
   display: block;
-  margin-top: 12px;
-  color: var(--muted);
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.boundary-machines .state {
+  margin-top: 8px;
+  padding-block: 9px;
   font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.boundary-machines .state i {
+  width: 8px;
+  height: 8px;
+}
+.boundary-machines .state i.busy {
+  width: 9px;
+  height: 9px;
+}
+.boundary-machines .up {
+  position: absolute;
+  top: -52px;
+  left: 50%;
+  width: 14px;
+  height: 52px;
+  transform: translateX(-50%);
+  color: var(--cloud-ours);
+}
+.boundary-machines .up::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 0;
+  left: 6px;
+  border-left: 1.5px dashed currentColor;
+}
+.boundary-machines .up svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 12px;
+  color: var(--ink);
+}
+.boundary-machines .lbl {
+  position: absolute;
+  top: -34px;
+  left: calc(50% + 14px);
+  padding: 0 4px;
+  background: var(--paper);
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cloud-diagram figcaption {
+  margin-top: 52px;
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.cloud-main {
+  padding-bottom: 80px;
+}
+/* The rest of the page is a decision page, so its prose sits at a reading
+   measure while the comparison table keeps the full column. The zero in the
+   site's text face is wide, so a ch measure overstates the line: 72ch rendered
+   at about 92 characters here. */
+.cloud-body > p,
+.cloud-body > ul,
+.cloud-body > ol {
+  max-width: 560px;
+  margin-block: 0 1.1em;
+}
+.cloud-body > p,
+.cloud-body > ul > li {
+  text-wrap: pretty;
+}
+
+/* A note about Cloud on pages that are about something else. */
+.docs-cloud-note .icon {
+  width: 15px;
+  height: 15px;
 }
 .docs-cloud-note {
   border-bottom: 1px solid var(--line);
@@ -104,27 +689,91 @@
   color: var(--blue);
   padding-top: 3px;
 }
-/* The Cloud page is a decision page, so its prose sits at a reading measure
-   while the comparison table keeps the full column. The zero in the site's
-   text face is wide, so a ch measure overstates the line: 72ch rendered at
-   about 92 characters here. */
-.md-typeset.z-cloud-page > p,
-.md-typeset.z-cloud-page > ul,
-.md-typeset.z-cloud-page > ol {
-  max-width: 560px;
-}
-.md-typeset.z-cloud-page > p,
-.md-typeset.z-cloud-page > ul > li {
-  text-wrap: pretty;
+
+@media (max-width: 1100px) {
+  .door-cmd code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+  }
+  .cloud-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 72px;
+  }
+  .cloud-diagram {
+    max-width: 680px;
+  }
 }
 @media (max-width: 900px) {
-  .choice-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 22px;
+  .fork-grid {
+    display: block;
   }
-  .choice-columns {
-    gap: 32px;
+  .fork-title {
+    display: block;
+    padding: 36px 24px 8px;
+    text-align: center;
+    font-size: clamp(38px, 10vw, 56px);
+  }
+  .fork-title .t-l,
+  .fork-title .t-r {
+    display: block;
+    justify-self: auto;
+    padding: 0;
+  }
+  .fork-jump {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px 18px;
+    margin: 0;
+    padding: 0 24px 28px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .fork-jump .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .door {
+    display: block;
+  }
+  .door-head,
+  .door-cloud .door-head {
+    padding: 28px 24px 18px;
+  }
+  .chores {
+    display: block;
+  }
+  .door-self .chores li,
+  .door-cloud .chores li {
+    flex-direction: row;
+    padding-inline: 24px;
+    text-align: left;
+  }
+  .door-self .chores-cap,
+  .door-cloud .chores-cap {
+    padding: 18px 24px 12px;
+    text-align: left;
+  }
+  .fork-axis,
+  .fork-floor {
+    display: none;
+  }
+  .controllers,
+  .machines {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .node-you,
+  .node-us {
+    grid-column: auto;
+  }
+  .bus {
+    display: none;
+  }
+  .controllers {
+    margin-bottom: 16px;
   }
   .docs-cloud-note {
     flex-direction: column;
@@ -135,30 +784,41 @@
   }
 }
 @media (max-width: 640px) {
-  .cloud-whisper,
-  .cloud-whisper .text-link {
-    font-size: 13px;
+  .controllers,
+  .machines {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .cloud-whisper .text-link {
-    margin-left: 0;
+  .boundary-machines {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 64px;
+    margin-top: 72px;
   }
-  .choice-heading > p {
-    font-size: 14px;
+  .boundary-machines .you-tab {
+    grid-column: 1 / -1;
+    position: static;
+    margin-top: -30px;
   }
-  .choice-columns {
-    grid-template-columns: 1fr;
-    gap: 30px;
+  .cloud-diagram figcaption {
+    margin-top: 20px;
   }
-  .choice-columns h3 {
-    font-size: 26px;
-  }
-  .controller-choice {
-    padding-block: 40px;
+  .cloud-price {
+    flex-direction: column;
+    gap: 4px;
   }
   .docs-cloud-note > p {
     font-size: 13px;
   }
   .docs-cloud-note > a {
     font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fork-grid .button,
+  .cloud-copy .button {
+    transition: none;
+  }
+  .fork-grid .button:hover,
+  .cloud-copy .button:hover {
+    transform: none;
   }
 }

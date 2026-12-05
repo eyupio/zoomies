@@ -1,5 +1,6 @@
 ---
 icon: material/cloud-check-outline
+layout: cloud
 title: "Zoomies Cloud: hosted controller"
 description: >-
   Zoomies Cloud is the optional paid controller hosting: the same open-source
