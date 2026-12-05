@@ -5,8 +5,8 @@
   document.querySelectorAll('[data-fork]').forEach((fork) => {
     const axis = fork.querySelector('.fork-axis');
     if (!axis) return;
-    // Past these the headline no longer fits its half of the page.
-    const min = 38;
+    // Past these the installer command no longer fits its half of the page.
+    const min = 42;
     const max = 62;
     let split = parseFloat(fork.style.getPropertyValue('--split')) || 46;
     axis.removeAttribute('aria-hidden');
@@ -41,9 +41,19 @@
       const box = fork.getBoundingClientRect();
       set(((event.clientX - box.left) / box.width) * 100);
     });
+    // Letting go of the divider hands the chores over again; the chips are
+    // already Us underneath, so a browser that cannot replay them loses nothing.
     const stop = () => {
+      if (!dragging) return;
       dragging = false;
       fork.classList.remove('dragging');
+      // Only the handover: a button mid-hover has an animation of its own.
+      (fork.getAnimations?.({ subtree: true }) ?? [])
+        .filter((a) => a.animationName === 'handover')
+        .forEach((a) => {
+          a.cancel();
+          a.play();
+        });
     };
     axis.addEventListener('pointerup', stop);
     axis.addEventListener('pointercancel', stop);

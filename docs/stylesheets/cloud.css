@@ -5,6 +5,12 @@
 :root {
   --cloud-busy: #0e9fb8;
   --cloud-idle: #2f9e63;
+}
+/* Derived from --ink, so they are worked out where the scheme sets --ink (the
+   body) as well as on the root. Declared on the root alone they kept the light
+   ink in the dark scheme, and the doors' body copy vanished into the page. */
+:root,
+[data-md-color-scheme] {
   --cloud-rule: color-mix(in srgb, var(--ink) 16%, transparent);
   --cloud-soft: color-mix(in srgb, var(--ink) 80%, transparent);
   --cloud-ours: color-mix(in srgb, var(--ink) 38%, transparent);
@@ -89,6 +95,9 @@
   line-height: 1.55;
   color: var(--cloud-soft);
 }
+.door-head .nb {
+  white-space: nowrap;
+}
 .door-head > p strong {
   color: var(--ink);
   font-weight: 600;
@@ -119,15 +128,20 @@
 .door-note {
   margin: 0;
 }
+.door-cmd {
+  container-type: inline-size;
+}
 .door-cmd code {
   display: inline-block;
   max-width: 100%;
   overflow-x: auto;
-  padding: 13px 16px;
+  padding: 13px 14px;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--surface);
-  font: 400 13px/1 var(--mono);
+  /* 45 characters at 0.6em, plus the padding: the type scales down until the
+     whole command is on one line, because a wrapped pipe reads as two commands. */
+  font: 400 clamp(9px, calc((100cqi - 32px) / 27.5), 13px) / 1 var(--mono);
   white-space: nowrap;
 }
 .door-note {
@@ -207,10 +221,52 @@
   background: var(--button-fill);
   color: #fff;
 }
+/* The handover: on the hosted door each Us chip starts as the You it replaces,
+   and is wiped away left to right, the way the chore crosses the divider. The
+   chip is already Us underneath, so nothing waits on the script or the motion. */
+.door-cloud .chores li:not(.own) .who.us {
+  position: relative;
+  overflow: hidden;
+}
+.door-cloud .chores li:not(.own) .who.us::before {
+  content: 'You';
+  content: 'You' / '';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--paper);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .door-cloud .chores li:not(.own) .who.us::before {
+    animation: handover 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(0.35s + var(--i, 0) * 0.14s);
+  }
+  .door-cloud .chores li:nth-child(2) .who.us::before {
+    --i: 1;
+  }
+  .door-cloud .chores li:nth-child(3) .who.us::before {
+    --i: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .door-cloud .chores li:not(.own) .who.us::before {
+    display: none;
+  }
+}
+@keyframes handover {
+  from {
+    clip-path: inset(0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
 /* The one row both doors share: the machines are the reader's either way. */
 .chores li.own {
   margin-top: var(--floor-gap);
-  padding-block: 16px;
+  padding-block: 32px 18px;
   border-block: 1px solid var(--ink);
   background: var(--paper);
 }
@@ -235,7 +291,8 @@
   grid-column: 1 / -1;
   left: calc(var(--split) * 1%);
   top: 0;
-  bottom: 0;
+  /* Down to the floor pill, so the divider and the rule it labels meet. */
+  bottom: calc(var(--floor-gap) * -1);
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -690,12 +747,13 @@
   padding-top: 3px;
 }
 
-@media (max-width: 1100px) {
-  .door-cmd code {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    line-height: 1.5;
+@media (max-width: 1000px) {
+  /* Less gutter, so the installer command keeps its one line in the narrower door. */
+  .fork-grid {
+    --edge: 40px;
   }
+}
+@media (max-width: 1100px) {
   .cloud-hero {
     grid-template-columns: minmax(0, 1fr);
     gap: 72px;
@@ -759,6 +817,10 @@
   .fork-axis,
   .fork-floor {
     display: none;
+  }
+  /* The pill's gutter goes with the pill. */
+  .chores li.own {
+    padding-block: 16px;
   }
   .controllers,
   .machines {
