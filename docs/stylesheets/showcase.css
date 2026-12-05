@@ -65,9 +65,10 @@
   --blue: #91bcff;
   --blue-hover: #bdd6ff;
   --tint: #21364d;
-  /* --blue is the link colour here, too pale to carry white text. */
-  --button-fill: #4078d7;
-  --button-fill-hover: #3169c8;
+  /* --blue is the link colour here, too pale to carry white text. #4078d7 was
+     4.3:1 against white, under the 4.5:1 that 14px button text needs. */
+  --button-fill: #2f6bd1;
+  --button-fill-hover: #2b5fbb;
   --header: rgba(20, 25, 26, 0.97);
   color-scheme: dark;
 }

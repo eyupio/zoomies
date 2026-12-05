@@ -44,7 +44,7 @@
     padding-inline: 0;
   }
 }
-.md-main__inner:has(> :is(.site-home, .site-hub, .site-guides, .site-compare, .site-article)) {
+.md-main__inner:has(> :is(.site-home, .site-hub, .site-guides, .site-compare, .site-article, .site-cloud)) {
   width: auto;
   display: block;
   max-width: none;
@@ -594,7 +594,7 @@
   display: block !important;
 }
 @media (min-width: 76.25em) {
-  .md-main__inner:has(> :is(.site-home, .site-hub, .site-guides, .site-compare, .site-article))
+  .md-main__inner:has(> :is(.site-home, .site-hub, .site-guides, .site-compare, .site-article, .site-cloud))
     > .md-sidebar {
     display: none;
   }

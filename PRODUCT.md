@@ -34,7 +34,7 @@ The product is Zoomies, described as Self-hosted Git runners, developed by EyUp.
 
 ## Evidence on Hand
 
-The repository README, the docs site at zoomies.sh, the live demo at demo.zoomies.sh, screenshots taken from the real binary by `make screenshots`, and the support matrix that separates tested configurations from ones that merely build. There are no customer testimonials, case studies, benchmarks, pricing claims or press quotes, and future work must not invent them. The software is AGPL-3.0-only, free, and has no paid tier.
+The repository README, the docs site at zoomies.sh, the live demo at demo.zoomies.sh, screenshots taken from the real binary by `make screenshots`, and the support matrix that separates tested configurations from ones that merely build. There are no customer testimonials, case studies, benchmarks, pricing claims or press quotes, and future work must not invent them. The software is AGPL-3.0-only and free, with no paid feature tier. Zoomies Cloud is a separate, optional paid service that hosts the controller; the one price the docs show is read from cloud.zoomies.sh when the site is built, and is never typed in by hand.
 
 ## Product Principles
 
