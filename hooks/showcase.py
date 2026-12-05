@@ -15,7 +15,6 @@ from mkdocs.structure.files import File
 
 _h1 = re.compile(r"<h1\b[^>]*>.*?</h1>", re.S)
 _pack = re.compile(r'<div class="pack-map-mermaid">(.*?)</div>', re.S)
-_mermaid = re.compile(r"^```mermaid\n.*?^```\n", re.S | re.M)
 
 
 def on_files(files, config):
@@ -57,15 +56,15 @@ def on_page_markdown(markdown, page, config, files):
             markdown = markdown[section.start():]
         markdown = markdown.split('<div class="zoomies-cta"', 1)[0]
     if page.meta.get("layout") == "cloud":
-        # The page's own hero carries the introduction, both buttons, the trial
-        # terms and the boundary diagram, so the rendered body starts at its
-        # first section. The Markdown copy (llms.txt, the .md mirrors) is taken
-        # before this runs and keeps all of it.
+        # The page's own hero carries the introduction, both buttons and the
+        # trial terms, so the rendered body starts at its first section. The
+        # Markdown copy (llms.txt, the .md mirrors) is taken before this runs
+        # and keeps all of it. The Mermaid diagram stays in the body: it is the
+        # page's own diagram, and the hero is a product illustration beside it.
         heading = re.search(r"^# .*\n", markdown, re.MULTILINE)
         section = re.search(r"^## ", markdown, re.MULTILINE)
         if heading and section and section.start() > heading.end():
             markdown = markdown[:heading.end()] + "\n" + markdown[section.start():]
-        markdown = _mermaid.sub("", markdown)
     return markdown
 
 
