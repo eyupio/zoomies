@@ -373,6 +373,118 @@ func TestARunsNumberIsRecordedOnEveryJobOfTheRun(t *testing.T) {
 // re-run, re-runs the filter does not keep, and a great many runs queued in the
 // same second so that the order is decided by the tie-break.
 func TestTheNewestRunsShortcutAnswersExactlyWhatSummingEveryJobWould(t *testing.T) {
+	s, slow := manyRuns(t)
+	ctx := context.Background()
+
+	shortcuts := 0
+	for name, f := range map[string]JobFilter{
+		"no filter":      {},
+		"one repository": {Repos: []string{"acme/r1"}},
+		"this fleet's":   {ManagedOnly: true},
+		"a pool":         {PoolIDs: []string{"pool_a"}},
+		"finished":       {States: []JobState{JobCompleted}, ManagedOnly: true},
+		"failed":         {FailedOnly: true},
+		"a quiet one":    {Repos: []string{"acme/quiet"}},
+	} {
+		for _, p := range []Page{{Limit: 50}, {Limit: 25, Offset: 100}, {Limit: 500}, {Limit: 10, Offset: 900, Sort: "queued_at", Desc: true}} {
+			want, wantTotal := slow(f, p)
+			got, ok, err := s.listWorkflowRunsNewestFirst(ctx, f, p, wantTotal)
+			if err != nil {
+				t.Fatalf("%s %+v: %v", name, p, err)
+			}
+			if !ok {
+				continue
+			}
+			shortcuts++
+			sameRuns(t, fmt.Sprintf("%s %+v", name, p), got, wantTotal, want, wantTotal)
+		}
+	}
+	if shortcuts < 12 {
+		t.Fatalf("the shortcut answered only %d of the 28 questions; the test is not exercising it", shortcuts)
+	}
+	// Every run the quiet repository has fits on one page, which has no last
+	// row to rank against; that the page holds all of them is the proof.
+	quiet := JobFilter{Repos: []string{"acme/quiet"}}
+	if _, ok, err := s.listWorkflowRunsNewestFirst(ctx, quiet, Page{Limit: 50}, 5); err != nil || !ok {
+		t.Errorf("a page holding every run the filter keeps was not answered by the shortcut (ok=%v, err=%v)", ok, err)
+	}
+
+	// And it stands aside for anything it cannot prove.
+	for name, tc := range map[string]struct {
+		f JobFilter
+		p Page
+	}{
+		"another sort":     {JobFilter{}, Page{Limit: 50, Sort: "repo", Desc: true}},
+		"oldest first":     {JobFilter{}, Page{Limit: 50, Sort: "queued_at"}},
+		"everything shown": {JobFilter{}, Page{Limit: 500, Offset: 1000}},
+	} {
+		_, total := slow(tc.f, tc.p)
+		if _, ok, err := s.listWorkflowRunsNewestFirst(ctx, tc.f, tc.p, total); err != nil || ok {
+			t.Errorf("%s was answered by the shortcut (ok=%v, err=%v)", name, ok, err)
+		}
+	}
+}
+
+// Every view of the Workflows page counts and lists without summing every job
+// in the table where it can show the answer is the same: Running and Queued sum
+// only the runs with a job in hand, Failed only those with a failed job,
+// Finished counts every run less those in hand, and All is no filter at all.
+// That is only allowed because it is exact, so each is held to the long way's
+// answer over the runs that would catch it being close: re-runs whose
+// superseded attempt is still queued or failed (a candidate that must drop
+// out), runs whose only matching job is not the one in hand, and the filters
+// the views send beside their own.
+func TestEveryViewAnswersExactlyWhatSummingEveryJobWould(t *testing.T) {
+	s, slow := manyRuns(t)
+	ctx := context.Background()
+	no := false
+	every := []JobState{JobWaiting, JobQueued, JobInProgress, JobCompleted}
+	for name, f := range map[string]JobFilter{
+		"queued, as the page asks":   {States: []JobState{JobQueued}, ManagedOnly: true, Cancelling: &no},
+		"running, as the page asks":  {States: []JobState{JobInProgress}, ManagedOnly: true, Cancelling: &no},
+		"finished":                   {States: []JobState{JobCompleted}, ManagedOnly: true},
+		"finished in one repository": {States: []JobState{JobCompleted}, Repos: []string{"acme/r3"}},
+		"finished or queued":         {States: []JobState{JobCompleted, JobQueued}},
+		"failed":                     {FailedOnly: true, ManagedOnly: true},
+		"failed here":                {FaultedOnly: true},
+		"failed in the workflow":     {WorkflowFailedOnly: true},
+		"failed and finished":        {FailedOnly: true, States: []JobState{JobCompleted}},
+		"a failed conclusion":        {Conclusions: []string{"failure", "cancelled"}},
+		"a passing conclusion":       {Conclusions: []string{"success"}, ManagedOnly: true},
+		"all, as the page asks":      {States: every, ManagedOnly: true},
+	} {
+		for _, p := range []Page{{Limit: 50}, {Limit: 25, Offset: 25}} {
+			want, wantTotal := slow(f, p)
+			got, gotTotal, err := s.ListWorkflowRuns(ctx, f, p)
+			if err != nil {
+				t.Fatalf("%s %+v: %v", name, p, err)
+			}
+			if p.Offset == 0 && len(got) == 0 {
+				t.Errorf("%s listed nothing; the history has no run for it and the test is not exercising it", name)
+			}
+			sameRuns(t, fmt.Sprintf("%s %+v", name, p), got, gotTotal, want, wantTotal)
+		}
+	}
+}
+
+// sameRuns fails unless a listing is, row for row, the one the long way gave.
+func sameRuns(t *testing.T, what string, got []*WorkflowRun, gotTotal int, want []*WorkflowRun, wantTotal int) {
+	t.Helper()
+	if gotTotal != wantTotal || len(got) != len(want) {
+		t.Fatalf("%s: %d of %d, the long way says %d of %d", what, len(got), gotTotal, len(want), wantTotal)
+	}
+	for i := range want {
+		if fmt.Sprintf("%+v", *got[i]) != fmt.Sprintf("%+v", *want[i]) {
+			t.Fatalf("%s: row %d differs\ngot:      %+v\nlong way: %+v", what, i, *got[i], *want[i])
+		}
+	}
+}
+
+// manyRuns writes twelve hundred runs built to catch a listing that takes a
+// shortcut and is merely close, and returns the store with the long way to
+// list them: every job summed, nothing narrowed first.
+func manyRuns(t *testing.T) (*Store, func(JobFilter, Page) ([]*WorkflowRun, int)) {
+	t.Helper()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
@@ -383,8 +495,9 @@ func TestTheNewestRunsShortcutAnswersExactlyWhatSummingEveryJobWould(t *testing.
 		t.Fatal(err)
 	}
 	insert, err := tx.PrepareContext(ctx, `INSERT INTO jobs (id, github_job_id, github_run_id, repo, workflow, job_name,
-		labels, state, conclusion, pool_id, runner_id, queued_at, started_at, completed_at, matched, run_attempt, head_branch)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+		labels, state, conclusion, pool_id, runner_id, queued_at, started_at, completed_at, matched, run_attempt, head_branch,
+		runner_fault)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,13 +508,24 @@ func TestTheNewestRunsShortcutAnswersExactlyWhatSummingEveryJobWould(t *testing.
 		if matched {
 			pool = "pool_a"
 		}
-		state, conclusion := "completed", "success"
+		state, conclusion, fault := "completed", "success", ""
 		var started, completed any = queued.Add(5 * time.Second).UnixMilli(), queued.Add(time.Minute).UnixMilli()
-		if rng.Intn(10) == 0 {
+		switch rng.Intn(20) {
+		case 0, 1:
 			state, conclusion, started, completed = "queued", "", nil, nil
+		case 2, 3:
+			conclusion = "failure"
+		case 6:
+			state, conclusion, completed = "in_progress", "", nil
+		case 4:
+			conclusion = "cancelled"
+		case 5:
+			// The runner stopped under it, whatever GitHub went on to call it.
+			conclusion, fault = []string{"failure", "cancelled", "success"}[rng.Intn(3)], "the runner stopped under the job"
 		}
 		if _, err := insert.ExecContext(ctx, fmt.Sprintf("job_%06d", jobID), 1_000_000+jobID, run, repo, "CI", job,
-			`["self-hosted"]`, state, conclusion, pool, "", queued.UnixMilli(), started, completed, matched, attempt, "main"); err != nil {
+			`["self-hosted"]`, state, conclusion, pool, "", queued.UnixMilli(), started, completed, matched, attempt, "main",
+			fault); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -429,68 +553,35 @@ func TestTheNewestRunsShortcutAnswersExactlyWhatSummingEveryJobWould(t *testing.
 			}
 		}
 	}
+	// A quiet repository whose few runs are the newest in the table, so that a
+	// page holding every run a filter keeps can be proved from the newest jobs.
+	for run := 9001; run <= 9005; run++ {
+		add(run, "acme/quiet", "build", 1, now.Add(100*time.Hour+time.Duration(run)*time.Minute), true)
+	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 
+	// Every run a filter keeps, in a page's order, summed the long way once and
+	// paged here: the long way is the slow thing being avoided, and under the
+	// race detector asking it once per page took minutes.
+	listed := map[string][]*WorkflowRun{}
 	slow := func(f JobFilter, p Page) ([]*WorkflowRun, int) {
-		from, args := workflowRunsFrom(f, s.Now())
-		var total int
-		if err := s.read.QueryRowContext(ctx, `SELECT COUNT(*) `+from, args...).Scan(&total); err != nil {
-			t.Fatal(err)
+		order := p.orderBy(workflowRunSortCols, "queued_at DESC")
+		key := fmt.Sprintf("%+v %v %s", f, f.Cancelling != nil && *f.Cancelling, order)
+		all, ok := listed[key]
+		if !ok {
+			from, args := workflowRunsFrom(f, s.Now())
+			q := `SELECT ` + workflowRunCols + ` ` + from + ` ORDER BY ` + order + `, repo ASC, github_run_id ASC`
+			var err error
+			if all, _, err = s.queryWorkflowRuns(ctx, q, args, 0); err != nil {
+				t.Fatal(err)
+			}
+			listed[key] = all
 		}
-		q := `SELECT ` + workflowRunCols + ` ` + from + ` ORDER BY ` + p.orderBy(workflowRunSortCols, "queued_at DESC") +
-			`, repo ASC, github_run_id ASC LIMIT ? OFFSET ?`
-		runs, _, err := s.queryWorkflowRuns(ctx, q, append(args, p.limit(50, 500), max(p.Offset, 0)), total)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return runs, total
+		from := min(max(p.Offset, 0), len(all))
+		return all[from:min(from+p.limit(50, 500), len(all))], len(all)
 	}
 
-	shortcuts := 0
-	for name, f := range map[string]JobFilter{
-		"no filter":      {},
-		"one repository": {Repos: []string{"acme/r1"}},
-		"this fleet's":   {ManagedOnly: true},
-		"a pool":         {PoolIDs: []string{"pool_a"}},
-	} {
-		for _, p := range []Page{{Limit: 50}, {Limit: 25, Offset: 100}, {Limit: 500}, {Limit: 10, Offset: 900, Sort: "queued_at", Desc: true}} {
-			want, wantTotal := slow(f, p)
-			got, gotTotal, ok, err := s.listWorkflowRunsNewestFirst(ctx, f, p)
-			if err != nil {
-				t.Fatalf("%s %+v: %v", name, p, err)
-			}
-			if !ok {
-				continue
-			}
-			shortcuts++
-			if gotTotal != wantTotal || len(got) != len(want) {
-				t.Fatalf("%s %+v: shortcut says %d of %d, the long way says %d of %d", name, p, len(got), gotTotal, len(want), wantTotal)
-			}
-			for i := range want {
-				if fmt.Sprintf("%+v", *got[i]) != fmt.Sprintf("%+v", *want[i]) {
-					t.Fatalf("%s %+v: row %d differs\nshortcut: %+v\nlong way: %+v", name, p, i, *got[i], *want[i])
-				}
-			}
-		}
-	}
-	if shortcuts < 6 {
-		t.Fatalf("the shortcut answered only %d of the 16 questions; the test is not exercising it", shortcuts)
-	}
-
-	// And it stands aside for anything it cannot prove.
-	for name, tc := range map[string]struct {
-		f JobFilter
-		p Page
-	}{
-		"a status filter":  {JobFilter{States: []JobState{JobQueued}}, Page{Limit: 50}},
-		"another sort":     {JobFilter{}, Page{Limit: 50, Sort: "repo", Desc: true}},
-		"oldest first":     {JobFilter{}, Page{Limit: 50, Sort: "queued_at"}},
-		"everything shown": {JobFilter{}, Page{Limit: 500, Offset: 1000}},
-	} {
-		if _, _, ok, err := s.listWorkflowRunsNewestFirst(ctx, tc.f, tc.p); err != nil || ok {
-			t.Errorf("%s was answered by the shortcut (ok=%v, err=%v)", name, ok, err)
-		}
-	}
+	return s, slow
 }
