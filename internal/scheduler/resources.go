@@ -3,6 +3,7 @@ package scheduler
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -183,6 +184,13 @@ func RunnerCharge(p *store.Pool, h *store.Host, r *store.Runner) Reservation {
 // now, and one made before holds it twice.
 func RunnerGuarantee(p *store.Pool, h *store.Host, r *store.Runner) Reservation {
 	p = p.AsCreated(r)
+	if r != nil && r.PairSized && h != nil && !h.Supports(featurePairSize) {
+		// How the runner was made wins over what its host's agent says now
+		// (sizedOn charges new pairs in full on such a host).
+		hc := *h
+		hc.Features = append(slices.Clone(h.Features), featurePairSize)
+		h = &hc
+	}
 	res := Reserve(p, h)
 	if r == nil {
 		return res
