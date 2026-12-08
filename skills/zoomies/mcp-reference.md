@@ -849,7 +849,7 @@ Arguments:
 
 Drain a runner
 
-Ask a runner to stop taking work and exit. A busy runner is refused: draining one would stop its job after five minutes, and that is a decision for a person at the UI or CLI, not for this tool.
+Ask a runner to stop taking work and exit. A busy runner is refused: draining one would stop its job once scheduler.drain_grace has passed, and that is a decision for a person at the UI or CLI, not for this tool.
 
 Arguments:
 

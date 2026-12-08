@@ -360,7 +360,7 @@ test('draining a runner asks first, names it, and cancelling changes nothing', a
   // what it costs, and this asserts the honest sentence rather than the
   // comfortable one.
   await expect(dialog).toContainText(
-    'The job it is running now has five minutes to finish. If it takes longer, the runner is stopped and GitHub marks that job failed.',
+    'The job it is running now has the drain grace (five minutes by default) to finish. If it takes longer, the runner is stopped and GitHub marks that job failed.',
   );
 
   await dialog.getByRole('button', { name: 'Cancel' }).click();

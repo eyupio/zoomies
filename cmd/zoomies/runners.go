@@ -16,7 +16,7 @@ func runRunners(ctx context.Context, e *env, args []string) error {
 	return runGroup(ctx, e, "runners", "The runners that exist right now.", []*subcommand{
 		{"list", "", "List runners, with filters", runnersList},
 		{"get", "<runner-id>", "One runner in full, with its timeline", runnersGet},
-		{"drain", "<runner-id>...", "Stop taking work; a job still running is given five minutes", runnersDrain},
+		{"drain", "<runner-id>...", "Stop taking work; a job still running is given scheduler.drain_grace", runnersDrain},
 		{"delete", "<runner-id>...", "Remove a runner and deregister it from GitHub", runnersDelete},
 		{"logs", "<runner-id>", "The runner's output, optionally followed", runnersLogs},
 	}, args)
@@ -166,7 +166,7 @@ func runnersGet(ctx context.Context, e *env, args []string) error {
 
 func runnersDrain(ctx context.Context, e *env, args []string) error {
 	fs := newFlagSet(e, "zoomies runners drain <runner-id>...",
-		"Ask runners to stop taking work and exit. A job still running is given five minutes to finish (scheduler.drain_grace for a reusable runner, which is given no other job meanwhile that asks for one of its pool's own labels), and the runner is then stopped, so draining a busy runner needs --yes.")
+		"Ask runners to stop taking work and exit. A job still running is given scheduler.drain_grace (five minutes by default) to finish, and no other job meanwhile that asks for one of its pool's own labels; the runner is then stopped, so draining a busy runner needs --yes.")
 	cf := registerClientFlags(fs, false)
 	yes := fs.Bool("yes", false, confirmBusyHelp)
 	fs.example("zoomies runners drain run_k3f9qz2m", "zoomies runners drain run_a run_b run_c", "zoomies runners drain run_k3f9qz2m --yes")
@@ -234,7 +234,7 @@ func runnersDelete(ctx context.Context, e *env, args []string) error {
 }
 
 // confirmBusyHelp is shared by every command that can end a busy runner's job.
-const confirmBusyHelp = "accept that a busy runner's job is stopped if it is still running after five minutes"
+const confirmBusyHelp = "accept that a busy runner's job is stopped if it is still running after scheduler.drain_grace"
 
 // asksForConfirmation reports whether a controller refusal is the busy-runner
 // one, which tells the caller to send confirm=true. The CLI has no option by
@@ -285,7 +285,7 @@ func bulkRunners(ctx context.Context, e *env, client *apiClient, action string, 
 		fmt.Fprintf(e.out, "  %-24s %s\n", r.ID, r.Error)
 	}
 	if needConfirm {
-		fmt.Fprintf(e.out, "A busy runner is only %sed with --yes, which accepts that its job is stopped after five minutes.\n",
+		fmt.Fprintf(e.out, "A busy runner is only %sed with --yes, which accepts that its job is stopped after scheduler.drain_grace.\n",
 			strings.TrimSuffix(action, "e"))
 	}
 	fmt.Fprintf(e.out, "%s: %d of %d succeeded.\n", action, len(out.Results)-failed, len(out.Results))

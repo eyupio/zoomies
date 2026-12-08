@@ -1013,7 +1013,7 @@ func (c *Controller) DrainRunner(ctx context.Context, runnerID, reason string, c
 		return nil, fmt.Errorf("%w: runner %s is already %s", store.ErrInvalidTransition, runnerID, r.State)
 	}
 	if r.State == store.RunnerBusy && !confirmed {
-		return nil, fmt.Errorf("%w: runner %s has five minutes to finish and is then stopped", ErrConfirmationRequired, r.Name)
+		return nil, fmt.Errorf("%w: runner %s has scheduler.drain_grace to finish its job and is then stopped", ErrConfirmationRequired, r.Name)
 	}
 	if reason == "" {
 		reason = "drained by an operator"
@@ -1035,7 +1035,7 @@ func (c *Controller) RemoveRunner(ctx context.Context, runnerID, reason string, 
 	}
 	if !force && r.State == store.RunnerBusy {
 		if !confirmed {
-			return nil, fmt.Errorf("%w: runner %s has five minutes to finish and is then stopped", ErrConfirmationRequired, r.Name)
+			return nil, fmt.Errorf("%w: runner %s has scheduler.drain_grace to finish its job and is then stopped", ErrConfirmationRequired, r.Name)
 		}
 		return c.drainRunner(ctx, r, reason+" (draining first so the running job finishes)", nil, false)
 	}
@@ -1095,7 +1095,7 @@ func (c *Controller) drainRunner(ctx context.Context, r *store.Runner, reason st
 	return updated, nil
 }
 
-// drainAfterJob drains a busy reusable runner without cutting its job.
+// drainAfterJob drains a busy runner without cutting its job.
 //
 // A stop cannot do it: the runner answers SIGINT by cancelling the job it is
 // running, and has no signal for "finish this job, then exit". GitHub will not
