@@ -168,7 +168,7 @@ CMD ["agent"]
 # CI and releases publish ghcr.io/eyupio/zoomies-git so a moved base image is
 # checked before conflict repair needs it. `make image-gitworker` builds it
 # locally; the controller does not start the worker yet.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS gitworker
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS gitworker
 # No package index is kept: after this line the image installs nothing, ever.
 RUN apk add --no-cache git
 # Re-declared after FROM for the same reason the other targets' are.
