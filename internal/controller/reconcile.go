@@ -1067,7 +1067,8 @@ func (c *Controller) drainRunner(ctx context.Context, r *store.Runner, reason st
 	if !c.mayAct() {
 		return nil, errors.New("controller authority is paused; retry after recovery or lease renewal")
 	}
-	if !unlessBusy && r.State == store.RunnerBusy && !r.Ephemeral {
+	// Ephemeral runners too: a stop's SIGINT cancels the job, whichever kind holds it.
+	if !unlessBusy && r.State == store.RunnerBusy {
 		if updated, ok := c.drainAfterJob(ctx, r, reason, pool); ok {
 			return updated, nil
 		}
@@ -1180,7 +1181,17 @@ func (c *Controller) finishDrainsAfterJobs(ctx context.Context) {
 		}
 		if r.CurrentJobID != "" {
 			grace := c.cfg().Scheduler.DrainGrace
-			if grace <= 0 || r.DrainingSince == nil || c.Now().Sub(*r.DrainingSince) < grace {
+			if grace <= 0 || r.DrainingSince == nil {
+				continue
+			}
+			// GitHub can still hand the runner a job asking only for the default
+			// labels before its registration is withdrawn; that job gets a grace
+			// of its own rather than the old one's remainder.
+			since := *r.DrainingSince
+			if j, err := c.st.GetJob(ctx, r.CurrentJobID); err == nil && j.StartedAt != nil && j.StartedAt.After(since) {
+				since = *j.StartedAt
+			}
+			if c.Now().Sub(since) < grace {
 				continue
 			}
 			if err := c.st.SetRunnerDrainAfterJob(ctx, r.ID, false); err != nil {

@@ -800,6 +800,7 @@ func TestTheDiskShortfallSaysWhereAnUntypedChargeCameFrom(t *testing.T) {
 // changes nothing, as before it could divide a typed size.
 func TestAPairSizedPoolIsChargedItsTypedSizeOnce(t *testing.T) {
 	h := sized("host_a", 4, 16, 32*1024, 500*1024)
+	h.Features = store.StringSlice{featurePairSize}
 	p := limited("builders", 3, 4096)
 	p.DockerMode = store.DockerDinD
 	p.Resources.DaemonCPUSharePercent = 20
@@ -813,6 +814,19 @@ func TestAPairSizedPoolIsChargedItsTypedSizeOnce(t *testing.T) {
 	}
 }
 
+// An agent too old to divide the pair gives each container the whole typed
+// size (createRunner records the runner as not pair-sized there), so charging
+// the pair once would let the scheduler promise a host twice what it places.
+func TestAPairSizedPoolIsChargedInFullOnAHostThatCannotDivideThePair(t *testing.T) {
+	h := sized("host_a", 4, 16, 32*1024, 500*1024)
+	p := limited("builders", 3, 4096)
+	p.DockerMode = store.DockerDinD
+	p.Resources.PairSize = true
+	if got := Reserve(p, h); got.CPUs != 6 || got.MemoryMB != 8192 {
+		t.Fatalf("pair-sized pool on an agent without %q charged %+v, want 6 CPUs and 8192 MB", featurePairSize, got)
+	}
+}
+
 // Every figure the scheduler derives from a docker-in-docker pool's typed size
 // follows the same rule as Reserve: a typed figure is given to each container,
 // so it counts twice, unless pair_size makes it the pair's, when it counts once
@@ -821,6 +835,7 @@ func TestAPairSizedPoolIsChargedItsTypedSizeOnce(t *testing.T) {
 // the double count it always had.
 func TestEveryFigureOfAPairSizedPoolCountsItsTypedSizeOnce(t *testing.T) {
 	h := sized("host_a", 4, 16, 32*1024, 500*1024)
+	h.Features = store.StringSlice{featurePairSize}
 	cases := []struct {
 		pairSize bool
 		// ask is AskOf's figure for the pool alone, and whether it was doubled.
