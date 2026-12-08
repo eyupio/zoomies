@@ -394,7 +394,7 @@ func tools() []*tool {
 			Name:  "drain_runner",
 			Title: "Drain a runner",
 			Description: "Ask a runner to stop taking work and exit. A busy runner is refused: draining one would stop its job " +
-				"after five minutes, and that is a decision for a person at the UI or CLI, not for this tool.",
+				"once scheduler.drain_grace has passed, and that is a decision for a person at the UI or CLI, not for this tool.",
 			InputSchema: object([]string{"runner_id"}, map[string]any{
 				"runner_id": str("the runner's ID, starting run_"),
 			}),

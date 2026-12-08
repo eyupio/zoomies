@@ -1013,7 +1013,7 @@ func (c *Controller) DrainRunner(ctx context.Context, runnerID, reason string, c
 		return nil, fmt.Errorf("%w: runner %s is already %s", store.ErrInvalidTransition, runnerID, r.State)
 	}
 	if r.State == store.RunnerBusy && !confirmed {
-		return nil, fmt.Errorf("%w: runner %s has five minutes to finish and is then stopped", ErrConfirmationRequired, r.Name)
+		return nil, fmt.Errorf("%w: runner %s has scheduler.drain_grace to finish its job and is then stopped", ErrConfirmationRequired, r.Name)
 	}
 	if reason == "" {
 		reason = "drained by an operator"
@@ -1035,7 +1035,7 @@ func (c *Controller) RemoveRunner(ctx context.Context, runnerID, reason string, 
 	}
 	if !force && r.State == store.RunnerBusy {
 		if !confirmed {
-			return nil, fmt.Errorf("%w: runner %s has five minutes to finish and is then stopped", ErrConfirmationRequired, r.Name)
+			return nil, fmt.Errorf("%w: runner %s has scheduler.drain_grace to finish its job and is then stopped", ErrConfirmationRequired, r.Name)
 		}
 		return c.drainRunner(ctx, r, reason+" (draining first so the running job finishes)", nil, false)
 	}
@@ -1067,7 +1067,8 @@ func (c *Controller) drainRunner(ctx context.Context, r *store.Runner, reason st
 	if !c.mayAct() {
 		return nil, errors.New("controller authority is paused; retry after recovery or lease renewal")
 	}
-	if !unlessBusy && r.State == store.RunnerBusy && !r.Ephemeral {
+	// Ephemeral runners too: a stop's SIGINT cancels the job, whichever kind holds it.
+	if !unlessBusy && r.State == store.RunnerBusy {
 		if updated, ok := c.drainAfterJob(ctx, r, reason, pool); ok {
 			return updated, nil
 		}
@@ -1094,7 +1095,7 @@ func (c *Controller) drainRunner(ctx context.Context, r *store.Runner, reason st
 	return updated, nil
 }
 
-// drainAfterJob drains a busy reusable runner without cutting its job.
+// drainAfterJob drains a busy runner without cutting its job.
 //
 // A stop cannot do it: the runner answers SIGINT by cancelling the job it is
 // running, and has no signal for "finish this job, then exit". GitHub will not
@@ -1180,7 +1181,17 @@ func (c *Controller) finishDrainsAfterJobs(ctx context.Context) {
 		}
 		if r.CurrentJobID != "" {
 			grace := c.cfg().Scheduler.DrainGrace
-			if grace <= 0 || r.DrainingSince == nil || c.Now().Sub(*r.DrainingSince) < grace {
+			if grace <= 0 || r.DrainingSince == nil {
+				continue
+			}
+			// GitHub can still hand the runner a job asking only for the default
+			// labels before its registration is withdrawn; that job gets a grace
+			// of its own rather than the old one's remainder.
+			since := *r.DrainingSince
+			if j, err := c.st.GetJob(ctx, r.CurrentJobID); err == nil && j.StartedAt != nil && j.StartedAt.After(since) {
+				since = *j.StartedAt
+			}
+			if c.Now().Sub(since) < grace {
 				continue
 			}
 			if err := c.st.SetRunnerDrainAfterJob(ctx, r.ID, false); err != nil {

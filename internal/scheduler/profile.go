@@ -35,9 +35,19 @@ const (
 // follows, all from the one pool the existing code already reads. It is
 // idempotent, so a function that calls another that also applies it is
 // harmless, and it returns p itself when the host adds nothing.
+// featurePairSize is agent.FeaturePairSize, which this pure package may not import.
+const featurePairSize = "pair-size"
+
 func sizedOn(p *store.Pool, h *store.Host) *store.Pool {
 	if p == nil || h == nil {
 		return p
+	}
+	if p.Resources.PairSize && !h.Supports(featurePairSize) {
+		// An agent that cannot divide the pair gives each container the whole
+		// typed size, so charge what it will create.
+		cp := *p
+		cp.Resources.PairSize = false
+		p = &cp
 	}
 	floor := h.RunnerProfile.Minimum
 	cpus := raisedMinimum(p.Resources.MinCPUs, floor.CPUs, p.Resources.CPUs)

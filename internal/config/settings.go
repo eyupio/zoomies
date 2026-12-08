@@ -651,7 +651,7 @@ var registry = buildRegistry([]Setting{
 	},
 	{
 		Key: "scheduler.drain_grace", Label: "Drain grace", Env: "ZOOMIES_DRAIN_GRACE", Kind: KindDuration, Scope: ScopeInstance, Live: true,
-		Summary: "How long a busy reusable runner that is drained is given to finish its job, taking no other meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes.",
+		Summary: "How long a busy runner that is drained is given to finish its job, taking no other meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes.",
 	},
 	{
 		Key: "scheduler.max_creates_per_tick", Label: "Runners created per pass", Env: "ZOOMIES_MAX_CREATES_PER_TICK", Kind: KindInt, Scope: ScopeInstance, Live: true,

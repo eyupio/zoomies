@@ -959,7 +959,7 @@ type Scheduler struct {
 	// left on it, so a stop lost to a controller restart stops holding a host
 	// slot for ever. A runner still finishing a job is never touched by it.
 	DrainTimeout time.Duration `yaml:"drain_timeout"`
-	// DrainGrace is how long a busy reusable runner that is drained is left to
+	// DrainGrace is how long a busy runner that is drained is left to
 	// finish its job, taking no other, before it is stopped with the job still
 	// running. Zero waits for the job however long it takes.
 	DrainGrace time.Duration `yaml:"drain_grace"`

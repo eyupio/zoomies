@@ -432,12 +432,12 @@ stateDiagram-v2
 * **idle** -- registered with GitHub, waiting for a job.
 * **busy** -- executing a job.
 * **draining** -- told to stop taking work and exit. A busy runner in
-  `draining` is given five minutes to finish the job it is on; if it takes
-  longer the runner is stopped and GitHub marks that job failed. A reusable
-  one is taken off GitHub's assignment meanwhile, by removing its labels, so
-  it is given no other job that asks for one of its pool's own labels, and it
-  is stopped as soon as its job ends; its five minutes are
-  `scheduler.drain_grace`. GitHub keeps `self-hosted`, the operating system
+  `draining` is given `scheduler.drain_grace` (five minutes by default) to
+  finish the job it is on; if it takes longer the runner is stopped and
+  GitHub marks that job failed. It is taken off GitHub's assignment
+  meanwhile, by removing its labels, so it is given no other job that asks
+  for one of its pool's own labels, and it is stopped as soon as its job
+  ends. GitHub keeps `self-hosted`, the operating system
   and the architecture on every runner, so a job that asks only for those can
   still be given to it. That is what
   lets a drained host actually empty rather than waiting on the longest job
