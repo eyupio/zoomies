@@ -51,6 +51,7 @@
               <a href={row.pull_request_url} target="_blank" rel="noopener noreferrer">
                 #{row.pull_request_number}
                 <ExternalLink size={11} aria-hidden="true" />
+                <span class="sr-only">(opens in a new tab)</span>
               </a>
             {/if}
           </p>

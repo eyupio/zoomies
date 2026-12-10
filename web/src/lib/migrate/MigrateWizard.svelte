@@ -553,6 +553,7 @@
       <a href={target.web_url} target="_blank" rel="noopener noreferrer">
         Open {target.target} on GitHub
         <ExternalLink size={12} aria-hidden="true" />
+        <span class="sr-only">(opens in a new tab)</span>
       </a>
     {/if}
   </p>
