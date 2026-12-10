@@ -682,6 +682,10 @@ func (t *HTTPTransport) OpenLogStream(ctx context.Context, streamID string) (io.
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set(HeaderHostID, hostID)
+	// The session header rides along here as it does on every other
+	// authenticated call, so a duplicate agent sharing one host's credentials
+	// is visible on a relayed log stream too, not only on the heartbeat.
+	req.Header.Set(HeaderAgentSession, t.session)
 
 	s := &logStreamWriter{pw: pw, cancel: cancel, done: make(chan struct{}), streamID: streamID}
 	go func() {
