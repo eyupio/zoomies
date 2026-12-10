@@ -1,5 +1,5 @@
 /* Zoomies Cloud on the docs site: the home page's fork between the two ways to
-   run Zoomies, the shared-machines diagram, and the /cloud/ page. It uses the
+   run Zoomies, and the /cloud/ page. It uses the
    site's own tokens; the only colours added are the two status ones, each kept
    to its one meaning (cyan is a runner executing a job, green is idle). */
 :root {
@@ -21,112 +21,116 @@
 }
 
 /* The fork -------------------------------------------------------------- */
+/* The hero is the choice itself: one controller, two places it can live, and
+   the four machines that dial out to it from below whichever is picked. The
+   page reads fine with no script (the controller drawn in the Cloud dock); with
+   it, the controller can be carried across and the ledger hands its chores over. */
 .fork {
-  margin-bottom: 56px;
-}
-.fork-grid {
-  --split: 46;
-  --edge: 64px;
-  --pin: 56px;
-  --spine: 32px;
-  --puck: 76px;
-  --title-h: 112px;
-  --floor-gap: 24px;
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, calc(var(--split) * 1%)) minmax(0, 1fr);
-  grid-template-rows: var(--title-h) repeat(6, auto);
+  margin-bottom: 72px;
+  padding-top: 32px;
 }
 .fork-title {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  display: grid;
-  grid-template-columns: subgrid;
-  align-items: center;
   margin: 0;
-  font-size: clamp(40px, 4.4vw, 72px);
+  text-align: center;
+  font-size: clamp(40px, 5vw, 68px);
   line-height: 1;
   letter-spacing: -0.03em;
-}
-.fork-title span {
-  white-space: nowrap;
-}
-.fork-title .t-l {
-  grid-column: 1;
-  justify-self: end;
-  padding-right: calc(var(--puck) / 2 + 40px);
-}
-.fork-title .t-r {
-  grid-column: 2;
-  padding-left: calc(var(--puck) / 2 + 40px);
-}
-.fork-jump {
-  display: none;
-}
-.door {
-  grid-row: 2 / 8;
-  min-width: 0;
-  border-top: 1px solid var(--cloud-rule);
-}
-.door-self {
-  grid-column: 1;
-  background: var(--paper);
-}
-.door-cloud {
-  grid-column: 2;
-  background: var(--tint);
-}
-.door-head {
-  padding: 30px var(--pin) 22px var(--edge);
-}
-.door-cloud .door-head {
-  padding: 30px var(--edge) 22px var(--pin);
-}
-.door-head h2 {
-  margin: 0 0 16px;
-  font-size: clamp(32px, 3.2vw, 46px);
-  line-height: 1.05;
-  letter-spacing: -0.022em;
   text-wrap: balance;
 }
-.door-head > p:not([class]) {
+.fork-lede {
+  max-width: 60ch;
+  margin: 14px auto 0;
+  text-align: center;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--cloud-soft);
+}
+.fork-stage {
+  --dock-h: 68px;
+  --band: 80px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 290px) minmax(0, 1fr);
+  column-gap: 40px;
+  margin-top: 32px;
+}
+.zone {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 28px 24px;
+  border: 1px solid var(--cloud-rule);
+  border-radius: 8px;
+  background: var(--paper);
+  transition: border-color 0.3s ease-out;
+}
+.zone-cloud {
+  background: var(--tint);
+}
+/* The side holding the controller is the one drawn in ink. */
+.fork-stage[data-side='self'] .zone-self,
+.fork-stage[data-side='cloud'] .zone-cloud {
+  border-color: var(--ink);
+}
+.zone-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  font: 600 14px/1 var(--sans);
+  color: var(--ink);
+}
+.zone-name .who {
+  width: 30px;
+  height: 24px;
+  font-size: 11px;
+}
+.zone h2 {
+  margin: 0 0 12px;
+  font-size: clamp(26px, 2.5vw, 36px);
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.zone > p:not([class]) {
   margin: 0 0 22px;
-  font-size: 16px;
+  font-size: 15.5px;
   line-height: 1.55;
   color: var(--cloud-soft);
 }
-.door-head .nb {
-  white-space: nowrap;
-}
-.door-head > p strong {
+.zone > p strong {
   color: var(--ink);
   font-weight: 600;
 }
-.door-actions {
+.zone .nb {
+  white-space: nowrap;
+}
+.zone-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 14px 26px;
   margin-bottom: 14px;
 }
-.door-actions .button {
+.zone-actions .button {
   white-space: nowrap;
 }
-/* Two doors, one action each: the hosted door's button is the filled one. */
-.fork-grid .button.ghost,
+/* One filled button, and it is on the side the controller is on. */
+.fork .button.ghost,
 .cloud-copy .button.ghost {
   background: transparent;
   color: var(--ink);
   border-color: var(--line);
 }
-.fork-grid .button.ghost:hover,
+.fork .button.ghost:hover,
 .cloud-copy .button.ghost:hover {
   border-color: var(--ink);
   background: transparent;
 }
 .door-cmd,
 .door-note {
-  margin: 0;
+  margin: 0 0 24px;
 }
 .door-cmd {
   container-type: inline-size;
@@ -145,64 +149,155 @@
   white-space: nowrap;
 }
 .door-note {
-  max-width: 480px;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--muted);
+  color: var(--cloud-soft);
 }
 .door-note a {
   color: var(--blue);
   font-weight: 500;
 }
 
-/* The ledger: who looks after what, one row per chore, aligned across doors. */
-.chores-cap {
-  margin: 0;
-  padding: 18px var(--spine) 12px var(--edge);
-  border-top: 1px solid var(--cloud-rule);
-  font: 500 13px/1.4 var(--sans);
-  color: var(--ink);
+/* The docks and the controller. */
+.dock {
+  display: grid;
+  place-items: center;
+  height: var(--dock-h);
+  margin-top: auto;
+  border: 1px dashed var(--cloud-ours);
+  border-radius: 8px;
+  font: 500 13px/1 var(--sans);
+  color: var(--cloud-soft);
 }
-.door-self .chores-cap {
-  text-align: right;
+.dock > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
 }
-.door-cloud .chores-cap {
-  padding: 18px var(--edge) 12px var(--spine);
+.fork-stage.live .dock:not(.held) > span {
+  visibility: visible;
 }
-.chores {
-  grid-row: 3 / 7;
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.fork-stage:not(.live) .dock[data-dock='self'] {
+  display: none;
 }
-.chores li {
+.fork-stage.live .dock {
+  cursor: pointer;
+}
+.ctrl {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding-block: 11px;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 0 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.ctrl img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+.ctrl b {
+  display: block;
+  font: 600 16px/1.25 var(--sans);
+}
+.ctrl-where {
+  font-size: 13px;
+  color: var(--blue);
+}
+.fork-stage[data-side='self'] .ctrl-where {
+  color: var(--cloud-soft);
+}
+.ctrl:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+/* Lifted out of its dock by the script, so it can travel between them. */
+.fork-stage.live .ctrl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  height: var(--dock-h);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  will-change: transform;
+}
+.fork-stage.dragging .ctrl {
+  cursor: grabbing;
+  box-shadow: 0 16px 40px -8px rgb(8 12 20 / 0.16);
+}
+.fork-stage.dragging,
+.fork-stage.dragging * {
+  user-select: none;
+}
+
+/* The ledger: who looks after what. Three chips change hands with the
+   controller; the machines row never does. */
+.ledger {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+}
+.ledger-cap {
+  margin: 0 0 10px;
+  font: 600 13px/1.4 var(--sans);
+  color: var(--ink);
+}
+.ledger ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ledger li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 12px;
   border-top: 1px solid var(--cloud-rule);
 }
-.door-self .chores li {
-  flex-direction: row-reverse;
-  padding-left: var(--edge);
-  padding-right: var(--spine);
-  text-align: right;
+.ledger li.own {
+  border-top: 1.5px solid var(--ink);
 }
-.door-cloud .chores li {
-  padding-left: var(--spine);
-  padding-right: var(--edge);
+.ledger .who {
+  width: 36px;
+  height: 28px;
+  font-size: 12px;
 }
 .chore-t {
-  max-width: 340px;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.4;
-  color: var(--muted);
+  color: var(--cloud-soft);
 }
 .chore-t b {
   display: block;
   margin-bottom: 2px;
-  font: 600 15px/1.3 var(--sans);
+  font: 600 14.5px/1.3 var(--sans);
   color: var(--ink);
+}
+.fork-stage[data-side='self'] .s-cloud,
+.fork-stage[data-side='cloud'] .s-self {
+  display: none;
+}
+.flip {
+  display: grid;
+  flex: none;
+}
+.flip .who {
+  grid-area: 1 / 1;
+}
+.flip .us {
+  clip-path: inset(0);
+  transition: clip-path 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 90ms + 120ms);
+}
+.fork-stage[data-side='self'] .flip .us {
+  clip-path: inset(0 0 0 100%);
 }
 .who {
   display: grid;
@@ -221,210 +316,68 @@
   background: var(--button-fill);
   color: #fff;
 }
-/* The handover: on the hosted door each Us chip starts as the You it replaces,
-   and is wiped away left to right, the way the chore crosses the divider. The
-   chip is already Us underneath, so nothing waits on the script or the motion. */
-.door-cloud .chores li:not(.own) .who.us {
-  position: relative;
-  overflow: hidden;
-}
-.door-cloud .chores li:not(.own) .who.us::before {
-  content: 'You';
-  content: 'You' / '';
+
+/* The wires: drawn by the script from each machine up to the controller. */
+.wires {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  color: var(--paper);
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .door-cloud .chores li:not(.own) .who.us::before {
-    animation: handover 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
-    animation-delay: calc(0.35s + var(--i, 0) * 0.14s);
-  }
-  .door-cloud .chores li:nth-child(2) .who.us::before {
-    --i: 1;
-  }
-  .door-cloud .chores li:nth-child(3) .who.us::before {
-    --i: 2;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .door-cloud .chores li:not(.own) .who.us::before {
-    display: none;
-  }
-}
-@keyframes handover {
-  from {
-    clip-path: inset(0);
-  }
-  to {
-    clip-path: inset(0 0 0 100%);
-  }
-}
-/* The one row both doors share: the machines are the reader's either way. */
-.chores li.own {
-  margin-top: var(--floor-gap);
-  padding-block: 32px 18px;
-  border-block: 1px solid var(--ink);
-  background: var(--paper);
-}
-.fork-floor {
-  position: absolute;
-  grid-row: 7;
-  grid-column: 1 / -1;
-  left: calc(var(--split) * 1%);
-  top: var(--floor-gap);
-  z-index: 7;
-  transform: translate(-50%, -50%);
-  padding: 8px 14px;
-  border-radius: var(--button-radius);
-  background: var(--ink);
-  color: var(--paper);
-  font: 500 12.5px/1 var(--sans);
-  white-space: nowrap;
-}
-.fork-axis {
-  position: absolute;
-  grid-row: 1 / 7;
-  grid-column: 1 / -1;
-  left: calc(var(--split) * 1%);
-  top: 0;
-  /* Down to the floor pill, so the divider and the rule it labels meet. */
-  bottom: calc(var(--floor-gap) * -1);
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 44px;
-  margin-left: -22px;
-  outline: 0;
-}
-.fork-axis .puck {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--puck);
-  height: var(--puck);
-  margin-top: calc((var(--title-h) - var(--puck)) / 2);
-  border: 1px solid var(--ink);
-  border-radius: 50%;
-  background: var(--paper);
-}
-.fork-axis .puck img {
-  width: 54px;
-  height: 54px;
-}
-.fork-axis .line {
-  flex: 1;
-  width: 1px;
-  background: var(--ink);
-}
-.chev {
-  position: absolute;
-  top: 50%;
-  width: 9px;
-  height: 16px;
-  margin-top: -8px;
-  color: var(--muted);
-}
-.chev.l {
-  left: -20px;
-}
-.chev.r {
-  right: -20px;
-}
-/* The handle only promises a drag once the script has made it one. */
-.fork-grid:not(.live) .chev {
+.fork-stage:not(.live) .wires {
   display: none;
 }
-.fork-grid.live .fork-axis {
-  cursor: ew-resize;
-  touch-action: none;
+.wires path {
+  fill: none;
+  stroke: var(--cloud-ours);
+  stroke-width: 1.5;
 }
-.fork-grid.live .fork-axis:hover .line,
-.fork-grid.live .fork-axis:focus-visible .line,
-.fork-grid.dragging .line {
-  width: 2px;
+.wires circle {
+  fill: var(--ink);
 }
-.fork-grid .fork-axis:focus-visible .puck {
-  outline: 2px solid var(--blue);
-  outline-offset: 3px;
+.fork-stage .machines {
+  position: relative;
+  z-index: 2;
+  grid-column: 1 / -1;
+  margin-top: var(--band);
 }
-.fork-grid.dragging,
-.fork-grid.dragging * {
-  cursor: ew-resize !important;
-  user-select: none;
+/* In the hero the machines are one line each, so they share the first screen
+   with the docks they are wired to. */
+.fork-stage .machines li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
 }
-@supports (grid-template-rows: subgrid) {
-  /* The one column must be allowed to shrink below the installer command's
-     width, or it pushes the ledger past the divider on a narrow screen. */
-  .door,
-  .chores {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: subgrid;
+.fork-stage .machines b {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.fork-stage .machines .state {
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fork-floor {
+  grid-column: 1 / -1;
+  margin: 22px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--cloud-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .zone,
+  .flip .us {
+    transition: none;
   }
 }
 
-/* Same four machines, either controller ----------------------------------- */
-.shared .section-heading em {
-  font-style: normal;
-}
-.shared-diagram {
-  margin-top: 8px;
-}
-.controllers {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 45px;
-}
-.node {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 72px;
-  padding: 14px 18px;
-  border: 1px solid var(--ink);
-  border-radius: 6px;
-  background: var(--surface);
-}
-.node-you {
-  grid-column: 1 / 3;
-}
-.node-us {
-  grid-column: 3 / 5;
-  border-color: var(--blue);
-  background: var(--tint);
-}
-.node b {
-  display: block;
-  font: 600 17px/1.25 var(--sans);
-}
-.node span:not(.who) {
-  display: block;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--muted);
-}
-.bus {
-  display: block;
-  width: 100%;
-  height: 56px;
-}
-.bus path {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-.bus .bus-us {
-  stroke: var(--blue);
-}
 .machines {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -470,12 +423,6 @@
   height: 11px;
   border-radius: 50%;
   background: var(--cloud-busy);
-}
-.shared-caption {
-  margin: 26px 0 0;
-  text-align: center;
-  font-size: 14px;
-  color: var(--muted);
 }
 .closing-cloud {
   margin-top: 22px;
@@ -747,13 +694,41 @@
   padding-top: 3px;
 }
 
-@media (max-width: 1000px) {
-  /* Less gutter, so the installer command keeps its one line in the narrower door. */
-  .fork-grid {
-    --edge: 40px;
-  }
-}
 @media (max-width: 1100px) {
+  /* Too narrow for the ledger between the docks: it moves under the machines,
+     so no wire has to cross it. */
+  .fork-stage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .fork-stage .zone {
+    grid-row: 1;
+  }
+  .fork-stage .machines {
+    grid-row: 2;
+  }
+  .fork-floor {
+    grid-row: 3;
+  }
+  .ledger {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    margin-top: 40px;
+  }
+  .ledger ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+  }
+  /* A machine's state goes under its name rather than squeezing it onto two lines. */
+  .fork-stage .machines li {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .fork-stage .machines .state {
+    flex-basis: 100%;
+    margin-left: 36px;
+  }
   .cloud-hero {
     grid-template-columns: minmax(0, 1fr);
     gap: 72px;
@@ -763,79 +738,44 @@
   }
 }
 @media (max-width: 900px) {
-  .fork-grid {
-    display: block;
+  .fork {
+    padding-top: 36px;
   }
-  .fork-title {
-    display: block;
-    padding: 36px 24px 8px;
-    text-align: center;
-    font-size: clamp(38px, 10vw, 56px);
+  .fork-stage {
+    --band: 24px;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
   }
-  .fork-title .t-l,
-  .fork-title .t-r {
-    display: block;
-    justify-self: auto;
-    padding: 0;
+  .fork-stage .zone,
+  .fork-stage .machines,
+  .fork-floor,
+  .ledger {
+    grid-row: auto;
+    grid-column: 1;
   }
-  .fork-jump {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 12px 18px;
-    margin: 0;
-    padding: 0 24px 28px;
-    font-size: 14px;
-    color: var(--muted);
+  /* Self, Cloud, then the machines and the ledger, whatever the source order. */
+  .fork-stage .machines {
+    order: 1;
   }
-  .fork-jump .icon {
-    width: 18px;
-    height: 18px;
-  }
-  .door {
-    display: block;
-  }
-  .door-head,
-  .door-cloud .door-head {
-    padding: 28px 24px 18px;
-  }
-  .chores {
-    display: block;
-  }
-  .door-self .chores li,
-  .door-cloud .chores li {
-    flex-direction: row;
-    padding-inline: 24px;
-    text-align: left;
-  }
-  .door-self .chores-cap,
-  .door-cloud .chores-cap {
-    padding: 18px 24px 12px;
-    text-align: left;
-  }
-  .fork-axis,
   .fork-floor {
+    order: 2;
+  }
+  .ledger {
+    order: 3;
+    margin-top: 24px;
+  }
+  .zone {
+    padding: 24px 20px 20px;
+  }
+  .wires {
     display: none;
   }
-  /* The pill's gutter goes with the pill. */
-  .chores li.own {
-    padding-block: 16px;
+  .ledger ul {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .controllers,
   .machines {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
-  }
-  .node-you,
-  .node-us {
-    grid-column: auto;
-  }
-  .bus {
-    display: none;
-  }
-  .controllers {
-    margin-bottom: 16px;
   }
   .docs-cloud-note {
     flex-direction: column;
@@ -846,7 +786,6 @@
   }
 }
 @media (max-width: 640px) {
-  .controllers,
   .machines {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -875,11 +814,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fork-grid .button,
+  .fork .button,
   .cloud-copy .button {
     transition: none;
   }
-  .fork-grid .button:hover,
+  .fork .button:hover,
   .cloud-copy .button:hover {
     transform: none;
   }
