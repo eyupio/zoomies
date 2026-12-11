@@ -301,6 +301,7 @@
         <a href={plan.settings_url} target="_blank" rel="noopener noreferrer">
           Review the App's permissions on GitHub
           <ExternalLink size={12} aria-hidden="true" />
+          <span class="sr-only">(opens in a new tab)</span>
         </a>
       </p>
     {/if}
