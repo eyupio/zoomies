@@ -538,8 +538,8 @@ make build        # builds the UI and embeds it
 ./zoomies version
 ```
 
-Go 1.27.5 or later, and Node 22 or later. `go.mod` sets the floor a
-contributor needs; CI builds and releases with Go 1.27.5. Node is a build-time
+Go 1.27.4 or later, and Node 22 or later. `go.mod` sets the floor a
+contributor needs; CI builds and releases with Go 1.27.4. Node is a build-time
 dependency only; the binary is self-contained. `--single-branch` keeps the
 generated `zoomies-ai-context` branch out of the clone: it is large and a
 contributor does not need it.
