@@ -115,6 +115,7 @@ export interface PoolDraft {
    */
   provision_timeout: string;
   drain_timeout: string;
+  drain_grace: string;
   max_runner_lifetime: string;
   scale_up_delay: string;
   docker_wait: string;
@@ -206,6 +207,7 @@ export function emptyDraft(): PoolDraft {
     disk_gb: '',
     provision_timeout: '',
     drain_timeout: '',
+    drain_grace: '',
     max_runner_lifetime: '',
     scale_up_delay: '',
     docker_wait: '',
@@ -287,6 +289,7 @@ export function draftFromPool(pool: Pool): PoolDraft {
     disk_gb: fromNumber(resources.disk_gb),
     provision_timeout: pool.runner_settings?.provision_timeout ?? '',
     drain_timeout: pool.runner_settings?.drain_timeout ?? '',
+    drain_grace: pool.runner_settings?.drain_grace ?? '',
     max_runner_lifetime: pool.runner_settings?.max_runner_lifetime ?? '',
     scale_up_delay: pool.runner_settings?.scale_up_delay ?? '',
     docker_wait: pool.runner_settings?.docker_wait ?? '',
@@ -347,6 +350,7 @@ export function poolIsTuned(draft: PoolDraft): boolean {
     draft.pids_limit.trim() !== '' ||
     draft.provision_timeout.trim() !== '' ||
     draft.drain_timeout.trim() !== '' ||
+    draft.drain_grace.trim() !== '' ||
     draft.max_runner_lifetime.trim() !== '' ||
     draft.scale_up_delay.trim() !== '' ||
     draft.docker_wait.trim() !== ''
@@ -540,6 +544,7 @@ export function toPoolBody(draft: PoolDraft, options: { complete?: boolean } = {
   body.runner_settings = {
     provision_timeout: nullableDuration(draft.provision_timeout),
     drain_timeout: nullableDuration(draft.drain_timeout),
+    drain_grace: nullableDuration(draft.drain_grace),
     max_runner_lifetime: nullableDuration(draft.max_runner_lifetime),
     scale_up_delay: nullableDuration(draft.scale_up_delay),
     docker_wait: nullableDuration(draft.docker_wait),

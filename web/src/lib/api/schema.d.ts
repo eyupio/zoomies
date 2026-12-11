@@ -8068,6 +8068,11 @@ export interface components {
              */
             drain_timeout?: components["schemas"]["Duration"] | null;
             /**
+             * @description How long a drained runner of this pool is left to finish the job it is on before it is stopped with it. Overrides `scheduler.drain_grace`. Zero waits for the job however long it takes.
+             * @example 1h
+             */
+            drain_grace?: components["schemas"]["Duration"] | null;
+            /**
              * @description Drains a runner of this pool that has lived this long, the next time it is not busy. Overrides `scheduler.max_runner_lifetime`. It never ends a job.
              * @example 24h
              */
@@ -8802,6 +8807,7 @@ export interface components {
             runner_settings: {
                 provision_timeout?: string | null;
                 drain_timeout?: string | null;
+                drain_grace?: string | null;
                 max_runner_lifetime?: string | null;
                 scale_up_delay?: string | null;
                 docker_wait?: string | null;
@@ -17671,6 +17677,8 @@ export interface operations {
                             provision_timeout: string;
                             /** @example 5m0s */
                             drain_timeout: string;
+                            /** @example 5m0s */
+                            drain_grace: string;
                             /** @example 24h0m0s */
                             max_runner_lifetime: string;
                             /** @example 0s */

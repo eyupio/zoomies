@@ -106,6 +106,7 @@ type poolDocument struct {
 type poolDocumentTimings struct {
 	ProvisionTimeout  *string `json:"provision_timeout"`
 	DrainTimeout      *string `json:"drain_timeout"`
+	DrainGrace        *string `json:"drain_grace"`
 	MaxRunnerLifetime *string `json:"max_runner_lifetime"`
 	ScaleUpDelay      *string `json:"scale_up_delay"`
 	DockerWait        *string `json:"docker_wait"`
@@ -151,6 +152,7 @@ func documentPool(p *store.Pool, installation string) poolDocument {
 		RunnerSettings: poolDocumentTimings{
 			ProvisionTimeout:  durationText(p.RunnerSettings.ProvisionTimeout),
 			DrainTimeout:      durationText(p.RunnerSettings.DrainTimeout),
+			DrainGrace:        durationText(p.RunnerSettings.DrainGrace),
 			MaxRunnerLifetime: durationText(p.RunnerSettings.MaxRunnerLifetime),
 			ScaleUpDelay:      durationText(p.RunnerSettings.ScaleUpDelay),
 			DockerWait:        durationText(p.RunnerSettings.DockerWait),

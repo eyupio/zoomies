@@ -183,6 +183,7 @@ test('every timing override is sent, as a duration or as null', () => {
   assert.deepEqual(body.runner_settings, {
     provision_timeout: '45m',
     drain_timeout: null,
+    drain_grace: null,
     max_runner_lifetime: null,
     scale_up_delay: null,
     docker_wait: null,
@@ -251,7 +252,7 @@ test('a draft made from a pool and sent back says what the pool said', () => {
     idle_timeout: '10m',
     ephemeral: true,
     host_selector: { arch: 'amd64' },
-    runner_settings: { provision_timeout: '45m' },
+    runner_settings: { provision_timeout: '45m', drain_grace: '1h' },
     cache: {
       enabled: true,
       scope: 'pool',
@@ -274,6 +275,7 @@ test('a draft made from a pool and sent back says what the pool said', () => {
   assert.equal(body.priority, 2);
   assert.deepEqual(body.host_selector, { arch: 'amd64' });
   assert.equal(body.runner_settings?.provision_timeout, '45m');
+  assert.equal(body.runner_settings?.drain_grace, '1h');
   assert.equal(body.cache?.enabled, true);
   assert.deepEqual(body.memory_burst, { mode: 'automatic', max_memory_mb: 24576, spill_mb: 2048 });
 });
