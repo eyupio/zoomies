@@ -24,6 +24,11 @@ description: >-
 # and bounds the bodies it reads that way, so govulncheck reports it as
 # reachable and fails every change to Go until the release moves.
 #
+# 1.27.5 carries the fixes for GO-2026-7049, GO-2026-7051 and GO-2026-7052 in
+# net/http and its HTTP/2 server, and GO-2026-7039 in mime/multipart. The
+# controller serves HTTP and reads multipart bodies, so govulncheck reports
+# them as reachable.
+#
 # Where the runner has the pool's shared cache folder, the modules and the build
 # output go there and the action's own cache is switched off. That cache is
 # about 830 MB, and a runner on this fleet restored it from GitHub at about
@@ -59,5 +64,5 @@ runs:
         echo "use=$use" >> "$GITHUB_OUTPUT"
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: "1.27.4"
+        go-version: "1.27.5"
         cache: ${{ steps.pool.outputs.use != 'true' }}
