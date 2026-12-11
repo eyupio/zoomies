@@ -127,3 +127,30 @@ func TestHousekeepingRefusesACompatibilityDaemonBeforeListingImages(t *testing.T
 		t.Fatalf("daemon response = %v, requests = %v", err, f.seen)
 	}
 }
+
+// docker images prints a short ID with no sha256: prefix, which is what an
+// operator copies into --protect. Read as a repository name it protected
+// nothing, and --apply removed the image the operator had asked to keep.
+func TestHousekeepingProtectsAnImageNamedByItsShortOrBareID(t *testing.T) {
+	now := time.Now()
+	image := func(id int, tag string) ImageSummary {
+		return ImageSummary{
+			ID:          fmt.Sprintf("sha256:%064x", id),
+			Created:     now.Add(-30 * 24 * time.Hour).Unix(),
+			RepoTags:    []string{runnerRepo + ":" + tag},
+			RepoDigests: []string{fmt.Sprintf("%s@sha256:%064x", runnerRepo, id+100)},
+		}
+	}
+	short := image(0, "v1.0.0")
+	short.ID = fmt.Sprintf("sha256:abc123456789%052x", 0)
+	bare := image(0xdef, "v1.1.0")
+	eligible := image(1, "v1.2.0")
+	images := []ImageSummary{short, bare, eligible, image(2, "v1.8.0"), image(3, "v1.9.0")}
+	got := oldReleaseImages(images, ImageHousekeepingOptions{
+		Repository: runnerRepo, Keep: 2, Before: now.Add(-7 * 24 * time.Hour),
+		Protect: []string{strings.TrimPrefix(short.ID, "sha256:")[:12], strings.TrimPrefix(bare.ID, "sha256:")},
+	})
+	if len(got) != 1 || got[0].ID != eligible.ID {
+		t.Fatalf("candidates = %v, want only %s", got, eligible.RepoTags[0])
+	}
+}
