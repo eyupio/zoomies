@@ -28,7 +28,7 @@ the row in `progress.md` is the record of what shipped.
   Its [README](decisions/README.md) is the index.
 * [validation/](validation/): evidence, written by tests and by hand, one file
   per gate or measured baseline. Some of it is a build product: the drill job
-  in `ci.yml` appends to `drills.md`, and `make load` and `make test-e2e` write
+  in `ci.yml` appends to `drills.md`, and `make measure` and `make test-e2e` write
   here, so a file moved out of this folder is quietly recreated.
 * [plans/](plans/): dated implementation plans, one per pull-request series.
 * [source/](source/): the owner's original follow-on roadmap, kept as the input
