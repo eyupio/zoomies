@@ -24,10 +24,12 @@ description: >-
 # and bounds the bodies it reads that way, so govulncheck reports it as
 # reachable and fails every change to Go until the release moves.
 #
-# 1.27.5 carries the fixes for GO-2026-7049, GO-2026-7051 and GO-2026-7052 in
-# net/http and its HTTP/2 server, and GO-2026-7039 in mime/multipart. The
-# controller serves HTTP and reads multipart bodies, so govulncheck reports
-# them as reachable.
+# 1.27.5 carries fixes for GO-2026-7037, GO-2026-7038 and GO-2026-7039
+# (excessive allocations in media-type parsing, unused-JSON-error memory
+# retention, and small-field pinning of Content-Disposition headers), reachable
+# through net/http, encoding/json and mime/multipart from the controller's
+# handlers, the agent's transport and the embedded JSON writers, and for
+# GO-2026-7049, GO-2026-7051 and GO-2026-7052 in net/http and its HTTP/2 server.
 #
 # Where the runner has the pool's shared cache folder, the modules and the build
 # output go there and the action's own cache is switched off. That cache is
