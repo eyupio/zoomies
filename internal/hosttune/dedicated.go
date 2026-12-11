@@ -38,6 +38,18 @@ func unitFamily(u string) []string {
 	}
 	return []string{u}
 }
+
+// restorableUnitState reports whether a unit's enablement is one a reversal
+// can put back. The undo operations only run systemctl enable, disable and
+// unmask, so a unit that was indirect, generated, linked or an alias before
+// the change would come back in a different state, and is left alone.
+func restorableUnitState(enabled string) bool {
+	switch enabled {
+	case "enabled", "disabled", "static", "masked":
+		return true
+	}
+	return false
+}
 func familyGuard(ctx context.Context, e *Engine, u string) string {
 	for _, member := range unitFamily(u) {
 		enabled, active, err := unitState(ctx, e, member)
@@ -47,7 +59,7 @@ func familyGuard(ctx context.Context, e *Engine, u string) string {
 			}
 			continue
 		}
-		if enabled != "enabled" && enabled != "disabled" && enabled != "static" && enabled != "masked" {
+		if !restorableUnitState(enabled) {
 			return "unit state cannot be restored safely: " + member + " " + enabled
 		}
 		if active != "active" && active != "inactive" {
@@ -165,7 +177,7 @@ func unitCheck(u string) Check {
 			r.Status = OK
 			return r
 		}
-		if enabled != "enabled" && enabled != "disabled" && enabled != "static" && enabled != "masked" {
+		if !restorableUnitState(enabled) {
 			r.Status = Skip
 			r.Reason = "unit state cannot be restored safely: " + enabled
 			return r
