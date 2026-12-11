@@ -1,86 +1,675 @@
-/* Offer controller hosting at setup decisions, using the site's own tokens. */
-.cloud-whisper {
-  margin-top: 18px;
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--muted);
+/* Zoomies Cloud on the docs site: the home page's fork between the two ways to
+   run Zoomies, and the /cloud/ page. It uses the
+   site's own tokens; the only colours added are the two status ones, each kept
+   to its one meaning (cyan is a runner executing a job, green is idle). */
+:root {
+  --cloud-busy: #0e9fb8;
+  --cloud-idle: #2f9e63;
 }
-.cloud-whisper strong {
-  color: var(--ink);
-  font-weight: 500;
+/* Derived from --ink, so they are worked out where the scheme sets --ink (the
+   body) as well as on the root. Declared on the root alone they kept the light
+   ink in the dark scheme, and the doors' body copy vanished into the page. */
+:root,
+[data-md-color-scheme] {
+  --cloud-rule: color-mix(in srgb, var(--ink) 16%, transparent);
+  --cloud-soft: color-mix(in srgb, var(--ink) 80%, transparent);
+  --cloud-ours: color-mix(in srgb, var(--ink) 38%, transparent);
 }
-.cloud-whisper .text-link {
-  font-size: 14px;
-  color: var(--blue);
-  gap: 5px;
-  margin-left: 4px;
+[data-md-color-scheme='slate'] {
+  --cloud-busy: #22d3ee;
+  --cloud-idle: #5fd68c;
 }
-.cloud-whisper .icon,
-.controller-choice .text-link .icon,
-.docs-cloud-note .icon {
-  width: 15px;
-  height: 15px;
+
+/* The fork -------------------------------------------------------------- */
+/* The hero is the choice itself: one controller, two places it can live, and
+   the four machines that dial out to it from below whichever is picked. The
+   page reads fine with no script (the controller drawn in the Cloud dock); with
+   it, the controller can be carried across and the ledger hands its chores over. */
+.fork {
+  margin-bottom: 72px;
+  padding-top: 32px;
 }
-.controller-choice {
-  padding-block: 65px 75px;
-  border-top: 1px solid var(--line);
+.fork-title {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(40px, 5vw, 68px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
-.choice-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 40px;
+.fork-lede {
+  max-width: 60ch;
+  margin: 14px auto 0;
+  text-align: center;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--cloud-soft);
 }
-.choice-heading h2 {
-  font-size: var(--h-display);
-}
-.choice-heading > p {
-  max-width: 440px;
-  font-size: 16px;
-  line-height: 1.8;
-}
-.choice-columns {
+.fork-stage {
+  --dock-h: 68px;
+  --band: 80px;
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 64px;
-  margin-top: 38px;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 290px) minmax(0, 1fr);
+  column-gap: 40px;
+  margin-top: 32px;
 }
-.choice-columns article {
-  border-top: 1px solid var(--line);
-  padding-top: 25px;
+.zone {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 28px 24px;
+  border: 1px solid var(--cloud-rule);
+  border-radius: 8px;
+  background: var(--paper);
+  transition: border-color 0.3s ease-out;
 }
-.choice-label {
+.zone-cloud {
+  background: var(--tint);
+}
+/* The side holding the controller is the one drawn in ink. */
+.fork-stage[data-side='self'] .zone-self,
+.fork-stage[data-side='cloud'] .zone-cloud {
+  border-color: var(--ink);
+}
+.zone-name {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--muted);
-  font-size: 13px;
+  margin: 0 0 18px;
+  font: 600 14px/1 var(--sans);
+  color: var(--ink);
 }
-.choice-label small {
-  margin-left: auto;
+.zone-name .who {
+  width: 30px;
+  height: 24px;
   font-size: 11px;
+}
+.zone h2 {
+  margin: 0 0 12px;
+  font-size: clamp(26px, 2.5vw, 36px);
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.zone > p:not([class]) {
+  margin: 0 0 22px;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--cloud-soft);
+}
+.zone > p strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.zone .nb {
+  white-space: nowrap;
+}
+.zone-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 26px;
+  margin-bottom: 14px;
+}
+.zone-actions .button {
+  white-space: nowrap;
+}
+/* One filled button, and it is on the side the controller is on. */
+.fork .button.ghost,
+.cloud-copy .button.ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.fork .button.ghost:hover,
+.cloud-copy .button.ghost:hover {
+  border-color: var(--ink);
+  background: transparent;
+}
+.door-cmd,
+.door-note {
+  margin: 0 0 24px;
+}
+.door-cmd {
+  container-type: inline-size;
+}
+.door-cmd code {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 13px 14px;
   border: 1px solid var(--line);
-  padding: 1px 8px;
-  border-radius: 3px;
+  border-radius: 5px;
+  background: var(--surface);
+  /* 45 characters at 0.6em, plus the padding: the type scales down until the
+     whole command is on one line, because a wrapped pipe reads as two commands. */
+  font: 400 clamp(9px, calc((100cqi - 32px) / 27.5), 13px) / 1 var(--mono);
+  white-space: nowrap;
 }
-.choice-columns h3 {
-  margin-block: 20px 15px;
-  font-size: 29px;
+.door-note {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--cloud-soft);
 }
-.choice-columns p {
-  max-width: 440px;
-  font-size: 15px;
-  line-height: 1.9;
+.door-note a {
+  color: var(--blue);
+  font-weight: 500;
 }
-.choice-columns .text-link {
-  margin-top: 22px;
+
+/* The docks and the controller. */
+.dock {
+  display: grid;
+  place-items: center;
+  height: var(--dock-h);
+  margin-top: auto;
+  border: 1px dashed var(--cloud-ours);
+  border-radius: 8px;
+  font: 500 13px/1 var(--sans);
+  color: var(--cloud-soft);
+}
+.dock > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.fork-stage.live .dock:not(.held) > span {
+  visibility: visible;
+}
+.fork-stage:not(.live) .dock[data-dock='self'] {
+  display: none;
+}
+.fork-stage.live .dock {
+  cursor: pointer;
+}
+.ctrl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 0 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.ctrl img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+.ctrl b {
+  display: block;
+  font: 600 16px/1.25 var(--sans);
+}
+.ctrl-where {
+  font-size: 13px;
   color: var(--blue);
 }
-.choice-columns article > small {
+.fork-stage[data-side='self'] .ctrl-where {
+  color: var(--cloud-soft);
+}
+.ctrl:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+/* Lifted out of its dock by the script, so it can travel between them. */
+.fork-stage.live .ctrl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  height: var(--dock-h);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  will-change: transform;
+}
+.fork-stage.dragging .ctrl {
+  cursor: grabbing;
+  box-shadow: 0 16px 40px -8px rgb(8 12 20 / 0.16);
+}
+.fork-stage.dragging,
+.fork-stage.dragging * {
+  user-select: none;
+}
+
+/* The ledger: who looks after what. Three chips change hands with the
+   controller; the machines row never does. */
+.ledger {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+}
+.ledger-cap {
+  margin: 0 0 10px;
+  font: 600 13px/1.4 var(--sans);
+  color: var(--ink);
+}
+.ledger ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ledger li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 12px;
+  border-top: 1px solid var(--cloud-rule);
+}
+.ledger li.own {
+  border-top: 1.5px solid var(--ink);
+}
+.ledger .who {
+  width: 36px;
+  height: 28px;
+  font-size: 12px;
+}
+.chore-t {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cloud-soft);
+}
+.chore-t b {
   display: block;
+  margin-bottom: 2px;
+  font: 600 14.5px/1.3 var(--sans);
+  color: var(--ink);
+}
+.fork-stage[data-side='self'] .s-cloud,
+.fork-stage[data-side='cloud'] .s-self {
+  display: none;
+}
+.flip {
+  display: grid;
+  flex: none;
+}
+.flip .who {
+  grid-area: 1 / 1;
+}
+.flip .us {
+  clip-path: inset(0);
+  transition: clip-path 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 90ms + 120ms);
+}
+.fork-stage[data-side='self'] .flip .us {
+  clip-path: inset(0 0 0 100%);
+}
+.who {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 4px;
+  font: 600 13px/1 var(--sans);
+}
+.who.you {
+  background: var(--ink);
+  color: var(--paper);
+}
+.who.us {
+  background: var(--button-fill);
+  color: #fff;
+}
+
+/* The wires: drawn by the script from each machine up to the controller. */
+.wires {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.fork-stage:not(.live) .wires {
+  display: none;
+}
+.wires path {
+  fill: none;
+  stroke: var(--cloud-ours);
+  stroke-width: 1.5;
+}
+.wires circle {
+  fill: var(--ink);
+}
+.fork-stage .machines {
+  position: relative;
+  z-index: 2;
+  grid-column: 1 / -1;
+  margin-top: var(--band);
+}
+/* In the hero the machines are one line each, so they share the first screen
+   with the docks they are wired to. */
+.fork-stage .machines li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.fork-stage .machines b {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.fork-stage .machines .state {
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fork-floor {
+  grid-column: 1 / -1;
+  margin: 22px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--cloud-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .zone,
+  .flip .us {
+    transition: none;
+  }
+}
+
+.machines {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 45px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.machines li {
+  padding: 16px 18px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.machines .g {
+  width: 24px;
+  height: 24px;
+  color: var(--ink);
+}
+.machines b {
+  display: block;
+  margin-top: 8px;
+  font: 600 17px/1.3 var(--sans);
+}
+.state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding-block: 11px;
+  border-top: 1px solid var(--cloud-rule);
+  font: 500 13px/1 var(--sans);
+}
+.state i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--cloud-idle);
+}
+.state i.busy {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--cloud-busy);
+}
+.closing-cloud {
+  margin-top: 22px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.closing-cloud a {
+  color: var(--blue);
+  font-weight: 500;
+}
+
+/* The /cloud/ page ------------------------------------------------------- */
+.cloud-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 560fr) minmax(0, 648fr);
+  gap: 48px;
+  align-items: start;
+  padding-block: 40px 72px;
+}
+.cloud-copy h1 {
+  margin: 22px 0 0;
+  font-size: clamp(44px, 4.6vw, 64px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.cloud-intro {
+  max-width: 500px;
+  margin: 22px 0 0;
+  font-size: 17px;
+  line-height: 1.65;
+}
+.cloud-intro-2 {
   margin-top: 12px;
   color: var(--muted);
+}
+.cloud-copy .hero-actions {
+  margin-top: 28px;
+}
+.cloud-trial {
+  margin: 16px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.cloud-price {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  max-width: 540px;
+  margin: 22px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.cloud-price b {
+  font: 600 30px var(--display);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.cloud-alt {
+  margin: 18px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.cloud-alt a {
+  color: var(--blue);
+  font-weight: 500;
+}
+.cloud-diagram {
+  margin: 0;
+}
+.boundary {
+  position: relative;
+  padding: 34px 22px 22px;
+  border: 1.5px dashed var(--cloud-ours);
+  border-radius: 12px;
+}
+.boundary-tab {
+  position: absolute;
+  top: -12px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--paper);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.boundary-tab .sq {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.boundary-tab .sq.us {
+  background: var(--button-fill);
+}
+.console {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
+}
+.console-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--subtle);
   font-size: 12px;
+  color: var(--muted);
+}
+.console-top span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.console-top .ok {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cloud-idle);
+}
+.console img {
+  width: 100%;
+  height: auto;
+  vertical-align: top;
+}
+.boundary-machines {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 62px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.boundary-machines .you-tab {
+  top: auto;
+  bottom: -38px;
+  left: 0;
+  padding: 0;
+  background: transparent;
+}
+.boundary-machines li:not(.boundary-tab) {
+  position: relative;
+  padding: 14px 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.boundary-machines .g {
+  width: 24px;
+  height: 24px;
+  color: var(--ink);
+}
+.boundary-machines b {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.boundary-machines .state {
+  margin-top: 8px;
+  padding-block: 9px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.boundary-machines .state i {
+  width: 8px;
+  height: 8px;
+}
+.boundary-machines .state i.busy {
+  width: 9px;
+  height: 9px;
+}
+.boundary-machines .up {
+  position: absolute;
+  top: -52px;
+  left: 50%;
+  width: 14px;
+  height: 52px;
+  transform: translateX(-50%);
+  color: var(--cloud-ours);
+}
+.boundary-machines .up::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 0;
+  left: 6px;
+  border-left: 1.5px dashed currentColor;
+}
+.boundary-machines .up svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 12px;
+  color: var(--ink);
+}
+.boundary-machines .lbl {
+  position: absolute;
+  top: -34px;
+  left: calc(50% + 14px);
+  padding: 0 4px;
+  background: var(--paper);
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cloud-diagram figcaption {
+  margin-top: 52px;
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.cloud-main {
+  padding-bottom: 80px;
+}
+/* The rest of the page is a decision page, so its prose sits at a reading
+   measure while the comparison table keeps the full column. The zero in the
+   site's text face is wide, so a ch measure overstates the line: 72ch rendered
+   at about 92 characters here. */
+.cloud-body > p,
+.cloud-body > ul,
+.cloud-body > ol {
+  max-width: 560px;
+  margin-block: 0 1.1em;
+}
+.cloud-body > p,
+.cloud-body > ul > li {
+  text-wrap: pretty;
+}
+
+/* A note about Cloud on pages that are about something else. */
+.docs-cloud-note .icon {
+  width: 15px;
+  height: 15px;
 }
 .docs-cloud-note {
   border-bottom: 1px solid var(--line);
@@ -104,27 +693,89 @@
   color: var(--blue);
   padding-top: 3px;
 }
-/* The Cloud page is a decision page, so its prose sits at a reading measure
-   while the comparison table keeps the full column. The zero in the site's
-   text face is wide, so a ch measure overstates the line: 72ch rendered at
-   about 92 characters here. */
-.md-typeset.z-cloud-page > p,
-.md-typeset.z-cloud-page > ul,
-.md-typeset.z-cloud-page > ol {
-  max-width: 560px;
-}
-.md-typeset.z-cloud-page > p,
-.md-typeset.z-cloud-page > ul > li {
-  text-wrap: pretty;
+
+@media (max-width: 1100px) {
+  /* Too narrow for the ledger between the docks: it moves under the machines,
+     so no wire has to cross it. */
+  .fork-stage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .fork-stage .zone {
+    grid-row: 1;
+  }
+  .fork-stage .machines {
+    grid-row: 2;
+  }
+  .fork-floor {
+    grid-row: 3;
+  }
+  .ledger {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    margin-top: 40px;
+  }
+  .ledger ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 32px;
+  }
+  /* A machine's state goes under its name rather than squeezing it onto two lines. */
+  .fork-stage .machines li {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .fork-stage .machines .state {
+    flex-basis: 100%;
+    margin-left: 36px;
+  }
+  .cloud-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 72px;
+  }
+  .cloud-diagram {
+    max-width: 680px;
+  }
 }
 @media (max-width: 900px) {
-  .choice-heading {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 22px;
+  .fork {
+    padding-top: 36px;
   }
-  .choice-columns {
-    gap: 32px;
+  .fork-stage {
+    --band: 24px;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+  }
+  .fork-stage .zone,
+  .fork-stage .machines,
+  .fork-floor,
+  .ledger {
+    grid-row: auto;
+    grid-column: 1;
+  }
+  /* Self, Cloud, then the machines and the ledger, whatever the source order. */
+  .fork-stage .machines {
+    order: 1;
+  }
+  .fork-floor {
+    order: 2;
+  }
+  .ledger {
+    order: 3;
+    margin-top: 24px;
+  }
+  .zone {
+    padding: 24px 20px 20px;
+  }
+  .wires {
+    display: none;
+  }
+  .ledger ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .machines {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
   .docs-cloud-note {
     flex-direction: column;
@@ -135,30 +786,40 @@
   }
 }
 @media (max-width: 640px) {
-  .cloud-whisper,
-  .cloud-whisper .text-link {
-    font-size: 13px;
+  .machines {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .cloud-whisper .text-link {
-    margin-left: 0;
+  .boundary-machines {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 64px;
+    margin-top: 72px;
   }
-  .choice-heading > p {
-    font-size: 14px;
+  .boundary-machines .you-tab {
+    grid-column: 1 / -1;
+    position: static;
+    margin-top: -30px;
   }
-  .choice-columns {
-    grid-template-columns: 1fr;
-    gap: 30px;
+  .cloud-diagram figcaption {
+    margin-top: 20px;
   }
-  .choice-columns h3 {
-    font-size: 26px;
-  }
-  .controller-choice {
-    padding-block: 40px;
+  .cloud-price {
+    flex-direction: column;
+    gap: 4px;
   }
   .docs-cloud-note > p {
     font-size: 13px;
   }
   .docs-cloud-note > a {
     font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fork .button,
+  .cloud-copy .button {
+    transition: none;
+  }
+  .fork .button:hover,
+  .cloud-copy .button:hover {
+    transform: none;
   }
 }

@@ -263,6 +263,7 @@ var problemAudience = map[string]Audience{
 	"host.work_concentrated":                        AudienceFleet,
 	"pool.tmpfs_unsupported":                        AudienceFleet,
 	"pool.daemon_share_unsupported":                 AudienceFleet,
+	"pool.pair_size_unsupported":                    AudienceFleet,
 	"provider.bootstrap_failed":                     AudienceFleet,
 	"provider.contract_unsupported":                 AudienceFleet,
 	"provider.credentials_refused":                  AudienceFleet,

@@ -3,6 +3,7 @@ package scheduler
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -177,7 +178,19 @@ func RunnerCharge(p *store.Pool, h *store.Host, r *store.Runner) Reservation {
 // is never charged less than its row says it was created with. A row with no
 // figure (the process backend, limits off, a row from before they were kept) has
 // nothing to say and is charged the standard, as it always was.
+//
+// The pool is read as the runner was sized (store.Pool.AsCreated): a runner made
+// while the pool's typed size was the pair's holds it once whatever the pool says
+// now, and one made before holds it twice.
 func RunnerGuarantee(p *store.Pool, h *store.Host, r *store.Runner) Reservation {
+	p = p.AsCreated(r)
+	if r != nil && r.PairSized && h != nil && !h.Supports(featurePairSize) {
+		// How the runner was made wins over what its host's agent says now
+		// (sizedOn charges new pairs in full on such a host).
+		hc := *h
+		hc.Features = append(slices.Clone(h.Features), featurePairSize)
+		h = &hc
+	}
 	res := Reserve(p, h)
 	if r == nil {
 		return res

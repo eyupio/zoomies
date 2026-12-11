@@ -199,6 +199,10 @@ func (c *Controller) sweepTasks(ctx context.Context, now time.Time) {
 		c.log.Error("gave up redelivering tasks to a host",
 			"host", hostID, "tasks", len(dropped))
 		for _, task := range dropped {
+			if task.Kind == agent.TaskImageHousekeeping {
+				c.finishImageHousekeeping(ctx, hostID, task.ID, false, 0)
+				continue
+			}
 			if task.Kind == agent.TaskCheckHost {
 				c.expireHostCheck(ctx, hostID, task.ID)
 				continue

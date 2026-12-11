@@ -1,37 +1,42 @@
-{% from "partials/icons-zoomies.html" import icon %}
-<section class="hero wrap">
-<div class="hero-copy">
-<div class="eyebrow">Self-hosted GitHub Actions runners</div>
-<h1 id="github-actions-runners-on-machines-you-own">Big jobs.<br> <em>Happy runners.</em>
-</h1>
-<p class="hero-intro">Your hardware. A fresh runner for every job.<br> A fleet that knows when to get moving.</p>
-<div class="hero-actions">
-<a class="button" href="{{ 'quickstart/' | url }}">Run your first job <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M4 12h16m-6-6 6 6-6 6"/>
-</svg>
-</a>
-<a class="text-link" href="https://demo.zoomies.sh/" target="_blank" rel="noopener">Try the live demo <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-<path d="M5 19 19 5M5 5h14v14"/>
-</svg>
-</a>
+{% set price = config.extra.cloud_price %}
+<section class="fork wrap" aria-label="Choose how to run Zoomies">
+<h1 class="fork-title" id="github-actions-runners-on-machines-you-own"><span class="visually-hidden">Self-hosted GitHub Actions runners. </span>Your runners. Your choice.</h1>
+<p class="fork-lede">Put the controller on your side or ours. Your machines stay where they are.</p>
+<div class="fork-stage" data-fork data-side="cloud">
+<article class="zone zone-self" aria-labelledby="zone-self-title">
+<p class="zone-name"><span class="who you">You</span>Your network</p>
+<h2 id="zone-self-title">Keep it all in your hands.</h2>
+<p><strong>Self-hosted.</strong> Free and open source (<span class="nb">AGPL-3.0</span>). You install the controller and look after its upgrades, backups and recovery.</p>
+<div class="zone-actions"><a class="button ghost" href="{{ 'quickstart/' | url }}">Run your first job {{ icon('arrow') }}</a></div>
+<p class="door-cmd"><code>curl -fsSL https://zoomies.sh/install.sh | sh</code></p>
+<div class="dock" data-dock="self"><span>Drop the controller here</span></div>
+</article>
+<div class="ledger" aria-labelledby="ledger-title">
+<p class="ledger-cap" id="ledger-title">Who looks after what</p>
+<ul>
+<li style="--i:0"><span class="flip"><span class="who you">You</span><span class="who us">Us</span></span><span class="chore-t"><b>Upgrade the controller</b><span class="s-self">On your schedule.</span><span class="s-cloud">Backed up first, put back if a check fails.</span></span></li>
+<li style="--i:1"><span class="flip"><span class="who you">You</span><span class="who us">Us</span></span><span class="chore-t"><b>Verify the backups</b><span class="s-self">Yours to check.</span><span class="s-cloud">Encrypted, and checked after every one.</span></span></li>
+<li style="--i:2"><span class="flip"><span class="who you">You</span><span class="who us">Us</span></span><span class="chore-t"><b>Recover a lost controller</b><span class="s-self">Rebuilt from your own backup.</span><span class="s-cloud">From its newest verified backup.</span></span></li>
+<li class="own"><span class="who you">You</span><span class="chore-t"><b>Own the runner machines</b>Either way. They dial out; nothing opens inbound.</span></li>
+</ul>
 </div>
-<p class="cloud-whisper"><strong>Hosted option.</strong> <a class="text-link" href="{{ 'cloud/' | url }}">Zoomies Cloud runs the controller for you {{ icon('arrow') }}</a></p>
-<div class="hero-footnote">
-<span>Single Go binary</span>
-<i>·</i>
-<span>SQLite</span>
-<i>·</i>
-<span>Open source</span>
-</div>
-</div>
-<div class="hero-art">
-<div class="hero-brand">
-<picture>
-<img class="on-light" src="{{ 'brand/logo-black-transparent.svg' | url }}" alt="The Zoomies running cocker spaniel and circular swish" width="320" height="320">
-<img class="on-dark" src="{{ 'brand/logo-white-transparent.svg' | url }}" alt="The Zoomies running cocker spaniel and circular swish" width="320" height="320">
-</picture>
-<p class="brand-caption">Your machines. One happy pack.</p>
-</div>
+<article class="zone zone-cloud" aria-labelledby="zone-cloud-title">
+<p class="zone-name"><span class="who us">Us</span>Zoomies Cloud</p>
+<h2 id="zone-cloud-title">One less thing to look after.</h2>
+<p><strong>Zoomies Cloud.</strong> The same open-source controller, hosted by Zoomies and kept upgraded and backed up, while your jobs run on your own machines.</p>
+<div class="zone-actions"><a class="button" href="https://cloud.zoomies.sh/signup?start=1">Start free trial {{ icon('arrow') }}</a><a class="text-link" href="https://cloud.zoomies.sh/pricing">See Cloud pricing {{ icon('arrow') }}</a></div>
+<p class="door-note">14 days free{% if price %}, then {{ price }} a month per controller{% endif %}. A card is taken; nothing is charged until the trial ends. <a href="{{ 'cloud/' | url }}">How Cloud fits</a>.</p>
+<div class="dock" data-dock="cloud"><span>Drop the controller here</span><button type="button" class="ctrl"><img class="on-light" src="{{ 'brand/paw-swish-black-96.png' | url }}" alt="" width="40" height="40"><img class="on-dark" src="{{ 'brand/paw-swish-white-96.png' | url }}" alt="" width="40" height="40"><span><b>Controller</b><span class="ctrl-where">Hosted by us</span></span></button></div>
+</article>
+<svg class="wires" aria-hidden="true" focusable="false"></svg>
+<ul class="machines" aria-label="Your runner machines (an example)">
+<li><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9.5 4.2 4.2 0 0 1 17.5 18H7Z"/></svg><b>Cloud VPS</b><span class="state"><i class="idle"></i>idle</span></li>
+<li><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></svg><b>Lab VM</b><span class="state"><i class="busy"></i>running a job</span></li>
+<li><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><b>Office server</b><span class="state"><i class="idle"></i>idle</span></li>
+<li><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/></svg><b>Spare laptop</b><span class="state"><i class="idle"></i>idle</span></li>
+</ul>
+<p class="fork-floor">Your machines, your jobs, either way. These four are an example.</p>
+<p class="visually-hidden" aria-live="polite" data-fork-status></p>
 </div>
 </section>
 <section class="hero-product wrap" aria-label="Zoomies product preview">
@@ -258,28 +263,6 @@
 <div class="md-typeset home-reference">{{ page.content }}</div>
 </details>
 </section>
-<section class="controller-choice wrap" id="controller-choice" aria-labelledby="controller-choice-title">
-<div class="choice-heading">
-<div><div class="eyebrow">Make yourself at home</div><h2 id="controller-choice-title">Your runners.<br> <em>Your choice.</em></h2></div>
-<p>Run Zoomies yourself, or let us look after the controller.<br> Your jobs run on your machines either way.</p>
-</div>
-<div class="choice-columns">
-<article>
-<span class="choice-label">Self-hosted</span>
-<h3>Keep it all in your hands.</h3>
-<p>Install the free, open-source controller. You choose where it runs and look after its updates and backups.</p>
-<a class="text-link" href="{{ 'quickstart/' | url }}">Run it yourself {{ icon('arrow') }}</a>
-<small>Free software. Your infrastructure costs.</small>
-</article>
-<article>
-<span class="choice-label">Zoomies Cloud <small>Optional</small></span>
-<h3>One less thing to look after.</h3>
-<p>A hosted controller, kept upgraded and backed up for you. Connect your own runner machines and get on with your builds.</p>
-<a class="text-link" href="{{ 'cloud/' | url }}">See how Cloud fits {{ icon('arrow') }}</a>
-<small>Paid service. Runner compute is yours.</small>
-</article>
-</div>
-</section>
 <section class="closing wrap">
 <div>
 <div class="eyebrow">Ready when you are</div>
@@ -296,6 +279,7 @@
 </svg>
 </a>
 </div>
+<p class="closing-cloud">Would you rather not run the controller? <a href="https://cloud.zoomies.sh/signup?start=1">Start a Zoomies Cloud trial</a>.</p>
 </div>
 <div class="closing-terminal">
 <div class="tiny-label">Quick start</div>

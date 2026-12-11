@@ -199,8 +199,10 @@ type Controller struct {
 	// person and not retried at every observation.
 	conflictPublishFailures map[string]publishFailures
 	// hostChecks is the last request to each host to check itself; see host_check.go.
-	hostChecks hostChecks
-	relay      *logRelay
+	hostChecks              hostChecks
+	hostImageHousekeepingMu sync.Mutex
+	hostImageHousekeeping   map[string]hostImageHousekeeping
+	relay                   *logRelay
 	// toolchains is the latest workflow toolchain scan; see toolchains.go.
 	toolchains toolchainScans
 	// providers is what this build can build, and machines is everything the
@@ -1426,6 +1428,9 @@ func (c *Controller) DeleteHostForgettingMachine(ctx context.Context, id, machin
 	}
 	c.queues.forget(id)
 	c.hostChecks.forget(id)
+	c.hostImageHousekeepingMu.Lock()
+	delete(c.hostImageHousekeeping, id)
+	c.hostImageHousekeepingMu.Unlock()
 	c.forgetHostUpdates(id)
 	c.dropMemoryState(id)
 	// The delete cancelled the host's open update, and a rollout that was

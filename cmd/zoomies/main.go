@@ -135,6 +135,7 @@ func commands() []*command {
 		{"config", groupSetup, "Check a configuration file, or print the effective one", runConfig},
 		{"release", groupSetup, "Mint, sign and verify the release signing key", runRelease},
 		{"tune", groupSetup, "Review, apply or revert explicitly approved host tuning", runTune},
+		{"housekeeping", groupSetup, "Review and remove old Docker release images on this host", runHousekeeping},
 		{"doctor", groupSetup, "Check host OS health and explain recommended changes", runDoctor},
 		{"healthcheck", groupSetup, "Probe a controller's /healthz; the container HEALTHCHECK", runHealthcheck},
 		{"version", groupSetup, "Print the version", runVersion},

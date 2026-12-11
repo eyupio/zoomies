@@ -5,9 +5,9 @@
   distinctions that matter to an operator are stated every time, with the count
   in front of them:
 
-    * draining stops a runner taking new work and gives the job it is on five
-      minutes to finish, after which the runner is stopped and GitHub marks
-      that job failed;
+    * draining stops a runner taking new work and gives the job it is on the
+      drain grace (scheduler.drain_grace, five minutes by default) to finish,
+      after which the runner is stopped and GitHub marks that job failed;
     * deleting with "destroy immediately" does interrupt it, and GitHub will
       mark that job failed.
 
@@ -78,8 +78,8 @@
       lines.push(
         busy > 0
           ? single
-            ? 'The job it is running now has five minutes to finish. If it takes longer, the runner is stopped and GitHub marks that job failed.'
-            : `${busy} of them are running a job now. Each has five minutes to finish; any that takes longer is stopped, and GitHub marks that job failed.`
+            ? 'The job it is running now has the drain grace (five minutes by default) to finish. If it takes longer, the runner is stopped and GitHub marks that job failed.'
+            : `${busy} of them are running a job now. Each has the drain grace (five minutes by default) to finish; any that takes longer is stopped, and GitHub marks that job failed.`
           : single
             ? 'It is not running a job, so it will exit shortly.'
             : 'None of them is running a job, so they will exit shortly.',

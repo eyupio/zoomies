@@ -1806,6 +1806,8 @@ func (b *DockerBackend) applyPullPolicy(ctx context.Context, image string) (bool
 }
 
 func (b *DockerBackend) PrewarmImage(ctx context.Context, image string, policy store.PullPolicy) (string, error) {
+	endCacheUse := b.beginCacheUse()
+	defer endCacheUse()
 	if policy == store.PullPinnedOnly && !isDigestImageReference(image) {
 		return "", fmt.Errorf("backend: pinned-only requires an image digest")
 	}

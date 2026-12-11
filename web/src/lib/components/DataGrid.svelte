@@ -1805,7 +1805,7 @@
     background: var(--z-accent);
   }
   thead th.drop-target {
-    box-shadow: inset var(--z-focus-width) 0 var(--z-focus-colour);
+    box-shadow: inset 0 0 0 var(--z-focus-width) var(--z-focus-colour);
   }
   /*
     Which column is in the air. The native drag protocol drew this for us --

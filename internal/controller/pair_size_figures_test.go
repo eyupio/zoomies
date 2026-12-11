@@ -42,7 +42,7 @@ func TestThePairSizedFiguresOfARunnerCountItsTypedSizeOnce(t *testing.T) {
 					PairSize: tc.pairSize,
 				},
 			}
-			r := &store.Runner{AllocatedCPUs: 3, AllocatedMemoryMB: 4096, AllocationSource: store.AllocationFromPool}
+			r := &store.Runner{AllocatedCPUs: 3, AllocatedMemoryMB: 4096, AllocationSource: store.AllocationFromPool, PairSized: tc.pairSize}
 
 			cpus, memory := grantedSize(p, r)
 			if math.Abs(cpus-tc.grantedCPUs) > 1e-9 || memory != tc.grantedMemory {
@@ -85,7 +85,7 @@ func TestAThrottleReadsAPairSizedRunnerAsTwoHalvesOfItsTypedSize(t *testing.T) {
 			}
 			host := h.measuredHost("box-1", 16, 32768, 3, enforcesEverything)
 			runner := &store.Runner{PoolID: pool.ID, HostID: host.ID, Name: "r1", State: store.RunnerBusy,
-				AllocatedCPUs: 4, AllocatedMemoryMB: 8192, AllocationSource: store.AllocationFromPool}
+				AllocatedCPUs: 4, AllocatedMemoryMB: 8192, AllocationSource: store.AllocationFromPool, PairSized: tc.pairSize}
 			if err := h.st.CreateRunner(h.ctx, runner); err != nil {
 				t.Fatal(err)
 			}

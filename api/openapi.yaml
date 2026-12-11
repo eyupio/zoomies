@@ -3200,7 +3200,7 @@ paths:
       operationId: deleteRunner
       tags: [runners]
       summary: Delete a runner
-      description: Without `force` this drains first, which still ends a running job after five minutes, so an unforced delete of a busy runner needs `confirm=true`. The registration is removed from GitHub either way.
+      description: Without `force` this drains first, which still ends a running job once `scheduler.drain_grace` (five minutes by default) has passed, so an unforced delete of a busy runner needs `confirm=true`. The registration is removed from GitHub either way.
       x-zoomies-role: operator
       parameters:
         - name: force
@@ -3229,13 +3229,12 @@ paths:
       tags: [runners]
       summary: Drain a runner
       description: >-
-        Stop taking new jobs, finish the current one, then exit. A busy reusable
-        runner is taken off GitHub's assignment, so it is given no other job
-        that asks for one of its pool's own labels, and is stopped as soon as its job ends, or with the job once
-        `scheduler.drain_grace` (five minutes by default) has passed. Any other
-        runner's job is given five minutes to finish and the runner is then
-        stopped, so draining a runner that is busy can end its job, and GitHub
-        marks it failed. That is refused
+        Stop taking new jobs, finish the current one, then exit. A busy runner
+        is taken off GitHub's assignment, so it is given no other job that asks
+        for one of its pool's own labels, and is stopped as soon as its job
+        ends, or with the job once `scheduler.drain_grace` (five minutes by
+        default) has passed, so draining a runner that is busy can end its
+        job, and GitHub marks it failed. That is refused
         with 409 unless `confirm=true` says the caller accepts it; a runner that
         is not busy has nothing to lose and drains without it.
       x-zoomies-role: operator
@@ -4570,6 +4569,29 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/RateLimited" }
+
+  /hosts/{id}/image-housekeeping:
+    parameters: [{ $ref: "#/components/parameters/PathID" }]
+    post:
+      operationId: requestHostImageHousekeeping
+      tags: [hosts]
+      summary: Run Docker image housekeeping on a host
+      description: >-
+        Queues a local pass over old stock Zoomies runner images. The agent requests
+        the current pool image pins before it acts. The host view reports the
+        result in `image_housekeeping` and publishes it in `host.updated`.
+        Repeated requests while a pass is queued reuse that pass.
+        Scope `hosts:housekeeping`. Audited as `host.image_housekeeping_requested`.
+      x-zoomies-role: admin
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Host" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /hosts/{id}/update:
     parameters: [{ $ref: "#/components/parameters/PathID" }]
@@ -16177,6 +16199,14 @@ components:
         retired: { type: boolean }
         recovery_state: { type: string, enum: [awaiting_recovery, verified, retired] }
         health_check: { $ref: "#/components/schemas/HostHealthCheck" }
+        image_housekeeping:
+          type: object
+          description: The last requested image housekeeping pass in this controller session.
+          required: [state, requested_at, images_removed]
+          properties:
+            state: { type: string, enum: [queued, done, failed] }
+            requested_at: { type: string, format: date-time }
+            images_removed: { type: integer, minimum: 0 }
         doctor: { $ref: "#/components/schemas/HostDoctorView" }
         usage: { $ref: "#/components/schemas/HostUsage" }
         usage_fresh: { type: boolean, description: Usage is less than 90 seconds old. Unknown or stale readings retain reservation-based placement. }
@@ -18564,6 +18594,7 @@ components:
     AgentHeartbeatRequest:
       type: object
       properties:
+        request_image_protection: { type: boolean, description: Request current pool image protection before a housekeeping pass. }
         doctor: { $ref: "#/components/schemas/HostDoctor" }
         usage: { $ref: "#/components/schemas/HostUsage" }
         protocol_version: { type: integer }
@@ -18601,6 +18632,10 @@ components:
     AgentHeartbeatResponse:
       type: object
       properties:
+        image_protection:
+          type: array
+          items: { type: string }
+          description: Complete pool image protection for a requested housekeeping pass. Absence prevents the pass.
         mutations_paused: { type: boolean, description: Preserve workloads and quotas while controller authority is paused. }
         ok: { type: boolean }
         cordoned: { type: boolean, description: Mirrors the host's cordon flag so the agent stops asking for work at once. }
@@ -18745,7 +18780,7 @@ components:
         `update_agent` is queued only for a host whose agent advertises the `self-update` feature,
         and `fill_action_cache` only for one that advertises `action-cache-fill`;
         an older agent would report either failed as an unknown kind.
-      enum: [create_runner, stop_runner, remove_runner, stream_logs, cancel_logs, prewarm_image, fill_tool_cache, fill_action_cache, update_agent]
+      enum: [create_runner, stop_runner, remove_runner, stream_logs, cancel_logs, prewarm_image, fill_tool_cache, fill_action_cache, check_host, update_agent, image_housekeeping]
     AgentTask:
       type: object
       description: One unit of work for an agent. Tasks are idempotent; the controller may redeliver one after a restart.
@@ -18832,6 +18867,7 @@ components:
       type: object
       required: [task_id, ok, completed_at]
       properties:
+        images_removed: { type: integer, minimum: 0, description: Images removed by an image_housekeeping task. }
         task_id: { type: string }
         kind: { $ref: "#/components/schemas/AgentTaskKind" }
         runner_id: { type: string }

@@ -379,7 +379,7 @@ var registry = buildRegistry([]Setting{
 	{
 		Key: "github.poll_interval", Label: "Poll interval", Env: "ZOOMIES_POLL_INTERVAL", Kind: KindDuration, Scope: ScopeInstance, Live: true,
 		Floor:   time.Second,
-		Summary: "How often the fallback poller looks for queued jobs.",
+		Summary: "How often the fallback poller looks for queued jobs and checks unfinished ones against GitHub. Each check makes up to 25 GitHub calls, so a short interval spends the App's rate limit quickly.",
 	},
 	{
 		Key: "github.poll_fallback", Label: "Poll for queued jobs", Env: "ZOOMIES_POLL_FALLBACK", Kind: KindBool, Scope: ScopeInstance,
@@ -488,6 +488,11 @@ var registry = buildRegistry([]Setting{
 		Key: "agent.docker_build_cache_mb", Label: "Docker build cache target", Env: "ZOOMIES_AGENT_DOCKER_BUILD_CACHE_MB", Kind: KindInt, Scope: ScopeInstance,
 		Summary:       "The target size for unused Docker builder cache. 0 leaves a shared or externally managed daemon alone.",
 		RestartReason: "the agent is told its cache target when it starts",
+	},
+	{
+		Key: "agent.docker_image_housekeeping", Label: "Automatic Docker image housekeeping", Env: "ZOOMIES_AGENT_DOCKER_IMAGE_HOUSEKEEPING", Kind: KindBool, Scope: ScopeInstance,
+		Summary:       "Periodically remove eligible old Zoomies runner release images from the local Docker daemon. Off by default.",
+		RestartReason: "the agent reads the housekeeping setting when it starts",
 	},
 	{
 		Key: "agent.registry_mirror.enabled", Label: "Registry mirror", Env: "ZOOMIES_AGENT_REGISTRY_MIRROR_ENABLED", Kind: KindBool, Scope: ScopeInstance,
@@ -646,7 +651,7 @@ var registry = buildRegistry([]Setting{
 	},
 	{
 		Key: "scheduler.drain_grace", Label: "Drain grace", Env: "ZOOMIES_DRAIN_GRACE", Kind: KindDuration, Scope: ScopeInstance, Live: true,
-		Summary: "How long a busy reusable runner that is drained is given to finish its job, taking no other meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes.",
+		Summary: "How long a busy runner that is drained is given to finish its job, taking no other meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes.",
 	},
 	{
 		Key: "scheduler.max_creates_per_tick", Label: "Runners created per pass", Env: "ZOOMIES_MAX_CREATES_PER_TICK", Kind: KindInt, Scope: ScopeInstance, Live: true,

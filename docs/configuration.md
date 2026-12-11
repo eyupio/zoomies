@@ -240,6 +240,7 @@ agent:
   bootstrap_cpu_grace: 2m       # ZOOMIES_AGENT_BOOTSTRAP_CPU_GRACE -- 0 applies pressure throttling immediately; maximum 10m
   finished_retention: 0s        # ZOOMIES_AGENT_FINISHED_RETENTION -- 0 removes a finished workload after its report is acknowledged
   docker_build_cache_mb: 0      # ZOOMIES_AGENT_DOCKER_BUILD_CACHE_MB -- target for unused builder cache; 0 prunes nothing
+  docker_image_housekeeping: false # ZOOMIES_AGENT_DOCKER_IMAGE_HOUSEKEEPING
   registry_mirror:
     enabled: false              # ZOOMIES_AGENT_REGISTRY_MIRROR_ENABLED: keep the public Docker Hub images dind sidecars pull on this host
     max_bytes: 0                # ZOOMIES_AGENT_REGISTRY_MIRROR_MAX_BYTES: 0 is 10 GiB, otherwise at least 1073741824
@@ -272,7 +273,7 @@ scheduler:
   max_runner_lifetime: 6h       # ZOOMIES_MAX_RUNNER_LIFETIME
   provision_timeout: 20m        # ZOOMIES_PROVISION_TIMEOUT -- must outlast a cold image pull and the Docker wait above
   drain_timeout: 15m            # ZOOMIES_DRAIN_TIMEOUT
-  drain_grace: 5m               # ZOOMIES_DRAIN_GRACE: a drained busy reusable runner's job; 0s waits for it
+  drain_grace: 5m               # ZOOMIES_DRAIN_GRACE: a drained busy runner's job; 0s waits for it
   registration_concurrency: 1 # ZOOMIES_REGISTRATION_CONCURRENCY -- per installation; 1–16
   max_creates_per_tick: 10      # ZOOMIES_MAX_CREATES_PER_TICK
   starts_under_pressure: 1      # ZOOMIES_STARTS_UNDER_PRESSURE: runners the scheduler may place at once on a host under CPU pressure, and DinD runners an agent initialises at once; 1–8
@@ -426,6 +427,7 @@ settings page reports rather than refusing the edit.
 | `agent.client_key_file` | `ZOOMIES_AGENT_CLIENT_KEY_FILE` | on the agent's own host | Client private key: The key for that client certificate. It is configured on that agent's own host. |
 | `agent.controller_url` | `ZOOMIES_CONTROLLER_URL` | on the agent's own host | Controller URL: The controller a standalone agent connects to. It is configured on that agent's own host. |
 | `agent.docker_build_cache_mb` | `ZOOMIES_AGENT_DOCKER_BUILD_CACHE_MB` | next restart | Docker build cache target: The target size for unused Docker builder cache. 0 leaves a shared or externally managed daemon alone. |
+| `agent.docker_image_housekeeping` | `ZOOMIES_AGENT_DOCKER_IMAGE_HOUSEKEEPING` | next restart | Automatic Docker image housekeeping: Remove eligible old stock Zoomies runner images from this host. Off by default. |
 | `agent.docker_host` | `ZOOMIES_DOCKER_HOST` | next restart | Docker socket: The Docker or Podman socket. Empty finds one, preferring a rootless socket over the root one. |
 | `agent.extra_ca_file` | `ZOOMIES_AGENT_EXTRA_CA_FILE` | next restart | Extra CA for runners: A PEM bundle on this host that container runners and their Docker sidecars trust as well as the image's own, for a network whose proxy re-signs TLS. |
 | `agent.dind_image` | `ZOOMIES_AGENT_DIND_IMAGE` | next restart | Docker-in-Docker sidecar image: The image a docker-in-docker pool's sidecar runs, for a host that carries its own registry mirrors or certificates. Empty uses docker:27-dind. The image runs privileged and must provide dockerd. |
@@ -637,7 +639,7 @@ migration is the only way back from it.
 | `github.api_base_url` | `ZOOMIES_GITHUB_API_BASE_URL` | at once | GitHub API base URL, https://api.github.com for github.com, your Enterprise Server's /api/v3, or a GHE.com tenant's address. It is the default for a new installation; each existing one keeps the base it was added with. |
 | `github.poll_fallback` | `ZOOMIES_POLL_FALLBACK` | next restart | Poll for queued jobs: List queued jobs on a timer as well as waiting for webhooks. On by default: a controller that silently stops scaling because a webhook was misconfigured is worse than a few extra API calls. |
 | `github.toolchain_scan_interval` | `ZOOMIES_TOOLCHAIN_SCAN_INTERVAL` | at once | Toolchain scan interval: How often every workflow is read for the toolchain versions each pool's jobs install. 0, the default, scans only when asked: a scan reads every workflow file in every repository, from the GitHub quota the scheduler shares. |
-| `github.poll_interval` | `ZOOMIES_POLL_INTERVAL` | at once | Poll interval: How often the fallback poller looks for queued jobs. |
+| `github.poll_interval` | `ZOOMIES_POLL_INTERVAL` | at once | Poll interval: How often the fallback poller looks for queued jobs and checks unfinished ones against GitHub. Each check makes up to 25 GitHub calls, so a short interval spends the App's rate limit quickly. |
 | `github.runner_image` | `ZOOMIES_RUNNER_IMAGE` | at once | Default runner image: The container image a new pool runs when it names neither an image nor an operating system. |
 | `github.runner_version` | `ZOOMIES_RUNNER_VERSION` | at once | Pinned runner release: Pin the actions/runner release. Empty tracks whatever the image carries. |
 | `github.upload_base_url` | `ZOOMIES_GITHUB_UPLOAD_BASE_URL` | at once | GitHub upload base URL: The upload endpoint, when your Enterprise Server puts it somewhere other than beside the API. |
@@ -795,7 +797,7 @@ the validator says so with `limits.loopback`.
 | `scheduler.auto_rerun_limit` | `ZOOMIES_AUTO_RERUN_LIMIT` | at once | Automatic re-runs per workflow run: How many times one run may be re-run automatically (1–5), counted from GitHub's own run attempt. |
 | `scheduler.default_runner_limits` | `ZOOMIES_DEFAULT_RUNNER_LIMITS` | at once | Default runner limits: Give a runner whose pool sets no CPU or memory limit one slot's share of its host as a real limit. Off, a host's worth of them can each take every core. |
 | `scheduler.drain_timeout` | `ZOOMIES_DRAIN_TIMEOUT` | at once | Drain timeout: Fail a runner that has been draining this long with no job left on it. A runner still finishing a job is never touched by it. |
-| `scheduler.drain_grace` | `ZOOMIES_DRAIN_GRACE` | at once | Drain grace: How long a busy reusable runner that is drained is given to finish its job, taking no other that asks for one of its pool's own labels meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes. |
+| `scheduler.drain_grace` | `ZOOMIES_DRAIN_GRACE` | at once | Drain grace: How long a busy runner that is drained is given to finish its job, taking no other that asks for one of its pool's own labels meanwhile, before it is stopped with the job still running. Default `5m`; `0s` waits for the job however long it takes. |
 | `scheduler.cpu_hold_percent` | `ZOOMIES_CPU_HOLD_PERCENT` | at once | CPU hold: start line: The CPU occupancy of a host, with CPU lent to runners taken out, at which the clock towards holding new starts begins, from 1 to 100. Default `95`. New starts are held once it has stayed there for `scheduler.cpu_hold_window`; runners already running are never touched. |
 | `scheduler.cpu_hold_window` | `ZOOMIES_CPU_HOLD_WINDOW` | at once | CPU hold: how long: How long a host's CPU has to stay at or above `scheduler.cpu_hold_percent` before new starts are held. Default `30s`, at most `2m`, the throttle ladder's step, which the hold feeds. |
 | `scheduler.cpu_release_percent` | `ZOOMIES_CPU_RELEASE_PERCENT` | at once | CPU hold: release line: The CPU occupancy below which a held host takes new starts again and a throttled host counts as calm, from 1 to 100 and below `scheduler.cpu_hold_percent`. Default `85`. |
@@ -1775,7 +1777,7 @@ existed.
 
 ### `scheduler.drain_grace`
 
-How long a **busy reusable runner** that is drained is given to finish the job
+How long a **busy runner** that is drained is given to finish the job
 it is on before it is stopped, and the job with it.
 
 Draining such a runner takes its labels off at GitHub, so it is given no other
@@ -1793,9 +1795,9 @@ such jobs until the grace has passed, and is stopped with the one it is on, as
 every drain did before. Give the pool's workflows one of its own labels in
 `runs-on` to keep the guarantee.
 
-An ephemeral runner, and one whose labels cannot be taken off, is stopped the
-way every drain stopped a runner: at once, with five minutes for the runner to
-exit before it is killed.
+A runner whose labels cannot be taken off (GitHub is unreachable or
+rate-limiting, or its registration was never recorded) is stopped at once, and
+the runner answers the stop by cancelling the job it is on.
 
 ### `scheduler.default_runner_limits`
 

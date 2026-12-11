@@ -69,6 +69,10 @@ type PoolHostRoom struct {
 	// DaemonShare is whether this host's agent divides a docker-in-docker slot by the
 	// pool's sidecar shares. It is for the warnings and the advice, not for an editor.
 	DaemonShare bool `json:"-"`
+	// PairSize is whether this host's agent divides a docker-in-docker pool's typed
+	// size between the pair when the pool says it is the pair's. For the warnings,
+	// like DaemonShare.
+	PairSize bool `json:"-"`
 	// TmpfsOff is whether this host's operator turned in-memory folders off, in
 	// its runner profile. A pool that asks for them is not given them here, which
 	// is a decision of the host's owner and not a fault, but is not something the
@@ -239,6 +243,7 @@ func poolHostRoom(h *store.Host, p *store.Pool) PoolHostRoom {
 		ElasticMemory:  h.Supports(agent.FeatureElasticMemory),
 		Tmpfs:          hostSupportsTmpfs(h),
 		DaemonShare:    h.Supports(agent.FeatureDaemonShare),
+		PairSize:       h.Supports(agent.FeaturePairSize),
 		TmpfsOff:       h.RunnerProfile.Tmpfs.Disabled,
 		TmpfsPolicy:    h.RunnerProfile.Tmpfs,
 	}
@@ -315,6 +320,10 @@ func PoolRoomWarnings(p *store.Pool, room PoolRoom) []Problem {
 	}
 
 	if w, ok := heldWithoutDaemonShare(p, placeable); ok {
+		out = append(out, w)
+	}
+
+	if w, ok := heldWithoutPairSize(p, placeable); ok {
 		out = append(out, w)
 	}
 

@@ -96,7 +96,8 @@ const (
 	// host without an agent until somebody reaches it, so it is an administrator's
 	// and not an operator's, and has a scope of its own so a token can be given
 	// cordoning without it.
-	ActionHostsUpdate Action = "hosts.update"
+	ActionHostsUpdate       Action = "hosts.update"
+	ActionHostsHousekeeping Action = "hosts.housekeeping"
 )
 
 // Installation actions. Verifying credentials is an operator action because it
@@ -352,13 +353,14 @@ var actionRoles = map[Action]store.Role{
 	// Operator: it makes a change, as the pool and host updates it stands in for do.
 	ActionProblemsApply: store.RoleOperator,
 
-	ActionHostsRead:   store.RoleViewer,
-	ActionHostsWrite:  store.RoleOperator,
-	ActionHostsCordon: store.RoleOperator,
-	ActionHostsDelete: store.RoleAdmin,
-	ActionHostsAccept: store.RoleOperator,
-	ActionHostsCheck:  store.RoleOperator,
-	ActionHostsUpdate: store.RoleAdmin,
+	ActionHostsRead:         store.RoleViewer,
+	ActionHostsWrite:        store.RoleOperator,
+	ActionHostsCordon:       store.RoleOperator,
+	ActionHostsDelete:       store.RoleAdmin,
+	ActionHostsAccept:       store.RoleOperator,
+	ActionHostsCheck:        store.RoleOperator,
+	ActionHostsUpdate:       store.RoleAdmin,
+	ActionHostsHousekeeping: store.RoleAdmin,
 
 	ActionInstallationsRead:   store.RoleViewer,
 	ActionInstallationsWrite:  store.RoleAdmin,

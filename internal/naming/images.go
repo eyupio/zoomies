@@ -11,6 +11,9 @@ import (
 // the GHCR package page both show the whole catalogue at once.
 const RunnerImageRepo = "ghcr.io/eyupio/zoomies-runner"
 
+// RunnerDockerImageRepo publishes the runner variant with a Docker client.
+const RunnerDockerImageRepo = "ghcr.io/eyupio/zoomies-runner-docker"
+
 // GitWorkerImageRepo is where the bounded Git worker is published. It shares
 // the runner images' channel tags, so a controller asks for the same release or
 // dev tag it runs.

@@ -835,6 +835,8 @@ type Agent struct {
 	// DockerBuildCacheMB is the target for unused Docker builder cache. Zero
 	// disables automatic cache pruning on shared or externally managed daemons.
 	DockerBuildCacheMB int `yaml:"docker_build_cache_mb"`
+	// DockerImageHousekeeping opts this Docker host into release image retention.
+	DockerImageHousekeeping bool `yaml:"docker_image_housekeeping"`
 	// RegistryMirror is the pull-through mirror of Docker Hub's public images
 	// that a host offers the docker-in-docker sidecars it starts.
 	RegistryMirror RegistryMirror `yaml:"registry_mirror"`
@@ -957,7 +959,7 @@ type Scheduler struct {
 	// left on it, so a stop lost to a controller restart stops holding a host
 	// slot for ever. A runner still finishing a job is never touched by it.
 	DrainTimeout time.Duration `yaml:"drain_timeout"`
-	// DrainGrace is how long a busy reusable runner that is drained is left to
+	// DrainGrace is how long a busy runner that is drained is left to
 	// finish its job, taking no other, before it is stopped with the job still
 	// running. Zero waits for the job however long it takes.
 	DrainGrace time.Duration `yaml:"drain_grace"`
@@ -1535,7 +1537,7 @@ var DefaultRunnerDockerImage = stockRunnerDockerRepository + ":" + naming.Runner
 // The two repositories RunnerImageFor translates between.
 const (
 	stockRunnerRepository       = "ghcr.io/eyupio/zoomies-runner"
-	stockRunnerDockerRepository = "ghcr.io/eyupio/zoomies-runner-docker"
+	stockRunnerDockerRepository = naming.RunnerDockerImageRepo
 )
 
 // ResolvePoolRunnerImage keeps automatic images on the build's channel, including

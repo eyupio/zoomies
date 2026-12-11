@@ -27,7 +27,6 @@
   import PageBand from '$lib/bands/PageBand.svelte';
   import BandRepositories from '$lib/bands/BandRepositories.svelte';
   import { kennelLine } from '$lib/bands/lines';
-  import type { BandStat } from '$lib/bands/stats';
   import { getKennelOverview, listKennelChecks } from '$lib/api/client';
   import { events } from '$lib/api/sse';
   import type { KennelCatalogueEntry, KennelOverview } from '$lib/api/types';
@@ -166,33 +165,10 @@
   // rather than at the top of the page that also holds the summary.
   const toRepositories = (filter: KennelListFilter) =>
     `${kennelListHref(filter)}#kennel-repositories`;
-  const bandStats = $derived.by<BandStat[]>(() => {
-    if (!overview || !overview.enabled || overview.repositories === 0) return [];
-    const partly = overview.states.partial + overview.states.pending;
-    return [
-      {
-        label: bestWord,
-        value: formatNumber(overview.states.best_in_show),
-        hint: 'Nothing worse than a note is open.',
-        href:
-          overview.states.best_in_show > 0
-            ? toRepositories({ state: 'best_in_show', everything: true })
-            : undefined,
-      },
-      {
-        label: 'Partly checked',
-        value: formatNumber(partly),
-        hint: 'Something could not be read, or not looked at yet.',
-        href: partly > 0 ? toRepositories({ incomplete: true, everything: true }) : undefined,
-      },
-      {
-        label: 'Repositories',
-        value: formatNumber(overview.repositories),
-        hint: overview.scope === 'served' ? 'This fleet has run jobs for.' : 'The App can see.',
-        href: toRepositories({ everything: true }),
-      },
-    ];
-  });
+  // The band carries the sentence and the repository squares; the complete count
+  // board under the page's own "All counts" heading carries the figures. A strip
+  // here repeated three of those numbers in the same order, which is the same
+  // duplication the AI Context page's buttons were distilled from.
   const bandMore = $derived(
     overview && overview.enabled && overview.states.attention > 0
       ? {
@@ -348,7 +324,6 @@
     <PageBand
       page="kennel"
       line={bandLine}
-      stats={bandStats}
       more={bandMore}
       eyebrow={overview?.enabled && overview.states.attention > 0 ? 'Needs attention' : 'Right now'}
     >

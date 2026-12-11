@@ -220,12 +220,12 @@ func TestVolumeRemoveIsCalledOnlyByTheExternalsSweep(t *testing.T) {
 	}
 }
 
-// The image delete the test above allows has one caller, SweepImages, which
-// reaches it only through supersededImageRepository: an untagged image, of a
+// SweepImages reaches the deletion endpoint only through
+// supersededImageRepository: an untagged image, of a
 // repository the agent prepared a runner from, that no recent create was handed.
-// A second call site would be a new kind of image the agent deletes, which
-// docs/security.md has to say first.
-func TestImageRemoveIsCalledOnlyByTheImageSweep(t *testing.T) {
+// Release housekeeping can also call it through an explicitly applied policy.
+// Any other caller widens that boundary.
+func TestImageRemoveIsCalledOnlyByTheImageSweepAndExplicitHousekeeping(t *testing.T) {
 	root := filepath.Join("..", "..")
 	var sites []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -254,8 +254,8 @@ func TestImageRemoveIsCalledOnlyByTheImageSweep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sites) != 1 || filepath.Base(sites[0]) != "image_sweep.go" {
-		t.Fatalf("ImageRemove is called from %v; its one caller is SweepImages in image_sweep.go (%s)", sites, agentOwnsPromise)
+	if len(sites) != 2 || filepath.Base(sites[0]) != "image_housekeeping.go" || filepath.Base(sites[1]) != "image_sweep.go" {
+		t.Fatalf("ImageRemove is called from %v; expected the release housekeeping policy and the agent sweep (%s)", sites, agentOwnsPromise)
 	}
 	body, err := os.ReadFile(filepath.Join(root, "internal", "backend", "image_sweep.go"))
 	if err != nil {

@@ -192,7 +192,7 @@ func TestMCPOverHTTPCallsTheRoutesWithTheCallersToken(t *testing.T) {
 	}
 
 	r := h.mcpTool(operator, "drain_runner", map[string]any{"runner_id": busy.ID})
-	if !r.IsError || !strings.Contains(resultText(r), "five minutes") {
+	if !r.IsError || !strings.Contains(resultText(r), "scheduler.drain_grace") {
 		t.Errorf("a busy runner's drain must come back as the route's own refusal, got %s", resultText(r))
 	}
 	if after, _ := h.st.GetRunner(h.ctx, busy.ID); after.State != store.RunnerBusy {

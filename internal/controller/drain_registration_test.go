@@ -186,8 +186,13 @@ func TestAPassWithdrawsOnlyAFewRegistrationsAndLeavesTheRestForTheNext(t *testin
 // its registration at GitHub busy too.
 func (h *harness) busyReusableRunner(t *testing.T) (*store.Runner, *store.Host, github.Runner) {
 	t.Helper()
+	return h.busyRunnerOf(t, false)
+}
+
+func (h *harness) busyRunnerOf(t *testing.T, ephemeral bool) (*store.Runner, *store.Host, github.Runner) {
+	t.Helper()
 	_, pool, host := h.fleet()
-	pool.Ephemeral = false
+	pool.Ephemeral = ephemeral
 	if err := h.st.UpdatePool(h.ctx, pool); err != nil {
 		t.Fatal(err)
 	}
@@ -378,5 +383,63 @@ func TestADrainGraceOfZeroWaitsForTheJob(t *testing.T) {
 	h.c.finishDrainsAfterJobs(h.ctx)
 	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
 		t.Fatal("a drain with no grace limit stopped a runner whose job was still running")
+	}
+}
+
+// The runner cancels its job on SIGINT whether it is ephemeral or not, so a
+// stop issued at the drain would end an ephemeral runner's job at once, where
+// the operator was told it has the drain grace to finish.
+func TestADrainedBusyEphemeralRunnerIsNotStoppedUnderItsJob(t *testing.T) {
+	h := newHarness(t)
+	r, host, _ := h.busyRunnerOf(t, true)
+	drained, err := h.c.DrainRunner(h.ctx, r.ID, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !drained.DrainAfterJob {
+		t.Fatal("a busy ephemeral runner was not left to finish its job")
+	}
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a busy ephemeral runner was stopped at once, which cancels its job")
+	}
+}
+
+// Only custom labels come off, so GitHub can hand a drained runner a job that
+// asks for nothing but self-hosted before its registration is withdrawn. That
+// job has only just started when the first drain's grace is long gone; cutting
+// it then would fail a build seconds in, so it is given a grace of its own.
+func TestAJobADrainedRunnerTakesAfterTheDrainGetsAGraceOfItsOwn(t *testing.T) {
+	h := newHarness(t)
+	r, host, _ := h.busyReusableRunner(t)
+	if _, err := h.c.DrainRunner(h.ctx, r.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	first, err := h.st.GetJob(h.ctx, r.CurrentJobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grace := h.c.cfg().Scheduler.DrainGrace
+	h.advance(grace - time.Second)
+	h.deliverJob(jobEvent{Action: "completed", JobID: first.GitHubJobID, RunID: first.GitHubRunID, Name: first.JobName,
+		Workflow: first.Workflow, Labels: first.Labels, RunnerName: r.Name, Conclusion: "success"})
+	next := h.gh.AddQueuedJob("acme/widgets", "CI", "lint", []string{"self-hosted"})
+	for _, action := range []string{"queued", "in_progress"} {
+		h.deliverJob(jobEvent{Action: action, JobID: next.ID, RunID: next.RunID, Name: next.JobName,
+			Workflow: next.WorkflowName, Labels: []string{"self-hosted"}, RunnerName: r.Name,
+			QueuedAt: h.c.Now().Add(-30 * time.Second)}) // started_at is queued + 30s: now
+	}
+	if got := h.runnerByID(t, r.ID); got.CurrentJobID == "" || got.CurrentJobID == first.ID {
+		t.Fatalf("runner's job = %q, want the second job recorded on it", got.CurrentJobID)
+	}
+
+	h.advance(2 * time.Second)
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a job that started after the drain was cut by the first job's grace")
+	}
+	h.advance(grace)
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if !h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("the later job outlasted its own grace and was never stopped")
 	}
 }

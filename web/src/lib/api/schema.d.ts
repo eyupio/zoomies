@@ -2141,7 +2141,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a runner
-         * @description Without `force` this drains first, which still ends a running job after five minutes, so an unforced delete of a busy runner needs `confirm=true`. The registration is removed from GitHub either way.
+         * @description Without `force` this drains first, which still ends a running job once `scheduler.drain_grace` (five minutes by default) has passed, so an unforced delete of a busy runner needs `confirm=true`. The registration is removed from GitHub either way.
          */
         delete: operations["deleteRunner"];
         options?: never;
@@ -2163,7 +2163,7 @@ export interface paths {
         put?: never;
         /**
          * Drain a runner
-         * @description Stop taking new jobs, finish the current one, then exit. A busy reusable runner is taken off GitHub's assignment, so it is given no other job that asks for one of its pool's own labels, and is stopped as soon as its job ends, or with the job once `scheduler.drain_grace` (five minutes by default) has passed. Any other runner's job is given five minutes to finish and the runner is then stopped, so draining a runner that is busy can end its job, and GitHub marks it failed. That is refused with 409 unless `confirm=true` says the caller accepts it; a runner that is not busy has nothing to lose and drains without it.
+         * @description Stop taking new jobs, finish the current one, then exit. A busy runner is taken off GitHub's assignment, so it is given no other job that asks for one of its pool's own labels, and is stopped as soon as its job ends, or with the job once `scheduler.drain_grace` (five minutes by default) has passed, so draining a runner that is busy can end its job, and GitHub marks it failed. That is refused with 409 unless `confirm=true` says the caller accepts it; a runner that is not busy has nothing to lose and drains without it.
          */
         post: operations["drainRunner"];
         delete?: never;
@@ -2767,6 +2767,29 @@ export interface paths {
          * @description Queues one request for the host's agent to run its read-only OS checks once and send the report back, instead of waiting for its next periodic report. Nothing on the host is changed, and the controller never dials the agent: the request goes out on the agent's own poll. The answer is the host straight away, carrying `health_check.state` of `asked`; the report arrives later as an ordinary `host.updated` event. Only a native Linux agent (a systemd or bare-process install, or the agent inside a natively installed controller) that advertises `host-check` can answer. An agent in a container, including the Compose deployment with the host-health service, a host that is not Linux and an agent older than this feature are refused with 409 and a sentence saying so, as is a host that is not connected. A host asked within the last 15 seconds answers 429 with `Retry-After`; asking again while a request is still waiting for its answer changes nothing and answers the host. Audited as `host.check_requested` only when a request was queued. Takes no body.
          */
         post: operations["checkHostHealth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hosts/{id}/image-housekeeping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource ID, e.g. `pool_k3f9qz2m`. */
+                id: components["parameters"]["PathID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Docker image housekeeping on a host
+         * @description Queues a local pass over old stock Zoomies runner images. The agent requests the current pool image pins before it acts. The host view reports the result in `image_housekeeping` and publishes it in `host.updated`. Repeated requests while a pass is queued reuse that pass. Scope `hosts:housekeeping`. Audited as `host.image_housekeeping_requested`.
+         */
+        post: operations["requestHostImageHousekeeping"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11616,6 +11639,14 @@ export interface components {
             /** @enum {string} */
             recovery_state?: "awaiting_recovery" | "verified" | "retired";
             health_check?: components["schemas"]["HostHealthCheck"];
+            /** @description The last requested image housekeeping pass in this controller session. */
+            image_housekeeping?: {
+                /** @enum {string} */
+                state: "queued" | "done" | "failed";
+                /** Format: date-time */
+                requested_at: string;
+                images_removed: number;
+            };
             doctor?: components["schemas"]["HostDoctorView"];
             usage?: components["schemas"]["HostUsage"];
             /** @description Usage is less than 90 seconds old. Unknown or stale readings retain reservation-based placement. */
@@ -13452,6 +13483,8 @@ export interface components {
             heartbeat_interval?: components["schemas"]["Duration"];
         };
         AgentHeartbeatRequest: {
+            /** @description Request current pool image protection before a housekeeping pass. */
+            request_image_protection?: boolean;
             doctor?: components["schemas"]["HostDoctor"];
             usage?: components["schemas"]["HostUsage"];
             protocol_version?: number;
@@ -13490,6 +13523,8 @@ export interface components {
             finished_at: string;
         };
         AgentHeartbeatResponse: {
+            /** @description Complete pool image protection for a requested housekeeping pass. Absence prevents the pass. */
+            image_protection?: string[];
             /** @description Preserve workloads and quotas while controller authority is paused. */
             mutations_paused?: boolean;
             ok?: boolean;
@@ -13686,7 +13721,7 @@ export interface components {
          * @description `update_agent` is queued only for a host whose agent advertises the `self-update` feature, and `fill_action_cache` only for one that advertises `action-cache-fill`; an older agent would report either failed as an unknown kind.
          * @enum {string}
          */
-        AgentTaskKind: "create_runner" | "stop_runner" | "remove_runner" | "stream_logs" | "cancel_logs" | "prewarm_image" | "fill_tool_cache" | "fill_action_cache" | "update_agent";
+        AgentTaskKind: "create_runner" | "stop_runner" | "remove_runner" | "stream_logs" | "cancel_logs" | "prewarm_image" | "fill_tool_cache" | "fill_action_cache" | "check_host" | "update_agent" | "image_housekeeping";
         /** @description One unit of work for an agent. Tasks are idempotent; the controller may redeliver one after a restart. */
         AgentTask: {
             id: string;
@@ -13782,6 +13817,8 @@ export interface components {
             Timestamps?: boolean;
         };
         AgentTaskResult: {
+            /** @description Images removed by an image_housekeeping task. */
+            images_removed?: number;
             task_id: string;
             kind?: components["schemas"]["AgentTaskKind"];
             runner_id?: string;
@@ -19406,6 +19443,32 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
+        };
+    };
+    requestHostImageHousekeeping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The resource ID, e.g. `pool_k3f9qz2m`. */
+                id: components["parameters"]["PathID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Host"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     requestHostUpdate: {

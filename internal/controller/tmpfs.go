@@ -230,8 +230,47 @@ func (c *Controller) daemonShareHostProblems(ctx context.Context, out *[]Problem
 		if w, ok := heldWithoutDaemonShare(p, room.Placeable()); ok {
 			*out = append(*out, w)
 		}
+		if w, ok := heldWithoutPairSize(p, room.Placeable()); ok {
+			*out = append(*out, w)
+		}
 	}
 	return nil
+}
+
+// heldWithoutPairSize names the hosts on which a docker-in-docker pool's typed size,
+// which the pool says is the pair's, is given to each container in full.
+//
+// The division is made by the agent that creates the pair. An agent too old to
+// advertise that it makes it gives the runner and its daemon the whole figure
+// each, so the pair holds it twice. The runner's row then says so and the host
+// is charged for both, but the pool reads as if each of its runners held the
+// figure once, and only this says otherwise. Only a pool with pair_size on and a
+// typed figure is affected, and only the hosts it can be placed on count.
+func heldWithoutPairSize(p *store.Pool, hosts []PoolHostRoom) (Problem, bool) {
+	if p.DockerMode != store.DockerDinD || p.FromHosts() || !(p.Resources.SplitsTypedCPU() || p.Resources.SplitsTypedMemory()) {
+		return Problem{}, false
+	}
+	var names []string
+	for _, h := range hosts {
+		if !h.PairSize {
+			names = append(names, h.Host)
+		}
+	}
+	if len(names) == 0 {
+		return Problem{}, false
+	}
+	return Problem{
+		Code:     "pool.pair_size_unsupported",
+		Severity: config.SeverityWarning,
+		Title: fmt.Sprintf("pool %s: %d of its %s %s an agent that does not make a typed size the pair's",
+			p.Name, len(names), plural(len(hosts), "host"), map[bool]string{true: "runs", false: "run"}[len(names) == 1]),
+		Detail: "the pool says its typed size is the size of the runner and its daemon together, and these agents are too old to divide it: " +
+			strings.Join(names, ", ") + ". A runner placed there is given the whole figure for each container, so the pair holds it twice and the host is charged for both.",
+		Fix: "upgrade the agent on those hosts (the command is on each host's card under Hosts), " +
+			"or point the pool at other hosts with its host selector until they are.",
+		TargetKind: "pool",
+		TargetID:   p.ID,
+	}, true
 }
 
 // keptOnDiskByHost names the hosts where an operator has turned in-memory

@@ -546,7 +546,7 @@ Usage:
 Subcommands:
   list                               List runners, with filters
   get <runner-id>                    One runner in full, with its timeline
-  drain <runner-id>...               Stop taking work; a job still running is given five minutes
+  drain <runner-id>...               Stop taking work; a job still running is given scheduler.drain_grace
   delete <runner-id>...              Remove a runner and deregister it from GitHub
   logs <runner-id>                   The runner's output, optionally followed
 
@@ -606,10 +606,10 @@ Flags:
 
 #### zoomies runners drain
 
-Stop taking work; a job still running is given five minutes
+Stop taking work; a job still running is given scheduler.drain_grace
 
 ```text
-Ask runners to stop taking work and exit. A job still running is given five minutes to finish (scheduler.drain_grace for a reusable runner, which is given no other job meanwhile that asks for one of its pool's own labels), and the runner is then stopped, so draining a busy runner needs --yes.
+Ask runners to stop taking work and exit. A job still running is given scheduler.drain_grace (five minutes by default) to finish, and no other job meanwhile that asks for one of its pool's own labels; the runner is then stopped, so draining a busy runner needs --yes.
 
 Usage:
   zoomies runners drain <runner-id>...
@@ -620,7 +620,7 @@ Flags:
   --timeout=30s              how long to wait for one request
   --token                    an API token (or ZOOMIES_TOKEN)
   --url                      the controller, e.g. https://zoomies.example.com (or ZOOMIES_URL)
-  --yes                      accept that a busy runner's job is stopped if it is still running after five minutes
+  --yes                      accept that a busy runner's job is stopped if it is still running after scheduler.drain_grace
 
 Examples:
   zoomies runners drain run_k3f9qz2m
@@ -645,7 +645,7 @@ Flags:
   --timeout=30s              how long to wait for one request
   --token                    an API token (or ZOOMIES_TOKEN)
   --url                      the controller, e.g. https://zoomies.example.com (or ZOOMIES_URL)
-  --yes                      accept that a busy runner's job is stopped if it is still running after five minutes
+  --yes                      accept that a busy runner's job is stopped if it is still running after scheduler.drain_grace
 
 Examples:
   zoomies runners delete run_k3f9qz2m
@@ -1855,7 +1855,7 @@ Flags:
   --timeout=30s              how long to wait for one request
   --token                    an API token (or ZOOMIES_TOKEN)
   --url                      the controller, e.g. https://zoomies.example.com (or ZOOMIES_URL)
-  --yes                      accept that a busy runner's job is stopped if it is still running after five minutes
+  --yes                      accept that a busy runner's job is stopped if it is still running after scheduler.drain_grace
 
 Examples:
   zoomies hosts drain hst_k3f9qz2m
@@ -3800,6 +3800,30 @@ Examples:
   sudo zoomies tune --dry-run
   sudo zoomies tune --revert
   sudo zoomies tune --dedicated --only service.snapd
+```
+
+### zoomies housekeeping
+
+Review and remove old Docker release images on this host
+
+```text
+Review old Docker release images on this host, or remove them with explicit approval.
+
+Usage:
+  zoomies housekeeping --repository <image-repository> [--apply]
+
+Flags:
+  --apply                    remove eligible images after reviewing the preview and draining the host
+  --config                   local Zoomies configuration file
+  --docker-host              local Docker UNIX socket
+  --keep=2                   number of recent releases to retain per image variant (minimum 2)
+  --older-than=168h0m0s      minimum age since the image was built
+  --protect                  image tag, digest reference or image ID to retain (repeatable)
+  --repository               exact image repository, without a tag or digest
+
+Examples:
+  zoomies housekeeping --repository ghcr.io/eyupio/zoomies-runner-docker
+  zoomies housekeeping --repository ghcr.io/eyupio/zoomies-runner-docker --apply
 ```
 
 ### zoomies doctor

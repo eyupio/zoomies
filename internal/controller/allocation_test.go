@@ -21,8 +21,8 @@ func (h *harness) measuredHost(name string, cpus int, memoryMB int64, capacity i
 			{Kind: store.BackendDocker, Available: true, Version: "27.1.1", Limits: limits},
 		},
 		// A measured host is one a current agent reported, and a current agent divides a
-		// docker-in-docker slot by the pool's shares.
-		Features:      store.StringSlice{agent.FeatureDaemonShare},
+		// docker-in-docker slot by the pool's shares, and a typed size the pool made the pair's.
+		Features:      store.StringSlice{agent.FeatureDaemonShare, agent.FeaturePairSize},
 		Labels:        store.StringMap{},
 		OS:            "linux",
 		Arch:          "amd64",
