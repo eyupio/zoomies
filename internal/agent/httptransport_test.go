@@ -213,15 +213,17 @@ func TestHTTPTransportNetworkFailureIsRetryable(t *testing.T) {
 
 func TestHTTPTransportLogStreamRoundTrip(t *testing.T) {
 	type delivery struct {
-		path string
-		auth string
-		body string
+		path    string
+		auth    string
+		session string
+		body    string
 	}
 	got := make(chan delivery, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathLogs+"/", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		got <- delivery{path: r.URL.Path, auth: r.Header.Get("Authorization"), body: string(body)}
+		got <- delivery{path: r.URL.Path, auth: r.Header.Get("Authorization"),
+			session: r.Header.Get(HeaderAgentSession), body: string(body)}
 		w.WriteHeader(http.StatusOK)
 	})
 
@@ -250,6 +252,12 @@ func TestHTTPTransportLogStreamRoundTrip(t *testing.T) {
 		}
 		if d.auth != "Bearer agent-token" {
 			t.Fatalf("stream Authorization = %q", d.auth)
+		}
+		// Without the session on the log stream, a cloned agent hiding behind
+		// log posts alone would never trip the duplicate-agent detection the
+		// header exists to feed.
+		if d.session == "" {
+			t.Fatalf("stream sent no %s", HeaderAgentSession)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the controller never received the log stream")
