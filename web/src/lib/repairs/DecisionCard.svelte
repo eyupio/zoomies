@@ -164,6 +164,7 @@
             <dd><code>{readiness.pull.branch}</code></dd>
           {/if}
         </dl>
+        <p class="fine">Eli never merges and never force-pushes.</p>
         {#if allowInstruction}
           <Field
             label="Add a note for Eli (optional)"

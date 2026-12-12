@@ -2459,3 +2459,6 @@ files and the production build passed. Desktop and mobile Chromium passed
 14 focused layout and action checks plus 12 setup and stale-target checks.
 These used fixture GitHub responses. Next, verify against a live installation
 after deployment, including a push with a delayed trigger and a writable PR.
+
+The gallery check caught a missing assurance about merging and force-pushing.
+Restored it in repair settings and verified the original Playwright gallery test locally.
