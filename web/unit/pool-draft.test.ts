@@ -258,6 +258,7 @@ test('a draft made from a pool and sent back says what the pool said', () => {
       source: '/var/cache/zoomies',
       tools: false,
       service: false,
+      actions: false,
     },
     cpu_burst: { mode: 'off', size_for_ceiling: false },
     memory_burst: { mode: 'automatic', max_memory_mb: 24576, spill_mb: 2048 },
@@ -575,6 +576,23 @@ test('the cache service is sent only for a container runner with the cache on', 
   );
   assert.equal(
     toPoolBody({ ...base, backend: 'process' }, { complete: true }).cache?.service,
+    false,
+  );
+});
+
+test('the action archives need a container runner and no cache of the pool', () => {
+  const base = draftFromPool({
+    id: 'pool_1',
+    name: 'p',
+    backend: 'docker',
+    cache: { enabled: false, scope: 'pool', tools: false, service: false, actions: true },
+  } as Pool);
+  assert.equal(base.cache_actions, true);
+  // No job can write to the archives, so the pool's own cache can stay off.
+  assert.equal(toPoolBody(base, { complete: true }).cache?.actions, true);
+  // The server refuses this one, so the draft never sends it.
+  assert.equal(
+    toPoolBody({ ...base, backend: 'process' }, { complete: true }).cache?.actions,
     false,
   );
 });

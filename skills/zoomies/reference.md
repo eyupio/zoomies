@@ -245,6 +245,7 @@ Flags:
   --backend=docker           docker, podman or process
   --ca-file                  PEM file holding the controller's certificate
   --cache                    mount a disposable performance cache (not workflow storage)
+  --cache-actions            give this pool's runners the host's action archive cache, so the actions the workflows pin to a commit are read from the host; does not need --cache; a container backend only
   --cache-repository         owner/name for a repository-scoped cache under an organisation installation
   --cache-scope=pool         cache isolation: pool or repository
   --cache-service            run a cache service on each host for this pool's runners, so the Actions cache (actions/cache, setup-*) is kept on the host with no workflow change; needs --cache and a container backend
@@ -329,6 +330,7 @@ Flags:
   --backend=docker           docker, podman or process
   --ca-file                  PEM file holding the controller's certificate
   --cache                    mount a disposable performance cache (not workflow storage)
+  --cache-actions            give this pool's runners the host's action archive cache, so the actions the workflows pin to a commit are read from the host; does not need --cache; a container backend only
   --cache-repository         owner/name for a repository-scoped cache under an organisation installation
   --cache-scope=pool         cache isolation: pool or repository
   --cache-service            run a cache service on each host for this pool's runners, so the Actions cache (actions/cache, setup-*) is kept on the host with no workflow change; needs --cache and a container backend

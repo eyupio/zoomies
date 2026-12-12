@@ -681,6 +681,39 @@ func TestPoolsEditTurnsTheCacheServiceOnAndOffWithoutTouchingTheRest(t *testing.
 	}
 }
 
+// The action archives need no cache of the pool's own, so the flag is sent
+// with the cache off, and an edit that names another cache setting carries it.
+func TestPoolsEditTurnsTheActionArchivesOnAndCarriesThem(t *testing.T) {
+	for _, tc := range []struct {
+		args    []string
+		current bool
+		want    bool
+	}{
+		{[]string{"--cache-actions"}, false, true},
+		{[]string{"--cache-actions=false"}, true, false},
+		{[]string{"--cache-size", "0"}, true, true},
+	} {
+		var sent map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.Method {
+			case http.MethodGet:
+				_, _ = w.Write([]byte(`{"id":"pool_1","name":"p","resources":{},"sizing":"automatic",
+					"cache":{"enabled":false,"scope":"pool","actions":` + fmt.Sprint(tc.current) + `}}`))
+			case http.MethodPatch:
+				_ = json.NewDecoder(r.Body).Decode(&sent)
+				_, _ = w.Write([]byte(`{"id":"pool_1","name":"p","enabled":true}`))
+			}
+		}))
+		runCLI(t, append([]string{"pools", "edit", "pool_1", "--url", srv.URL}, tc.args...)...)
+		srv.Close()
+		cache, _ := sent["cache"].(map[string]any)
+		if cache["actions"] != tc.want || cache["enabled"] != false {
+			t.Errorf("%v sent %v, want actions=%v with the cache left off", tc.args, cache, tc.want)
+		}
+	}
+}
+
 // A create has nothing to carry, and the service is off unless asked for.
 func TestPoolsCreateSendsTheCacheServiceOnlyWhenAsked(t *testing.T) {
 	flags := newFlagSet(&env{}, "zoomies pools create", "")

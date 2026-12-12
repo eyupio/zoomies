@@ -218,6 +218,12 @@ func (d *demoClient) ListWorkflows(_ context.Context, repo string) ([]github.Wor
 	return out, nil
 }
 
+// GetRepository answers with the name as it was written: a fixture has no
+// GitHub to ask what a repository is called now.
+func (d *demoClient) GetRepository(_ context.Context, repo string) (github.Repository, error) {
+	return github.Repository{FullName: repo, DefaultBranch: "main", HTMLURL: "https://github.com/" + repo, Visibility: "public"}, nil
+}
+
 // ReadReadme answers as a repository with no README does. The demo cannot open
 // a pull request, so nothing would be written into one anyway.
 func (d *demoClient) ReadReadme(_ context.Context, repo string) (*github.Readme, error) {

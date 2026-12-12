@@ -988,6 +988,13 @@ type CacheConfig struct {
 	// workflow. It follows this cache's scope, because what a job saves there a
 	// later job restores. Off unless asked for, and an older agent ignores it.
 	Service bool `json:"service,omitempty"`
+	// Actions gives the pool's runners the host's action archive cache: the
+	// archives of the actions the workflows pin to a commit, downloaded once by
+	// the agent and mounted read-only, so a job reads them from the host
+	// instead of downloading them. It does not need Enabled, and has no scope:
+	// no job can write to it, and a commit's archive is the same for everyone.
+	// Off unless asked for, and an older agent ignores it.
+	Actions bool `json:"actions,omitempty"`
 }
 
 // Pool is a named group of interchangeable runners: what labels they answer to,

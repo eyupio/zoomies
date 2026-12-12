@@ -185,6 +185,7 @@ function speed(draft: PoolDraft): string {
     draft.cache_enabled
       ? `${draft.cache_scope === 'repository' ? 'per-repository' : 'shared'} cache${draft.cache_tools ? ' with tools' : ''}${draft.cache_service && containers ? ', served from the host' : ''}`
       : 'no cache',
+    draft.cache_actions && containers ? 'action archives from the host' : false,
   ]);
 }
 

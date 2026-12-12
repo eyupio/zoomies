@@ -2811,6 +2811,61 @@ A host whose agent predates the fill is not asked, and one added since the last
 scan is filled by the next. With `github.toolchain_scan_interval` at 0, the
 default, that is the next scan you start.
 
+#### Reading actions from the host
+
+A runner downloads the archive of every action a job uses when the job starts,
+and deletes them all when the next job starts, so a runner that is reused pays
+for them again just as a fresh one does. `cache.actions` gives a pool's runners
+the host's action archive cache instead: the archives are kept in
+`cache/actions` in the host's [shared folder](#the-shared-folder) and mounted
+read-only at `/opt/zoomies-actions`, and the runner reads an action from there
+when the archive is present, and downloads it as before when it is not. No
+workflow changes.
+
+```yaml
+cache:
+  actions: true
+```
+
+Turn it on in the pool editor's **Speed-ups** section, or with
+`zoomies pools edit --cache-actions`.
+
+The folder is filled by the agent, not by the jobs. The
+[toolchain scan](#githubtoolchain_scan_interval-what-each-pools-jobs-install)
+reads every `uses:` in every workflow and in the local actions they call, and
+when it finishes, each host that can run a pool with `cache.actions` set is sent
+the actions it found and downloads the archives it does not hold yet. A scan
+keeps:
+
+| A step that uses | Is kept |
+| --- | --- |
+| `actions/checkout@<full commit>` | yes: a commit never changes, so its archive is kept without ever being checked again |
+| `actions/checkout@v6`, or a branch | no: a tag or a branch can move, and the runner asks GitHub which commit it means at every job |
+| `./.github/actions/build`, or `$/.github/actions/build` | no: these come with the job's own repository |
+| an action in a private repository | no: the agent holds no GitHub credentials, so it reports the archive as failed and the job downloads it as before |
+| `docker://...` | no: that is an image, not an archive |
+
+An archive is kept under the name GitHub gives the action's repository, which
+is the name the runner looks it up under: `Actions/Checkout`, and a name the
+repository was renamed from, are the same archive as `actions/checkout`.
+
+One folder serves every pool on the host, and the option has no scope and does
+not need `cache.enabled`. That is safe because of who writes to it: a job is
+given the folder read-only, so nothing one job does can change an action
+another job runs, which is the reason a pool's own cache has a boundary and
+this has none. An archive nothing has asked for in fourteen days is removed,
+and up to 256 actions are kept, the ones the most repositories use first.
+
+`GET /api/v1/toolchains` lists what the scan found under `actions`, and each
+host's latest fill under `action_fills`, with what became of every archive. The
+download goes through the agent's proxy and trusts the host's
+[extra CA](#agentextra_ca_file-behind-a-proxy-that-re-signs-tls). It needs a
+container backend and a host with a shared folder. A host whose agent predates
+the option is not asked and mounts nothing. With
+`github.toolchain_scan_interval` at 0, the default, the folder is filled only
+when you start a scan, so set an interval for it to follow the workflows as
+they change.
+
 #### The shared folder
 
 Every host keeps the data runners have to reach in one folder:
@@ -2821,6 +2876,7 @@ purpose:
 | Folder | What is in it |
 | --- | --- |
 | `cache/tools` | each pool's [kept tool cache](#keeping-a-tool-cache) |
+| `cache/actions` | the host's [action archives](#reading-actions-from-the-host), one copy for every pool |
 | `cache/pools` | pool caches whose `source` is pointed here, as `/var/lib/zoomies/shared/cache/pools` |
 
 The agent creates any of these that are missing each time it starts, which is

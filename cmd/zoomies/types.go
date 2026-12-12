@@ -999,4 +999,5 @@ type poolCache struct {
 	Repository string `json:"repository"`
 	Tools      bool   `json:"tools"`
 	Service    bool   `json:"service"`
+	Actions    bool   `json:"actions"`
 }
