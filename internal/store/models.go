@@ -872,6 +872,10 @@ type RunnerSettings struct {
 	// DrainTimeout fails a runner of this pool that has been draining this
 	// long with no job left on it. Overrides scheduler.drain_timeout.
 	DrainTimeout *Duration `json:"drain_timeout,omitempty"`
+	// DrainGrace is how long a drained runner of this pool is left to finish
+	// the job it is on before it is stopped with it. Overrides
+	// scheduler.drain_grace; zero waits for the job however long it takes.
+	DrainGrace *Duration `json:"drain_grace,omitempty"`
 	// MaxRunnerLifetime drains a runner of this pool that has lived this long,
 	// the next time it is not busy. Overrides scheduler.max_runner_lifetime.
 	// It never ends a job, exactly as the fleet's own does not.
@@ -890,7 +894,7 @@ type RunnerSettings struct {
 // UI asks before it draws a panel and what an explanation asks before it says
 // a figure came from the pool.
 func (r RunnerSettings) Set() bool {
-	return r.ProvisionTimeout != nil || r.DrainTimeout != nil || r.MaxRunnerLifetime != nil ||
+	return r.ProvisionTimeout != nil || r.DrainTimeout != nil || r.DrainGrace != nil || r.MaxRunnerLifetime != nil ||
 		r.ScaleUpDelay != nil || r.DockerWait != nil
 }
 

@@ -1161,6 +1161,16 @@ func (c *Controller) drainAfterJob(ctx context.Context, r *store.Runner, reason 
 	return updated, true
 }
 
+// drainGrace is how long a drained runner's job is given to finish: its pool's
+// own figure when the pool sets one, the fleet's otherwise. A pool that cannot
+// be read follows the fleet, which is what it did before pools could say.
+func (c *Controller) drainGrace(ctx context.Context, r *store.Runner) time.Duration {
+	if p, err := c.st.GetPool(ctx, r.PoolID); err == nil && p.RunnerSettings.DrainGrace != nil {
+		return p.RunnerSettings.DrainGrace.Duration()
+	}
+	return c.cfg().Scheduler.DrainGrace
+}
+
 // finishDrainsAfterJobs stops the runners drainAfterJob left to finish their
 // job, once it has ended. Each has its registration withdrawn first, which
 // GitHub refuses while the runner is running a job; a refusal leaves it for the
@@ -1168,7 +1178,9 @@ func (c *Controller) drainAfterJob(ctx context.Context, r *store.Runner, reason 
 // scheduler.drain_grace is stopped with its runner, as every drain's job was
 // after five minutes: the bound is what lets a drained host empty rather than
 // wait on the longest job somebody started, and what changes is that the job
-// has that time to itself. A grace of zero waits for the job.
+// has that time to itself. A grace of zero waits for the job. A pool that sets
+// runner_settings.drain_grace has its own figure, because how long a job may
+// reasonably still need depends on the jobs the pool runs.
 func (c *Controller) finishDrainsAfterJobs(ctx context.Context) {
 	runners, err := c.st.RunnersDrainingAfterJob(ctx)
 	if err != nil {
@@ -1180,7 +1192,7 @@ func (c *Controller) finishDrainsAfterJobs(ctx context.Context) {
 			return
 		}
 		if r.CurrentJobID != "" {
-			grace := c.cfg().Scheduler.DrainGrace
+			grace := c.drainGrace(ctx, r)
 			if grace <= 0 || r.DrainingSince == nil {
 				continue
 			}

@@ -27,6 +27,7 @@ func TestAPoolsRunnerSettingsSurviveTheRoundTrip(t *testing.T) {
 	body["runner_settings"] = map[string]any{
 		"provision_timeout": "45m",
 		"drain_timeout":     "2m",
+		"drain_grace":       "1h",
 	}
 	res := h.do(request{method: http.MethodPost, path: "/api/v1/pools", cookie: cookie, body: body})
 	res.mustStatus(t, http.StatusCreated, "create")
@@ -40,6 +41,10 @@ func TestAPoolsRunnerSettingsSurviveTheRoundTrip(t *testing.T) {
 	if created.RunnerSettings.DrainTimeout == nil ||
 		created.RunnerSettings.DrainTimeout.Duration() != 2*time.Minute {
 		t.Fatalf("drain timeout = %v, want 2m", created.RunnerSettings.DrainTimeout)
+	}
+	if created.RunnerSettings.DrainGrace == nil ||
+		created.RunnerSettings.DrainGrace.Duration() != time.Hour {
+		t.Fatalf("drain grace = %v, want 1h", created.RunnerSettings.DrainGrace)
 	}
 	if created.RunnerSettings.MaxRunnerLifetime != nil {
 		t.Errorf("a setting nobody mentioned was given a value: %v", created.RunnerSettings.MaxRunnerLifetime)

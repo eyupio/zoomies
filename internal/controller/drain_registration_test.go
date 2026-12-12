@@ -386,6 +386,60 @@ func TestADrainGraceOfZeroWaitsForTheJob(t *testing.T) {
 	}
 }
 
+// How long a job may still need depends on the jobs a pool runs, so a pool
+// that sets its own grace is timed by it and not by the fleet's.
+func TestAPoolsOwnDrainGraceReplacesTheFleets(t *testing.T) {
+	h := newHarness(t)
+	r, host, _ := h.busyReusableRunner(t)
+	fleet := h.c.cfg().Scheduler.DrainGrace
+	own := store.Duration(4 * fleet)
+	p, err := h.st.GetPool(h.ctx, r.PoolID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.RunnerSettings.DrainGrace = &own
+	if err := h.st.UpdatePool(h.ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.DrainRunner(h.ctx, r.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	h.advance(fleet + time.Second)
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a pool with a longer grace of its own had a job cut at the fleet's")
+	}
+	h.advance(own.Duration())
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if !h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a job that outlasted its pool's own grace was never stopped")
+	}
+}
+
+// Zero on the pool is an answer too: this pool's jobs are waited for, whatever
+// the fleet gives the others.
+func TestAPoolsDrainGraceOfZeroWaitsForTheJob(t *testing.T) {
+	h := newHarness(t)
+	r, host, _ := h.busyReusableRunner(t)
+	zero := store.Duration(0)
+	p, err := h.st.GetPool(h.ctx, r.PoolID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.RunnerSettings.DrainGrace = &zero
+	if err := h.st.UpdatePool(h.ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.DrainRunner(h.ctx, r.ID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	h.advance(24 * time.Hour)
+	h.c.finishDrainsAfterJobs(h.ctx)
+	if h.hasTaskOfKind(host.ID, agent.TaskStopRunner) {
+		t.Fatal("a pool that waits for its jobs had one stopped at the fleet's grace")
+	}
+}
+
 // The runner cancels its job on SIGINT whether it is ephemeral or not, so a
 // stop issued at the drain would end an ephemeral runner's job at once, where
 // the operator was told it has the drain grace to finish.
