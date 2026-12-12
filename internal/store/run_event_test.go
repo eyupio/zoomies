@@ -49,26 +49,28 @@ func TestTheRunEventIsKeptOnEveryJobOfTheRunAndOnNoOther(t *testing.T) {
 }
 
 // Repair discovery only offers PR runs, while the attention inbox must also
-// retain failed push and scheduled runs. Unknown triggers stay discoverable
-// until GitHub says what started them.
-func TestTheEliRepairableFilterKeepsPullRequestRunsAndUnreadOnes(t *testing.T) {
+// retain failed push and scheduled runs. Unknown triggers stay in the inbox.
+func TestTheEliRepairableFilterKeepsOnlyPullRequestRuns(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := s.Now()
-	for id, run := range map[int64]int64{1: 10, 2: 11, 3: 12, 4: 13} {
+	for id, run := range map[int64]int64{1: 10, 2: 11, 3: 12, 4: 13, 5: 14, 6: 15} {
 		j := &Job{GitHubJobID: id, GitHubRunID: run, Repo: "acme/site", JobName: "build", State: JobCompleted, Conclusion: "failure", QueuedAt: now.Add(-time.Hour), CompletedAt: &now, RunAttempt: 1}
+		if run == 15 {
+			j.RunnerFault = "runner disconnected"
+		}
 		if _, err := s.UpsertJob(ctx, j); err != nil {
 			t.Fatalf("seeding job %d: %v", id, err)
 		}
 	}
-	for run, event := range map[int64]string{10: "push", 11: "pull_request", 12: "schedule"} {
+	for run, event := range map[int64]string{10: "push", 11: "pull_request", 12: "schedule", 14: "pull_request_target", 15: "pull_request"} {
 		if err := s.SetRunEventForRun(ctx, "acme/site", run, event); err != nil {
 			t.Fatalf("SetRunEventForRun: %v", err)
 		}
 	}
 	_, attentionTotal, attentionErr := s.ListJobs(ctx, JobFilter{AttentionOnly: true}, Page{})
-	if attentionErr != nil || attentionTotal != 4 {
-		t.Fatalf("attention total %d (%v), want all four failures regardless of trigger", attentionTotal, attentionErr)
+	if attentionErr != nil || attentionTotal != 6 {
+		t.Fatalf("attention total %d (%v), want all six failures regardless of trigger", attentionTotal, attentionErr)
 	}
 	got, total, err := s.ListJobs(ctx, JobFilter{AttentionOnly: true, EliRepairableOnly: true}, Page{})
 	if err != nil {
@@ -78,7 +80,7 @@ func TestTheEliRepairableFilterKeepsPullRequestRunsAndUnreadOnes(t *testing.T) {
 	for _, j := range got {
 		runs[j.GitHubRunID] = true
 	}
-	if total != 2 || !runs[11] || !runs[13] {
-		t.Fatalf("listed runs %v (total %d), want the pull request run 11 and the unread run 13", runs, total)
+	if total != 2 || !runs[11] || !runs[14] {
+		t.Fatalf("listed runs %v (total %d), want pull request runs 11 and 14", runs, total)
 	}
 }

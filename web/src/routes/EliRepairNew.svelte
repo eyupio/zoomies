@@ -15,6 +15,7 @@
   by those: a repair queued for a pasted pull request records no run.
 -->
 <script lang="ts">
+  import { ExternalLink, ArrowLeft } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import {
     ApiError,
@@ -35,8 +36,9 @@
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
   import { automaticNote, findAutomaticAttempt } from '$lib/repairs/automatic';
+  import { fleetFailed } from '$lib/faults';
   import { caseFromLive } from '$lib/repairs/case';
-  import { blockingRow, checkRows } from '$lib/repairs/checks';
+  import { blockingRow, checkRows, couldNotCheck } from '$lib/repairs/checks';
   import { runningRepair } from '$lib/repairs/journey';
   import { changedBlocker, parseTarget, stageOf, targetHref } from '$lib/repairs/workspace';
   import AutomaticNote from '$lib/repairs/AutomaticNote.svelte';
@@ -88,6 +90,21 @@
   const stage = $derived(stageOf(readiness, Boolean(readFailed)));
   const blocking = $derived(blockingRow(rows));
   const changed = $derived(readiness ? changedBlocker(readiness) : undefined);
+  const fleetOnly = $derived(jobs.length > 0 && jobs.every(fleetFailed));
+  const unsupported = $derived(
+    Boolean(
+      target.run &&
+      !target.pull &&
+      !target.offer &&
+      (fleetOnly ||
+        (blocking?.code === 'pull' && !changed && !couldNotCheck(blocking.blocker)) ||
+        jobs.some(
+          (job) =>
+            job.run_event && !['pull_request', 'pull_request_target'].includes(job.run_event),
+        )),
+    ),
+  );
+  const simple = $derived(loaded && (unsupported || stage === 'ready'));
   const setupNeeded = $derived(blocking?.action?.kind === 'setup');
   const note = $derived(
     readiness && (stage === 'ready' || stage === 'blocked')
@@ -123,6 +140,7 @@
   const spoken = $derived.by(() => {
     if (!loaded) return 'Checking repair readiness.';
     if (offerGone) return 'This offer is no longer available.';
+    if (unsupported) return 'Eli cannot repair this run.';
     switch (stage) {
       case 'checking':
         return 'Checking repair readiness.';
@@ -253,7 +271,7 @@
   }
 
   async function start(): Promise<void> {
-    if (!readiness?.ready || starting) return;
+    if (unsupported || !readiness?.ready || starting) return;
     starting = true;
     startError = '';
     try {
@@ -358,20 +376,49 @@
   $effect(() => {
     if (!loaded || !hasTarget || offerGone || !view.title) return;
     const title = view.title.length > 60 ? `${view.title.slice(0, 59)}…` : view.title;
-    router.setTitle(`Repair: ${title}`);
+    router.setTitle(unsupported ? 'Run details' : simple ? 'Eli repairs' : `Repair: ${title}`);
   });
 </script>
 
-<PageHeader
-  title="Repair a failed check"
-  subtitle="Eli reads the failed checks, pushes one commit to the branch, then watches CI. You review it like any other commit."
-  breadcrumb={[{ label: 'Eli repairs', href: '/repairs' }, { label: 'New repair' }]}
-  onrefresh={() => load()}
->
-  <Button variant="secondary" onclick={() => (dialogOpen = true)}
-    >Choose another pull request</Button
+{#if hasTarget && !loaded}
+  <h1 class="sr-only" id="page-heading" tabindex="-1">Checking repair readiness</h1>
+{:else if simple}
+  <header class="intro">
+    <a href="/#failures"><ArrowLeft size={16} aria-hidden="true" /> Recent failures</a>
+    <h1 id="page-heading" tabindex="-1">
+      {unsupported ? view.title : `${jobs[0]?.workflow || 'CI'} failed on PR #${view.pullNumber}`}
+    </h1>
+    <p>
+      {[view.repo, unsupported ? view.sha?.slice(0, 7) : view.branch].filter(Boolean).join(' · ')}
+    </p>
+    {#if unsupported}
+      {#if fleetOnly}
+        <p>The runner failed. Eli can’t fix this by editing the pull request.</p>
+      {:else if jobs.some((job) => job.run_event === 'push')}
+        <p>
+          This run started with a push{view.branch ? ' to ' + view.branch : ''}. Eli can only repair
+          open pull requests.
+        </p>
+      {:else}
+        <p>
+          This run has no eligible pull request. Eli needs an open pull request with a writable
+          branch.
+        </p>
+      {/if}
+    {/if}
+  </header>
+{:else}
+  <PageHeader
+    title="Repair a failed check"
+    subtitle="Eli reads the failed checks, pushes one commit to the branch, then watches CI. You review it like any other commit."
+    breadcrumb={[{ label: 'Eli repairs', href: '/repairs' }, { label: 'New repair' }]}
+    onrefresh={() => load()}
   >
-</PageHeader>
+    <Button variant="secondary" onclick={() => (dialogOpen = true)}
+      >Choose another pull request</Button
+    >
+  </PageHeader>
+{/if}
 
 <output class="sr-only" aria-live="polite">{spoken}</output>
 
@@ -385,41 +432,61 @@
   </NoticeCard>
 {:else if !hasTarget}
   <NoticeCard heading="Which pull request should Eli repair?">
-    Paste the address of a pull request, or open a failed run from the Overview and choose Fix with
-    Eli.
+    Paste the address of a pull request, or choose Review with Eli on an eligible run in Overview.
     {#snippet action()}
       <PullRequestBar bare />
     {/snippet}
   </NoticeCard>
 {:else}
-  <SectionNav items={navItems} label="On this page" />
-  <div class="workspace" bind:this={workspace}>
-    <div class="case">
-      {#if loaded}
-        <CaseCard {view} />
-      {:else}
-        <Skeleton height="11rem" radius="md" />
+  {#if loaded && !simple}<SectionNav items={navItems} label="On this page" />{/if}
+  <div class="workspace" class:simple bind:this={workspace}>
+    {#if simple}
+      {#if view.jobs.length}
+        <details class="fold" open={fleetOnly}>
+          <summary>{view.jobs.length} failed {view.jobs.length === 1 ? 'job' : 'jobs'}</summary>
+          {@render failures()}
+        </details>
       {/if}
-    </div>
-    <aside class="decision" id="next" aria-label="Next step" tabindex="-1" bind:this={decision}>
-      <DecisionCard
-        {stage}
-        {readiness}
-        {rows}
-        busy={busy || starting}
-        bind:instruction
-        allowInstruction={!target.offer}
-        onstart={() => void start()}
-        onrecheck={() => void load()}
-        onsetup={openSetup}
-        onchoose={() => (dialogOpen = true)}
-        oncurrent={readiness?.pull_number ? checkCurrent : undefined}
-        runUrl={view.runUrl}
-        error={readFailed || startError}
-      />
-      {#if loaded && note}<AutomaticNote {note} />{/if}
-    </aside>
-    {#if loaded}
+      {#if unsupported && view.runUrl}<a href={view.runUrl} target="_blank" rel="noreferrer"
+          >View run on GitHub <ExternalLink size={15} aria-hidden="true" /></a
+        >{/if}
+    {:else}
+      <div class="case">
+        {#if loaded}
+          <CaseCard {view} />
+        {:else}
+          <Skeleton height="11rem" radius="md" />
+        {/if}
+      </div>
+    {/if}
+    {#if !unsupported}
+      <aside class="decision" id="next" aria-label="Next step" tabindex="-1" bind:this={decision}>
+        <DecisionCard
+          {stage}
+          {readiness}
+          {rows}
+          busy={busy || starting}
+          bind:instruction
+          allowInstruction={!target.offer}
+          onstart={() => void start()}
+          onrecheck={() => void load()}
+          onsetup={openSetup}
+          onchoose={() => (dialogOpen = true)}
+          oncurrent={readiness?.pull_number ? checkCurrent : undefined}
+          runUrl={view.runUrl}
+          error={readFailed || startError}
+        />
+        {#if loaded && note}<AutomaticNote {note} />{/if}
+      </aside>
+    {/if}
+    {#if simple && !unsupported}
+      <details class="fold">
+        <summary>Pull request details</summary><CaseCard {view} /><Button
+          onclick={() => (dialogOpen = true)}>Choose another pull request</Button
+        >
+      </details>
+    {/if}
+    {#if loaded && !simple}
       {#if readiness && (setupNeeded || setupOpen) && !changed}
         <div class="setup" id="repair-setup" tabindex="-1">
           {#key readiness.repo}
@@ -427,17 +494,7 @@
           {/key}
         </div>
       {/if}
-      <div class="failed" id="failed" tabindex="-1">
-        <FailedJobs
-          jobs={view.jobs}
-          repo={view.repo}
-          description={view.jobsFromGitHub
-            ? 'Read from GitHub just now, for a run this fleet did not run, so it has no record of its own to blame or place a runner on.'
-            : 'From GitHub’s report, as Zoomies recorded it.'}
-          {canReadLogs}
-          logsBlockedReason="Job logs can hold anything a workflow prints, so Zoomies reads them only for someone whose GitHub account can write to this repository. Fix what is blocking the checks and the error lines appear here."
-        />
-      </div>
+      {@render failures()}
       {#if rows.length && blockedChecks > 0}
         <div class="checks" id="checks" tabindex="-1">
           <ReadinessChecklist
@@ -453,6 +510,19 @@
   </div>
 {/if}
 
+{#snippet failures()}
+  <div class="failed" id="failed" tabindex="-1">
+    <FailedJobs
+      jobs={view.jobs}
+      repo={view.repo}
+      description={view.jobsFromGitHub
+        ? 'Read from GitHub just now, for a run this fleet did not run, so it has no record of its own to blame or place a runner on.'
+        : 'From GitHub’s report, as Zoomies recorded it.'}
+      {canReadLogs}
+      logsBlockedReason="Job logs can hold anything a workflow prints, so Zoomies reads them only for someone whose GitHub account can write to this repository. Fix what is blocking the checks and the error lines appear here."
+    />
+  </div>
+{/snippet}
 <RepairTargetDialog bind:open={dialogOpen} />
 
 <style>
@@ -493,5 +563,46 @@
   .checks:focus,
   .setup:focus {
     outline: none;
+  }
+  .intro,
+  .workspace.simple {
+    align-items: stretch;
+    max-width: 42rem;
+    margin-inline: auto;
+    width: 100%;
+    overflow-wrap: anywhere;
+    display: flex;
+    flex-direction: column;
+    gap: var(--z-space-4);
+  }
+  .intro {
+    margin-bottom: var(--z-space-5);
+  }
+  .intro h1,
+  .intro p {
+    margin: 0;
+  }
+  .intro h1 {
+    font-size: var(--z-text-xl);
+  }
+  .intro p {
+    color: var(--z-text-muted);
+    line-height: 1.55;
+  }
+  .intro a,
+  .simple > a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--z-space-2);
+    color: var(--z-accent);
+    align-self: flex-start;
+    min-height: var(--z-control-touch);
+  }
+  .fold {
+    border-block: var(--z-border-width) solid var(--z-border);
+  }
+  summary {
+    cursor: pointer;
+    padding-block: var(--z-space-4);
   }
 </style>

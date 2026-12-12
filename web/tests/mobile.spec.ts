@@ -1464,11 +1464,7 @@ test('the automatic repair panel, card, note and dialog stay inside the screen w
     await expect(page.getByRole('region', { name: `Automatic repairs on ${repo}` })).toBeVisible();
     await expectNoSidewaysScroll(page, `the attempt at ${width}px with a long repository name`);
 
-    await goto(
-      page,
-      `/repairs/new?repo=${encodeURIComponent(repo)}&run=9`,
-      'Repair a failed check',
-    );
+    await goto(page, `/repairs/new?repo=${encodeURIComponent(repo)}&run=9`, 'CI failed on PR #17');
     await expect(
       page.getByRole('complementary', { name: 'Next step' }).getByRole('heading', { level: 3 }),
     ).toBeVisible();

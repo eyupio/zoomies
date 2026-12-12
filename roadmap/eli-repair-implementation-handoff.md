@@ -2439,3 +2439,26 @@ Not done: the readiness answer (`EliReadiness`) does not name this blocker ahead
 of the request, so the page learns of it when the request is refused. Copilot's
 question is still one command line argument, which Linux caps at 128 KiB; with
 repairs refused, a chat's 32 KiB bound keeps it under that.
+
+## 12 December 2026 • Repair discovery
+
+[PR #1657](https://github.com/eyupio/zoomies/pull/1657) is open for review.
+The shared job action and repair picker now wait
+for a PR trigger and exclude runner faults. The jobs API applies the same
+rule when eli_repairable is set. The attention inbox retains all failures.
+Automatic discovery also skips legacy runner faults without a category.
+
+Overview groups the first 50 attention jobs by repository and run, showing
+two runs with a link to the full list. The Overview and job drawer check
+readiness before offering review. The repair page checks again and keeps
+the start action behind explicit confirmation. Unsupported run links show
+details without a PR chooser. The approved layouts are implemented on the PR branch.
+
+Focused store tests, controller tests matching Eli, all 16 repair unit test
+files and the production build passed. Desktop and mobile Chromium passed
+14 focused layout and action checks plus 12 setup and stale-target checks.
+These used fixture GitHub responses. Next, verify against a live installation
+after deployment, including a push with a delayed trigger and a writable PR.
+
+The gallery check caught a missing assurance about merging and force-pushing.
+Restored it in repair settings and verified the original Playwright gallery test locally.

@@ -2,7 +2,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { ChevronDown, Clock, Gauge, HardDrive } from '@lucide/svelte';
-  import RepairOffers from '$lib/repairs/RepairOffers.svelte';
   import ErrorState from '$lib/components/ErrorState.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -347,7 +346,6 @@
             {fleet.error ? 'The last refresh failed.' : 'Live updates are interrupted.'} Showing the last
             known figures; they may be out of date.
           </p>{/if}
-        <RepairOffers />
       </section>
       <!--
         One grid, drawn from the list: a full panel spans both columns, and a
