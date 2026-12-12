@@ -2442,7 +2442,8 @@ repairs refused, a chat's 32 KiB bound keeps it under that.
 
 ## 12 December 2026 • Repair discovery
 
-Local changes, no PR yet. The shared job action and repair picker now wait
+[PR #1657](https://github.com/eyupio/zoomies/pull/1657) is open for review.
+The shared job action and repair picker now wait
 for a PR trigger and exclude runner faults. The jobs API applies the same
 rule when eli_repairable is set. The attention inbox retains all failures.
 Automatic discovery also skips legacy runner faults without a category.
@@ -2451,7 +2452,7 @@ Overview groups the first 50 attention jobs by repository and run, showing
 two runs with a link to the full list. The Overview and job drawer check
 readiness before offering review. The repair page checks again and keeps
 the start action behind explicit confirmation. Unsupported run links show
-details without a PR chooser. The approved layouts are implemented locally.
+details without a PR chooser. The approved layouts are implemented on the PR branch.
 
 Focused store tests, controller tests matching Eli, all 16 repair unit test
 files and the production build passed. Desktop and mobile Chromium passed
