@@ -1161,9 +1161,8 @@ test('recent failures says which failures nobody has read, and links to the rest
 }) => {
   const failures = page.getByRole('region', { name: 'Recent failures', exact: true });
   await expect(failures).toBeVisible();
-  // The badge is the whole list, not the rows: it appears once the fetch has
-  // landed and the panel is not empty.
-  const count = failures.getByText(/\d+ to look at/);
+  // The disclosure counts jobs across all runs.
+  const count = page.locator('#failures > summary > .title');
   await expect(count).toBeVisible();
   const rows = failures.getByRole('listitem');
   await expect(rows.first()).toBeVisible();
@@ -1180,15 +1179,15 @@ test('recent failures says which failures nobody has read, and links to the rest
 
   // The panel's own action and the toast's undo: the fastest way to clear a
   // failure that has been read, from the page the operator is already on.
-  const before = await rows.count();
+  const before = await count.textContent();
   await rows.first().getByRole('button', { name: 'Mark this failure as known' }).click();
-  await expect(rows).toHaveCount(before - 1);
+  await expect(count).not.toHaveText(before ?? '');
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(rows).toHaveCount(before);
+  await expect(count).toHaveText(before ?? '');
 
   // What does not fit is one link away, carrying the same question with it.
   const total = Number((await count.textContent())?.match(/\d+/)?.[0] ?? '0');
-  const more = failures.getByRole('link', { name: /more on the jobs page/ });
+  const more = page.locator('#failures').getByRole('link', { name: 'View all' });
   if (total > (await rows.count())) {
     await expect(more).toBeVisible();
     await more.click();
@@ -1211,8 +1210,7 @@ test('recent failures says which failures nobody has read, and links to the rest
 test("the failures panel's link to the rest keeps the scope the panel counted", async ({
   page,
 }) => {
-  const failures = page.getByRole('region', { name: 'Recent failures', exact: true });
-  const more = failures.getByRole('link', { name: /more on the jobs page/ });
+  const more = page.locator('#failures').getByRole('link', { name: 'View all' });
   await expect(more, 'the fixture has more failures than the panel shows').toBeVisible();
   await expect(more).toHaveAttribute('href', '/jobs?attention=true');
 
@@ -1259,7 +1257,7 @@ test('marking a failure as known moves focus to the failure that takes its place
 }) => {
   const failures = page.getByRole('region', { name: 'Recent failures', exact: true });
   const rows = failures.getByRole('listitem');
-  const count = failures.getByText(/\d+ to look at/);
+  const count = page.locator('#failures > summary > .title');
   await expect(rows).toHaveCount(2);
   const before = await count.textContent();
   const next = await rows
@@ -1321,10 +1319,17 @@ test('the overview keeps failed push and scheduled runs in its attention inbox',
     const items = repairOnly
       ? []
       : [
-          { ...seed, id: 'job_push_failure', job_name: 'Failed push build', run_event: 'push' },
+          {
+            ...seed,
+            id: 'job_push_failure',
+            github_run_id: 100,
+            job_name: 'Failed push build',
+            run_event: 'push',
+          },
           {
             ...seed,
             id: 'job_schedule_failure',
+            github_run_id: 101,
             job_name: 'Failed scheduled build',
             run_event: 'schedule',
           },
@@ -1338,7 +1343,7 @@ test('the overview keeps failed push and scheduled runs in its attention inbox',
     failures.getByRole('button', { name: 'Inspect Failed scheduled build' }),
   ).toBeVisible();
   await expect(failures.getByText('No failure is waiting on you.')).toHaveCount(0);
-  await expect(failures.getByRole('link', { name: 'Fix with Eli' })).toHaveCount(0);
+  await expect(failures.getByRole('link', { name: 'Review with Eli' })).toHaveCount(0);
 });
 
 // The body under the band is one grid drawn from the list of panels, in its

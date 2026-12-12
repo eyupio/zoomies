@@ -156,9 +156,9 @@ test('a run without an eligible PR explains the limit and never offers to repair
   );
   await page.goto(PAGE);
   await expect(
-    page.getByText('Eli repairs open PR branches in this repository.', { exact: false }),
+    page.getByText('This run has no eligible pull request.', { exact: false }),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Choose a pull request' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a pull request' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Fix with Eli', exact: true })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Set up repairs for this failure' })).toHaveCount(
     0,

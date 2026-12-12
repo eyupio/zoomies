@@ -193,7 +193,7 @@ func tools() []*tool {
 				"completed_until":    str("only jobs that finished before then, in the same forms as since. The end is exclusive"),
 				"cancelling":         boolean("true: only jobs whose cancellation has been asked of GitHub and not yet confirmed; false: leave those out. Leave out for every job"),
 				"managed":            boolean("true: only jobs Zoomies has a hand in: one an enabled pool claims, one that ran on a runner this fleet started, and queued jobs no pool claims"),
-				"eli_repairable":     boolean("true: only the jobs of runs a pull request started, which are the ones Eli can repair, plus those whose trigger has not been read yet"),
+				"eli_repairable":     boolean("true: only include jobs from confirmed pull request runs without runner faults"),
 				"limit":              integer("how many to return (default 20)", 1, 100),
 			}),
 			Annotations: readOnly,

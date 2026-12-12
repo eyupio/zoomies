@@ -3675,11 +3675,8 @@ paths:
         - name: eli_repairable
           in: query
           description: >-
-            Only the jobs of runs a pull request started, plus those whose trigger the
-            controller has not read yet. Eli repairs a pull request's branch and
-            nothing else, so the failure of a push, merge or scheduled run is left out.
-            The Overview's failures panel sends it with `attention` so that every row it
-            lists is one Eli can be offered.
+            Only include jobs from confirmed pull request runs without runner faults.
+            Omit this filter to see failures regardless of trigger.
           schema: { type: boolean }
         - name: faulted
           in: query

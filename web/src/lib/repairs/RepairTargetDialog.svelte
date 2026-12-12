@@ -47,7 +47,7 @@
     loading = true;
     readError = '';
     try {
-      const page = await listJobs({ failed: true, limit: 20 });
+      const page = await listJobs({ attention: true, eli_repairable: true, limit: 20 });
       if (mine !== token) return;
       failures = recent(page.items ?? []);
     } catch (cause) {

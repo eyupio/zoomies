@@ -666,8 +666,8 @@ type JobFilter struct {
 	// attention" view and the Overview's failures panel, answered in one
 	// place so the two cannot disagree about what is still owed.
 	AttentionOnly bool
-	// EliRepairableOnly keeps the jobs of a run a pull request started, or whose
-	// trigger has not been read yet. Eli pushes one commit to an existing PR's
+	// EliRepairableOnly keeps PR jobs without runner faults.
+	// Eli pushes one commit to an existing PR's
 	// branch and never raises one, so a failed push, merge or scheduled run is
 	// not something it can be asked to fix. This is a repair discovery filter,
 	// not a filter for failures that still need a person.
@@ -997,7 +997,7 @@ func jobWhere(f JobFilter, now time.Time) (string, []any) {
 		args = append(args, ms(now.Add(-AttentionWindow)))
 	}
 	if f.EliRepairableOnly {
-		cond = append(cond, `run_event IN ('', 'pull_request', 'pull_request_target')`)
+		cond = append(cond, `run_event IN ('pull_request', 'pull_request_target')`, "NOT "+fleetFailedJobSQL())
 	}
 	if f.Cancelling != nil {
 		if *f.Cancelling {

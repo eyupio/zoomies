@@ -637,18 +637,16 @@ and the administrator's **Automatic repairs** section are closed summaries, one
 press away. History's filter fields sit behind **Filters**. A setup line appears
 only when the person cannot repair yet.
 
-From **Recent failures**, click the failure summary to inspect its failed step,
-explanation and timeline, or choose **Fix with Eli**. Eli repairs a pull
-request's branch and never raises a pull request, so **Fix with Eli** is not
-offered for a failure of a run that no pull request started (a push to the
-default branch, a merge, a schedule or a manual run). The controller reads what
-started each failed run from GitHub, so a failure it has not read yet is still
-offered, and the repair page says why if it turns out not to be a pull request's.
-The repair page opens with the decision card beside the failure and an **On this
-page** navigation for the next step, the setup when it is needed and the failure.
-It names the pull request, its branch, the commit and the run, each linked to
-GitHub, lists every failed job with the step it stopped at, and checks readiness
-without invoking a model. A run this fleet did not run, so it has nothing
+In **Recent failures**, choose **View details** to inspect the jobs in a run.
+**Review with Eli** appears only after Zoomies confirms a pull request trigger
+and checks readiness. Pushes, unknown triggers and runner faults stay visible
+for investigation. Opening the repair page checks readiness again without
+calling a model. Expand the failed jobs or **Pull request details** to inspect
+the failure before deciding whether to start a repair.
+
+![Recent failures on mobile](screenshots/eli-mobile-overview.png)
+
+A run this fleet did not run, so it has nothing
 recorded of, is named as GitHub reports it: `Fix with Eli` works for a job that
 never touched this fleet's runners, and the error output is read from GitHub when
 the job is opened. **Can Eli act on this?** appears only when something is
@@ -686,7 +684,7 @@ The wizard below uses a sample failure; no real PR was changed.
 For repository automation:
 
 1. Open **Eli repairs** from the navigation and choose **Repair settings**, or
-   use **Fix with Eli** beside a failed job. **Fix a failed check** lists recent
+   use **Review with Eli** beside a failed job. **Fix a failed check** lists recent
    failures and checks readiness without invoking a model; **Paste a pull request
    link** is the fallback.
 2. Under **Choose repositories**, search and select a few repositories or use

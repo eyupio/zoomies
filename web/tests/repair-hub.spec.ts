@@ -228,9 +228,7 @@ test('Review fix links to the repair page for that offer', async ({ page }) => {
   // Reviewing an offer reads; it starts nothing and spends nothing.
   await review.click();
   await expect(page).toHaveURL(/\/repairs\/new\?/);
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Repair a failed check' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'CI failed on PR #17' })).toBeVisible();
   expect(calls.starts).toEqual([]);
   expect(calls.offerActions).toEqual([]);
 });
