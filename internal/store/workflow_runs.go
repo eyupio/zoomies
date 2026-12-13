@@ -93,6 +93,13 @@ type RunJobCounts struct {
 	Expedited int `json:"expedited"`
 	Paused    int `json:"paused"`
 	Removed   int `json:"removed"`
+	// FleetInProgress and FleetQueued are the run's share of the fleet's own
+	// running and queued counts (StatsSince with managedOnly), by the same
+	// rules, so a picture summed from runs agrees with the figure beside it. A
+	// run with one job here and ten on hosted runners is eleven in progress and
+	// one of the fleet's.
+	FleetInProgress int `json:"fleet_in_progress"`
+	FleetQueued     int `json:"fleet_queued"`
 }
 
 // Controllable is how many of the run's queued jobs a run-level provisioning
@@ -242,7 +249,8 @@ func everyState(states []JobState) bool {
 const workflowRunCols = `repo, github_run_id, workflow, run_number, run_attempt, head_branch, head_sha,
 		installation_id, html_url, run_state, run_conclusion, queued_at, started_at, completed_at,
 		total, waiting, queued, in_progress, completed, succeeded, failed, cancelled, skipped,
-		faulted, unmatched, expedited, paused, removed, managed, hosted, cancelling`
+		faulted, unmatched, expedited, paused, removed, fleet_in_progress, fleet_queued,
+		managed, hosted, cancelling`
 
 func (s *Store) queryWorkflowRuns(ctx context.Context, q string, args []any, total int) ([]*WorkflowRun, int, error) {
 	rows, err := s.read.QueryContext(ctx, q, args...)
@@ -484,6 +492,8 @@ func workflowRunsFromRestricted(f JobFilter, restrict string, restrictArgs []any
 		SUM(state = 'queued' AND provisioning = '' AND provision_now = 1) AS expedited,
 		SUM(state = 'queued' AND provisioning = '` + ProvisioningPaused + `') AS paused,
 		SUM(state = 'queued' AND provisioning = '` + ProvisioningDeleted + `') AS removed,
+		SUM(managed AND ` + runningJobSQL("jobs") + `) AS fleet_in_progress,
+		SUM(managed AND ` + queuedJobSQL("jobs") + `) AS fleet_queued,
 		MAX(managed) AS managed, MIN(hosted) AS hosted,
 		SUM(cancel_requested_at IS NOT NULL AND state != 'completed') AS cancelling,
 		` + runStateSQL + ` AS run_state, ` + runConclusionSQL() + ` AS run_conclusion
@@ -509,7 +519,8 @@ func scanWorkflowRun(sc interface{ Scan(...any) error }) (*WorkflowRun, error) {
 		&r.HeadSHA, &r.InstallationID, &r.HTMLURL, &r.State, &r.Conclusion, &queued, &started, &completed,
 		&r.Jobs.Total, &r.Jobs.Waiting, &r.Jobs.Queued, &r.Jobs.InProgress, &r.Jobs.Completed,
 		&r.Jobs.Succeeded, &r.Jobs.Failed, &r.Jobs.Cancelled, &r.Jobs.Skipped, &r.Jobs.Faulted,
-		&r.Jobs.Unmatched, &r.Jobs.Expedited, &r.Jobs.Paused, &r.Jobs.Removed, &managed, &hosted, &cancelling)
+		&r.Jobs.Unmatched, &r.Jobs.Expedited, &r.Jobs.Paused, &r.Jobs.Removed,
+		&r.Jobs.FleetInProgress, &r.Jobs.FleetQueued, &managed, &hosted, &cancelling)
 	if err != nil {
 		return nil, err
 	}

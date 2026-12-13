@@ -657,7 +657,7 @@
 <PageBand page="workflows" line={bandLine}>
   <!-- The sentence counts the jobs in flight; the rows say whose they are. -->
   {#snippet aside()}
-    {#if fleet.loaded}<BandInFlight />{/if}
+    {#if fleet.loaded}<BandInFlight all={filters.all} />{/if}
   {/snippet}
 </PageBand>
 
