@@ -1138,7 +1138,7 @@ test('a runner card opens on one line and pairs its figures, and the figures abo
   await expectNoSidewaysScroll(page, 'the Runners cards');
 });
 
-test('a host card sets its three bars side by side and holds no line open for its name', async ({
+test('a host card sets its three bars side by side, under a summary and chips that take a line each', async ({
   page,
 }) => {
   await goto(page, '/hosts', 'Hosts');
@@ -1158,6 +1158,30 @@ test('a host card sets its three bars side by side and holds no line open for it
   const name = host.getByRole('heading', { level: 3 });
   const line = await name.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
   expect((await name.boundingBox())?.height ?? 0, 'the name').toBeLessThan(2 * line);
+
+  // Over the cards: the summary is figures alone, with what each means kept for
+  // a screen reader, and the chips share one row under a heading that carries
+  // Expand all.
+  const summary = page.locator('dl.metrics.strip').first();
+  expect((await summary.boundingBox())?.height ?? 0, 'the summary strip').toBeLessThan(200);
+  const meaning = summary.locator('.detail').first();
+  await expect(meaning).toHaveText(/\S/);
+  expect((await meaning.boundingBox())?.height ?? 0, 'an explanation is not drawn').toBeLessThan(2);
+  const chips = page.getByRole('group', { name: 'Show hosts by OS health' }).getByRole('button');
+  const tops = await chips.evaluateAll((nodes) =>
+    nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
+  );
+  expect(new Set(tops).size, 'the chips share one row').toBe(1);
+  const heading = await page
+    .getByRole('heading', { name: 'Host controls and configuration' })
+    .boundingBox();
+  const expand = await page.getByRole('button', { name: 'Expand all', exact: true }).boundingBox();
+  expect(expand?.y ?? 0, "Expand all is on the heading's line").toBeLessThan(
+    (heading?.y ?? 0) + (heading?.height ?? 0),
+  );
+  expect(tops[0], 'and the chips are under both').toBeGreaterThanOrEqual(
+    (expand?.y ?? 0) + (expand?.height ?? 0),
+  );
   await expectNoSidewaysScroll(page, 'the host cards');
 });
 
