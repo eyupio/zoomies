@@ -532,7 +532,9 @@ test('a phone keeps the header to a line, and the top bar carries the answer onc
     'data-answer',
     /^\d+ of \d+ slots in use$/,
   );
-  await page.evaluate(() => scrollTo(0, 0));
+  // A touch on the answer goes back up to the band it stands for.
+  await page.locator('.topbar .answer').click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   await expect(title).not.toHaveClass(/answered/);
   await expectNoSidewaysScroll(page, 'Hosts');
 });

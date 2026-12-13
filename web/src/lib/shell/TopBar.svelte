@@ -254,7 +254,20 @@
       Both are drawn from attributes, not written into the page: the band still
       holds the words for a screen reader, and for any search of the page's text.
     -->
-    <p class="answer" aria-hidden="true" data-page={router.title} data-answer={pageAnswer.text}></p>
+    <!-- A touch on it goes back up to the band it stands for. Touch only, and
+         no key: it is hidden from a screen reader as a repeat of the band, and a
+         keyboard already has Home. -->
+    <p
+      class="answer"
+      aria-hidden="true"
+      data-page={router.title}
+      data-answer={pageAnswer.text}
+      onclick={() =>
+        scrollTo({
+          top: 0,
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        })}
+    ></p>
   </div>
 
   <div class="right">
@@ -552,6 +565,9 @@
       opacity: 0;
       visibility: hidden;
       transform: translateY(var(--z-space-2));
+    }
+    .answer {
+      cursor: pointer;
     }
     .answer::before,
     .answer::after {

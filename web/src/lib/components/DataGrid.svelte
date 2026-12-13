@@ -588,6 +588,20 @@
       .filter((c): c is GridColumn<T> => Boolean(c))
       .filter((c) => !(narrowDesktop && c.priority === 'wide')),
   );
+  /*
+    A card draws the row's actions on its head line, after the first column, so
+    a card's cells are written in that order too: Tab and a screen reader then
+    reach the actions where they are seen, not after every figure under them.
+  */
+  const bodyColumns = $derived.by(() => {
+    const acts = visibleColumns.findIndex((c) => c.id === 'actions');
+    if (!cards || acts < 2) return visibleColumns;
+    return [
+      visibleColumns[0]!,
+      visibleColumns[acts]!,
+      ...visibleColumns.filter((_, at) => at !== 0 && at !== acts),
+    ];
+  });
   const modelRows = $derived(table.getRowModel().rows);
 
   // Kept locally while a pointer moves, then persisted once on release. A
@@ -1439,7 +1453,7 @@
                   </button>
                 </td>
               {/if}
-              {#each visibleColumns as column, at (column.id)}
+              {#each bodyColumns as column, at (column.id)}
                 {@const plain = column.cell ? '' : (column.value?.(row.original) ?? '')}
                 <!--
                   `data-label` is what the cell calls itself once the heading

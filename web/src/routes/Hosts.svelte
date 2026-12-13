@@ -1127,7 +1127,9 @@
        explanations were most of the strip's height. They stay in the page for a
        screen reader, and the one that changes, under Need attention, repeats the
        counts on the chips below. This machine's strip keeps its details: those
-       are figures. */
+       are figures. The line beside the capacity map's button goes the same way:
+       the button's name says what it opens. */
+    .map-hint,
     .content :global(:not(.panel-body) > .metrics.strip .detail) {
       position: absolute;
       width: 1px;

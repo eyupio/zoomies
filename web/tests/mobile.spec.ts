@@ -1113,6 +1113,10 @@ test('a runner card opens on one line and pairs its figures, and the figures abo
     await bottom(status),
   );
   expect(
+    await actions.evaluate((node) => node.previousElementSibling?.classList.contains('lead')),
+    'the actions are written where they are drawn, straight after the status',
+  ).toBe(true);
+  expect(
     await status.evaluate((node) => getComputedStyle(node, '::before').content),
     'the status says what it is without a heading',
   ).toBe('none');
@@ -1158,6 +1162,19 @@ test('a host card sets its three bars side by side, under a summary and chips th
   const name = host.getByRole('heading', { level: 3 });
   const line = await name.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
   expect((await name.boundingBox())?.height ?? 0, 'the name').toBeLessThan(2 * line);
+  // The disclosure is an arrow on the name's line, written before the actions,
+  // and it still opens the rest of the card.
+  const details = host.getByRole('button', { name: /^Details for / });
+  const nameBox = await name.boundingBox();
+  const detailsBox = await details.boundingBox();
+  expect(detailsBox?.y ?? 0, "Details is on the name's line").toBeLessThan(
+    (nameBox?.y ?? 0) + (nameBox?.height ?? 0),
+  );
+  expect(detailsBox?.height ?? 0, 'and is a finger tall').toBeGreaterThanOrEqual(44);
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
 
   // Over the cards: the summary is figures alone, with what each means kept for
   // a screen reader, and the chips share one row under a heading that carries
@@ -1637,4 +1654,20 @@ test('the command centre stacks in the order a glance wants, and every target ta
       .filter(({ height }) => height > 0 && height < 44),
   );
   expect(short, 'links and buttons under 44px tall on a phone').toEqual([]);
+});
+
+test("a fact on a detail page keeps its value on its name's line where the two fit", async ({
+  page,
+}) => {
+  await goto(page, '/runners', 'Runners');
+  await dataRows(grid(page, 'Runners')).first().locator('a[href^="/runners/"]').first().click();
+  const fact = page.locator('dl.facts .row', { hasText: 'Runner ID' });
+  await expect(fact).toBeVisible();
+  const term = await fact.locator('dt').boundingBox();
+  const value = await fact.locator('dd').boundingBox();
+  expect(value?.x ?? 0, 'the value is beside its name').toBeGreaterThan(
+    (term?.x ?? 0) + (term?.width ?? 0),
+  );
+  expect(value?.y ?? 0, 'on the same line').toBeLessThan((term?.y ?? 0) + (term?.height ?? 0));
+  await expectNoSidewaysScroll(page, 'the runner page');
 });
