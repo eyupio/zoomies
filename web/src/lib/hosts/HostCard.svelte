@@ -1593,4 +1593,31 @@
       min-height: var(--z-control-touch);
     }
   }
+  /* A phone shows one card to a row, so nothing is held open to line up with a
+     neighbour: the name takes the lines it needs, and the sections sit closer
+     inside a narrower frame. The space between cards stays, because it is what
+     tells one host from the next. */
+  @media (max-width: 768px) {
+    .card {
+      padding: var(--z-space-3) var(--z-space-4) var(--z-space-2);
+    }
+    h3 {
+      min-height: 0;
+    }
+    .identity {
+      gap: var(--z-space-1);
+    }
+    .about,
+    .capacity,
+    .vitals-slot,
+    .fold {
+      margin-top: var(--z-space-2);
+    }
+    .alerts {
+      gap: var(--z-space-2);
+    }
+    .alerts > :first-child {
+      margin-top: var(--z-space-2);
+    }
+  }
 </style>

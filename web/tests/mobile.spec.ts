@@ -1138,6 +1138,29 @@ test('a runner card opens on one line and pairs its figures, and the figures abo
   await expectNoSidewaysScroll(page, 'the Runners cards');
 });
 
+test('a host card sets its three bars side by side and holds no line open for its name', async ({
+  page,
+}) => {
+  await goto(page, '/hosts', 'Hosts');
+  const host = page.locator('article.card').first();
+  await expect(host).toBeVisible();
+  const box = (testid: string) => host.getByTestId(testid).boundingBox();
+  const cpu = await box('host-vital-cpu');
+  const memory = await box('host-vital-memory');
+  const disk = await box('host-vital-disk');
+  expect(memory?.y, 'memory is beside CPU').toBe(cpu?.y);
+  expect(disk?.y, 'disk is beside memory').toBe(cpu?.y);
+  expect(memory?.x ?? 0, 'and to its right').toBeGreaterThan((cpu?.x ?? 0) + (cpu?.width ?? 0));
+  // What each is a share of stays on the closed card, under its bar.
+  await expect(host.getByTestId('host-vital-cpu').locator('.detail')).toBeVisible();
+
+  // One card to a row has no neighbour to line up with, so a short name is one line.
+  const name = host.getByRole('heading', { level: 3 });
+  const line = await name.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+  expect((await name.boundingBox())?.height ?? 0, 'the name').toBeLessThan(2 * line);
+  await expectNoSidewaysScroll(page, 'the host cards');
+});
+
 const tablesDefault = (page: Page, name: 'Rows' | 'Cards') =>
   page.getByRole('group', { name: 'Tables on a phone' }).getByRole('button', { name });
 
