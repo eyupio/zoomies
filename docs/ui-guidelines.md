@@ -709,7 +709,14 @@ phone draws a band only to carry its picture, slim: the sentence, then the
 picture at the full width, with the figures in their own panel under it and the
 cut and the dismiss left to Appearance; a band with no picture, or with its
 picture switched off, is hidden on a phone as it always was, so the rows stay on
-the first screen. Below 1000px, a tablet included, a picture takes a row of its
+the first screen. It has no eyebrow there, and a row of its picture is two short
+lines: the name with its note, whole and on one line, then the squares a size
+smaller, so a fleet of seven hosts and the figures after it fit a phone's first
+screen. Once the band's sentence has scrolled under the top bar, the top bar
+carries its answer (the accent line, or the headline when there is none) under
+the page's name, small, in the room the name had, and gives the name back when
+the band is in sight again; it is drawn from an attribute and hidden from a
+screen reader, which still has the band. Below 1000px, a tablet included, a picture takes a row of its
 own under the sentence instead of standing beside it. A band's dog is off by default, giving the sentence the
 whole band, and can be switched on or drawn at a chosen size in Appearance (Auto
 follows the band's own size; Small, Medium and Large pin it); pressing the dog
@@ -1167,7 +1174,7 @@ rather than on the day it is written. Svelte 5 runes (`$state`, `$derived`,
 | `FilterBar` | chips for active filters, each individually removable, plus a clear-all |
 | `FilterChips` | a list's primary filter as a row of compact chips: All, then one per value with its count when the count is true of the rows under it; more than one in force at once, each saying so with `aria-pressed`, a tick and the weight of its words, never by colour alone; a chip may carry a `hint` in the shared tooltip, a row may be drawn with nothing pressed (`none`) when the filter in force is one no chip can say, and at a phone's width the row is one line that scrolls sideways, on every list alike, so a row of seven never wraps to three lines before the first record. The Runners page's states are the first |
 | `Panel` | a titled card: a heading, an optional `icon` in a tinted tile, an optional `eyebrow` in small capitals above the heading (a count or a scope), a `description` under it, `actions` opposite, an optional `toolbar` row between the head and the body for a list's filter chips, and `flush` for a body that draws its own rows. The Overview's cards and the list card are all this |
-| `PageHeader` | title, subtitle, breadcrumb, primary action, and the refresh button where the page passes `onrefresh` |
+| `PageHeader` | title, subtitle, breadcrumb, primary action, and the refresh button where the page passes `onrefresh`. On a phone it is one line where it can be: the name with its actions beside it (they drop under the name when they do not fit), refresh as its icon with its word kept as its name, no section above the name, and a subtitle cut to one line that Read more opens and Read less closes, offered only when the line does not hold it all |
 | `RefreshButton` | the one refresh: registers the page's handler so the button, `R` and the palette all run it; turning icon while it works |
 | `MetricTile` | number, label, delta, sparkline |
 | `LogViewer` | `lib/logs/`. xterm.js with search, follow/pause, wrap toggle, download, and a line counter |
@@ -1241,7 +1248,8 @@ arrive over the stream: join tokens, users, API tokens, and the configuration.
 So the control is one control, in one place, everywhere it means anything:
 
 * `PageHeader` renders it, first in the actions row, ahead of the page's own
-  actions. It is a `secondary` button, never the primary one; the primary
+  actions (on a phone that row is the name's own line, and refresh is its
+  icon). It is a `secondary` button, never the primary one; the primary
   action changes the fleet, not the view of it. An immersive page, which has
   no `PageHeader`, draws `RefreshButton` in its own bar, first of its controls.
 * A page declares what refreshing means for it by passing `onrefresh`, and

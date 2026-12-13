@@ -253,7 +253,12 @@
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: var(--z-space-3);
+      gap: var(--z-space-2);
+    }
+    /* A size smaller, as the slot map's are, so the rows under the band are nearer. */
+    .squares .sq {
+      width: var(--z-space-3);
+      height: var(--z-space-3);
     }
     .row {
       display: grid;
