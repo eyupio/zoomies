@@ -77,7 +77,10 @@ export default defineConfig({
   expect: { timeout: 7_000 },
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
-    trace: 'retain-on-failure',
+    // Recording every test's trace to disk filled the runner during the
+    // hour-long mobile leg (ENOSPC), failing unrelated tests; trace only the
+    // retry of a failure, which is the run worth debugging.
+    trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     ...browserOverride,
   },
