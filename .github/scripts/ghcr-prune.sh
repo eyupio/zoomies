@@ -26,6 +26,7 @@ keep_days=${KEEP_DAYS:-14}
 dry_run=${DRY_RUN:-true}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# shellcheck source=/dev/null # shellcheck runs here without -x, so it cannot follow it
 . "$(dirname "$0")/ghcr-gh-read.sh"
 
 # A publish in flight pushes an index before it tags it, and may re-use an

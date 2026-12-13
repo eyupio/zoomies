@@ -13,6 +13,7 @@
 # Never use it for a DELETE: repeating one after a timeout whose request got
 # through would turn a success into a failure, and a failed delete is meant to
 # stop the run.
+# shellcheck disable=SC2154 # $work is the sourcing script's scratch directory
 gh_read() {
   _try=1
   while :; do

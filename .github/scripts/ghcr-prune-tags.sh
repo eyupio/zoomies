@@ -27,6 +27,7 @@ keep_commits=${TAG_KEEP_COMMITS:-20}
 dry_run=${DRY_RUN:-true}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# shellcheck source=/dev/null # shellcheck runs here without -x, so it cannot follow it
 . "$(dirname "$0")/ghcr-gh-read.sh"
 
 # Same race as ghcr-prune.sh: do not delete while an image is being published.
