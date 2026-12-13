@@ -65,6 +65,13 @@ come before the controls. Workflows folds its facet menus on a wide page too,
 leaving the search and the date range in view. Filters and Fleet context expand
 without clearing the URL filters.
 
+A card opens on one line: the tick, the first column with no heading beside it
+(a status or a name says what it is) and the row's actions. Every other value
+keeps its heading; a name has a line to itself, and the short figures a table
+sets to the right stand two to a line, so a runner is about two hundred pixels
+of a phone and not four hundred. The order is the card's alone: in the document
+the actions are still the last cell of the row.
+
 A grid with no saved phone-layout choice starts as Cards in Mission Control
 and Rows in Classic. A saved per-grid view wins over a saved global view, and
 both win over the style default. Existing saved Rows values are preserved,
@@ -709,7 +716,9 @@ phone draws a band only to carry its picture, slim: the sentence, then the
 picture at the full width, with the figures in their own panel under it and the
 cut and the dismiss left to Appearance; a band with no picture, or with its
 picture switched off, is hidden on a phone as it always was, so the rows stay on
-the first screen. It has no eyebrow there, and a row of its picture is two short
+the first screen. Standing alone on a phone a figure is one line, its name and
+then the figure at the right with any detail under both, two to a row, and the
+way on takes the cell an odd count leaves. The band has no eyebrow there, and a row of its picture is two short
 lines: the name with its note, whole and on one line, then the squares a size
 smaller, so a fleet of seven hosts and the figures after it fit a phone's first
 screen. Once the band's sentence has scrolled under the top bar, the top bar

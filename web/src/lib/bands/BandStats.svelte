@@ -229,9 +229,35 @@
     .strip .stat {
       flex: 1;
     }
+    /*
+      Alone on a phone a tile is one line: its name, then its figure at the
+      right, with any detail under both. Seven tiles stacked name over figure
+      were three hundred pixels between the band and the list they count.
+    */
+    .panel .stat {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0 var(--z-space-2);
+    }
+    .panel .label {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .panel .value {
+      font-size: var(--z-text-base);
+      line-height: var(--z-leading-base);
+      white-space: nowrap;
+    }
+    .panel .detail {
+      flex: 0 0 100%;
+    }
+    /* The way on takes the cell an odd count of figures leaves, or starts the next row. */
     .more {
-      grid-column: 1 / -1;
+      align-items: center;
       margin-inline-start: 0;
+      padding: 0 var(--z-space-3);
     }
   }
   @media (pointer: coarse) {

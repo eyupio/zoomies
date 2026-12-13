@@ -560,7 +560,7 @@
   const narrowDesktop = $derived(viewport.narrow);
   /*
     Which of the two phone layouts this grid is in, and the operator's answer
-    wins: `cards` gives every value a line of its own, `rows` keeps the table
+    wins: `cards` gives every row a card that names its values, `rows` keeps the table
     and lets the frame scroll to the columns that do not fit. The choice is
     only asked below the phone threshold, because above it there is room for
     the table and the cards never appear.
@@ -1151,7 +1151,7 @@
           label="How a {noun.replace(/s$/, '')} is laid out"
           value={view}
           options={[
-            { value: 'cards', label: 'Cards', name: 'Every value on its own line' },
+            { value: 'cards', label: 'Cards', name: 'A card for each row, every value named' },
             { value: 'rows', label: 'Rows', name: 'The table, scrolling sideways' },
           ]}
           onchange={(next) => prefs.setGridView(gridId, next as GridView)}
@@ -1439,14 +1439,24 @@
                   </button>
                 </td>
               {/if}
-              {#each visibleColumns as column (column.id)}
+              {#each visibleColumns as column, at (column.id)}
                 {@const plain = column.cell ? '' : (column.value?.(row.original) ?? '')}
                 <!--
                   `data-label` is what the cell calls itself once the heading
                   row is gone and the row is a card, so a figure is never left
                   on a phone without the word that says what it is.
                 -->
-                <td role="gridcell" data-label={column.header} class:end={column.align === 'end'}>
+                <!--
+                  `lead` and `acts` are for the phone's card: the first column
+                  heads it and the row's actions close that line.
+                -->
+                <td
+                  role="gridcell"
+                  data-label={column.header}
+                  class:end={column.align === 'end'}
+                  class:lead={at === 0}
+                  class:acts={column.id === 'actions'}
+                >
                   {#if column.cell}
                     <!--
                       The tooltip is the plain renderer's, for the same reason: a
@@ -1999,6 +2009,13 @@
     problem. Nothing is dropped and nothing is truncated -- the grid reads down
     instead of across.
 
+    A card that gave every value a line of its own, the tick and the actions
+    included, was four hundred pixels of a six hundred pixel screen for one
+    runner. So a card opens on one line: the tick, the first column with no
+    heading (a status or a name says what it is) and the row's actions. Names
+    keep a line each, and the short figures a table sets to the right stand two
+    to a line.
+
     The frame keeps its `overflow-y` and its height so the sticky page around
     it is unchanged; it is the table inside that stops being a table.
   */
@@ -2070,12 +2087,16 @@
     .grid:not(.rows) tbody {
       display: flex;
       flex-direction: column;
-      gap: var(--z-space-3);
+      gap: var(--z-space-2);
       padding: var(--z-space-3);
       border-top: var(--z-border-width) solid var(--z-border);
     }
     .grid:not(.rows) tbody tr {
-      display: block;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: var(--z-space-4);
+      padding-block: var(--z-space-1);
       border: var(--z-border-width) solid var(--z-border);
       border-radius: var(--z-radius-md);
       background: var(--z-surface);
@@ -2094,13 +2115,20 @@
     }
     .grid:not(.rows) tbody td {
       display: flex;
+      flex: 0 0 100%;
+      box-sizing: border-box;
       align-items: baseline;
       justify-content: space-between;
       gap: var(--z-space-4);
-      padding: var(--z-space-2) var(--z-space-3);
+      min-width: 0;
+      padding: var(--z-space-1) var(--z-space-3);
       border: 0;
       overflow: visible;
       text-align: right;
+    }
+    /* Two short figures to a line; a third starts the next, and one alone has the line. */
+    .grid:not(.rows) tbody td.end {
+      flex: 1 1 40%;
     }
     .grid:not(.rows) td.end {
       text-align: right;
@@ -2114,27 +2142,53 @@
       text-align: left;
     }
     /*
-      The tick is the card's own control rather than a figure in it, so it
-      keeps the heading row's wording and sits at the top on its own.
+      The card's first line: the tick, the chevron where a row opens, the first
+      column, then the actions. They are ordered here and not in the document,
+      where the actions are still the last thing in the row. The tick and the
+      menu are named by their own labels, so neither needs a word beside it.
     */
-    .grid:not(.rows) td.pick {
+    .grid:not(.rows) tbody td.pick,
+    .grid:not(.rows) tbody td.expand,
+    .grid:not(.rows) tbody td.lead,
+    .grid:not(.rows) tbody td.acts {
+      align-self: center;
+    }
+    .grid:not(.rows) tbody td.pick {
+      order: -4;
+      flex: none;
+      width: auto;
+      padding-inline-end: 0;
+    }
+    .grid:not(.rows) tbody td.expand {
+      order: -3;
+      flex: none;
       justify-content: flex-start;
       width: auto;
-      padding: var(--z-space-3) var(--z-space-3) var(--z-space-2);
-      border-bottom: var(--z-border-width) solid var(--z-border);
+      gap: var(--z-space-2);
+      padding-inline-end: 0;
     }
-    .grid:not(.rows) td.pick::before {
-      content: 'Select';
-    }
-    .grid:not(.rows) td.expand {
+    .grid:not(.rows) tbody td.lead {
+      order: -2;
+      flex: 1 1 0;
       justify-content: flex-start;
-      width: auto;
-      padding: var(--z-space-2) var(--z-space-3);
-      border-bottom: var(--z-border-width) solid var(--z-border);
+      font-weight: var(--z-weight-medium);
+      text-align: left;
+    }
+    .grid:not(.rows) tbody td.acts {
+      order: -1;
+      flex: none;
+      padding-inline-start: 0;
+    }
+    .grid:not(.rows) tbody td.pick::before,
+    .grid:not(.rows) tbody td.lead::before,
+    .grid:not(.rows) tbody td.acts::before {
+      content: none;
     }
     /* The card it opened, continued: joined to the card above rather than a card of its own. */
     .grid:not(.rows) tbody tr.expansion {
-      margin-top: calc(-1 * var(--z-space-3));
+      display: block;
+      margin-top: calc(-1 * var(--z-space-2));
+      padding-block: 0;
       border-top: 0;
       border-top-left-radius: 0;
       border-top-right-radius: 0;

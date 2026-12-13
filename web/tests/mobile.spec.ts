@@ -1058,8 +1058,8 @@ test('a grid can be read as cards instead of rows, and remembers which', async (
   await openColumnPanel(page);
   await layout(page, 'Cards').click();
 
-  // Every value has a line of its own now, so a row is many lines tall and the
-  // table is exactly as wide as the screen.
+  // Every row is a card that names its values now, so a row is many lines tall
+  // and the table is exactly as wide as the screen.
   const card = (await rows.first().boundingBox())!;
   expect(card.height, 'a card is one line tall, so it is not a card').toBeGreaterThan(100);
   expect(line.height, 'the row layout was already stacking values').toBeLessThan(card.height / 2);
@@ -1088,6 +1088,56 @@ test('a grid can be read as cards instead of rows, and remembers which', async (
 });
 
 /** The Appearance page's choice of how a grid lays a row out on a phone. */
+// A card that gave every value a line of its own was four hundred pixels for one
+// runner: two cards to a screen, and a list of ten was seven screens long. The
+// tick, the status and the actions share the first line, and the short figures
+// stand two to a line. The figures over the list are a line each, for the same reason.
+test('a runner card opens on one line and pairs its figures, and the figures above are a line each', async ({
+  page,
+}) => {
+  // A fresh phone in Mission Control, which is where a browser starts, reads a grid as cards.
+  await goto(page, '/runners', 'Runners');
+  const row = dataRows(grid(page, 'Runners')).first();
+  await expect(row).toBeVisible();
+  const top = (cell: Locator) => cell.evaluate((node) => node.getBoundingClientRect().top);
+  const bottom = (cell: Locator) => cell.evaluate((node) => node.getBoundingClientRect().bottom);
+
+  // One head line: the tick, the status with no heading beside it, the actions.
+  const status = row.locator('td.lead');
+  const actions = row.locator('td.acts');
+  await expect(status).toHaveAttribute('data-label', 'Status');
+  expect(await top(row.locator('td.pick')), 'the tick is on the status line').toBeLessThan(
+    await bottom(status),
+  );
+  expect(await top(actions), 'the actions close the status line').toBeLessThan(
+    await bottom(status),
+  );
+  expect(
+    await status.evaluate((node) => getComputedStyle(node, '::before').content),
+    'the status says what it is without a heading',
+  ).toBe('none');
+
+  // The name still has a line and its heading; two figures share one.
+  const name = row.locator('td[data-label="Name"]');
+  expect(await top(name), 'the name is under the head line').toBeGreaterThanOrEqual(
+    await bottom(status),
+  );
+  expect(await top(row.locator('td[data-label="Memory"]')), 'Jobs and Memory share a line').toBe(
+    await top(row.locator('td[data-label="Jobs"]')),
+  );
+  expect((await row.boundingBox())?.height ?? 0, 'a runner card').toBeLessThan(300);
+
+  // A figure over the list is one line: its name, then the figure at its right.
+  const figure = page.getByRole('list', { name: 'Key figures' }).getByRole('link').first();
+  const label = await figure.locator('.label').boundingBox();
+  const value = await figure.locator('.value').boundingBox();
+  expect(value?.x ?? 0, 'the figure is beside its name').toBeGreaterThan(
+    (label?.x ?? 0) + (label?.width ?? 0) - 1,
+  );
+  expect((await figure.boundingBox())?.height ?? 0, 'a figure tile').toBeLessThanOrEqual(48);
+  await expectNoSidewaysScroll(page, 'the Runners cards');
+});
+
 const tablesDefault = (page: Page, name: 'Rows' | 'Cards') =>
   page.getByRole('group', { name: 'Tables on a phone' }).getByRole('button', { name });
 
