@@ -26,6 +26,7 @@ keep_days=${KEEP_DAYS:-14}
 dry_run=${DRY_RUN:-true}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+. "$(dirname "$0")/ghcr-gh-read.sh"
 
 # A publish in flight pushes an index before it tags it, and may re-use an
 # old untagged digest as a child. The keep set is a snapshot, so rather than
@@ -37,7 +38,7 @@ if [ "$dry_run" != "true" ]; then
     busy=0
     for wf in ${PUBLISHERS:-ci.yml release.yml}; do
       for status in queued in_progress; do
-        n=$(gh api "/repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$status&per_page=1" --jq '.total_count')
+        n=$(gh_read api "/repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$status&per_page=1" --jq '.total_count')
         busy=$((busy + n))
       done
     done
@@ -53,7 +54,7 @@ if [ "$dry_run" != "true" ]; then
 fi
 
 list_versions() {
-  gh api --paginate "/orgs/$owner/packages/container/$pkg/versions?per_page=100" \
+  gh_read api --paginate "/orgs/$owner/packages/container/$pkg/versions?per_page=100" \
     --jq '.[] | [.id, .name, (.metadata.container.tags | length), .updated_at] | @tsv'
 }
 list_versions > "$work/versions"

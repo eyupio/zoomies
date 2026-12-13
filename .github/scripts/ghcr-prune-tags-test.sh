@@ -58,6 +58,14 @@ while [ ! -s "$work/port" ]; do sleep 0.1; done
 mkdir -p "$work/bin"
 cat > "$work/bin/gh" <<SH
 #!/bin/sh
+# While flaky holds a count above zero, a call prints half an answer and fails
+# the way a dial timeout does.
+if [ -e "$work/flaky" ] && [ "\$(cat "$work/flaky")" -gt 0 ]; then
+  echo \$((\$(cat "$work/flaky") - 1)) > "$work/flaky"
+  echo partial
+  echo "dial tcp 20.26.156.210:443: i/o timeout" >&2
+  exit 1
+fi
 case "\$*" in
   *DELETE*) echo "\$*" >> "$work/deleted" ;;
   */actions/workflows/*) echo 0 ;;
@@ -68,7 +76,7 @@ chmod +x "$work/bin/gh"
 
 run() {
   : > "$work/deleted"
-  GITHUB_REPOSITORY=eyupio/zoomies PATH="$work/bin:$PATH" GHCR_REGISTRY="http://127.0.0.1:$(cat "$work/port")" GHCR_PULL_TOKEN=x \
+  GITHUB_REPOSITORY=eyupio/zoomies GH_RETRY_SECONDS=0 PATH="$work/bin:$PATH" GHCR_REGISTRY="http://127.0.0.1:$(cat "$work/port")" GHCR_PULL_TOKEN=x \
     DRY_RUN=${1:-false} TAG_KEEP_DAYS=30 TAG_KEEP_COMMITS=20 "$here/ghcr-prune-tags.sh" zoomies > "$work/out" 2>&1
 }
 
@@ -86,6 +94,28 @@ if [ -s "$work/deleted" ]; then
   echo "FAIL: a dry run deleted $(cat "$work/deleted")"
   exit 1
 fi
+
+# A network that drops two calls must not end the run, or change its answer.
+echo 2 > "$work/flaky"
+run
+got=$(sed 's|.*/versions/||' "$work/deleted" | sort -n | tr '\n' ' ')
+if [ "$got" != "$want" ]; then
+  cat "$work/out"
+  echo "FAIL: deleted [$got] after two dropped calls, want [$want]"
+  exit 1
+fi
+
+# A network that stays down must stop the run before it deletes anything.
+echo 99 > "$work/flaky"
+if run; then
+  echo "FAIL: the prune succeeded while every API call was failing"
+  exit 1
+fi
+if [ -s "$work/deleted" ]; then
+  echo "FAIL: deleted $(cat "$work/deleted") while every API call was failing"
+  exit 1
+fi
+rm -f "$work/flaky"
 
 touch "$work/fail"
 if run; then

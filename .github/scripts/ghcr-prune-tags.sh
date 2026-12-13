@@ -27,6 +27,7 @@ keep_commits=${TAG_KEEP_COMMITS:-20}
 dry_run=${DRY_RUN:-true}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+. "$(dirname "$0")/ghcr-gh-read.sh"
 
 # Same race as ghcr-prune.sh: do not delete while an image is being published.
 if [ "$dry_run" != "true" ]; then
@@ -35,7 +36,7 @@ if [ "$dry_run" != "true" ]; then
     busy=0
     for wf in ${PUBLISHERS:-ci.yml release.yml}; do
       for status in queued in_progress; do
-        n=$(gh api "/repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$status&per_page=1" --jq '.total_count')
+        n=$(gh_read api "/repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$status&per_page=1" --jq '.total_count')
         busy=$((busy + n))
       done
     done
@@ -50,8 +51,11 @@ if [ "$dry_run" != "true" ]; then
   done
 fi
 
-gh api --paginate "/orgs/$owner/packages/container/$pkg/versions?per_page=100" \
-  --jq '.[] | {id, name, updated: .updated_at, tags: (.metadata.container.tags // [])}' | jq -s . > "$work/versions.json"
+# Through a file, not a pipe: sh has no pipefail, so a failed listing piped
+# into jq would read as an empty package.
+gh_read api --paginate "/orgs/$owner/packages/container/$pkg/versions?per_page=100" \
+  --jq '.[] | {id, name, updated: .updated_at, tags: (.metadata.container.tags // [])}' > "$work/versions.raw"
+jq -s . < "$work/versions.raw" > "$work/versions.json"
 
 cutoff=$(date -u -d "-$keep_days days" +%Y-%m-%dT%H:%M:%SZ)
 
