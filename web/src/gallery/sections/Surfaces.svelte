@@ -12,6 +12,7 @@
   import { Boxes } from '@lucide/svelte';
   import Badge from '$lib/components/Badge.svelte';
   import MetricTile from '$lib/components/MetricTile.svelte';
+  import PageHeader from '$lib/components/PageHeader.svelte';
   import Panel from '$lib/components/Panel.svelte';
   import Facts from '$lib/components/Facts.svelte';
   import Terminal from '$lib/components/Terminal.svelte';
@@ -107,6 +108,23 @@
 
 <Panel title="Panel with a tile" icon={Boxes} description="The Overview's cards carry one.">
   <p>A tinted tile holds the panel's icon beside its title.</p>
+</Panel>
+
+<!-- One header with a description too long for a phone's line: a wide window
+     shows all of it and no control, and a phone cuts it to a line and offers
+     Read more, then Read less. One, because a page has one and it owns the
+     page's heading. -->
+<Panel
+  title="Page header"
+  description="The line every page opens on. A phone gives its description one line and offers the rest."
+>
+  <div data-gallery="page-header">
+    <PageHeader
+      title="Example page"
+      subtitle="A description long enough that a phone cannot hold it on one line: what the page is for, what its figures count and where the reader goes next when one of them is not what was expected."
+      onrefresh={() => {}}
+    />
+  </div>
 </Panel>
 
 <Panel

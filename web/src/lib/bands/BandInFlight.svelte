@@ -20,6 +20,9 @@
   import Skeleton from '$lib/components/Skeleton.svelte';
   import { distinctRuns, inFlight, MAX_FLIGHT_SQUARES, readAllPages, RUNS_PAGE } from './in-flight';
 
+  /** The page's switch for everybody's jobs, which the sentence follows too. */
+  let { all = false }: { all?: boolean } = $props();
+
   let runs = $state.raw<WorkflowRun[]>([]);
   let failed = $state(false);
   let loading = $state(true);
@@ -30,11 +33,11 @@
     const controller = new AbortController();
     pending = controller;
     try {
-      const all = await readAllPages((offset) =>
+      const pages = await readAllPages((offset) =>
         listWorkflowRuns(
           {
             state: ['waiting', 'queued', 'in_progress'],
-            managed: true,
+            managed: all ? undefined : true,
             cancelling: false,
             limit: RUNS_PAGE,
             offset,
@@ -43,7 +46,7 @@
         ),
       );
       if (controller.signal.aborted || pending !== controller) return;
-      runs = distinctRuns(all);
+      runs = distinctRuns(pages);
       failed = false;
     } catch {
       if (controller.signal.aborted || pending !== controller) return;
@@ -56,7 +59,7 @@
   // The fleet's own counts are the sentence; when they move, the rows under
   // them are asked again, a moment later so a burst of frames is one request.
   const key = $derived(
-    `${fleet.stats?.fleet?.running_jobs ?? fleet.stats?.running_jobs ?? 0}:${fleet.stats?.fleet?.queued_jobs ?? fleet.stats?.queued_jobs ?? 0}:${fleet.connection === 'live'}`,
+    `${fleet.stats?.fleet?.running_jobs ?? fleet.stats?.running_jobs ?? 0}:${fleet.stats?.fleet?.queued_jobs ?? fleet.stats?.queued_jobs ?? 0}:${fleet.connection === 'live'}:${all}`,
   );
   $effect(() => {
     void key;
@@ -67,7 +70,7 @@
     };
   });
 
-  const data = $derived(inFlight(runs));
+  const data = $derived(inFlight(runs, all));
 </script>
 
 <!-- While the first answer is on its way the picture holds its room with the
@@ -253,7 +256,12 @@
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: var(--z-space-3);
+      gap: var(--z-space-2);
+    }
+    /* A size smaller, as the slot map's are, so the rows under the band are nearer. */
+    .squares .sq {
+      width: var(--z-space-3);
+      height: var(--z-space-3);
     }
     .row {
       display: grid;

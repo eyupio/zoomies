@@ -8,6 +8,11 @@
   `onrefresh`, and the control appears in the same place on every one of them --
   first in the actions row, ahead of whatever this page's own actions are. That
   uniformity is the point: the gesture is worth nothing if it has to be found.
+
+  A phone's first screen belongs to the rows, so there the header is one line
+  where it can be: the name with its actions beside it, refresh as its icon, no
+  section above the name (the top bar and the navigation both say where this
+  is), and a description cut to a line that Read more opens.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
@@ -57,6 +62,22 @@
    * page's own text can collide with. The Overview stands alone and has none.
    */
   const section = $derived(SECTIONS.find((s) => isCurrentSection(s.path, router.pathname))?.group);
+
+  /*
+    A phone gives the description one line. Read more is offered only when that
+    line does not hold all of it: a control that opens nothing is worse than none.
+    It is not called More, which is the name of the phone's navigation button.
+  */
+  let about = $state<HTMLElement>();
+  let clipped = $state(false);
+  let whole = $state(false);
+  $effect(() => {
+    const line = about;
+    if (!line) return;
+    const watch = new ResizeObserver(() => (clipped = line.scrollWidth > line.clientWidth));
+    watch.observe(line);
+    return () => watch.disconnect();
+  });
 </script>
 
 <header class="page-header {className}">
@@ -77,14 +98,29 @@
   {/if}
   <div class="row">
     <div class="titles" data-eyebrow={section}>
-      <h1 id="page-heading" tabindex="-1">{title}</h1>
-      <div class="rule" aria-hidden="true"></div>
-      {#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
+      <div class="name">
+        <h1 id="page-heading" tabindex="-1">{title}</h1>
+        <div class="rule" aria-hidden="true"></div>
+      </div>
+      {#if subtitle}
+        <div class="about">
+          <p class="subtitle" id="page-about" class:whole bind:this={about}>{subtitle}</p>
+          {#if clipped || whole}
+            <button
+              type="button"
+              class="more"
+              aria-expanded={whole}
+              aria-controls="page-about"
+              onclick={() => (whole = !whole)}>{whole ? 'Read less' : 'Read more'}</button
+            >
+          {/if}
+        </div>
+      {/if}
       {#if meta}<div class="meta">{@render meta()}</div>{/if}
     </div>
     {#if onrefresh || children}
       <div class="actions">
-        {#if onrefresh}<RefreshButton {onrefresh} />{/if}
+        {#if onrefresh}<RefreshButton {onrefresh} class="refresh" />{/if}
         {#if children}{@render children()}{/if}
       </div>
     {/if}
@@ -204,9 +240,88 @@
     flex-wrap: wrap;
     gap: var(--z-space-2);
   }
+  /* Only a phone cuts the description, so only a phone offers the rest of it. */
+  .more {
+    display: none;
+  }
   @media (max-width: 768px) {
+    .page-header {
+      margin-bottom: var(--z-space-4);
+    }
+    /*
+      The name and the actions share the first line when both fit, and the
+      actions drop under the name when they do not: a detail page's five
+      buttons, or a name somebody chose. The titles' own box is taken away so
+      its children sit in the row with the actions, and are put in order here.
+    */
+    .row {
+      align-items: center;
+      gap: var(--z-space-2) var(--z-space-3);
+    }
+    .titles {
+      display: contents;
+    }
+    .titles[data-eyebrow]::before {
+      content: none;
+    }
+    .name {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
     .actions {
-      width: 100%;
+      order: 1;
+      min-width: 0;
+    }
+    /* Refresh is its icon: the word is still its name, for whoever cannot see the icon. */
+    .actions :global(.refresh .label) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .about {
+      order: 2;
+      flex: 0 0 100%;
+      display: flex;
+      align-items: baseline;
+      gap: var(--z-space-2);
+      min-width: 0;
+    }
+    .subtitle {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin: 0;
+    }
+    .subtitle:not(.whole) {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .more {
+      display: block;
+      flex: none;
+      /* A fingertip's target without a taller line: the padding is taken back as margin. */
+      margin: calc(var(--z-space-3) * -1) calc(var(--z-space-2) * -1);
+      padding: var(--z-space-3) var(--z-space-2);
+      border: 0;
+      border-radius: var(--z-radius-sm);
+      background: transparent;
+      font: inherit;
+      font-size: var(--z-text-base);
+      font-weight: var(--z-weight-medium);
+      color: var(--z-accent);
+      cursor: pointer;
+    }
+    .more:focus-visible {
+      outline: var(--z-focus-width) solid var(--z-focus-colour);
+      outline-offset: calc(var(--z-space-2) * -1);
+    }
+    .meta {
+      order: 3;
+      flex: 0 0 100%;
+      margin-top: 0;
     }
     h1 {
       font-size: var(--z-text-xl);

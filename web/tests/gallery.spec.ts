@@ -34,6 +34,7 @@ const SECTIONS = [
   'Toasts',
   'Surfaces and text',
   'Status tones',
+  'Page header',
   'Type and density',
   'Overlays',
   'Notices',
@@ -589,6 +590,30 @@ test('the Eli repair components show every state they can be in', async ({ page 
   ]) {
     await expect(badges.getByText(label, { exact: true })).toBeVisible();
   }
+});
+
+// The page header's description: all of it and no control where the window
+// holds it, one line and Read more on a phone, and Read less once it is open.
+test('the page header offers the rest of its description only where a line cannot hold it', async ({
+  page,
+}) => {
+  await open(page, 'mission-control', 'dark');
+  const header = page.locator('[data-gallery="page-header"]');
+  const about = header.locator('.subtitle');
+  await expect(about).toBeVisible();
+  await expect(header.getByRole('button', { name: /^Read / })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 412, height: 800 });
+  const more = header.getByRole('button', { name: 'Read more' });
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  const line = (await about.boundingBox())?.height ?? 0;
+  await more.click();
+  const less = header.getByRole('button', { name: 'Read less' });
+  await expect(less).toHaveAttribute('aria-expanded', 'true');
+  expect((await about.boundingBox())?.height ?? 0, 'the whole description').toBeGreaterThan(line);
+  await less.click();
+  await expect(more).toBeVisible();
+  expect((await about.boundingBox())?.height ?? 0, 'one line again').toBe(line);
 });
 
 // A panel with an icon draws it in a tile beside the title: the Overview's

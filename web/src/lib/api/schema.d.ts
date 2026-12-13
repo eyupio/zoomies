@@ -10367,6 +10367,10 @@ export interface components {
             paused?: number;
             /** @description Queued jobs an operator removed from the queue */
             removed?: number;
+            /** @description The running jobs this fleet has a hand in, less any being cancelled: the run's share of the fleet's own running count. Part of `in_progress`. */
+            fleet_in_progress?: number;
+            /** @description The queued jobs this fleet has a hand in, less any removed from the queue or being cancelled: the run's share of the fleet's own queue depth. Part of `queued`. */
+            fleet_queued?: number;
         };
         /** @description A job without its steps, which is what `GET /jobs?include_steps=false` returns. `pool` is the pool's name, `host` the ID of the host that ran it and `runner` the runner's name. */
         JobSummary: {

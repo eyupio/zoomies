@@ -183,6 +183,16 @@
     min-width: 0;
     padding: var(--z-space-5);
   }
+  /* A phone's panel is the width of the screen less the page's own margin, so
+     it keeps less of that width, and of the height, for its frame. */
+  @media (max-width: 768px) {
+    header {
+      padding: var(--z-space-3) var(--z-space-4);
+    }
+    .body {
+      padding: var(--z-space-4);
+    }
+  }
   .panel.fill .body {
     min-height: 0;
   }
