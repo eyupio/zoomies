@@ -18,3 +18,10 @@ while work can run; the one way to restart it on a busy host is `--force`, a
 maintenance restart that takes the host out of service and waits for its jobs
 first, and ends one only with `--kill-running`. See `docs/host-health.md` for
 consent and reversal rules.
+
+## Host health implementation
+
+Follow the consent rules in `internal/hosttune/AGENTS.md` and
+`docs/host-health.md`. Upgrades are doctor-only. Container health comes from
+the native host binary; no privileged container mounts. All host-tuning tests
+use injected filesystems and commands. Preserve reversal records on uninstall.

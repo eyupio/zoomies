@@ -419,13 +419,15 @@ func TestOneDescriptionPerScreenshot(t *testing.T) {
 // different readers -- one for a visitor, one for a contributor -- so they are
 // allowed to differ in wording, but neither is allowed to name a path that is
 // not there or to leave a top-level directory out.
-var layouts = []string{"../../README.md", "../../AGENTS.md"}
+var layouts = []string{"../../README.md", "../../docs/agents/layout.md"}
 
 // The contributor's map goes one level further: a package under internal/ is
 // where a contributor goes looking for a rule's home, so one missing from it
 // is a package nobody is told exists. The visitor's map summarises and does not
-// have to name them all.
-const contributorLayout = "../../AGENTS.md"
+// have to name them all. It lives in docs/agents/ rather than the root AGENTS.md
+// because the root is loaded into every agent session and the map is not needed
+// in most of them.
+const contributorLayout = "../../docs/agents/layout.md"
 
 // The fenced block under a layout heading, and one `path  what it is for` line
 // inside it. The continuation lines of a wrapped description start with spaces
