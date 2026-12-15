@@ -84,6 +84,52 @@ func TestUpdateInstallationPersistsCredentialsAndNormalisesTheTarget(t *testing.
 	}
 }
 
+// updated_at is the version the controller's client cache is keyed on, and it
+// is kept in milliseconds. Two writes in one millisecond must still move it, or
+// the second's credentials are served the first's client.
+func TestWritesToAnInstallationInOneMillisecondStillMoveItsVersion(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	s := newTestStoreAt(t, func() time.Time { return now })
+
+	inst := &Installation{AppID: 1, InstallationID: 2, Target: "acme", TargetType: TargetOrg}
+	if err := s.CreateInstallation(ctx, inst); err != nil {
+		t.Fatalf("CreateInstallation: %v", err)
+	}
+
+	previous := inst.UpdatedAt
+	moved := func(what string) {
+		t.Helper()
+		got, err := s.GetInstallation(ctx, inst.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.UpdatedAt.After(previous) {
+			t.Fatalf("%s left updated_at at %v, want it after %v", what, got.UpdatedAt, previous)
+		}
+		previous = got.UpdatedAt
+	}
+
+	for _, key := range []string{"first", "second"} {
+		inst.PrivateKeyEnc = []byte(key)
+		if err := s.UpdateInstallation(ctx, inst); err != nil {
+			t.Fatalf("UpdateInstallation: %v", err)
+		}
+		if !inst.UpdatedAt.Equal(previous) && !inst.UpdatedAt.After(previous) {
+			t.Fatalf("UpdateInstallation reported updated_at %v, before %v", inst.UpdatedAt, previous)
+		}
+		moved("an edit")
+	}
+	if err := s.SetInstallationAppSlug(ctx, inst.ID, "zoomies"); err != nil {
+		t.Fatal(err)
+	}
+	moved("learning the App's slug")
+	if err := s.SetInstallationAccountType(ctx, inst.ID, AccountOrganization); err != nil {
+		t.Fatal(err)
+	}
+	moved("learning the account type")
+}
+
 // The prober writes the outcome of every credential check, and an empty message
 // is how an installation gets well again -- otherwise a transient 401 would mark
 // it broken forever.
