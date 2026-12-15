@@ -30,6 +30,10 @@ case "${family}" in
     # which is a confusing thing to debug from a workflow log.
     # The alias file is optional to localedef, and Ubuntu 26.04's packages
     # no longer ship it.
+    # Listing it in locale.gen as well keeps it when a later package upgrade
+    # (installdependencies.sh pulling a newer locales) regenerates the archive
+    # from that file and drops anything localedef added by hand.
+    echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
     if [ -f /usr/share/locale/locale.alias ]; then
       localedef -i en_US -c -f UTF-8 -A /usr/share/locale/locale.alias en_US.UTF-8
     else

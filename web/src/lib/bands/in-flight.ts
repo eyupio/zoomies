@@ -70,13 +70,20 @@ export function distinctRuns(runs: readonly WorkflowRun[]): WorkflowRun[] {
 export const MAX_FLIGHT_ROWS = 5;
 export const MAX_FLIGHT_SQUARES = 12;
 
-export function inFlight(runs: readonly WorkflowRun[]): FlightRows {
+/**
+ * `all` is the page's switch for everybody's jobs. Without it the squares are
+ * the fleet's share of each run, by the rules the fleet's own counts keep, so
+ * the picture and the sentence beside it are one figure: a run with one job
+ * here and ten on GitHub's runners used to draw eleven. With it they are every
+ * job of the run still in hand, less the ones removed from the queue.
+ */
+export function inFlight(runs: readonly WorkflowRun[], all = false): FlightRows {
   const byRepo = new Map<string, { running: number; waiting: number }>();
   for (const run of runs) {
     const repo = run.repo || 'unknown repository';
     const jobs = run.jobs ?? {};
-    const running = jobs.in_progress ?? 0;
-    const waiting = (jobs.queued ?? 0) + (jobs.waiting ?? 0);
+    const running = (all ? jobs.in_progress : jobs.fleet_in_progress) ?? 0;
+    const waiting = all ? (jobs.queued ?? 0) - (jobs.removed ?? 0) : (jobs.fleet_queued ?? 0);
     if (running + waiting === 0) continue;
     const entry = byRepo.get(repo) ?? { running: 0, waiting: 0 };
     entry.running += running;

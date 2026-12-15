@@ -315,10 +315,17 @@
     line-height: var(--z-leading-2xs);
     color: var(--z-text-muted);
   }
+  /* As PoolConfig does on a phone: the value at the end of its name's line
+     where the two fit, and under the name where they do not. */
   @media (max-width: 768px) {
+    .facts {
+      gap: var(--z-space-2);
+    }
     .row {
-      grid-template-columns: 1fr;
-      gap: var(--z-space-1);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 var(--z-space-3);
     }
   }
 </style>

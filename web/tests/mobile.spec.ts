@@ -1058,8 +1058,8 @@ test('a grid can be read as cards instead of rows, and remembers which', async (
   await openColumnPanel(page);
   await layout(page, 'Cards').click();
 
-  // Every value has a line of its own now, so a row is many lines tall and the
-  // table is exactly as wide as the screen.
+  // Every row is a card that names its values now, so a row is many lines tall
+  // and the table is exactly as wide as the screen.
   const card = (await rows.first().boundingBox())!;
   expect(card.height, 'a card is one line tall, so it is not a card').toBeGreaterThan(100);
   expect(line.height, 'the row layout was already stacking values').toBeLessThan(card.height / 2);
@@ -1088,6 +1088,120 @@ test('a grid can be read as cards instead of rows, and remembers which', async (
 });
 
 /** The Appearance page's choice of how a grid lays a row out on a phone. */
+// A card that gave every value a line of its own was four hundred pixels for one
+// runner: two cards to a screen, and a list of ten was seven screens long. The
+// tick, the status and the actions share the first line, and the short figures
+// stand two to a line. The figures over the list are a line each, for the same reason.
+test('a runner card opens on one line and pairs its figures, and the figures above are a line each', async ({
+  page,
+}) => {
+  // A fresh phone in Mission Control, which is where a browser starts, reads a grid as cards.
+  await goto(page, '/runners', 'Runners');
+  const row = dataRows(grid(page, 'Runners')).first();
+  await expect(row).toBeVisible();
+  const top = (cell: Locator) => cell.evaluate((node) => node.getBoundingClientRect().top);
+  const bottom = (cell: Locator) => cell.evaluate((node) => node.getBoundingClientRect().bottom);
+
+  // One head line: the tick, the status with no heading beside it, the actions.
+  const status = row.locator('td.lead');
+  const actions = row.locator('td.acts');
+  await expect(status).toHaveAttribute('data-label', 'Status');
+  expect(await top(row.locator('td.pick')), 'the tick is on the status line').toBeLessThan(
+    await bottom(status),
+  );
+  expect(await top(actions), 'the actions close the status line').toBeLessThan(
+    await bottom(status),
+  );
+  expect(
+    await actions.evaluate((node) => node.previousElementSibling?.classList.contains('lead')),
+    'the actions are written where they are drawn, straight after the status',
+  ).toBe(true);
+  expect(
+    await status.evaluate((node) => getComputedStyle(node, '::before').content),
+    'the status says what it is without a heading',
+  ).toBe('none');
+
+  // The name still has a line and its heading; two figures share one.
+  const name = row.locator('td[data-label="Name"]');
+  expect(await top(name), 'the name is under the head line').toBeGreaterThanOrEqual(
+    await bottom(status),
+  );
+  expect(await top(row.locator('td[data-label="Memory"]')), 'Jobs and Memory share a line').toBe(
+    await top(row.locator('td[data-label="Jobs"]')),
+  );
+  expect((await row.boundingBox())?.height ?? 0, 'a runner card').toBeLessThan(300);
+
+  // A figure over the list is one line: its name, then the figure at its right.
+  const figure = page.getByRole('list', { name: 'Key figures' }).getByRole('link').first();
+  const label = await figure.locator('.label').boundingBox();
+  const value = await figure.locator('.value').boundingBox();
+  expect(value?.x ?? 0, 'the figure is beside its name').toBeGreaterThan(
+    (label?.x ?? 0) + (label?.width ?? 0) - 1,
+  );
+  expect((await figure.boundingBox())?.height ?? 0, 'a figure tile').toBeLessThanOrEqual(48);
+  await expectNoSidewaysScroll(page, 'the Runners cards');
+});
+
+test('a host card sets its three bars side by side, under a summary and chips that take a line each', async ({
+  page,
+}) => {
+  await goto(page, '/hosts', 'Hosts');
+  const host = page.locator('article.card').first();
+  await expect(host).toBeVisible();
+  const box = (testid: string) => host.getByTestId(testid).boundingBox();
+  const cpu = await box('host-vital-cpu');
+  const memory = await box('host-vital-memory');
+  const disk = await box('host-vital-disk');
+  expect(memory?.y, 'memory is beside CPU').toBe(cpu?.y);
+  expect(disk?.y, 'disk is beside memory').toBe(cpu?.y);
+  expect(memory?.x ?? 0, 'and to its right').toBeGreaterThan((cpu?.x ?? 0) + (cpu?.width ?? 0));
+  // What each is a share of stays on the closed card, under its bar.
+  await expect(host.getByTestId('host-vital-cpu').locator('.detail')).toBeVisible();
+
+  // One card to a row has no neighbour to line up with, so a short name is one line.
+  const name = host.getByRole('heading', { level: 3 });
+  const line = await name.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+  expect((await name.boundingBox())?.height ?? 0, 'the name').toBeLessThan(2 * line);
+  // The disclosure is an arrow on the name's line, written before the actions,
+  // and it still opens the rest of the card.
+  const details = host.getByRole('button', { name: /^Details for / });
+  const nameBox = await name.boundingBox();
+  const detailsBox = await details.boundingBox();
+  expect(detailsBox?.y ?? 0, "Details is on the name's line").toBeLessThan(
+    (nameBox?.y ?? 0) + (nameBox?.height ?? 0),
+  );
+  expect(detailsBox?.height ?? 0, 'and is a finger tall').toBeGreaterThanOrEqual(44);
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+
+  // Over the cards: the summary is figures alone, with what each means kept for
+  // a screen reader, and the chips share one row under a heading that carries
+  // Expand all.
+  const summary = page.locator('dl.metrics.strip').first();
+  expect((await summary.boundingBox())?.height ?? 0, 'the summary strip').toBeLessThan(200);
+  const meaning = summary.locator('.detail').first();
+  await expect(meaning).toHaveText(/\S/);
+  expect((await meaning.boundingBox())?.height ?? 0, 'an explanation is not drawn').toBeLessThan(2);
+  const chips = page.getByRole('group', { name: 'Show hosts by OS health' }).getByRole('button');
+  const tops = await chips.evaluateAll((nodes) =>
+    nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
+  );
+  expect(new Set(tops).size, 'the chips share one row').toBe(1);
+  const heading = await page
+    .getByRole('heading', { name: 'Host controls and configuration' })
+    .boundingBox();
+  const expand = await page.getByRole('button', { name: 'Expand all', exact: true }).boundingBox();
+  expect(expand?.y ?? 0, "Expand all is on the heading's line").toBeLessThan(
+    (heading?.y ?? 0) + (heading?.height ?? 0),
+  );
+  expect(tops[0], 'and the chips are under both').toBeGreaterThanOrEqual(
+    (expand?.y ?? 0) + (expand?.height ?? 0),
+  );
+  await expectNoSidewaysScroll(page, 'the host cards');
+});
+
 const tablesDefault = (page: Page, name: 'Rows' | 'Cards') =>
   page.getByRole('group', { name: 'Tables on a phone' }).getByRole('button', { name });
 
@@ -1464,11 +1578,7 @@ test('the automatic repair panel, card, note and dialog stay inside the screen w
     await expect(page.getByRole('region', { name: `Automatic repairs on ${repo}` })).toBeVisible();
     await expectNoSidewaysScroll(page, `the attempt at ${width}px with a long repository name`);
 
-    await goto(
-      page,
-      `/repairs/new?repo=${encodeURIComponent(repo)}&run=9`,
-      'Repair a failed check',
-    );
+    await goto(page, `/repairs/new?repo=${encodeURIComponent(repo)}&run=9`, 'CI failed on PR #17');
     await expect(
       page.getByRole('complementary', { name: 'Next step' }).getByRole('heading', { level: 3 }),
     ).toBeVisible();
@@ -1544,4 +1654,20 @@ test('the command centre stacks in the order a glance wants, and every target ta
       .filter(({ height }) => height > 0 && height < 44),
   );
   expect(short, 'links and buttons under 44px tall on a phone').toEqual([]);
+});
+
+test("a fact on a detail page keeps its value on its name's line where the two fit", async ({
+  page,
+}) => {
+  await goto(page, '/runners', 'Runners');
+  await dataRows(grid(page, 'Runners')).first().locator('a[href^="/runners/"]').first().click();
+  const fact = page.locator('dl.facts .row', { hasText: 'Runner ID' });
+  await expect(fact).toBeVisible();
+  const term = await fact.locator('dt').boundingBox();
+  const value = await fact.locator('dd').boundingBox();
+  expect(value?.x ?? 0, 'the value is beside its name').toBeGreaterThan(
+    (term?.x ?? 0) + (term?.width ?? 0),
+  );
+  expect(value?.y ?? 0, 'on the same line').toBeLessThan((term?.y ?? 0) + (term?.height ?? 0));
+  await expectNoSidewaysScroll(page, 'the runner page');
 });

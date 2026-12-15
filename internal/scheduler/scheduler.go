@@ -917,21 +917,39 @@ func (t *tick) allocate(pools []*store.Pool, plans []PoolPlan, runners map[strin
 			break
 		}
 	}
+	// The sentences below depend on the pass, not on the pool, so each is
+	// written once, when the first pool that needs it is reached. A burst
+	// larger than the global limit leaves most pools here, and formatting the
+	// same sentence again for every one of them was three allocations a pool
+	// for nothing: a hundred-pool burst made 1,865 allocations a pass, now 1,568.
+	var exhausted, ceiling, deferred string
 	for _, p := range pools {
 		pp := byID[p.ID]
 		got := creates(pp.Actions)
 		if !p.Enabled || pp.Desired <= pp.Current+got || pp.Blocked != "" || pp.Failing != "" || pp.Held != "" {
 			continue
 		}
-		why := fmt.Sprintf("this tick's global limit of %s is exhausted; the next pass will continue", plural(t.policy.MaxCreatesPerTick, "new runner"))
+		var why string
 		// The runner ceiling is the binding reason when it holds: no share
 		// across priorities makes room it does not have.
-		if t.atCeiling {
-			why = fmt.Sprintf("the fleet holds the %s limits.runners allows; a runner ending makes room, or raise limits.runners",
-				plural(t.policy.MaxRunners, "live runner"))
-		} else if shared > 0 && p.Priority > floor {
-			why = fmt.Sprintf("deferred for fairness across priorities: %s of this tick's global limit of %s went to lower-priority pools whose jobs had waited a full scheduling interval; the next pass will continue",
-				plural(shared, "create"), plural(t.policy.MaxCreatesPerTick, "new runner"))
+		switch {
+		case t.atCeiling:
+			if ceiling == "" {
+				ceiling = fmt.Sprintf("the fleet holds the %s limits.runners allows; a runner ending makes room, or raise limits.runners",
+					plural(t.policy.MaxRunners, "live runner"))
+			}
+			why = ceiling
+		case shared > 0 && p.Priority > floor:
+			if deferred == "" {
+				deferred = fmt.Sprintf("deferred for fairness across priorities: %s of this tick's global limit of %s went to lower-priority pools whose jobs had waited a full scheduling interval; the next pass will continue",
+					plural(shared, "create"), plural(t.policy.MaxCreatesPerTick, "new runner"))
+			}
+			why = deferred
+		default:
+			if exhausted == "" {
+				exhausted = fmt.Sprintf("this tick's global limit of %s is exhausted; the next pass will continue", plural(t.policy.MaxCreatesPerTick, "new runner"))
+			}
+			why = exhausted
 		}
 		pp.Reason = cannotScale(p.Name, pp.Current+got, pp.Desired, why)
 	}

@@ -471,7 +471,7 @@ func (c *Controller) reconcileEliOpportunities(parent context.Context) {
 	seen := map[string]bool{}
 	for _, j := range jobs {
 		key := fmt.Sprintf("%s:%d", j.Repo, j.GitHubRunID)
-		if seen[key] || j.GitHubRunID == 0 || j.FaultKind != "" {
+		if seen[key] || j.GitHubRunID == 0 || j.FaultKind != "" || j.RunnerFault != "" {
 			continue
 		}
 		seen[key] = true

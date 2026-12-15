@@ -93,7 +93,7 @@ func TestWorkflowRunsSumUpTheLatestAttemptOfEachJob(t *testing.T) {
 	if going.GitHubRunID != 2 || going.State != JobInProgress || going.Conclusion != "" {
 		t.Fatalf("run 2 = %s/%q, want in_progress with no conclusion", going.State, going.Conclusion)
 	}
-	if going.Jobs != (RunJobCounts{Total: 2, Queued: 1, InProgress: 1}) {
+	if going.Jobs != (RunJobCounts{Total: 2, Queued: 1, InProgress: 1, FleetInProgress: 1, FleetQueued: 1}) {
 		t.Fatalf("run 2 job counts = %+v, want one running and one queued", going.Jobs)
 	}
 	if going.CompletedAt != nil {
@@ -312,7 +312,8 @@ func TestWorkflowRunsCountWhatAnOperatorDidToTheirQueuedJobs(t *testing.T) {
 		t.Fatalf("got %d runs, want the one", len(runs))
 	}
 	got := runs[0].Jobs
-	want := RunJobCounts{Total: 4, Queued: 4, Expedited: 1, Paused: 1, Removed: 1}
+	// The removed job is queued at GitHub and no longer part of the fleet's queue.
+	want := RunJobCounts{Total: 4, Queued: 4, Expedited: 1, Paused: 1, Removed: 1, FleetQueued: 3}
 	if got != want {
 		t.Fatalf("job counts = %+v, want %+v: the four queued jobs, one each expedited, paused and removed", got, want)
 	}
@@ -584,4 +585,56 @@ func manyRuns(t *testing.T) (*Store, func(JobFilter, Page) ([]*WorkflowRun, int)
 	}
 
 	return s, slow
+}
+
+// The Workflows band draws its picture from runs and its sentence from the
+// fleet's own counts, and they have to agree. A run with one job on a runner
+// here and others on GitHub's own is that many jobs in progress and one of the
+// fleet's, which is what StatsSince counts for the same rows.
+func TestWorkflowRunsCountTheFleetsShareOfAMixedRun(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	started := now.Add(time.Second)
+	seed := []*Job{
+		{GitHubJobID: 71, JobName: "build", State: JobInProgress, StartedAt: &started,
+			Labels: StringSlice{"self-hosted"}, Matched: true, PoolID: "pool_a"},
+		{GitHubJobID: 72, JobName: "lint", State: JobInProgress, StartedAt: &started,
+			Labels: StringSlice{"ubuntu-latest"}},
+		{GitHubJobID: 73, JobName: "docs", State: JobInProgress, StartedAt: &started,
+			Labels: StringSlice{"ubuntu-latest"}},
+		{GitHubJobID: 74, JobName: "test", State: JobQueued,
+			Labels: StringSlice{"self-hosted"}, Matched: true, PoolID: "pool_a"},
+		{GitHubJobID: 75, JobName: "deploy", State: JobQueued,
+			Labels: StringSlice{"ubuntu-latest"}},
+	}
+	for _, j := range seed {
+		j.GitHubRunID, j.RunAttempt, j.Repo, j.Workflow, j.QueuedAt = 7, 1, "acme/widgets", "CI", now
+		if _, err := s.UpsertJob(ctx, j); err != nil {
+			t.Fatalf("seeding job %d: %v", j.GitHubJobID, err)
+		}
+	}
+
+	runs, _, err := s.ListWorkflowRuns(ctx, JobFilter{ManagedOnly: true}, Page{})
+	if err != nil {
+		t.Fatalf("ListWorkflowRuns: %v", err)
+	}
+	if len(runs) != 1 {
+		t.Fatalf("got %d runs, want the one", len(runs))
+	}
+	jobs := runs[0].Jobs
+	if jobs.InProgress != 3 || jobs.Queued != 2 {
+		t.Fatalf("whole run = %d in progress, %d queued, want 3 and 2", jobs.InProgress, jobs.Queued)
+	}
+	if jobs.FleetInProgress != 1 || jobs.FleetQueued != 1 {
+		t.Fatalf("fleet's share = %d in progress, %d queued, want 1 and 1", jobs.FleetInProgress, jobs.FleetQueued)
+	}
+	stats, err := s.StatsSince(ctx, now.Add(-time.Hour), true)
+	if err != nil {
+		t.Fatalf("StatsSince: %v", err)
+	}
+	if stats.Running != jobs.FleetInProgress || stats.Queued != jobs.FleetQueued {
+		t.Fatalf("fleet counts %d running, %d queued; the run says %d and %d",
+			stats.Running, stats.Queued, jobs.FleetInProgress, jobs.FleetQueued)
+	}
 }

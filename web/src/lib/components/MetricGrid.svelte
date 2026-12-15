@@ -105,6 +105,38 @@
   .metrics.strip .metric:has(a):hover {
     background: var(--z-surface-hover);
   }
+  /* On a phone a figure of the strip is one line, its name and then the figure,
+     two to a row, with a line between the rows: the strip is context for the
+     list under it, and at full size six figures were half a screen of it. */
+  @media (max-width: 768px) {
+    .metrics.strip .metric {
+      flex: 1 1 40%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0 var(--z-space-2);
+      padding: var(--z-space-2) var(--z-space-3);
+      box-shadow:
+        inset var(--z-border-width) 0 0 var(--z-border),
+        inset 0 var(--z-border-width) 0 var(--z-border);
+    }
+    .metrics.strip dt {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .metrics.strip .value {
+      margin: 0;
+      font-size: var(--z-text-base);
+      white-space: nowrap;
+    }
+    .metrics.strip .detail {
+      flex: 0 0 100%;
+    }
+    .metrics.strip dt a {
+      justify-content: flex-start;
+    }
+  }
   .metric {
     position: relative;
     min-width: 0;

@@ -101,15 +101,11 @@ went wrong. Which of those it carries is yours to choose, one switch per
 kind on **Settings → Event feed**, and the panel counts what it is showing rather
 than quietly leaving the rest out. When the
 fleet itself needs a person it is one line and a *Review* button, never a list
-that pushes the fleet below the fold. The exception is the failures nobody has
-read, because each is a separate job with a separate thing to do about it:
-**Recent failures** shows the newest two of what failed in the last week and
-nobody has marked as known or replaced with a later attempt, and whose branch
-has not moved to another commit since, with the whole
-count in its header and a link to the rest on the Jobs page's **Needs
-attention** view. A row opens the job's drawer and **Fix with Eli** opens the
-repair page for it, except on a failure of a run no pull request started, which
-Eli cannot repair and is not offered. An operator can also mark a failure as known, which takes it
+that pushes the fleet below the fold. **Recent failures** groups unresolved jobs from the last week by
+run and shows up to two runs. The header counts jobs. **View all** opens the
+Jobs page’s **Needs attention** view. Use **View details** to inspect a job.
+**Review with Eli** appears when a pull request run passes readiness checks.
+An operator can also mark a failure as known, which takes it
 off the list and changes nothing else: it keeps its row in the failed view, a
 re-run that passes is what settles it, and the toast carries an *Undo*. The
 *Other runners* switch says whether these numbers count only the jobs this
@@ -1047,22 +1043,18 @@ spent.
 ![Eli repairs: the section navigation, an empty Needs you, History with the latest repairs, and the Automatic repairs section closed below it](screenshots/eli-repairs-dark.webp#only-dark){ .zoomies-shot }
 ![Eli repairs: the section navigation, an empty Needs you, History with the latest repairs, and the Automatic repairs section closed below it](screenshots/eli-repairs-light.webp#only-light){ .zoomies-shot }
 
-The repair page opens from **Fix with Eli** on a failure in the Overview or in a
-job's **Why** drawer, from a review, or from a pasted pull request. Its **On
-this page** navigation moves between the next step, the setup when it is missing
-and the failure. It shows the failure before anything is spent: the pull
-request's title, author, branch, commit and run, each linked to GitHub, where the
-job ran, and every job that failed, with the step it stopped at and whether the
-fault was the workflow's or this deployment's. A run this fleet did not run is
+Choose **Review with Eli** in Overview or a job’s **Why** drawer, review an
+offer, or paste a pull request URL. Expand the failed jobs to see where each
+one stopped. **Pull request details** shows the branch, commit and run.
+An unsupported run explains why Eli cannot repair it. A run this fleet did not run is
 named as GitHub reports it, with the note that says so, and its jobs carry no
 blame or runner: the fleet has nothing recorded to read them from. Open a job to
 read the end of its log. Zoomies fetches the error lines from GitHub when you
 ask, takes out anything that looks like a credential and keeps nothing, and does
 so only for a person whose linked GitHub account can write to the repository.
-The decision card sits beside the failure and says who pays (the provider and
-its model), whether Eli may edit workflow files
-and which branch it pushes to, with room to add a note and **Fix with Eli** to
-start the repair. **Can Eli act on this?** appears only when something is
+Expand **Repair settings** to review the provider, model, workflow permissions
+and target branch. You can add a note for a manual repair. Choose **Fix with Eli**
+to start. **Can Eli act on this?** appears only when something is
 blocked, listing the blocked checks first and **Show all 8 checks** for the
 rest: your GitHub account, the model provider, the GitHub App installation,
 write access, the repository policy, the pull request, its failing

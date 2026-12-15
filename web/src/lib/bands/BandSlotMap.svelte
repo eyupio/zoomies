@@ -218,14 +218,18 @@
     hold its name, its picture and its note on one line: the name and the note
     share the first line and the picture has the whole second one. Without this
     the name's column is squeezed to nothing and a row is a picture and a number
-    with no one to say whose.
+    with no one to say whose. The squares are a size smaller there, so seven
+    hosts and what follows them are on a phone's first screen.
   */
   @media (max-width: 768px) {
     .rows {
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: var(--z-space-3);
+      gap: var(--z-space-2);
+    }
+    .slots {
+      grid-template-columns: repeat(var(--n), minmax(0, var(--z-space-3)));
     }
     .row {
       display: grid;
@@ -241,12 +245,10 @@
     .row .note {
       grid-column: 2;
       grid-row: 1;
-      /* A host with runners in several states has a long note; on one line it
-         takes the whole row and the name is squeezed out, so it wraps and is
-         right-aligned in a column no wider than half the row. */
-      white-space: normal;
-      max-width: 60%;
-      text-align: end;
+      /* The note is counts and stays whole on its line; the name is what gives
+         way, to an ellipsis, and the link's own name still says all of it. A
+         width in per cent here made the column as narrow as its longest word,
+         and "5 busy" stood on two lines beside an empty row. */
     }
     .row .slots {
       grid-column: 1 / -1;

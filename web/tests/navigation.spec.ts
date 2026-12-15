@@ -407,7 +407,7 @@ test('Eli repairs stays lit on the repair page, the setup page and an attempt', 
   });
   for (const [path, heading] of [
     ['/repairs', 'Eli repairs'],
-    ['/repairs/new?repo=acme%2Fsite&run=9', 'Repair a failed check'],
+    ['/repairs/new?repo=acme%2Fsite&run=9', 'CI failed on PR #17'],
     ['/repairs/setup', 'Repair settings'],
     ['/repairs/rep-1', 'Retry transient 502s'],
   ] as const) {

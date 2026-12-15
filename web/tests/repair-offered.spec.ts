@@ -10,16 +10,23 @@
  * that no pull request started.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { failedJob, lintJob, readiness } from './support/repairs';
 import { goto, readThrough, signedInAs } from './support/fixtures';
 
 /** The real failures the fixture holds, with the trigger of each chosen by position. */
 async function triggeredBy(page: Page, events: (index: number) => string | undefined) {
+  await page.route('**/api/v1/assistant/repairs/readiness?*', (route) =>
+    route.fulfill({ json: readiness() }),
+  );
   await page.route('**/api/v1/jobs?*', async (route) => {
     const read = await readThrough<{ items: Record<string, unknown>[] }>(route);
     if (!read) return;
     const { response, body } = read;
     body.items.forEach((job, index) => {
-      job.github_run_id = job.github_run_id || 9000 + index;
+      job.github_run_id = 9000 + index;
+      job.fault_domain = 'workflow';
+      delete job.runner_fault;
+      delete job.fault_kind;
       job.repo = job.repo || 'acme/site';
       const event = events(index);
       if (event === undefined) delete job.run_event;
@@ -40,18 +47,21 @@ test('a failure of a push run is not offered to Eli, and a pull request failure 
   const failures = page.getByRole('region', { name: 'Recent failures', exact: true });
   const rows = failures.getByRole('listitem');
   await expect(rows.nth(1)).toBeVisible();
-  await expect(rows.nth(0).getByRole('link', { name: 'Fix with Eli' })).toHaveCount(0);
-  await expect(rows.nth(1).getByRole('link', { name: 'Fix with Eli' })).toBeVisible();
+  await expect(rows.nth(0).getByRole('link', { name: 'Review with Eli' })).toHaveCount(0);
+  await expect(rows.nth(1).getByRole('link', { name: 'Review with Eli' })).toBeVisible();
 });
 
-test('a failure whose trigger is not known yet is still offered', async ({ page }) => {
+test('a failure whose trigger is not known yet stays visible without a repair action', async ({
+  page,
+}) => {
   await signedInAs(page, 'operator');
   await triggeredBy(page, () => undefined);
   await goto(page, '/', 'Overview');
   await page.locator('#failures > summary > .title').click();
 
   const failures = page.getByRole('region', { name: 'Recent failures', exact: true });
-  await expect(failures.getByRole('link', { name: 'Fix with Eli' }).first()).toBeVisible();
+  await expect(failures.getByRole('listitem').first()).toBeVisible();
+  await expect(failures.getByRole('link', { name: 'Review with Eli' })).toHaveCount(0);
 });
 
 test("a push failure's own drawer does not offer Eli either, where a pull request failure's does", async ({
@@ -77,10 +87,46 @@ test("a push failure's own drawer does not offer Eli either, where a pull reques
   };
 
   const pr = await open(1);
-  await expect(pr.getByRole('link', { name: 'Fix with Eli' })).toBeVisible();
+  await expect(pr.getByRole('link', { name: 'Review with Eli' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(pr).toBeHidden();
 
   const push = await open(0);
-  await expect(push.getByRole('link', { name: 'Fix with Eli' })).toHaveCount(0);
+  await expect(push.getByRole('link', { name: 'Review with Eli' })).toHaveCount(0);
+});
+
+test('a blocked PR stays visible without a review action', async ({ page }) => {
+  await signedInAs(page, 'operator');
+  await triggeredBy(page, () => 'pull_request');
+  await page.route('**/api/v1/assistant/repairs/readiness?*', (route) =>
+    route.fulfill({ json: readiness({ ready: false, pull_number: 0 }) }),
+  );
+  await goto(page, '/', 'Overview');
+  const checked = page.waitForResponse((response) =>
+    response.url().includes('/repairs/readiness?'),
+  );
+  await page.locator('#failures > summary > .title').click();
+  await checked;
+  await expect(
+    page.locator('#failures').getByRole('link', { name: 'Review with Eli' }),
+  ).toHaveCount(0);
+});
+
+test('two jobs in one run share a row and a review action', async ({ page }) => {
+  await signedInAs(page, 'operator');
+  await page.route('**/api/v1/jobs?*', async (route) => {
+    if (!new URL(route.request().url()).searchParams.has('attention')) return route.continue();
+    await route.fulfill({ json: { items: [failedJob(), lintJob()], total: 2 } });
+  });
+  await page.route('**/api/v1/assistant/repairs/readiness?*', (route) =>
+    route.fulfill({ json: readiness() }),
+  );
+  await goto(page, '/', 'Overview');
+  await page.locator('#failures > summary > .title').click();
+  const panel = page.locator('#failures');
+  await expect(panel.getByRole('listitem')).toHaveCount(1);
+  await expect(panel.getByRole('listitem')).toContainText('2 failed jobs');
+  await expect(panel.getByRole('link', { name: 'Review with Eli' })).toHaveCount(1);
+  await panel.getByText('View details').click();
+  await expect(panel.getByRole('button', { name: /^Inspect/ })).toHaveCount(2);
 });

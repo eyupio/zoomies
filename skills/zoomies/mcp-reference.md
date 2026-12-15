@@ -543,7 +543,7 @@ Arguments:
 * `completed_until` (string): only jobs that finished before then, in the same forms as since. The end is exclusive
 * `conclusion` (string): only jobs that finished this way One of `success`, `failure`, `cancelled`, `skipped`.
 * `controller_version` (string): only jobs claimed by this controller version, as job records show it; "unknown" is the jobs that were never stamped
-* `eli_repairable` (boolean): true: only the jobs of runs a pull request started, which are the ones Eli can repair, plus those whose trigger has not been read yet
+* `eli_repairable` (boolean): true: only include jobs from confirmed pull request runs without runner faults
 * `failed` (boolean): only jobs that went wrong: a failing conclusion, or a runner that stopped under the job
 * `fault` (array): narrow a fleet failure to these categories: why the fleet, not the workflow, is the reason something went wrong One of `host_lost`, `out_of_memory`, `out_of_disk`, `removed`, `image`, `registration`, `backend`, `backend_busy`, `container_conflict`, `config`, `runner_exited`.
 * `host_id` (string): only jobs that ran on this host, by ID
