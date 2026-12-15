@@ -10373,6 +10373,10 @@ export interface components {
             paused?: number;
             /** @description Queued jobs an operator removed from the queue */
             removed?: number;
+            /** @description The running jobs this fleet has a hand in, less any being cancelled: the run's share of the fleet's own running count. Part of `in_progress`. */
+            fleet_in_progress?: number;
+            /** @description The queued jobs this fleet has a hand in, less any removed from the queue or being cancelled: the run's share of the fleet's own queue depth. Part of `queued`. */
+            fleet_queued?: number;
         };
         /** @description A job without its steps, which is what `GET /jobs?include_steps=false` returns. `pool` is the pool's name, `host` the ID of the host that ran it and `runner` the runner's name. */
         JobSummary: {
@@ -18593,7 +18597,7 @@ export interface operations {
                 failed?: boolean;
                 /** @description Only the failures that still want a person: failed, queued within the last week, acknowledged by nobody, and not replaced by a later attempt or run of the same job and workflow on the same known branch. Cancelled, skipped and neutral outcomes do not settle an earlier failure. A failure also leaves once a run of another commit has started on its branch, whatever that run concluded, because it no longer describes the branch; and an attempt of a Dependabot update leaves once the same update has run again. Background GitHub checks also remove failures whose PR closed, whose head was superseded, or whose checks passed, including a code scanning run on a pull request's ref. Failed GitHub reads do not establish a resolution. This is the question behind the Jobs page's "Needs attention" view and the Overview's failures panel, asked as one parameter so a link into it cannot compose half of it. Acknowledging a job removes it from this list without changing the failure; a re-run that passes is what settles the failure itself. */
                 attention?: boolean;
-                /** @description Only the jobs of runs a pull request started, plus those whose trigger the controller has not read yet. Eli repairs a pull request's branch and nothing else, so the failure of a push, merge or scheduled run is left out. The Overview's failures panel sends it with `attention` so that every row it lists is one Eli can be offered. */
+                /** @description Only include jobs from confirmed pull request runs without runner faults. Omit this filter to see failures regardless of trigger. */
                 eli_repairable?: boolean;
                 /** @description Only the failures this fleet caused: the `failed` list narrowed to the jobs whose runner never started or stopped under them. This is the list to open when somebody says CI is flaky, because it is the half nobody else can fix. */
                 faulted?: boolean;

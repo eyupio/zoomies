@@ -28,7 +28,8 @@ description: >-
 # (excessive allocations in media-type parsing, unused-JSON-error memory
 # retention, and small-field pinning of Content-Disposition headers), reachable
 # through net/http, encoding/json and mime/multipart from the controller's
-# handlers, the agent's transport and the embedded JSON writers.
+# handlers, the agent's transport and the embedded JSON writers, and for
+# GO-2026-7049, GO-2026-7051 and GO-2026-7052 in net/http and its HTTP/2 server.
 #
 # Where the runner has the pool's shared cache folder, the modules and the build
 # output go there and the action's own cache is switched off. That cache is

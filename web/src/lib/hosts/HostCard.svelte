@@ -10,6 +10,7 @@
 <script lang="ts">
   import { navigate } from '$lib/router';
   import { fleet } from '$lib/state/fleet.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import { diskProblemFor } from './disk';
   import { healthSummary } from './health';
   import { cardLine, diskIsLow, diskLink } from './health-card';
@@ -529,6 +530,20 @@
   </section>
 {/snippet}
 
+{#snippet detailsToggle()}
+  <button
+    type="button"
+    class="toggle"
+    aria-expanded={expanded}
+    aria-controls={expanded ? `host-${host.id}-details` : undefined}
+    aria-label="Details for {host.name || host.id}"
+    onclick={() => ontoggle?.(host, !expanded)}
+  >
+    {#if !viewport.phone}<span>Details</span>{/if}
+    <span class="chevron"><ChevronDown size={viewport.phone ? 16 : 14} aria-hidden="true" /></span>
+  </button>
+{/snippet}
+
 <article class="card {className}" class:expanded aria-labelledby="host-{host.id}-name">
   <header>
     <div class="identity">
@@ -570,6 +585,10 @@
       </div>
       {#if line.text}<p class="health-checks" id="host-{host.id}-health">{line.text}</p>{/if}
     </div>
+    <!-- A phone has no room for a row that holds one word, so the disclosure is
+         its arrow on the name's line, written here so that it is reached where
+         it is seen. Its name is the same either way. -->
+    {#if viewport.phone}{@render detailsToggle()}{/if}
     <DropdownMenu items={actions} label="Actions for {host.name || host.id}" size="sm" />
   </header>
 
@@ -768,19 +787,9 @@
     where it is when the detail opens beneath it, so the control the reader just
     pressed does not move out from under them.
   -->
-  <div class="fold">
-    <button
-      type="button"
-      class="toggle"
-      aria-expanded={expanded}
-      aria-controls={expanded ? `host-${host.id}-details` : undefined}
-      aria-label="Details for {host.name || host.id}"
-      onclick={() => ontoggle?.(host, !expanded)}
-    >
-      <span>Details</span>
-      <span class="chevron"><ChevronDown size={14} aria-hidden="true" /></span>
-    </button>
-  </div>
+  {#if !viewport.phone}
+    <div class="fold">{@render detailsToggle()}</div>
+  {/if}
 
   <!-- Not mounted while closed, for the reason the Hosts page gives for its
        capacity map: a fold that only hides still builds everything behind it. -->
@@ -1591,6 +1600,41 @@
   @media (pointer: coarse) {
     .toggle {
       min-height: var(--z-control-touch);
+    }
+  }
+  /* A phone shows one card to a row, so nothing is held open to line up with a
+     neighbour: the name takes the lines it needs, and the sections sit closer
+     inside a narrower frame. The space between cards stays, because it is what
+     tells one host from the next. */
+  @media (max-width: 768px) {
+    .card {
+      padding: var(--z-space-3) var(--z-space-4);
+    }
+    h3 {
+      min-height: 0;
+    }
+    .identity {
+      flex: 1 1 auto;
+      gap: var(--z-space-1);
+    }
+    /* The arrow beside the actions: a finger's width, and pulled up so that it
+       is level with the name and does not make the head line taller. */
+    header .toggle {
+      flex: none;
+      justify-content: center;
+      width: var(--z-control-touch);
+      margin: calc(-1 * var(--z-space-2)) calc(-1 * var(--z-space-2)) 0 0;
+    }
+    .about,
+    .capacity,
+    .vitals-slot {
+      margin-top: var(--z-space-2);
+    }
+    .alerts {
+      gap: var(--z-space-2);
+    }
+    .alerts > :first-child {
+      margin-top: var(--z-space-2);
     }
   }
 </style>

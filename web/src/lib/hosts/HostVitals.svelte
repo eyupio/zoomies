@@ -134,6 +134,38 @@
     color: var(--z-text-subtle);
     white-space: nowrap;
   }
+  /* A phone's card is one column of a narrow screen, so the three sit side by
+     side there: the label and its figure, the bar under them, and what it is a
+     share of under that. A third of the height, and nothing is left out. */
+  @media (max-width: 768px) {
+    .vitals {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-items: start;
+      column-gap: var(--z-space-4);
+    }
+    .vital {
+      grid-column: auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'label value'
+        'track track'
+        'detail detail';
+      gap: var(--z-space-1);
+    }
+    .label {
+      grid-area: label;
+    }
+    .value {
+      grid-area: value;
+    }
+    .track {
+      grid-area: track;
+    }
+    .detail {
+      grid-area: detail;
+      justify-self: start;
+    }
+  }
   /* Windows high contrast replaces every background with the page's own, which
      would take both the track and its fill and leave a row with no bar. The
      figures beside it say everything either way; this keeps the picture too, in

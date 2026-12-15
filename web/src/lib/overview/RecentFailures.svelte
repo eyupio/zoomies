@@ -1,51 +1,24 @@
-<!--
-  The failures nobody has dealt with, which is the first question an operator
-  arrives with: what went wrong that I do not know about yet.
-
-  GitHub answers "what failed"; it cannot answer "and have you read it". Zoomies
-  can, because a failure can be marked as known here, and it does, because a
-  panel that showed every recent failure for ever would stop being read: by the
-  third day the same red row is wallpaper, and the failure that is actually new
-  is somewhere under it. The three halves of the question live on the server in
-  one filter (failed, recent, acknowledged by nobody, not replaced by a later
-  attempt or left behind by a newer commit), so this panel, the Jobs page's "Needs attention" view and anything
-  else that asks cannot disagree about what is still owed.
-
-  Marking as known is not resolving. The failure keeps its row, its conclusion
-  and its place in the failed view; what stops is this panel asking. A re-run
-  that passes settles it, a re-run that fails is a new failure somebody has to
-  look at again, and the toast that announces the acknowledgement carries the
-  undo, so a row put away by mistake is one click from coming back.
-
-  Where it ran is the page's own switch: a failure on somebody else's runner is
-  in the repositories this fleet watches, but it is not the fleet's to fix, so
-  the panel shows this fleet's own by default like the running-jobs panel
-  beside it.
--->
 <script lang="ts">
   import { tick } from 'svelte';
-  import { Check, CircleCheck, Zap } from '@lucide/svelte';
+  import { SvelteMap } from 'svelte/reactivity';
+  import { Check, CircleCheck } from '@lucide/svelte';
   import { acknowledgeJob, listJobs, reopenJobAttention } from '$lib/api/client';
   import { events } from '$lib/api/sse';
   import type { Job } from '$lib/api/types';
-  import { fleetFailed } from '$lib/faults';
   import { formatNumber } from '$lib/format';
   import { readableJobText } from '$lib/jobs/name';
-  import { failureSummary } from '$lib/jobs/why';
   import { fleet } from '$lib/state/fleet.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
-  import Badge from '$lib/components/Badge.svelte';
-  import Button from '$lib/components/Button.svelte';
   import ErrorState from '$lib/components/ErrorState.svelte';
   import IconButton from '$lib/components/IconButton.svelte';
   import JobDrawer from '$lib/jobs/JobDrawer.svelte';
-  import Panel from '$lib/components/Panel.svelte';
   import OverviewDisclosure from './OverviewDisclosure.svelte';
   import RelativeTime from '$lib/components/RelativeTime.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
-  import { eliCanRepairRun, targetHref } from '$lib/repairs/workspace';
+  import { eliCanRepairRun } from '$lib/repairs/workspace';
+  import RunReview from '$lib/repairs/RunReview.svelte';
 
   interface Props {
     class?: string;
@@ -62,6 +35,17 @@
   const SHOWN = 2;
 
   let jobs = $state.raw<Job[]>([]);
+  const runs = $derived.by(() => {
+    const groups = new SvelteMap<string, Job[]>();
+    for (const job of jobs) {
+      const key =
+        job.repo && job.github_run_id ? `${job.repo}:${job.github_run_id}` : `job:${job.id}`;
+      const group = groups.get(key);
+      if (group) group.push(job);
+      else groups.set(key, [job]);
+    }
+    return [...groups.values()].slice(0, SHOWN);
+  });
   let total = $state(0);
   let loading = $state(true);
   let error = $state<unknown>(null);
@@ -94,7 +78,7 @@
         {
           attention: true,
           managed: all ? undefined : true,
-          limit: SHOWN,
+          limit: 50,
         },
         signal,
       );
@@ -219,7 +203,7 @@
 
 {#if !error && !loading && jobs.length === 0}
   <!-- Nothing is owed, so nothing needs a card: a line, like the problems summary. -->
-  <section class={['clear', className]} aria-label="Recent failures">
+  <section id="failures" class={['clear', className]} aria-label="Recent failures">
     <CircleCheck size={16} aria-hidden="true" />
     <p>
       No failure is waiting on you.
@@ -235,24 +219,10 @@
         ? 'Checking failures'
         : error
           ? 'Recent failures unavailable'
-          : `${formatNumber(total)} failures need review`}
+          : `Recent failures (${formatNumber(total)})`}
     >
-      {#snippet actions()}<a class="review-failures" href={restHref}>Review failures</a>{/snippet}
-      <Panel
-        title="Recent failures"
-        icon={Zap}
-        description={others
-          ? 'Unresolved failures from the last week, wherever they ran. Fixed, superseded, outdated and closed PR failures leave this list.'
-          : 'Unresolved failures from the last week. Fixed, superseded, outdated and closed PR failures leave this list.'}
-        class={className}
-        flush
-      >
-        {#snippet actions()}
-          {#if !loading && total > 0}
-            <Badge tone="danger" label="{formatNumber(total)} to look at" dot={false} />
-          {/if}
-        {/snippet}
-
+      {#snippet actions()}<a class="review-failures" href={restHref}>View all</a>{/snippet}
+      <section aria-label="Recent failures" class={className}>
         {#if error}
           <div class="pad">
             <ErrorState
@@ -274,81 +244,85 @@
           </ul>
         {:else}
           <ul class="rows" bind:this={list}>
-            {#each jobs as job (job.id)}
+            {#each runs as group (group[0]!.id)}
+              {@const job = group[0]!}
               <li class="row">
-                <button
-                  class="what"
-                  type="button"
-                  aria-label="Inspect {readableJobText(job.job_name) || 'this failure'}"
-                  onclick={() => open(job)}
-                >
-                  <span class="title">
-                    <span class="repo mono">{job.repo ?? 'Unknown repository'}</span>
-                    <span class="workflow">{job.workflow ?? 'Unknown workflow'}</span>
-                  </span>
-                  <span class="detail">
-                    {#if readableJobText(job.job_name)}<span class="job-name"
-                        >{readableJobText(job.job_name)}</span
-                      >{/if}
-                    {#if failureSummary(job)}
-                      <span class="reason" class:danger={fleetFailed(job)}
-                        >{failureSummary(job)}</span
+                <RunReview job={group.find(eliCanRepairRun) ?? job}>
+                  {#snippet children(pull)}
+                    <div class="info">
+                      <strong
+                        >{[job.repo || 'Unknown repository', pull ? `PR #${pull}` : job.head_branch]
+                          .filter(Boolean)
+                          .join(' · ')}</strong
                       >
+                      <div>
+                        {job.workflow || 'Workflow'}{job.run_number ? ` #${job.run_number}` : ''} · {group.length}{total >
+                        jobs.length
+                          ? '+'
+                          : ''} failed {group.length === 1 ? 'job' : 'jobs'}
+                      </div>
+                      {#if job.run_event === 'push'}{job.head_branch
+                          ? `Push to ${job.head_branch} · `
+                          : 'Push · '}{/if}
+                      <RelativeTime value={job.completed_at ?? job.queued_at} />
+                    </div>
+                    {#if group.length === 1}
+                      {@render inspect(job, 'View details')}
+                    {:else}
+                      <details>
+                        <summary>View details</summary>
+                        {#each group as item (item.id)}
+                          <div class="member">
+                            {@render inspect(item, readableJobText(item.job_name) || 'Inspect job')}
+                          </div>
+                        {/each}
+                      </details>
                     {/if}
-                  </span>
-                  <span class="inspect">View failure details</span>
-                </button>
-                <p class="elapsed">
-                  <span class="sr-only">Failed </span>
-                  <RelativeTime value={job.completed_at ?? job.queued_at} />
-                </p>
-                <div class="act">
-                  {#if session.can('operator') && !session.authDisabled && job.repo && job.github_run_id && eliCanRepairRun(job)}
-                    <Button
-                      size="sm"
-                      href={targetHref({ repo: job.repo, run: job.github_run_id, job: job.id })}
-                      >Fix with Eli</Button
-                    >
-                  {/if}
-                  {#if canAcknowledge}
-                    <IconButton
-                      icon={Check}
-                      label="Mark this failure as known"
-                      help="Takes it off the failures needing attention without changing the failure."
-                      size="sm"
-                      disabled={acking === job.id}
-                      onclick={() => void acknowledge(job)}
-                    />
-                  {/if}
-                </div>
+                  {/snippet}
+                </RunReview>
               </li>
             {/each}
           </ul>
-          {#if total > jobs.length}
-            <p class="more">
-              <a href={restHref}>and {formatNumber(total - jobs.length)} more on the jobs page</a>
-            </p>
-          {/if}
         {/if}
-      </Panel>
+      </section>
     </OverviewDisclosure>
   </div>
 {/if}
 
+{#snippet inspect(job: Job, label: string)}
+  <button
+    class="what"
+    type="button"
+    aria-label="Inspect {readableJobText(job.job_name) || 'this failure'}"
+    onclick={() => open(job)}>{label}</button
+  >
+  {#if canAcknowledge}
+    <IconButton
+      icon={Check}
+      label="Mark this failure as known"
+      help="Takes it off the failures needing attention without changing the failure."
+      size="sm"
+      disabled={acking === job.id}
+      onclick={() => void acknowledge(job)}
+    />
+  {/if}
+{/snippet}
+
 <JobDrawer bind:open={drawerOpen} job={selected} onclose={() => (selected = null)} />
 
 <style>
-  .failure-attention :global(details) {
+  .failure-attention :global(details#failures) {
     border-left: var(--z-border-width-rail) solid var(--z-danger);
   }
   .failure-attention :global(.context) {
     width: auto;
   }
-  .failure-attention :global(summary) {
+  .failure-attention :global(#failures > summary) {
     padding-block: 0;
     gap: var(--z-space-2);
   }
   .review-failures {
+    margin-left: auto;
     display: inline-flex;
     align-items: center;
     min-height: var(--z-control-touch);
@@ -383,108 +357,42 @@
     list-style: none;
   }
   .row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(5rem, auto) auto;
-    align-items: center;
-    gap: var(--z-space-4);
-    padding: var(--z-space-3) var(--z-space-5);
-    border-bottom: var(--z-border-width) solid var(--z-border);
+    padding: var(--z-space-4);
+
+    overflow-wrap: anywhere;
   }
-  .row:last-child {
-    border-bottom: 0;
+  .row + .row {
+    border-top: var(--z-border-width) solid var(--z-border);
   }
-  .what {
-    min-width: 0;
-    padding: 0;
-    text-align: left;
-    cursor: pointer;
-    border-radius: var(--z-radius-sm);
+  .info {
+    flex: 1 1 100%;
+    color: var(--z-text-muted);
+    line-height: 1.65;
   }
-  .inspect {
-    display: block;
-    margin-top: var(--z-space-1);
-    color: var(--z-accent);
-    font-size: var(--z-text-xs);
-  }
-  .what:hover .inspect {
-    text-decoration: underline;
-  }
-  .title {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--z-space-1) var(--z-space-2);
-    padding: 0;
+  strong {
     color: var(--z-text);
-    text-align: left;
-    cursor: pointer;
   }
-  .what:hover .workflow,
-  .what:hover .repo {
-    color: var(--z-accent);
-    text-decoration: underline;
-  }
-  .repo {
-    font-size: var(--z-text-xs);
-    color: var(--z-text-muted);
-    overflow-wrap: anywhere;
-  }
-  .workflow {
-    font-size: var(--z-text-base);
-    font-weight: var(--z-weight-medium);
-    overflow-wrap: anywhere;
-  }
-  .detail {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--z-space-1) var(--z-space-2);
-    margin: var(--z-space-1) 0 0;
-    font-size: var(--z-text-xs);
-    color: var(--z-text-subtle);
-  }
-  .job-name {
-    overflow-wrap: anywhere;
-  }
-  .reason {
-    overflow-wrap: anywhere;
-  }
-  .reason.danger {
-    color: var(--z-danger);
-    font-weight: var(--z-weight-medium);
-  }
-  .elapsed {
-    margin: 0;
-    justify-self: end;
-    font-size: var(--z-text-xs);
-    color: var(--z-text-muted);
-    white-space: nowrap;
-  }
-  .act {
+  .member {
     display: flex;
     align-items: center;
     gap: var(--z-space-2);
-    justify-self: end;
   }
-  .more {
-    margin: 0;
-    padding: var(--z-space-3) var(--z-space-5);
-    border-top: var(--z-border-width) solid var(--z-border);
-    font-size: var(--z-text-xs);
-  }
-  .more a {
+  .what,
+  summary {
     color: var(--z-accent);
+    cursor: pointer;
+    min-height: var(--z-control-touch);
+    line-height: var(--z-control-touch);
   }
-  @media (max-width: 768px) {
-    .row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: var(--z-space-1) var(--z-space-3);
-    }
-    .what {
-      grid-column: 1 / -1;
-    }
-    .elapsed {
-      justify-self: start;
-    }
+  .what {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    text-align: left;
+  }
+  .row details {
+    min-width: 0;
+    flex: 1;
   }
 </style>

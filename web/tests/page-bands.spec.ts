@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { FIXTURE, goto } from './support/fixtures';
+import { expectNoSidewaysScroll, FIXTURE, goto } from './support/fixtures';
 
 // A band is the dark stage at the top of a page that says its answer in a sentence. Each
 // is on by default and each can be switched off in Appearance, per page, in this browser.
@@ -492,6 +492,51 @@ test('a phone gets its figures in their own panel, not in the band', async ({ pa
     page.getByTestId('band-queue').getByRole('list', { name: 'Key figures' }),
   ).toBeHidden();
   await expect(page.getByRole('list', { name: 'Key figures' })).toBeVisible();
+});
+
+// A phone's first screen is for the rows. The header was a section name, the page's
+// name, a rule, a description of up to four lines and a row of buttons before the
+// band began: the first host stood most of a screen down. It is one line where it
+// can be, and what the band said is not lost to the scroll.
+test('a phone keeps the header to a line, and the top bar carries the answer once the band has gone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 800 });
+  await goto(page, '/hosts', 'Hosts');
+  const header = page.locator('.page-header');
+
+  // The name and refresh share a line: refresh is no longer a row of its own.
+  const name = await header.getByRole('heading', { level: 1 }).boundingBox();
+  const refresh = await header.getByRole('button', { name: 'Refresh', exact: true }).boundingBox();
+  const middle = (box: { y: number; height: number } | null) =>
+    (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  expect(Math.abs(middle(name) - middle(refresh)), 'refresh is beside the name').toBeLessThan(
+    name?.height ?? 0,
+  );
+
+  // The description is cut to a line, and all of it is one press away.
+  const about = header.locator('p.subtitle');
+  const cut = (await about.boundingBox())?.height ?? 0;
+  await header.getByRole('button', { name: 'Read more' }).click();
+  expect((await about.boundingBox())?.height ?? 0, 'the whole description').toBeGreaterThan(cut);
+  await header.getByRole('button', { name: 'Read less' }).click();
+  expect((await about.boundingBox())?.height ?? 0, 'and back to a line').toBe(cut);
+
+  // The band's answer goes to the top bar when its sentence scrolls under it,
+  // and comes back out when the band is in sight again.
+  const title = page.locator('.topbar .title');
+  await expect(title).not.toHaveClass(/answered/);
+  await page.evaluate(() => scrollTo(0, 700));
+  await expect(title).toHaveClass(/answered/);
+  await expect(page.locator('.topbar .answer')).toHaveAttribute(
+    'data-answer',
+    /^\d+ of \d+ slots in use$/,
+  );
+  // A touch on the answer goes back up to the band it stands for.
+  await page.locator('.topbar .answer').click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(title).not.toHaveClass(/answered/);
+  await expectNoSidewaysScroll(page, 'Hosts');
 });
 
 test('on a phone a figure still opens the page and the list it counts', async ({ page }) => {

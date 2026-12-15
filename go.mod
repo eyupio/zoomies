@@ -1,6 +1,6 @@
 module github.com/eyupio/zoomies
 
-go 1.27.4
+go 1.27.5
 
 // `npm ci` unpacks a package that ships Go source, and `./...` would take it
 // into go vet, staticcheck and go test as if it were ours.

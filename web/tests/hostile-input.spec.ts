@@ -234,7 +234,9 @@ test('what a pull request, a job and its log say stays text on every Eli repair 
   await asText('the hub');
 
   // The repair page, with the log of the job read.
-  await goto(page, '/repairs/new?repo=acme%2Fsite&run=9', 'Repair a failed check');
+  await goto(page, '/repairs/new?repo=acme%2Fsite&run=9', 'CI failed on PR #17');
+  await page.getByText('Pull request details', { exact: true }).click();
+  await page.getByText('1 failed job', { exact: true }).first().click();
   await expect(page.getByRole('heading', { name: title }).first()).toBeVisible();
   await readTheLog();
   await asText('the repair page');
@@ -326,7 +328,7 @@ test('a repository, provider and model named with markup read as text on the aut
   await asText('the automatic repair card');
 
   // The repair page's note, which repeats the sentence about the provider.
-  await goto(page, `/repairs/new?repo=${encodeURIComponent(repo)}&run=9`, 'Repair a failed check');
+  await goto(page, `/repairs/new?repo=${encodeURIComponent(repo)}&run=9`, 'CI failed on PR #17');
   await expect(page.getByRole('complementary', { name: 'Next step' })).toContainText('<b>so</b>');
   await asText('the repair page note');
 

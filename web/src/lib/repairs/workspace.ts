@@ -61,13 +61,17 @@ export function targetHref(target: Partial<RepairTarget>): string {
 /**
  * Whether a failed job can be offered to Eli at all. Eli pushes one commit to an
  * existing pull request's branch and never raises one, so the failure of a push,
- * merge or scheduled run has nothing to repair. A run whose trigger the
- * controller has not read yet is still offered: the repair page says why if it
- * turns out not to be one.
+ * merge or scheduled run has nothing to repair. Wait for a confirmed PR trigger.
  */
-export function eliCanRepairRun(job: { run_event?: string }): boolean {
-  const event = job.run_event ?? '';
-  return event === '' || event === 'pull_request' || event === 'pull_request_target';
+export function eliCanRepairRun(job: {
+  run_event?: string;
+  fault_domain?: string;
+  runner_fault?: string;
+  fault_kind?: string;
+}): boolean {
+  if (job.fault_domain === 'fleet' || job.runner_fault || job.fault_kind) return false;
+  const event = job.run_event;
+  return event === 'pull_request' || event === 'pull_request_target';
 }
 
 const CHANGED = ['fixed', 'closed', 'superseded'] as const;

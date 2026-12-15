@@ -454,10 +454,32 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-subtle);
   }
+  /* On a phone a value stands at the end of its name's line where the two fit,
+     and under the name where they do not: most values here are a word or a
+     number, and a line each for the name and the value made the list twice the
+     height of what it says. */
   @media (max-width: 768px) {
+    .config {
+      gap: var(--z-space-2);
+    }
     .pair {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--z-space-1);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 var(--z-space-3);
+    }
+    dd.note {
+      flex: 0 0 100%;
+    }
+    /* Scale and Priority are two names in one pair, which a wrapping line
+       would run together: they keep a row each, the value at its end. */
+    .pair:has(dd + dt) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--z-space-2) var(--z-space-3);
+    }
+    .pair:has(dd + dt) dd {
+      justify-content: flex-end;
     }
   }
 </style>

@@ -3676,11 +3676,8 @@ paths:
         - name: eli_repairable
           in: query
           description: >-
-            Only the jobs of runs a pull request started, plus those whose trigger the
-            controller has not read yet. Eli repairs a pull request's branch and
-            nothing else, so the failure of a push, merge or scheduled run is left out.
-            The Overview's failures panel sends it with `attention` so that every row it
-            lists is one Eli can be offered.
+            Only include jobs from confirmed pull request runs without runner faults.
+            Omit this filter to see failures regardless of trigger.
           schema: { type: boolean }
         - name: faulted
           in: query
@@ -14937,6 +14934,8 @@ components:
         expedited: { type: integer, description: Queued jobs an operator has asked to run now. Part of `queued`, not beside it. }
         paused: { type: integer, description: Queued jobs whose provisioning demand an operator has paused. Part of `queued`. }
         removed: { type: integer, description: Queued jobs an operator removed from the queue, which a run-level action leaves alone. Part of `queued`. }
+        fleet_in_progress: { type: integer, description: "The running jobs this fleet has a hand in, less any being cancelled: the run's share of the fleet's own running count. Part of `in_progress`." }
+        fleet_queued: { type: integer, description: "The queued jobs this fleet has a hand in, less any removed from the queue or being cancelled: the run's share of the fleet's own queue depth. Part of `queued`." }
 
     JobSummary:
       type: object

@@ -268,6 +268,7 @@ export function failedJob(over: Job = {}): Job {
   return {
     id: 'job_unit',
     github_job_id: 9001,
+    run_event: 'pull_request',
     github_run_id: 482,
     repo: 'acme/widgets',
     workflow: 'CI',
@@ -916,7 +917,7 @@ export const REPAIR_PAGES = [
   {
     // A run nothing is repairing: arriving on one that is moves the page to that repair.
     path: '/repairs/new?repo=acme%2Fsite&run=9',
-    heading: 'Repair a failed check',
+    heading: 'CI failed on PR #17',
     stubbed: true,
     // Only this page has the decision card; the attempt has a "What failed" of its own.
     ready: (page: Page) => page.getByRole('complementary', { name: 'Next step' }),

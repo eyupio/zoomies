@@ -237,12 +237,18 @@ func oldReleaseImages(images []ImageSummary, opts ImageHousekeepingOptions) []Im
 			protected[image.id] = true
 		}
 	}
+	var idPrefixes []string
 	for _, ref := range opts.Protect {
 		protected[canonicalImageRef(ref)] = true
+		// docker images prints an ID shortened and without its sha256: prefix,
+		// which read as a repository name would protect nothing.
+		if id := strings.TrimPrefix(ref, "sha256:"); id != "" && len(id) <= 64 && strings.Trim(id, "0123456789abcdef") == "" {
+			idPrefixes = append(idPrefixes, "sha256:"+id)
+		}
 	}
 	var candidates []ImageSummary
 	for _, img := range images {
-		if protected[img.ID] || !validImageID(img.ID) || img.Created <= 0 ||
+		if protected[img.ID] || slices.ContainsFunc(idPrefixes, func(p string) bool { return strings.HasPrefix(img.ID, p) }) || !validImageID(img.ID) || img.Created <= 0 ||
 			!time.Unix(img.Created, 0).Before(opts.Before) || len(img.RepoTags) != 1 ||
 			!onlyRepositoryDigests(img, repo) {
 			continue

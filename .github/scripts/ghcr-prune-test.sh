@@ -56,6 +56,14 @@ mkdir -p "$work/bin"
 # reports busy image-publishing runs while the file busy exists.
 cat > "$work/bin/gh" <<SH
 #!/bin/sh
+# While flaky holds a count above zero, a call prints half an answer and fails
+# the way a dial timeout does.
+if [ -e "$work/flaky" ] && [ "\$(cat "$work/flaky")" -gt 0 ]; then
+  echo \$((\$(cat "$work/flaky") - 1)) > "$work/flaky"
+  echo partial
+  echo "dial tcp 20.26.156.210:443: i/o timeout" >&2
+  exit 1
+fi
 case "\$*" in
   *DELETE*) echo "\$*" >> "$work/deleted" ;;
   */actions/workflows/*) if [ -e "$work/busy" ]; then echo 1; else echo 0; fi ;;
@@ -69,7 +77,7 @@ chmod +x "$work/bin/gh"
 run() {
   : > "$work/deleted"
   rm -f "$work/listed"
-  GITHUB_REPOSITORY=eyupio/zoomies PUBLISH_WAIT_TRIES=2 PUBLISH_WAIT_SECONDS=0 PATH="$work/bin:$PATH" GHCR_REGISTRY="http://127.0.0.1:$(cat "$work/port")" GHCR_PULL_TOKEN=x \
+  GITHUB_REPOSITORY=eyupio/zoomies PUBLISH_WAIT_TRIES=2 PUBLISH_WAIT_SECONDS=0 GH_RETRY_SECONDS=0 PATH="$work/bin:$PATH" GHCR_REGISTRY="http://127.0.0.1:$(cat "$work/port")" GHCR_PULL_TOKEN=x \
     DRY_RUN=false KEEP_DAYS=14 "$here/ghcr-prune.sh" zoomies > "$work/out" 2>&1
 }
 
@@ -102,6 +110,29 @@ if [ -s "$work/deleted" ]; then
   exit 1
 fi
 rm -f "$work/busy"
+
+# A network that drops two calls must not end the run: the retry has to give
+# the same answer, not the half-answers the failed calls printed.
+echo 2 > "$work/flaky"
+run
+got=$(sed 's|.*/versions/||' "$work/deleted" | sort | tr '\n' ' ')
+if [ "$got" != "5 6 " ]; then
+  cat "$work/out"
+  echo "FAIL: deleted [$got] after two dropped calls, want [5 6 ]"
+  exit 1
+fi
+
+# A network that stays down must stop the run before it deletes anything.
+echo 99 > "$work/flaky"
+if run; then
+  echo "FAIL: the prune succeeded while every API call was failing"
+  exit 1
+fi
+if [ -s "$work/deleted" ]; then
+  echo "FAIL: deleted $(cat "$work/deleted") while every API call was failing"
+  exit 1
+fi
+rm -f "$work/flaky"
 
 # A registry that cannot answer must leave everything in place.
 touch "$work/fail"

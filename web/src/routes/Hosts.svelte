@@ -786,8 +786,10 @@
         </div>
       {/if}
     </div>
-    <h2 class="controls-heading">Host controls and configuration</h2>
+    <!-- The heading is in the toolbar so that a phone can set Expand all on its
+         line; on a wider screen it takes a line of its own, as it always did. -->
     <div class="toolbar">
+      <h2 class="controls-heading">Host controls and configuration</h2>
       <div class="filters" role="group" aria-label="Show hosts by OS health">
         {#each HEALTH_FILTERS as option (option.value)}
           <Tooltip bare text={option.title}>
@@ -1027,9 +1029,12 @@
   .content :global(.machine-band) {
     margin-bottom: var(--z-space-5);
   }
+  /* A line of its own in the toolbar; its margin and the toolbar's row gap make
+     the space it had under it as a heading above the toolbar. */
   .controls-heading {
+    flex: 0 0 100%;
     font-size: var(--z-text-sm);
-    margin: 0 0 var(--z-space-3);
+    margin: 0 0 var(--z-space-1);
     font-weight: var(--z-weight-semibold);
   }
   .content {
@@ -1117,6 +1122,56 @@
   @media (max-width: 768px) {
     .grid {
       grid-template-columns: 1fr;
+    }
+    /* What each summary figure means is not drawn on a phone, where the six
+       explanations were most of the strip's height. They stay in the page for a
+       screen reader, and the one that changes, under Need attention, repeats the
+       counts on the chips below. This machine's strip keeps its details: those
+       are figures. The line beside the capacity map's button goes the same way:
+       the button's name says what it opens. */
+    .map-hint,
+    .content :global(:not(.panel-body) > .metrics.strip .detail) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .capacity-map {
+      margin-bottom: var(--z-space-3);
+    }
+    /* Two lines: the heading with Expand all at its end, then the four chips
+       sharing one row, a chip's name wrapping beside its count where it must. */
+    .controls-heading {
+      flex: 1 1 0;
+      min-width: 0;
+      margin: 0;
+    }
+    .expand {
+      display: contents;
+    }
+    .expand-hint {
+      order: 1;
+      flex: 0 0 100%;
+    }
+    .filters {
+      order: 2;
+      flex: 0 0 100%;
+      flex-wrap: nowrap;
+      gap: var(--z-space-1);
+    }
+    .filter {
+      flex: 1 1 auto;
+      justify-content: center;
+      min-width: 0;
+      padding-inline: var(--z-space-2);
+      line-height: var(--z-leading-xs);
+      text-align: start;
+    }
+    /* As above: the padding gives back what the thick border takes. */
+    .filter[aria-pressed='true'] {
+      padding-inline: calc(var(--z-space-2) - var(--z-border-width));
     }
   }
 </style>

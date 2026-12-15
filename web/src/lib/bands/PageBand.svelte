@@ -35,6 +35,7 @@
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Tooltip from '$lib/components/Tooltip.svelte';
   import BrandStage from '$lib/public/BrandStage.svelte';
+  import { pageAnswer } from '$lib/state/page-answer.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
   import BandApplyPanel from './BandApplyPanel.svelte';
@@ -99,6 +100,38 @@
   );
   let confirming = $state(false);
 
+  /*
+    The top bar carries the answer once the sentence has scrolled under it, so
+    the figure a page opened on is still in sight at the foot of its list.
+  */
+  let band = $state<HTMLElement>();
+  $effect(() => {
+    pageAnswer.text = line && shown ? (line.accent || line.headline).replace(/\.$/, '') : '';
+    return () => (pageAnswer.text = '');
+  });
+  $effect(() => {
+    const sentence = band?.querySelector('.headline');
+    if (!sentence) return;
+    const bar =
+      parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--z-topbar-height'),
+      ) || 0;
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        const box = entry.boundingClientRect;
+        // Gone upwards, and drawn at all: a band a phone hides has no box to go anywhere.
+        pageAnswer.away = !entry.isIntersecting && box.height > 0 && box.top < bar;
+      },
+      { rootMargin: `-${bar}px 0px 0px 0px` },
+    );
+    watch.observe(sentence);
+    return () => {
+      watch.disconnect();
+      pageAnswer.away = false;
+    };
+  });
+
   /**
    * The change waiting for an answer about where it lands. It holds the control
    * it was opened from, because that is where focus goes back to when the panel
@@ -152,6 +185,7 @@
 
 {#if line && shown}
   <div
+    bind:this={band}
     class="band"
     class:with-picture={pictureShown}
     data-size={size}
@@ -454,6 +488,8 @@
     under it (the cut and the dismiss are for a screen with the room, and
     Appearance has the switches). A band with no picture, or with its picture
     switched off, is hidden as it always was, so the rows stay on the first screen.
+    It has no eyebrow there and the least air the stage reads well with: the
+    sentence is the first thing in it and the picture follows a line below.
   */
   @media (max-width: 768px) {
     .band:not(.with-picture) {
@@ -468,8 +504,12 @@
        than the four cuts' own, which would otherwise win and draw an Expanded
        band's headline and air on a screen with no room for either. */
     .band.with-picture[data-size] :global(.stage) {
-      padding-block: var(--z-space-5);
-      padding-inline: var(--z-space-5);
+      gap: var(--z-space-3);
+      padding-block: var(--z-space-4);
+      padding-inline: var(--z-space-4);
+    }
+    .band.with-picture[data-size] :global(.aside) {
+      padding-block-start: 0;
     }
     .band.with-picture[data-size] :global(.art) {
       width: clamp(3rem, 7%, 5rem);
@@ -479,7 +519,7 @@
       line-height: var(--z-leading-xl);
     }
     .band.with-picture[data-size] :global(.eyebrow) {
-      margin-bottom: var(--z-space-2);
+      display: none;
     }
     .band.with-picture[data-size] :global(.rule) {
       margin-block: var(--z-space-2);

@@ -107,7 +107,7 @@
 
 <section class="next" data-stage={stage} aria-labelledby={headingId}>
   <div class="inner">
-    <h2 id={headingId} tabindex="-1">{heading}</h2>
+    <h2 class:sr-only={stage === 'ready'} id={headingId} tabindex="-1">{heading}</h2>
     {#if error && stage !== 'error'}
       <p class="problem" role="alert">{error}</p>
     {/if}
@@ -145,36 +145,39 @@
       </div>
       <p class="fine">No repair was started.</p>
     {:else if stage === 'ready' && readiness}
-      <dl class="facts">
-        <dt>Paid by</dt>
-        <dd>
-          {#if readiness.model}
-            {readiness.provider} <span class="muted">({readiness.model})</span>
-          {:else}
-            {readiness.provider}
+      <p>Eli will try to fix the failure, push one commit to this branch and watch CI.</p>
+      <details>
+        <summary>Repair settings{allowInstruction ? ' and optional note' : ''}</summary>
+        <dl class="facts">
+          <dt>Paid by</dt>
+          <dd>
+            {#if readiness.model}
+              {readiness.provider} <span class="muted">({readiness.model})</span>
+            {:else}
+              {readiness.provider}
+            {/if}
+          </dd>
+          <dt>Workflow files</dt>
+          <dd>{readiness.allow_workflows ? 'Eli may edit them' : 'Eli will not edit them'}</dd>
+          {#if readiness.pull?.branch}
+            <dt>Pushes to</dt>
+            <dd><code>{readiness.pull.branch}</code></dd>
           {/if}
-        </dd>
-        <dt>Workflow files</dt>
-        <dd>{readiness.allow_workflows ? 'Eli may edit them' : 'Eli will not edit them'}</dd>
-        {#if readiness.pull?.branch}
-          <dt>Pushes to</dt>
-          <dd><code>{readiness.pull.branch}</code></dd>
+        </dl>
+        <p class="fine">Eli never merges and never force-pushes.</p>
+        {#if allowInstruction}
+          <Field
+            label="Add a note for Eli (optional)"
+            hint="The failed checks are included automatically."
+          >
+            {#snippet children({ id, describedBy })}
+              <Textarea {id} {describedBy} bind:value={instruction} rows={3} />
+            {/snippet}
+          </Field>
         {/if}
-      </dl>
-      <Button variant="primary" full loading={busy} onclick={onstart}>Fix with Eli</Button>
-      {#if allowInstruction}
-        <Field
-          label="Add a note for Eli (optional)"
-          hint="The failed checks are included automatically."
-        >
-          {#snippet children({ id, describedBy })}
-            <Textarea {id} {describedBy} bind:value={instruction} rows={3} />
-          {/snippet}
-        </Field>
-      {/if}
-      <p class="fine">
-        Eli pushes one commit, then watches CI. It never merges and never force-pushes.
-      </p>
+      </details>
+      <Button variant="primary" size="lg" full loading={busy} onclick={onstart}>Fix with Eli</Button
+      >
     {:else}
       {#if blocking}<p class="muted">{blocking.message}</p>{/if}
       {#if blocking?.code === 'pull' && !couldNotCheck(blocking.blocker)}
@@ -229,7 +232,17 @@
     --tone: var(--z-busy);
   }
   .next[data-stage='ready'] {
-    --tone: var(--z-idle);
+    border: 0;
+    background: transparent;
+  }
+  .next[data-stage='ready'] .inner {
+    padding: 0;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--z-text-muted);
+    font-size: var(--z-text-sm);
+    padding-block: var(--z-space-2);
   }
   .next[data-stage='changed'] {
     --tone: var(--z-neutral);

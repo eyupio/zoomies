@@ -97,6 +97,7 @@ test('ready shows the pull request, loads error output when the job opens and st
   });
   await page.goto(PAGE);
 
+  await page.getByText('Pull request details', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Retry transient 502s' })).toBeVisible();
   await expect(page.getByRole('link', { name: /acme\/widgets #17/ })).toHaveAttribute(
     'href',
@@ -104,6 +105,10 @@ test('ready shows the pull request, loads error output when the job opens and st
   );
   await expect(page.getByText('Opened by @dana, merging into main')).toBeVisible();
 
+  await page
+    .locator('summary')
+    .filter({ hasText: /^2 failed jobs?$/ })
+    .click();
   // A log is read when somebody opens a job, and not before.
   expect(calls.errorOutput).toHaveLength(0);
   await page.locator('details.job', { hasText: 'Go (api-2)' }).locator('summary').first().click();
@@ -114,6 +119,7 @@ test('ready shows the pull request, loads error output when the job opens and st
   expect(calls.errorOutput[0]?.get('job_id')).toBe('9001');
 
   expect(calls.starts).toEqual([]);
+  await page.getByText('Repair settings and optional note').click();
   await page.getByLabel('Add a note for Eli (optional)').fill('Look at the retry loop');
   await page.getByRole('button', { name: 'Fix with Eli', exact: true }).click();
   await expect(page).toHaveURL(/\/repairs\/rep-1$/);
@@ -141,6 +147,7 @@ test('a fleet fault says a repair is unlikely to help', async ({ page }) => {
   });
   await page.goto(PAGE);
 
+  await expect(page.getByRole('button', { name: 'Fix with Eli' })).toHaveCount(0);
   const job = page.locator('details.job', { hasText: 'Go (api-2)' });
   await expect(job).toContainText('Fleet fault: Out of memory');
   // A job that is the only one there is starts open.
@@ -218,6 +225,10 @@ test('a run the fleet never ran still names what failed, from GitHub', async ({ 
   });
   await page.goto(PAGE);
 
+  await page
+    .locator('summary')
+    .filter({ hasText: /^2 failed jobs?$/ })
+    .click();
   const failed = page.getByRole('region', { name: 'What failed' });
   await expect(failed).toContainText('a run this fleet did not run');
   await expect(failed.locator('details.job', { hasText: 'build-and-push' })).toContainText(
@@ -240,7 +251,7 @@ test('the old address still works', async ({ page }) => {
   await mockRepairApi(page, { jobs: [failedJob()] });
   await page.goto('/repairs?repo=acme/site&run=9');
   await expect(page).toHaveURL(/\/repairs\/new\?repo=acme%2Fsite&run=9$/);
-  await expect(page.getByRole('heading', { name: 'Repair a failed check' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'CI failed on PR #17' })).toBeVisible();
   // A pasted pull request takes the same road.
   await page.goto('/repairs?repo=acme/site&pull=3');
   await expect(page).toHaveURL(/\/repairs\/new\?repo=acme%2Fsite&pull=3$/);
@@ -276,6 +287,12 @@ test('hostile text renders as text', async ({ page }) => {
   });
   await page.goto(PAGE);
 
+  await page.getByText('Pull request details', { exact: true }).click();
+  await page
+    .locator('summary')
+    .filter({ hasText: /^1 failed job$/ })
+    .first()
+    .click();
   await expect(page.getByRole('heading', { name: '<img src=x onerror=alert(1)>' })).toBeVisible();
   await expect(page.locator('img[src="x"]')).toHaveCount(0);
   const job = page.locator('details.job').first();
@@ -303,6 +320,10 @@ test('no horizontal scroll with a very long branch name and error line', async (
     errorOutput: { '9001': { lines: [`Error: ${'x'.repeat(300)}`] } },
   });
   await page.goto(PAGE);
+  await page
+    .locator('summary')
+    .filter({ hasText: /^1 failed jobs?$/ })
+    .click();
   await expect(page.getByText(`Error: ${'x'.repeat(300)}`)).toBeVisible();
   const { scrollWidth, inner } = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -417,6 +438,7 @@ test('an offer is accepted as the offer, with its own run and no note', async ({
     ],
   });
   await page.goto('/repairs/new?offer=opp-1');
+  await page.getByText('Pull request details', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Retry transient 502s' })).toBeVisible();
   expect(calls.readiness[0]?.get('pull_number')).toBe('17');
   await expect(page.getByLabel('Add a note for Eli (optional)')).toHaveCount(0);
@@ -487,6 +509,7 @@ test('Choose another pull request parses a pasted address and moves the page to 
 }) => {
   const { calls } = await mockRepairApi(page, { jobs: [failedJob()], readiness: readiness() });
   await page.goto(PAGE);
+  await page.getByText('Pull request details', { exact: true }).click();
   await page.getByRole('button', { name: 'Choose another pull request' }).click();
   const dialog = page.getByRole('dialog', { name: 'Fix a failed check' });
   await dialog.getByText('Paste a pull request link', { exact: true }).click();
@@ -546,11 +569,11 @@ test('the decision card scrolls away with the case rather than over the failure'
   await page.setViewportSize({ width: 1280, height: 420 });
   await mockRepairApi(page, {
     jobs: [failedJob(), lintJob()],
-    readiness: blockedAt('pull', 'No eligible PR.', { pull: undefined, pull_number: 0 }),
+    readiness: blockedAt('access', ACCESS),
   });
   await page.goto(PAGE);
   const card = page.getByRole('complementary', { name: 'Next step' });
-  await expect(card.getByRole('button', { name: 'Choose a pull request' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Check access again' })).toBeVisible();
   const failure = page.getByRole('region', { name: 'What failed' });
   await expect(failure).toBeVisible();
 
@@ -566,4 +589,29 @@ test('the decision card scrolls away with the case rather than over the failure'
     cardBox!.y + cardBox!.height,
     'the decision card does not cover the failure',
   ).toBeLessThanOrEqual(failureBox!.y);
+});
+
+test('a push link shows run details without suggesting another PR', async ({ page }) => {
+  const { calls } = await mockRepairApi(page, {
+    jobs: [
+      failedJob({ run_event: 'push', head_branch: 'main' }),
+      { ...lintJob(), run_event: 'push', head_branch: 'main' },
+    ],
+    readiness: blockedAt('pull', 'No eligible PR.', { pull: undefined, pull_number: 0 }),
+  });
+  await page.goto(PAGE);
+  await expect(page.getByText(/This run started with a push to main/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /View run on GitHub/ })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/widgets/actions/runs/482',
+  );
+  await expect(page.getByRole('button', { name: /Fix with Eli|Choose.*pull request/ })).toHaveCount(
+    0,
+  );
+  await page
+    .locator('summary')
+    .filter({ hasText: /^2 failed jobs?$/ })
+    .click();
+  await expect(page.locator('details.job')).toHaveCount(2);
+  expect(calls.starts).toEqual([]);
 });
