@@ -2856,6 +2856,13 @@ another job runs, which is the reason a pool's own cache has a boundary and
 this has none. An archive nothing has asked for in fourteen days is removed,
 and up to 256 actions are kept, the ones the most repositories use first.
 
+For the same reason a pool's own cache may not be kept there. A pool whose
+`cache.source` puts its cache in `cache/actions`, as written or through a
+link, has its runners refused with a message that names the folder: point the
+source somewhere else. The folder is outside every pool's `cache.size_limit`.
+What bounds it is the 256 actions and the 512 MiB one archive may reach; an
+archive is usually a few megabytes.
+
 `GET /api/v1/toolchains` lists what the scan found under `actions`, and each
 host's latest fill under `action_fills`, with what became of every archive. The
 download goes through the agent's proxy and trusts the host's

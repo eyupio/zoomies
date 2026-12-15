@@ -96,6 +96,22 @@ func actionCacheDir(sharedDir string) string {
 	return filepath.Join(sharedDir, "cache", "actions")
 }
 
+// poolCacheInActionArchives refuses a pool whose own cache would be, hold or
+// sit inside the folder the action archives are read from. One copy of the
+// archives serves every pool only because no job can write there: a pool cache
+// is mounted writable, so one that reaches the folder, as written or through a
+// link, would let that pool's jobs put an archive where every other pool's
+// runner trusts it. The pool is refused whether or not it reads the archives
+// itself, because the folder is the host's and not the pool's.
+func poolCacheInActionArchives(spec Spec, sharedDir string) error {
+	archives := actionCacheDir(sharedDir)
+	dir, ok := cacheDirectory(spec)
+	if archives == "" || !ok || !cachePathsOverlap(dir, archives) {
+		return nil
+	}
+	return fmt.Errorf("backend: pool %q keeps its cache in %s, which reaches the host's action archives in %s; jobs must not be able to write there, so set the pool's cache source to a folder outside it", spec.PoolName, dir, archives)
+}
+
 // actionArchivePath is where the runner looks for an action's archive inside
 // the cache: the repository with its slash replaced, then the commit.
 func actionArchivePath(dir string, a ActionRequest) string {

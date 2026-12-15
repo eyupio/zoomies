@@ -98,6 +98,52 @@ func TestTheActionArchivesAreMountedOnlyWhereThePoolAsksAndTheHostCanKeepThem(t 
 	}
 }
 
+// The archives are one copy for every pool because no job can write to them. A
+// pool cache is writable, so a pool whose cache reaches that folder is refused,
+// as its source is written or through a link, and whether or not the pool reads
+// the archives itself.
+func TestAPoolCacheThatReachesTheActionArchivesIsRefused(t *testing.T) {
+	shared := t.TempDir()
+	archives := filepath.Join(shared, "cache", "actions")
+	if err := os.MkdirAll(archives, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.Symlink(archives, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		shared  string
+		source  string
+		refused bool
+	}{
+		{"kept in the archive folder", shared, archives, true},
+		{"kept below the archive folder", shared, filepath.Join(archives, "pools"), true},
+		{"kept in the archive folder through a link", shared, link, true},
+		{"kept beside the archive folder", shared, filepath.Join(shared, "cache"), false},
+		{"kept in a daemon volume", shared, "", false},
+		{"on a host with no shared folder", "", archives, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := jitSpec()
+			spec.Cache = store.CacheConfig{Enabled: true, Scope: store.CacheScopePool, Source: tc.source}
+			err := poolCacheInActionArchives(spec, tc.shared)
+			if tc.refused != (err != nil) {
+				t.Fatalf("refused = %v, want %v (error: %v)", err != nil, tc.refused, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "cache source") {
+				t.Errorf("the refusal does not say what to change: %v", err)
+			}
+		})
+	}
+	spec := jitSpec()
+	spec.Cache = store.CacheConfig{Enabled: true, Scope: store.CacheScopePool, Source: archives}
+	if _, err := actionBackend(shared, "").Create(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "action archives") {
+		t.Errorf("Create = %v; want the pool refused before anything is mounted", err)
+	}
+}
+
 // A fill downloads what the host lacks to the path the runner reads, leaves
 // what it has alone, and reports each archive on its own: one that cannot be
 // had does not cost the others.

@@ -1476,6 +1476,9 @@ func (b *DockerBackend) CreateWithResult(ctx context.Context, spec Spec) (result
 	if _, err := cacheSource(spec); err != nil {
 		return CreateResult{}, err
 	}
+	if err := poolCacheInActionArchives(spec, b.sharedDir); err != nil {
+		return CreateResult{}, err
+	}
 	if strings.TrimSpace(spec.Image) == "" {
 		return CreateResult{}, fmt.Errorf("backend: pool %q has no image; set the pool's image to a runner image before creating runners", spec.PoolName)
 	}
