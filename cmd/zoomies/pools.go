@@ -473,6 +473,7 @@ type poolSpec struct {
 	// overriding this" from a flag.
 	provisionTimeout  *string
 	drainTimeout      *string
+	drainGrace        *string
 	maxRunnerLifetime *string
 	scaleUpDelay      *string
 	dockerWait        *string
@@ -543,6 +544,7 @@ func registerPoolFlags(fs *flagSet) *poolSpec {
 	spec.cacheService = fs.Bool("cache-service", false, "run a cache service on each host for this pool's runners, so the Actions cache (actions/cache, setup-*) is kept on the host with no workflow change; needs --cache and a container backend")
 	spec.provisionTimeout = fs.String("provision-timeout", "", "override scheduler.provision_timeout for this pool, e.g. 30m (empty follows the fleet; 0 never gives up)")
 	spec.drainTimeout = fs.String("drain-timeout", "", "override scheduler.drain_timeout for this pool (empty follows the fleet; 0 leaves a drain unbounded)")
+	spec.drainGrace = fs.String("drain-grace", "", "override scheduler.drain_grace for this pool (empty follows the fleet; 0 waits for a drained runner's job however long it takes)")
 	spec.maxRunnerLifetime = fs.String("max-runner-lifetime", "", "override scheduler.max_runner_lifetime for this pool (empty follows the fleet; 0 is no limit)")
 	spec.scaleUpDelay = fs.String("scale-up-delay", "", "override scheduler.scale_up_delay for this pool (empty follows the fleet; 0 scales the moment a job is queued)")
 	spec.dockerWait = fs.String("docker-wait", "", "override runners.docker_wait for this pool's runners (empty follows the fleet)")
@@ -651,6 +653,7 @@ func (spec *poolSpec) body(fs *flagSet, onlyChanged bool) map[string]any {
 	for flagName, field := range map[string]string{
 		"provision-timeout":   "provision_timeout",
 		"drain-timeout":       "drain_timeout",
+		"drain-grace":         "drain_grace",
 		"max-runner-lifetime": "max_runner_lifetime",
 		"scale-up-delay":      "scale_up_delay",
 		"docker-wait":         "docker_wait",
@@ -664,6 +667,8 @@ func (spec *poolSpec) body(fs *flagSet, onlyChanged bool) map[string]any {
 			v = spec.provisionTimeout
 		case "drain_timeout":
 			v = spec.drainTimeout
+		case "drain_grace":
+			v = spec.drainGrace
 		case "max_runner_lifetime":
 			v = spec.maxRunnerLifetime
 		case "scale_up_delay":

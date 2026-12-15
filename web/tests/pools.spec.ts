@@ -513,7 +513,7 @@ test('a pool timing override is kept, and clearing it hands the setting back to 
   const provision = page.getByRole('textbox', { name: 'Provision timeout' });
   await provision.fill('45m');
   await expect(
-    page.getByText('This pool overrides 1 of 5 runner timings; the rest follow the fleet.'),
+    page.getByText('This pool overrides 1 of 6 runner timings; the rest follow the fleet.'),
   ).toBeVisible();
   // The row says it shut, so the override is never hidden behind a closed one.
   await expect(section(page, 'scaling')).toContainText('1 timing override');

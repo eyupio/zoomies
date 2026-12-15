@@ -149,6 +149,7 @@ function timings(draft: PoolDraft): number {
   return [
     draft.provision_timeout,
     draft.drain_timeout,
+    draft.drain_grace,
     draft.max_runner_lifetime,
     draft.scale_up_delay,
     draft.docker_wait,

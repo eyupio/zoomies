@@ -261,6 +261,7 @@ Flags:
   --disk-gb=0                disk limit per runner, in GiB
   --docker-mode=none         none, dind or host-socket (host-socket gives jobs root on the host)
   --docker-wait              override runners.docker_wait for this pool's runners (empty follows the fleet)
+  --drain-grace              override scheduler.drain_grace for this pool (empty follows the fleet; 0 waits for a drained runner's job however long it takes)
   --drain-timeout            override scheduler.drain_timeout for this pool (empty follows the fleet; 0 leaves a drain unbounded)
   --dry-run                  validate the pool and print the verdict without creating anything
   --enabled=true             whether the pool may create runners
@@ -347,6 +348,7 @@ Flags:
   --disk-gb=0                disk limit per runner, in GiB
   --docker-mode=none         none, dind or host-socket (host-socket gives jobs root on the host)
   --docker-wait              override runners.docker_wait for this pool's runners (empty follows the fleet)
+  --drain-grace              override scheduler.drain_grace for this pool (empty follows the fleet; 0 waits for a drained runner's job however long it takes)
   --drain-timeout            override scheduler.drain_timeout for this pool (empty follows the fleet; 0 leaves a drain unbounded)
   --enabled=true             whether the pool may create runners
   --env                      environment variables for every job in this pool, e.g. HTTP_PROXY=...

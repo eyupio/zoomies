@@ -61,6 +61,7 @@
   const OVERRIDE_LABELS: readonly { key: keyof RunnerSettings; label: string }[] = [
     { key: 'provision_timeout', label: 'Provision timeout' },
     { key: 'drain_timeout', label: 'Drain timeout' },
+    { key: 'drain_grace', label: 'Drain grace' },
     { key: 'max_runner_lifetime', label: 'Maximum lifetime' },
     { key: 'scale_up_delay', label: 'Scale-up delay' },
     { key: 'docker_wait', label: 'Docker wait' },

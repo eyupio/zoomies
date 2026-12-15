@@ -17,6 +17,7 @@ func richPool(h *harness, inst *store.Installation) *store.Pool {
 	cost := 0.12
 	provision := store.Duration(12 * time.Minute)
 	drain := store.Duration(0)
+	grace := store.Duration(45 * time.Minute)
 	p := &store.Pool{
 		Name:                   "zoomies-builders",
 		InstallationID:         inst.ID,
@@ -35,7 +36,7 @@ func richPool(h *harness, inst *store.Installation) *store.Pool {
 		DockerMode:             store.DockerNone,
 		Resources:              store.Resources{CPUs: 2, MemoryMB: 4096, DiskGB: 20, PidsLimit: 2048},
 		MemoryBurst:            store.MemoryBurstPolicy{Mode: store.MemoryBurstAutomatic, MaxMemoryMB: 6144, SpillMB: 1024},
-		RunnerSettings:         store.RunnerSettings{ProvisionTimeout: &provision, DrainTimeout: &drain},
+		RunnerSettings:         store.RunnerSettings{ProvisionTimeout: &provision, DrainTimeout: &drain, DrainGrace: &grace},
 		Cache:                  store.CacheConfig{Enabled: true, Scope: store.CacheScopePool},
 		HostSelector:           store.StringMap{"zone": "a"},
 		Env:                    store.StringMap{"REGISTRY_PASSWORD": "hunter2-never-exported"},
@@ -155,7 +156,9 @@ func TestPoolsExportedFromOneInstanceAreTheSamePoolsOnAnother(t *testing.T) {
 	// the document forgot would be missing from both exports alike.
 	if got.Platform.OSVersion != "24.04" || got.MaxRunners != 7 || got.MinRunners != 1 || got.Resources.MemoryMB != 4096 ||
 		got.RunnerSettings.ProvisionTimeout == nil || got.RunnerSettings.ProvisionTimeout.Duration() != 12*time.Minute ||
-		got.RunnerSettings.DrainTimeout == nil || got.PullPolicy != store.PullAlways || got.HostSelector["zone"] != "a" ||
+		got.RunnerSettings.DrainTimeout == nil ||
+		got.RunnerSettings.DrainGrace == nil || got.RunnerSettings.DrainGrace.Duration() != 45*time.Minute ||
+		got.PullPolicy != store.PullAlways || got.HostSelector["zone"] != "a" ||
 		!strings.Contains(strings.Join(got.Labels, ","), "gpu") || got.RunnerGroup != "release" {
 		t.Errorf("the created pool is not the source's: %+v", got)
 	}

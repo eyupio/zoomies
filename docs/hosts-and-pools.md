@@ -837,6 +837,7 @@ the pool at creation would not.
 | --- | --- | --- |
 | `provision_timeout` | `scheduler.provision_timeout` | Never give up on a runner that is still starting |
 | `drain_timeout` | `scheduler.drain_timeout` | Leave a drain unbounded |
+| `drain_grace` | `scheduler.drain_grace` | Wait for a drained runner's job however long it takes |
 | `max_runner_lifetime` | `scheduler.max_runner_lifetime` | Let a runner live until something else removes it |
 | `scale_up_delay` | `scheduler.scale_up_delay` | Scale the moment a job is queued |
 | `docker_wait` | `runners.docker_wait` | Leave the runner image's own wait in place |
