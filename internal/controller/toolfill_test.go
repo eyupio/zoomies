@@ -143,3 +143,29 @@ func TestToolRequestsKeepWhatAFillCanActOnMostAskedFirst(t *testing.T) {
 		t.Errorf("toolRequests over the cap = %d, first %+v; want %d starting with the most-asked-for", len(got), got[0], maxToolFillRequests)
 	}
 }
+
+// The tool cache has the gap the action archives had: a host that joins
+// after the scan would keep empty caches until someone started another.
+func TestAHostThatConnectsAfterAScanIsSentTheToolFillsItCanRun(t *testing.T) {
+	h := newHarness(t)
+	pool := h.pool(h.installation(), "py", "zoomies-py")
+	h.keepToolCache(pool)
+	host := h.hostWith("late", agent.FeatureToolCacheFill)
+	older := h.hostWith("older")
+
+	h.c.toolchains.mu.Lock()
+	h.c.toolchains.latest = ToolchainScan{Pools: map[string][]ToolchainDemand{
+		pool.ID: {{Tool: "python", Version: "3.12", Jobs: 3}},
+	}}
+	h.c.toolchains.mu.Unlock()
+
+	h.c.fillCachesOnConnect(h.ctx, host)
+	h.c.fillCachesOnConnect(h.ctx, older)
+
+	if !h.hasTaskOfKind(host.ID, agent.TaskFillToolCache) {
+		t.Error("a host that connected after the scan was not sent its tool fill")
+	}
+	if h.hasTaskOfKind(older.ID, agent.TaskFillToolCache) {
+		t.Error("an agent that does not advertise the fill was sent one")
+	}
+}

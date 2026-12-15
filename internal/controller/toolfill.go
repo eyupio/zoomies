@@ -43,14 +43,33 @@ type ToolCacheFill struct {
 // fillToolCaches sends every pool that keeps a tool cache the versions scan
 // found its jobs asking for, and returns how many fills it queued.
 func (c *Controller) fillToolCaches(ctx context.Context, scan ToolchainScan) int {
-	pools, err := c.st.ListPools(ctx)
-	if err != nil {
-		c.log.Warn("could not list pools to fill their tool caches", "error", err)
-		return 0
-	}
 	hosts, err := c.st.ListHosts(ctx)
 	if err != nil {
 		c.log.Warn("could not list hosts to fill tool caches on", "error", err)
+		return 0
+	}
+	return c.fillToolCachesOn(ctx, scan, hosts)
+}
+
+// fillToolCachesOnConnect gives a host that has just connected the tool cache
+// fills the last scan asked for, for the reason fillActionCachesOnConnect
+// gives: without it a host that joins after the scan keeps empty tool caches
+// until someone starts another.
+func (c *Controller) fillToolCachesOnConnect(ctx context.Context, h *store.Host) {
+	c.toolchains.mu.Lock()
+	scan := c.toolchains.latest
+	c.toolchains.mu.Unlock()
+	if len(scan.Pools) == 0 || !h.Supports(agent.FeatureToolCacheFill) {
+		return
+	}
+	c.fillToolCachesOn(ctx, scan, []*store.Host{h})
+}
+
+// fillToolCachesOn queues the scan's fills on each of hosts.
+func (c *Controller) fillToolCachesOn(ctx context.Context, scan ToolchainScan, hosts []*store.Host) int {
+	pools, err := c.st.ListPools(ctx)
+	if err != nil {
+		c.log.Warn("could not list pools to fill their tool caches", "error", err)
 		return 0
 	}
 	now := c.Now()
