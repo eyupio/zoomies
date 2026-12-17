@@ -12,7 +12,7 @@
 # base-image bump that nothing else moved with it, so the image shipped a build
 # on a Node that no check ran. Changing the major is a deliberate change of all
 # of them together, which is why dependabot.yml leaves node's majors alone.
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS ui
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS ui
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json* ./
 # No `|| npm install` fallback: that turns a lockfile CI would reject into an
