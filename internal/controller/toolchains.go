@@ -100,6 +100,9 @@ type toolchainScans struct {
 	// actionNames is a repository's name as a workflow wrote it, in lower
 	// case, to what GitHub called that repository when last asked.
 	actionNames map[string]actionName
+	// agentStarts is host ID to when its agent process last said it started,
+	// so a restart inside the heartbeat window can be told from a beat.
+	agentStarts map[string]time.Time
 }
 
 // ErrToolchainScanRunning is returned when a scan is asked for while one is
@@ -403,6 +406,25 @@ func sortDemand(ds []ToolchainDemand) {
 		}
 		return a.Unresolved < b.Unresolved
 	})
+}
+
+// agentRestarted records when hostID's agent process started and reports
+// whether that has changed since its last beat. A host this controller has not
+// heard from since it started is not a restart: it is filled by the scan the
+// controller runs on starting, or by its registration. An agent too old to say
+// never reads as restarted.
+func (c *Controller) agentRestarted(hostID string, started *time.Time) bool {
+	if started == nil {
+		return false
+	}
+	c.toolchains.mu.Lock()
+	defer c.toolchains.mu.Unlock()
+	if c.toolchains.agentStarts == nil {
+		c.toolchains.agentStarts = map[string]time.Time{}
+	}
+	prev, seen := c.toolchains.agentStarts[hostID]
+	c.toolchains.agentStarts[hostID] = *started
+	return seen && !prev.Equal(*started)
 }
 
 // fillCachesOnConnect is what a host that has just connected is sent from the

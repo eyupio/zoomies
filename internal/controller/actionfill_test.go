@@ -3,6 +3,7 @@ package controller
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/eyupio/zoomies/internal/agent"
 	"github.com/eyupio/zoomies/internal/backend"
@@ -279,5 +280,39 @@ func TestAHostComingBackAfterBeingGoneIsSentTheScansActions(t *testing.T) {
 	}
 	if !h.hasTaskOfKind(host.ID, agent.TaskFillActionCache) {
 		t.Error("a host that came back was not sent the scan's actions")
+	}
+}
+
+// A process that restarts inside the heartbeat window never reads as an
+// absence, and what restarted it may have emptied the host's folders, so a
+// change in when the agent started is what sends the fill again. The first
+// beat this controller hears is not a restart: it is filled on registering or
+// by the scan the controller runs on starting.
+func TestAHostWhoseAgentRestartedInsideItsWindowIsSentTheScansActions(t *testing.T) {
+	h := newHarness(t)
+	h.keepActionArchives(h.pool(h.installation(), "one", "zoomies-one"))
+	h.scanned(checkoutDemand)
+	host := h.hostWith("quick", agent.FeatureActionCacheFill)
+	beat := func(started time.Time) {
+		t.Helper()
+		if _, err := h.c.Heartbeat(h.ctx, host.ID, agent.HeartbeatRequest{
+			ProtocolVersion: agent.ProtocolVersion, Features: []string{agent.FeatureActionCacheFill},
+			AgentStartedAt: &started,
+		}); err != nil {
+			t.Fatalf("Heartbeat: %v", err)
+		}
+	}
+
+	booted := h.c.Now()
+	beat(booted)
+	beat(booted)
+	if h.hasTaskOfKind(host.ID, agent.TaskFillActionCache) {
+		t.Fatal("an agent that had not restarted was sent a fill")
+	}
+
+	h.advance(time.Second)
+	beat(h.c.Now())
+	if !h.hasTaskOfKind(host.ID, agent.TaskFillActionCache) {
+		t.Error("an agent that restarted inside its heartbeat window was not sent the scan's actions")
 	}
 }

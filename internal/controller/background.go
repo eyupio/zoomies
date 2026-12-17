@@ -137,7 +137,36 @@ func (c *Controller) housekeep(ctx context.Context, last *housekeeping) {
 			c.log.Warn("could not start the scheduled toolchain scan", "error", err)
 		}
 		done()
+	} else if d == 0 && last.toolchainScan.IsZero() {
+		// With no schedule a scan runs only when someone starts one, and the
+		// last one's findings went with the process that held them, so every
+		// host that comes or comes back would keep an empty cache until then.
+		// Once per start, and only where a pool keeps one.
+		last.toolchainScan = now
+		if c.poolsKeepHostCaches(ctx) {
+			done = c.stepTimer(loopHousekeeping, stepToolchainScan)
+			if err := c.startToolchainScan(ctx); err != nil && !errors.Is(err, ErrToolchainScanRunning) {
+				c.log.Warn("could not start the toolchain scan the caches are filled from", "error", err)
+			}
+			done()
+		}
 	}
+}
+
+// poolsKeepHostCaches reports whether any pool that may run keeps a cache a
+// scan fills: the action archives or the kept tool cache.
+func (c *Controller) poolsKeepHostCaches(ctx context.Context) bool {
+	pools, err := c.st.ListPools(ctx)
+	if err != nil {
+		c.log.Warn("could not list pools to tell whether a scan would fill a cache", "error", err)
+		return false
+	}
+	for _, p := range pools {
+		if p.Enabled && p.Backend != store.BackendProcess && (p.Cache.Actions || p.Cache.Tools) {
+			return true
+		}
+	}
+	return false
 }
 
 // refreshPoolImages prewarms every pool's image again on the hosts that can run

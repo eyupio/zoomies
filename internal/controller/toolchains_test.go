@@ -232,7 +232,8 @@ func TestOnlyOneToolchainScanRunsAtATime(t *testing.T) {
 }
 
 // With an interval set, the background loop scans on its own; left at 0 it
-// never spends the quota a scan costs unless somebody asks.
+// never spends the quota a scan costs unless somebody asks, or a pool keeps a
+// cache a scan fills (see the test below).
 func TestHousekeepingScansToolchainsOnlyWhenAnIntervalIsSet(t *testing.T) {
 	h := newHarness(t)
 	inst := h.installation()
@@ -350,4 +351,35 @@ func TestAPanickingToolchainScanLeavesRoomForTheNext(t *testing.T) {
 	eventually(t, 5*time.Second, "the second scan that panicked to be over", func() bool {
 		return !h.c.ToolchainScanResult().Running
 	})
+}
+
+// With no interval a scan runs only when somebody asks, and a restarted
+// controller has forgotten the last one, so a host that came or came back
+// would keep empty caches until then. A controller with a pool that keeps one
+// scans once on starting; a second pass does not scan again.
+func TestHousekeepingScansOnceAfterStartingWhenAPoolKeepsAHostCache(t *testing.T) {
+	h := newHarness(t)
+	h.keepActionArchives(h.pool(h.installation(), "one", "zoomies-one"))
+	h.c.live.Update(func(c *config.Config) { c.GitHub.ToolchainScanInterval = 0 })
+
+	last := &housekeeping{}
+	h.c.housekeep(h.ctx, last)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		r := h.c.ToolchainScanResult()
+		if !r.Running && r.FinishedAt != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no scan ran after starting, though a pool keeps the action archives")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	first := *h.c.ToolchainScanResult().StartedAt
+
+	h.advance(time.Hour)
+	h.c.housekeep(h.ctx, last)
+	if r := h.c.ToolchainScanResult(); r.Running || !r.StartedAt.Equal(first) {
+		t.Errorf("a second pass scanned again with the interval at 0: %+v", r)
+	}
 }
