@@ -162,3 +162,122 @@ jobs:
 		t.Errorf("%d names remembered, want the one GitHub answered for under both spellings", names)
 	}
 }
+
+// scanned is the state a controller is in once a scan has finished, without
+// running one: the actions it found are what a connecting host is sent.
+func (h *harness) scanned(actions ...ActionDemand) {
+	h.t.Helper()
+	h.c.toolchains.mu.Lock()
+	defer h.c.toolchains.mu.Unlock()
+	h.c.toolchains.latest = ToolchainScan{Actions: actions}
+}
+
+var checkoutDemand = ActionDemand{Repository: "actions/checkout", SHA: checkoutCommit, Repositories: []string{"acme/web"}}
+
+// A scan runs only when someone starts one on most fleets, so a host that
+// joins after it would mount an empty folder in every runner. It is sent what
+// the scan found when it connects instead, and the controller asks GitHub for
+// nothing to do it.
+func TestAHostThatConnectsAfterAScanIsSentTheScansActions(t *testing.T) {
+	h := newHarness(t)
+	h.keepActionArchives(h.pool(h.installation(), "one", "zoomies-one"))
+	h.scanned(checkoutDemand)
+	host := h.hostWith("late", agent.FeatureActionCacheFill)
+
+	h.c.fillCachesOnConnect(h.ctx, host)
+
+	task := h.taskOfKind(host.ID, agent.TaskFillActionCache)
+	want := []backend.ActionRequest{{Repository: "actions/checkout", SHA: checkoutCommit}}
+	if !reflect.DeepEqual(task.Actions, want) {
+		t.Errorf("actions = %+v, want %+v", task.Actions, want)
+	}
+	if fills := h.c.ToolchainScanResult().ActionFills; len(fills) != 1 || fills[0].State != "pending" || fills[0].HostName != "late" {
+		t.Errorf("fills = %+v, want one pending fill on the host that connected", fills)
+	}
+}
+
+// Nothing to send is nothing sent: no scan since the controller started, no
+// pool asking for the archives, a host that cannot run the pool that asks,
+// and an agent too old to understand the task are all left alone.
+func TestAHostThatConnectsIsSentNoActionsWhenThereIsNothingToSend(t *testing.T) {
+	tests := []struct {
+		name     string
+		scanned  bool
+		asking   bool
+		features []string
+	}{
+		{name: "no scan has run", scanned: false, asking: true, features: []string{agent.FeatureActionCacheFill}},
+		{name: "no pool asks for the archives", scanned: true, asking: false, features: []string{agent.FeatureActionCacheFill}},
+		{name: "the agent does not advertise the fill", scanned: true, asking: true, features: nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			p := h.pool(h.installation(), "one", "zoomies-one")
+			if tc.asking {
+				h.keepActionArchives(p)
+			}
+			if tc.scanned {
+				h.scanned(checkoutDemand)
+			}
+			host := h.hostWith("late", tc.features...)
+			h.c.fillCachesOnConnect(h.ctx, host)
+			if h.hasTaskOfKind(host.ID, agent.TaskFillActionCache) {
+				t.Errorf("a host was sent a fill: %+v", h.tasksFor(host.ID))
+			}
+		})
+	}
+}
+
+// A host that drops out and comes back while its fill is still downloading is
+// left to finish it: the fill is one task per host.
+func TestAHostThatReconnectsDuringAFillIsNotSentASecondOne(t *testing.T) {
+	h := newHarness(t)
+	h.keepActionArchives(h.pool(h.installation(), "one", "zoomies-one"))
+	h.scanned(checkoutDemand)
+	host := h.hostWith("flaky", agent.FeatureActionCacheFill)
+
+	h.c.fillCachesOnConnect(h.ctx, host)
+	if _, err := h.c.PollTasks(h.ctx, host.ID, 0); err != nil {
+		t.Fatalf("PollTasks: %v", err)
+	}
+	h.c.fillCachesOnConnect(h.ctx, host)
+
+	n := 0
+	for _, task := range h.tasksFor(host.ID) {
+		if task.Kind == agent.TaskFillActionCache {
+			n++
+		}
+	}
+	if n > 1 {
+		t.Errorf("%d action fills queued for one host, want at most one", n)
+	}
+}
+
+// The hook is the heartbeat that finds a host back after it was over its
+// window, which is what a restarted agent looks like to the controller.
+func TestAHostComingBackAfterBeingGoneIsSentTheScansActions(t *testing.T) {
+	h := newHarness(t)
+	h.keepActionArchives(h.pool(h.installation(), "one", "zoomies-one"))
+	h.scanned(checkoutDemand)
+	host := h.hostWith("restarted", agent.FeatureActionCacheFill)
+
+	if _, err := h.c.Heartbeat(h.ctx, host.ID, agent.HeartbeatRequest{
+		ProtocolVersion: agent.ProtocolVersion, Features: []string{agent.FeatureActionCacheFill},
+	}); err != nil {
+		t.Fatalf("Heartbeat: %v", err)
+	}
+	if h.hasTaskOfKind(host.ID, agent.TaskFillActionCache) {
+		t.Fatal("a host that never went away was sent a fill by an ordinary heartbeat")
+	}
+
+	h.advance(2 * store.HeartbeatTimeout)
+	if _, err := h.c.Heartbeat(h.ctx, host.ID, agent.HeartbeatRequest{
+		ProtocolVersion: agent.ProtocolVersion, Features: []string{agent.FeatureActionCacheFill},
+	}); err != nil {
+		t.Fatalf("Heartbeat: %v", err)
+	}
+	if !h.hasTaskOfKind(host.ID, agent.TaskFillActionCache) {
+		t.Error("a host that came back was not sent the scan's actions")
+	}
+}

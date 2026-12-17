@@ -176,6 +176,46 @@ func actionRequests(demand []ActionDemand) []backend.ActionRequest {
 // could run a pool asking for the action archive cache, and returns how many
 // fills it queued.
 func (c *Controller) fillActionCaches(ctx context.Context, scan ToolchainScan) int {
+	hosts, ok := c.actionFillHosts(ctx, scan)
+	if !ok {
+		return 0
+	}
+	return c.fillActionCachesOn(ctx, scan, hosts)
+}
+
+// fillActionCachesOnConnect gives a host that has just connected the archives
+// the last scan found. A scan is the only other thing that fills a folder, and
+// on most fleets none runs unless someone starts one, so a host that joins
+// afterwards, or whose folder was emptied while it was away, would otherwise
+// mount an empty folder in every runner. That is every machine a provider
+// starts. Nothing is sent when no scan has run since the controller started.
+func (c *Controller) fillActionCachesOnConnect(ctx context.Context, h *store.Host) {
+	c.toolchains.mu.Lock()
+	scan := c.toolchains.latest
+	c.toolchains.mu.Unlock()
+	if len(scan.Actions) == 0 || !h.Supports(agent.FeatureActionCacheFill) {
+		return
+	}
+	c.fillActionCachesOn(ctx, scan, []*store.Host{h})
+}
+
+// actionFillHosts is the fleet's hosts, when the scan found any actions and a
+// pool asks for them.
+func (c *Controller) actionFillHosts(ctx context.Context, scan ToolchainScan) ([]*store.Host, bool) {
+	if len(scan.Actions) == 0 {
+		return nil, false
+	}
+	hosts, err := c.st.ListHosts(ctx)
+	if err != nil {
+		c.log.Warn("could not list hosts to fill action archive caches on", "error", err)
+		return nil, false
+	}
+	return hosts, true
+}
+
+// fillActionCachesOn is the part a scan and a connecting host share: queue the
+// scan's actions on each of hosts that could run a pool asking for them.
+func (c *Controller) fillActionCachesOn(ctx context.Context, scan ToolchainScan, hosts []*store.Host) int {
 	actions := actionRequests(scan.Actions)
 	if len(actions) == 0 {
 		return 0
@@ -192,11 +232,6 @@ func (c *Controller) fillActionCaches(ctx context.Context, scan ToolchainScan) i
 		}
 	}
 	if len(asking) == 0 {
-		return 0
-	}
-	hosts, err := c.st.ListHosts(ctx)
-	if err != nil {
-		c.log.Warn("could not list hosts to fill action archive caches on", "error", err)
 		return 0
 	}
 	now := c.Now()

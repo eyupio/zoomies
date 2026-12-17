@@ -404,3 +404,11 @@ func sortDemand(ds []ToolchainDemand) {
 		return a.Unresolved < b.Unresolved
 	})
 }
+
+// fillCachesOnConnect is what a host that has just connected is sent from the
+// last scan, held in memory so no request to GitHub is made. It queues tasks
+// for the agent to pick up; the controller never dials a host.
+func (c *Controller) fillCachesOnConnect(ctx context.Context, h *store.Host) {
+	c.fillToolCachesOnConnect(ctx, h)
+	c.fillActionCachesOnConnect(ctx, h)
+}

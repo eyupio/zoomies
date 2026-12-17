@@ -2811,9 +2811,11 @@ version. It downloads through the pool's proxy, or the agent's, and trusts the
 host's [extra CA](#agentextra_ca_file-behind-a-proxy-that-re-signs-tls) as the
 runners do.
 
-A host whose agent predates the fill is not asked, and one added since the last
-scan is filled by the next. With `github.toolchain_scan_interval` at 0, the
-default, that is the next scan you start.
+A host whose agent predates the fill is not asked. A host that joins, or comes
+back after being out of contact for longer than the heartbeat window, is sent
+what the last scan asked for as it connects, so a machine a provider starts is
+filled without another scan. Nothing is sent before a scan has run since the
+controller started.
 
 #### Reading actions from the host
 
@@ -2838,8 +2840,11 @@ The folder is filled by the agent, not by the jobs. The
 [toolchain scan](#githubtoolchain_scan_interval-what-each-pools-jobs-install)
 reads every `uses:` in every workflow and in the local actions they call, and
 when it finishes, each host that can run a pool with `cache.actions` set is sent
-the actions it found and downloads the archives it does not hold yet. A scan
-keeps:
+the actions it found and downloads the archives it does not hold yet. A host
+that joins, or comes back after being out of contact for longer than the
+heartbeat window, is sent the last scan's actions as it connects, so a machine a
+provider starts is filled without another scan; before a scan has run since the
+controller started there is nothing to send. A scan keeps:
 
 | A step that uses | Is kept |
 | --- | --- |

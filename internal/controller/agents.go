@@ -924,6 +924,10 @@ func (c *Controller) join(ctx context.Context, req agent.JoinRequest, ip string,
 	c.log.Info("a host joined", "host", h.ID, "name", h.Name, "capacity", h.Capacity,
 		"backends", strings.Join(h.Backends, ","), "embedded", h.Embedded)
 
+	// A host that has just joined holds none of the caches the last scan
+	// filled, and may be on a machine a provider started minutes ago.
+	c.fillCachesOnConnect(ctx, h)
+
 	// A new host changes where runners can be placed, and which pools exist.
 	c.Nudge()
 	c.KickAutoPools()
@@ -1165,6 +1169,10 @@ func (c *Controller) Heartbeat(ctx context.Context, hostID string, req agent.Hea
 		// The host was over its heartbeat window and has come back; the Hosts
 		// page should say so without waiting for the health sweep.
 		c.publishHost(h)
+		// It may have been gone long enough for its process to restart, or its
+		// folders to be emptied; the fill is one task per host, so a host that
+		// is still filling is left to finish.
+		c.fillCachesOnConnect(ctx, h)
 	}
 	c.setHostHealth(hostID, true)
 
