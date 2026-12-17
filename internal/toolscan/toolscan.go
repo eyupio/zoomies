@@ -183,6 +183,83 @@ func ScanWith(workflowPath, content string, opts Options) ([]Requirement, error)
 	return out, nil
 }
 
+// PinnedAction is an action a step names by the commit it runs:
+// `uses: actions/checkout@<40 hex digits>`.
+//
+// A runner downloads the archive of that commit at the start of every job that
+// uses it. A commit never changes, so the archive can be fetched once and kept;
+// a tag or a branch can move, so an action named by one is not reported.
+type PinnedAction struct {
+	// Repository is the action's repository as owner/name, in the case the
+	// workflow writes it. An action in a folder of its repository
+	// (`owner/name/path@sha`) is its repository's archive too.
+	Repository string `json:"repository"`
+	// SHA is the commit, in lower case.
+	SHA string `json:"sha"`
+}
+
+// PinnedActions returns the actions a workflow's steps name by commit, each
+// once, in order of repository and commit. Local composite actions are followed
+// the way ScanWith follows them, so an action pinned inside one is found.
+//
+// A job that calls a reusable workflow has no steps of its own here: the
+// workflow it calls is read where it lives.
+func PinnedActions(workflowPath, content string, opts Options) ([]PinnedAction, error) {
+	var wf workflow
+	if err := yaml.Unmarshal([]byte(content), &wf); err != nil {
+		return nil, fmt.Errorf("toolscan: %s is not valid YAML: %w", workflowPath, err)
+	}
+	rd := &localReader{read: opts.ReadLocal, parsed: map[string]*localAction{}, pinned: map[PinnedAction]bool{}}
+	for _, job := range wf.Jobs {
+		rd.collect(job.Steps, scope{}, 0, nil)
+	}
+	out := make([]PinnedAction, 0, len(rd.pinned))
+	for pin := range rd.pinned {
+		out = append(out, pin)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Repository != out[j].Repository {
+			return out[i].Repository < out[j].Repository
+		}
+		return out[i].SHA < out[j].SHA
+	})
+	return out, nil
+}
+
+// pinnedAction reads `owner/name@sha` or `owner/name/path@sha`. A local action
+// (./path, $/path), a Docker one (docker://) and an action named by a tag or a
+// branch are not pinned actions.
+func pinnedAction(uses string) (PinnedAction, bool) {
+	name, ref, ok := strings.Cut(strings.TrimSpace(uses), "@")
+	if !ok || len(ref) != 40 || strings.Contains(name, "://") {
+		return PinnedAction{}, false
+	}
+	for _, c := range ref {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+			return PinnedAction{}, false
+		}
+	}
+	parts := strings.Split(name, "/")
+	if len(parts) < 2 || !repositoryPart(parts[0]) || !repositoryPart(parts[1]) {
+		return PinnedAction{}, false
+	}
+	return PinnedAction{Repository: parts[0] + "/" + parts[1], SHA: strings.ToLower(ref)}, true
+}
+
+// repositoryPart reports whether s can be an owner or a repository name: the
+// characters GitHub allows in one, and not a path step.
+func repositoryPart(s string) bool {
+	if s == "" || s == "." || s == ".." {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-' || c == '_' || c == '.') {
+			return false
+		}
+	}
+	return true
+}
+
 // scope is what an expression in a job can be answered from: the matrix
 // combination, the env values the workflow, job and step set, and, inside a
 // local action, the inputs the step gave it.
@@ -224,6 +301,9 @@ func (sc scope) withEnv(layer map[string]yaml.Node) scope {
 type localReader struct {
 	read   func(dir string) (string, bool)
 	parsed map[string]*localAction
+	// pinned collects the actions the steps name by commit, when it is not
+	// nil: PinnedActions sets it, Scan does not.
+	pinned map[PinnedAction]bool
 }
 
 // collect reads the requirements of a list of steps, following local actions.
@@ -231,6 +311,9 @@ func (rd *localReader) collect(steps []step, sc scope, depth int, stack []string
 	var out []Requirement
 	for _, st := range steps {
 		stepScope := sc.withEnv(st.Env)
+		if pin, ok := pinnedAction(st.Uses); ok && rd.pinned != nil {
+			rd.pinned[pin] = true
+		}
 		if action, ok := setupActions[actionName(st.Uses)]; ok {
 			out = append(out, stepRequirements(action, st.With, stepScope)...)
 			continue

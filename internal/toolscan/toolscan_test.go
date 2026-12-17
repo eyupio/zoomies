@@ -554,3 +554,69 @@ func TestScanReadsALocalActionAtTheRepositoryRoot(t *testing.T) {
 		t.Fatalf("got %q after asking for %q", brief(got), asked)
 	}
 }
+
+func TestPinnedActionsAreTheOnesNamedByCommit(t *testing.T) {
+	got, err := PinnedActions(".github/workflows/ci.yml", `
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3D3C42E5AAC5BA805825DA76410C181273BA90B1 # v7
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@main
+      - uses: docker://alpine@sha256:0000000000000000000000000000000000000000
+      - uses: ./.github/actions/local
+      - uses: $/.github/actions/local
+      - uses: owner/../escape@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - run: echo hello
+  again:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  called:
+    uses: owner/repo/.github/workflows/build.yml@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+`, Options{})
+	if err != nil {
+		t.Fatalf("PinnedActions: %v", err)
+	}
+	want := []PinnedAction{
+		{Repository: "actions/cache", SHA: "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"},
+		{Repository: "actions/checkout", SHA: "3d3c42e5aac5ba805825da76410c181273ba90b1"},
+		{Repository: "actions/setup-python", SHA: "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("pinned actions = %+v, want %+v", got, want)
+	}
+}
+
+func TestPinnedActionsFollowLocalCompositeActions(t *testing.T) {
+	read := func(dir string) (string, bool) {
+		if dir != ".github/actions/gate" {
+			return "", false
+		}
+		return `
+runs:
+  using: composite
+  steps:
+    - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88
+`, true
+	}
+	got, err := PinnedActions(".github/workflows/ci.yml", `
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/gate
+`, Options{ReadLocal: read})
+	if err != nil {
+		t.Fatalf("PinnedActions: %v", err)
+	}
+	want := []PinnedAction{{Repository: "marocchino/sticky-pull-request-comment", SHA: "5770ad5eb8f42dd2c4f34da00c94c5381e49af88"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("pinned actions = %+v, want %+v", got, want)
+	}
+}

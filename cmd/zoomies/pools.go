@@ -463,6 +463,7 @@ type poolSpec struct {
 	cacheSource  *string
 	cacheRepo    *string
 	cacheService *bool
+	cacheActions *bool
 	// currentCache is the cache the pool has now, so that an edit naming one of
 	// its settings carries the others forward. The API replaces the object
 	// whole, and this CLI's own defaults would otherwise turn the cache off.
@@ -542,6 +543,7 @@ func registerPoolFlags(fs *flagSet) *poolSpec {
 	spec.cacheSource = fs.String("cache-source", "", "absolute host path or named-volume prefix")
 	spec.cacheRepo = fs.String("cache-repository", "", "owner/name for a repository-scoped cache under an organisation installation")
 	spec.cacheService = fs.Bool("cache-service", false, "run a cache service on each host for this pool's runners, so the Actions cache (actions/cache, setup-*) is kept on the host with no workflow change; needs --cache and a container backend")
+	spec.cacheActions = fs.Bool("cache-actions", false, "give this pool's runners the host's action archive cache, so the actions the workflows pin to a commit are read from the host; does not need --cache; a container backend only")
 	spec.provisionTimeout = fs.String("provision-timeout", "", "override scheduler.provision_timeout for this pool, e.g. 30m (empty follows the fleet; 0 never gives up)")
 	spec.drainTimeout = fs.String("drain-timeout", "", "override scheduler.drain_timeout for this pool (empty follows the fleet; 0 leaves a drain unbounded)")
 	spec.drainGrace = fs.String("drain-grace", "", "override scheduler.drain_grace for this pool (empty follows the fleet; 0 waits for a drained runner's job however long it takes)")
@@ -596,6 +598,7 @@ func (spec *poolSpec) body(fs *flagSet, onlyChanged bool) map[string]any {
 		cache := map[string]any{
 			"enabled": *spec.cacheEnabled, "scope": *spec.cacheScope, "size_limit": *spec.cacheSize,
 			"source": *spec.cacheSource, "repository": *spec.cacheRepo, "service": *spec.cacheService,
+			"actions": *spec.cacheActions,
 		}
 		if onlyChanged {
 			// The API replaces the cache whole, so a setting the edit did not
@@ -616,6 +619,7 @@ func (spec *poolSpec) body(fs *flagSet, onlyChanged bool) map[string]any {
 			keep("cache-source", "source", cur.Source)
 			keep("cache-repository", "repository", cur.Repository)
 			keep("cache-service", "service", cur.Service)
+			keep("cache-actions", "actions", cur.Actions)
 			cache["tools"] = cur.Tools
 		}
 		body["cache"] = cache
@@ -789,7 +793,8 @@ func (spec *poolSpec) body(fs *flagSet, onlyChanged bool) map[string]any {
 // cacheChanged is whether the edit names any of the pool's cache settings.
 func (spec *poolSpec) cacheChanged(fs *flagSet) bool {
 	return fs.changed("cache") || fs.changed("cache-scope") || fs.changed("cache-size") ||
-		fs.changed("cache-source") || fs.changed("cache-repository") || fs.changed("cache-service")
+		fs.changed("cache-source") || fs.changed("cache-repository") || fs.changed("cache-service") ||
+		fs.changed("cache-actions")
 }
 
 func (spec *poolSpec) tmpfsChanged(fs *flagSet) bool {

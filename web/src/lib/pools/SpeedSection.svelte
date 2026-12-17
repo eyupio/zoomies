@@ -511,3 +511,23 @@
     {/if}
   {/if}
 </fieldset>
+
+{#if containerBackend}
+  <fieldset class="group">
+    <legend>Action archives</legend>
+    <p class="hint">
+      A runner downloads every action a job uses when the job starts. The host can keep the archives
+      instead, mounted read-only at <code>/opt/zoomies-actions</code>.
+    </p>
+    <!--
+      Its own group, not a line of the cache above: it needs no cache of the
+      pool's, and has no boundary to choose, because no job can write to it.
+    -->
+    <Checkbox
+      bind:checked={draft.cache_actions}
+      label="Read actions from the host"
+      description="After a workflow scan the agent downloads the actions the workflows pin to a full commit, once per host, and every runner of this pool reads them from there. Actions in private repositories, and ones named by a tag or a branch, are downloaded by the job as before."
+      onchange={() => touch('cache.actions')}
+    />
+  </fieldset>
+{/if}

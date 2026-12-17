@@ -392,6 +392,12 @@ type Client interface {
 
 	// ListRepositories returns the repositories this installation can see.
 	ListRepositories(ctx context.Context, limit int) ([]Repository, error)
+	// GetRepository returns one repository by name, under the name GitHub
+	// itself gives it: a name written in another case, or one the repository
+	// was renamed from, comes back as the name it has now. It answers for
+	// any public repository, not only the installation's, and wraps
+	// ErrNotFound for one this installation cannot see.
+	GetRepository(ctx context.Context, repo string) (Repository, error)
 	// ListWorkflows returns the workflow files at the top of a repository's
 	// .github/workflows, with their contents.
 	ListWorkflows(ctx context.Context, repo string) ([]WorkflowFile, error)

@@ -122,6 +122,7 @@ export interface PoolDraft {
   cache_enabled: boolean;
   cache_tools: boolean;
   cache_service: boolean;
+  cache_actions: boolean;
   cache_scope: 'pool' | 'repository';
   cache_size_limit: string;
   cache_source: string;
@@ -214,6 +215,7 @@ export function emptyDraft(): PoolDraft {
     cache_enabled: false,
     cache_tools: false,
     cache_service: false,
+    cache_actions: false,
     cache_scope: 'pool',
     cache_size_limit: '',
     cache_source: '',
@@ -296,6 +298,7 @@ export function draftFromPool(pool: Pool): PoolDraft {
     cache_enabled: pool.cache?.enabled === true,
     cache_tools: pool.cache?.tools === true,
     cache_service: pool.cache?.service === true,
+    cache_actions: pool.cache?.actions === true,
     cache_scope: pool.cache?.scope ?? 'pool',
     cache_size_limit: fromNumber(pool.cache?.size_limit),
     cache_source: pool.cache?.source ?? '',
@@ -485,6 +488,9 @@ export function toPoolBody(draft: PoolDraft, options: { complete?: boolean } = {
         draft.cache_enabled &&
         draft.cache_service &&
         (draft.backend === 'docker' || draft.backend === 'podman'),
+      // The action archives are mounted in a container, and need no cache of
+      // the pool's own: nothing a job does can write to them.
+      actions: draft.cache_actions && (draft.backend === 'docker' || draft.backend === 'podman'),
       scope: draft.cache_scope,
       size_limit: toInteger(draft.cache_size_limit) ?? 0,
       source: draft.cache_source.trim(),

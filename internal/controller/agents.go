@@ -187,6 +187,10 @@ func taskKey(t agent.Task) string {
 	if t.Kind == agent.TaskFillToolCache {
 		return string(t.Kind) + ":" + t.PoolID
 	}
+	// One fill of the action archives per host, for the same reason.
+	if t.Kind == agent.TaskFillActionCache {
+		return string(t.Kind)
+	}
 	// One per attempt, so a task left in flight by an attempt that has ended
 	// does not hold back the next attempt's.
 	if t.Kind == agent.TaskUpdateAgent {
@@ -215,7 +219,7 @@ func requeueAfter(kind agent.TaskKind) time.Duration {
 		return removeLease
 	case agent.TaskPrewarmImage:
 		return prewarmLease
-	case agent.TaskFillToolCache:
+	case agent.TaskFillToolCache, agent.TaskFillActionCache:
 		return toolFillLease
 	case agent.TaskCheckHost:
 		return hostCheckLease
@@ -1452,6 +1456,10 @@ func (c *Controller) ReportResult(ctx context.Context, hostID string, res agent.
 	}
 	if known && task.Kind == agent.TaskFillToolCache {
 		c.recordToolFill(hostID, task, res)
+		return nil
+	}
+	if known && task.Kind == agent.TaskFillActionCache {
+		c.recordActionFill(hostID, task, res)
 		return nil
 	}
 	if known && task.Kind == agent.TaskPrewarmImage {
