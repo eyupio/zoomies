@@ -223,6 +223,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   env: 'Environment',
   'runner_settings.provision_timeout': 'Provision timeout',
   'runner_settings.drain_timeout': 'Drain timeout',
+  'runner_settings.drain_grace': 'Drain grace',
   'runner_settings.max_runner_lifetime': 'Maximum runner lifetime',
   'runner_settings.scale_up_delay': 'Scale-up delay',
   'runner_settings.docker_wait': 'Docker wait',

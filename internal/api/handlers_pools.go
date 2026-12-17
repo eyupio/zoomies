@@ -200,6 +200,7 @@ func (o *optionalDuration) UnmarshalJSON(b []byte) error {
 type runnerSettingsIn struct {
 	ProvisionTimeout  optionalDuration `json:"provision_timeout"`
 	DrainTimeout      optionalDuration `json:"drain_timeout"`
+	DrainGrace        optionalDuration `json:"drain_grace"`
 	MaxRunnerLifetime optionalDuration `json:"max_runner_lifetime"`
 	ScaleUpDelay      optionalDuration `json:"scale_up_delay"`
 	DockerWait        optionalDuration `json:"docker_wait"`
@@ -220,6 +221,8 @@ func (in *runnerSettingsIn) apply(rs *store.RunnerSettings, add func(field, msg 
 			"use 0 to let a runner of this pool take as long as it needs to register"},
 		{"drain_timeout", in.DrainTimeout, &rs.DrainTimeout,
 			"use 0 to leave a drain of this pool unbounded"},
+		{"drain_grace", in.DrainGrace, &rs.DrainGrace,
+			"use 0 to let a drained runner of this pool finish its job however long it takes"},
 		{"max_runner_lifetime", in.MaxRunnerLifetime, &rs.MaxRunnerLifetime,
 			"use 0 to let a runner of this pool live until something else removes it"},
 		{"scale_up_delay", in.ScaleUpDelay, &rs.ScaleUpDelay,
@@ -524,6 +527,7 @@ type poolDefaultsResponse struct {
 type poolDefaultTimings struct {
 	ProvisionTimeout  string `json:"provision_timeout"`
 	DrainTimeout      string `json:"drain_timeout"`
+	DrainGrace        string `json:"drain_grace"`
 	MaxRunnerLifetime string `json:"max_runner_lifetime"`
 	ScaleUpDelay      string `json:"scale_up_delay"`
 	// DockerWait is the wait that actually happens rather than the one that
@@ -545,6 +549,7 @@ func (s *Server) handlePoolDefaults(w http.ResponseWriter, _ *http.Request) {
 		RunnerSettings: poolDefaultTimings{
 			ProvisionTimeout:  cfg.Scheduler.ProvisionTimeout.String(),
 			DrainTimeout:      cfg.Scheduler.DrainTimeout.String(),
+			DrainGrace:        cfg.Scheduler.DrainGrace.String(),
 			MaxRunnerLifetime: cfg.Scheduler.MaxRunnerLifetime.String(),
 			ScaleUpDelay:      cfg.Scheduler.ScaleUpDelay.String(),
 			DockerWait:        cfg.Runners.EffectiveDockerWait().String(),

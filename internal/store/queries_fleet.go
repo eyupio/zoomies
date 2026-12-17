@@ -142,18 +142,33 @@ func (s *Store) ListInstallations(ctx context.Context) ([]*Installation, error) 
 
 // UpdateInstallation persists changes to an existing installation.
 func (s *Store) UpdateInstallation(ctx context.Context, i *Installation) error {
-	i.UpdatedAt = s.Now()
 	i.Target = NormalizeTarget(i.Target)
-	res, err := s.exec(ctx, `UPDATE installations SET app_id=?, installation_id=?, target=?,
+	// updated_at is the version of the row, not only a time: the controller's
+	// client cache is keyed on it. It is kept in milliseconds, so a second edit
+	// in the same millisecond as the first would otherwise leave it equal, and
+	// the client built for the earlier credentials would be served for the
+	// later ones. MAX(now, previous + 1) makes it strictly increase.
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE installations SET app_id=?, installation_id=?, target=?,
 		target_type=?, api_base_url=?, upload_base_url=?, private_key_enc=?, webhook_secret_enc=?,
-		app_slug=?, last_checked_at=?, last_error=?, updated_at=?, account_type=? WHERE id=?`,
-		i.AppID, i.InstallationID, i.Target, string(i.TargetType), i.APIBaseURL,
-		i.UploadBaseURL, i.PrivateKeyEnc, i.WebhookSecretEnc, i.AppSlug,
-		msp(i.LastCheckedAt), i.LastError, ms(i.UpdatedAt), string(i.AccountType), i.ID)
-	if err != nil {
-		return wrapWrite(err)
-	}
-	return affected(res, "installation", i.ID)
+		app_slug=?, last_checked_at=?, last_error=?, updated_at=MAX(?, updated_at+1), account_type=? WHERE id=?`,
+			i.AppID, i.InstallationID, i.Target, string(i.TargetType), i.APIBaseURL,
+			i.UploadBaseURL, i.PrivateKeyEnc, i.WebhookSecretEnc, i.AppSlug,
+			msp(i.LastCheckedAt), i.LastError, ms(s.Now()), string(i.AccountType), i.ID)
+		if err != nil {
+			return wrapWrite(err)
+		}
+		if err := affected(res, "installation", i.ID); err != nil {
+			return err
+		}
+		var updated int64
+		if err := tx.QueryRowContext(ctx, `SELECT updated_at FROM installations WHERE id=?`, i.ID).Scan(&updated); err != nil {
+			return err
+		}
+		i.UpdatedAt = at(updated)
+		return nil
+	})
+	return err
 }
 
 // SetInstallationHealth records the outcome of a credential probe.
@@ -181,7 +196,7 @@ func (s *Store) SetInstallationHealth(ctx context.Context, id string, errMsg str
 // avatar is uploaded. The write is skipped when nothing changed so a probe on a
 // healthy installation does not bump updated_at every minute.
 func (s *Store) SetInstallationAppSlug(ctx context.Context, id, slug string) error {
-	_, err := s.exec(ctx, `UPDATE installations SET app_slug=?, updated_at=? WHERE id=? AND app_slug<>?`,
+	_, err := s.exec(ctx, `UPDATE installations SET app_slug=?, updated_at=MAX(?, updated_at+1) WHERE id=? AND app_slug<>?`,
 		slug, ms(s.Now()), id, slug)
 	return err
 }
@@ -198,7 +213,7 @@ func (s *Store) SetInstallationAccountType(ctx context.Context, id string, kind 
 	if !kind.Valid() {
 		return fmt.Errorf("installation %s: %q is not an account type", id, kind)
 	}
-	_, err := s.exec(ctx, `UPDATE installations SET account_type=?, updated_at=? WHERE id=? AND account_type<>?`,
+	_, err := s.exec(ctx, `UPDATE installations SET account_type=?, updated_at=MAX(?, updated_at+1) WHERE id=? AND account_type<>?`,
 		string(kind), ms(s.Now()), id, string(kind))
 	return err
 }

@@ -425,7 +425,14 @@ func TestVerifyingTheDemoInstallationAnswersFromTheFixture(t *testing.T) {
 // call built another: a fresh token exchange with GitHub for nothing, on the one
 // path that exists to find out whether GitHub is answering.
 func TestProbingAnInstallationDoesNotThrowAwayItsCachedClient(t *testing.T) {
-	h := newHarness(t)
+	// The store stamps updated_at in milliseconds from this clock. On the wall
+	// clock the edit below can land in the same millisecond as the write before
+	// it, leave updated_at where it was, and so build no client: a flake that
+	// said nothing about the cache. Held, the clock moves only when the test
+	// says, so the edit always moves the key.
+	var now atomic.Int64
+	now.Store(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC).UnixNano())
+	h := newHarnessAt(t, func() time.Time { return time.Unix(0, now.Load()).UTC() })
 	inst := h.installation()
 	// The first probe learns what kind of account the installation is on, which
 	// is an edit the cache is meant to notice, so it leaves the cache empty; the
@@ -448,6 +455,7 @@ func TestProbingAnInstallationDoesNotThrowAwayItsCachedClient(t *testing.T) {
 	}
 
 	// An edit that matters still does: the key is what the cache is for.
+	now.Add(int64(time.Second))
 	edited, err := h.st.GetInstallation(h.ctx, inst.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -460,5 +468,36 @@ func TestProbingAnInstallationDoesNotThrowAwayItsCachedClient(t *testing.T) {
 	}
 	if built := h.factory.built.Load() - before; built != 1 {
 		t.Errorf("an edit built %d clients, want exactly 1: an edit must still build a new client, and only one", built)
+	}
+}
+
+// The clock is held, so this is two real edits in one millisecond. The second
+// carries new credentials, and the client built for the first must not be
+// served for them.
+func TestAnEditInTheSameMillisecondAsTheLastStillBuildsANewClient(t *testing.T) {
+	h := newHarnessAt(t, func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) })
+	inst := h.installation()
+	if _, err := h.c.ClientFor(h.ctx, inst.ID); err != nil {
+		t.Fatalf("ClientFor: %v", err)
+	}
+	before := h.factory.built.Load()
+
+	edited, err := h.st.GetInstallation(h.ctx, inst.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pem, err := h.key.SealString("-----BEGIN RSA PRIVATE KEY-----\nrotated\n-----END RSA PRIVATE KEY-----")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited.PrivateKeyEnc = pem
+	if err := h.st.UpdateInstallation(h.ctx, edited); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.ClientFor(h.ctx, inst.ID); err != nil {
+		t.Fatalf("ClientFor after a re-key: %v", err)
+	}
+	if built := h.factory.built.Load() - before; built != 1 {
+		t.Errorf("a re-key in the same millisecond built %d clients, want 1: the old key's client was served", built)
 	}
 }

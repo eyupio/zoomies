@@ -99,6 +99,7 @@
   type Key =
     | 'provision_timeout'
     | 'drain_timeout'
+    | 'drain_grace'
     | 'max_runner_lifetime'
     | 'scale_up_delay'
     | 'docker_wait';
@@ -125,6 +126,12 @@
       label: 'Drain timeout',
       hint: 'How long a runner may sit draining with no job left on it before its slot is taken back. A runner still finishing a job is never touched by this.',
       zero: 'leave a drain unbounded',
+    },
+    {
+      key: 'drain_grace',
+      label: 'Drain grace',
+      hint: 'How long a drained runner is left to finish the job it is on before it is stopped with it. Raise it for a pool whose jobs are long.',
+      zero: 'wait for the job however long it takes',
     },
     {
       key: 'max_runner_lifetime',
