@@ -550,6 +550,26 @@ func TestSitemapFallsBackToTheRequestsOwnHost(t *testing.T) {
 	}
 }
 
+// TestRobotsAndSitemapAreNotSharedCacheablePerHost covers the host-derived
+// answer: when server.external_url is empty the Sitemap URL in robots.txt and
+// every entry in sitemap.xml come from the request's Host header, so a shared
+// cache keyed on URL alone must not serve one caller's response to another.
+func TestRobotsAndSitemapAreNotSharedCacheablePerHost(t *testing.T) {
+	withExternal := newHarness(t, func(c *config.Config) { c.Server.AllowIndexing = true })
+	withoutExternal := newHarness(t, func(c *config.Config) {
+		c.Server.AllowIndexing = true
+		c.Server.ExternalURL = ""
+	})
+	for _, path := range []string{"/robots.txt", "/sitemap.xml"} {
+		if got := withExternal.do(request{method: http.MethodGet, path: path}).header.Get("Cache-Control"); !strings.Contains(got, "max-age=300") {
+			t.Errorf("GET %s with server.external_url set: Cache-Control %q, want public caching", path, got)
+		}
+		if got := withoutExternal.do(request{method: http.MethodGet, path: path}).header.Get("Cache-Control"); got != "no-store" {
+			t.Errorf("GET %s without server.external_url: Cache-Control %q, want no-store so a shared cache does not hand one host's answer to another", path, got)
+		}
+	}
+}
+
 // TestSitemapListsPagesTheAppActuallyServes keeps uiRoutes honest: it mirrors
 // ROUTES in web/src/lib/router.ts by hand, and a sitemap naming a page that no
 // longer exists is worse than no sitemap at all.

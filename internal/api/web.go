@@ -397,9 +397,16 @@ func (s *Server) handleRobots(w http.ResponseWriter, r *http.Request) {
 	// Written rather than served: the body depends on the request's own Host
 	// when no external URL is configured, so a conditional request answered
 	// from a shared modification time would hand one deployment's address to
-	// another.
+	// another. The same host-derived address travels into the Sitemap line,
+	// so the whole response is marked no-store while server.external_url is
+	// empty: a shared cache keyed on URL alone could otherwise hand one
+	// caller's answer back to another and point a crawler at a forged host.
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	if s.cfg().ExternalURLValid() {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	_, _ = io.WriteString(w, b.String())
 }
 
@@ -422,6 +429,13 @@ func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString("</urlset>\n")
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	// Every entry carries the origin, which falls back to the request's own
+	// Host when server.external_url is empty, so a shared cache keyed on URL
+	// alone could then serve one caller's host-derived answer to another.
+	if s.cfg().ExternalURLValid() {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	_, _ = io.WriteString(w, b.String())
 }
