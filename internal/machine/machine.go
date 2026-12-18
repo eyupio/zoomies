@@ -22,6 +22,10 @@ import (
 	"github.com/eyupio/zoomies/internal/naming"
 )
 
+// bytesPerMiB converts the byte counts the kernel and sysctl report into the
+// mebibytes every size in Facts is expressed in.
+const bytesPerMiB = 1024 * 1024
+
 // Facts is what this host actually is: which distribution and release it
 // runs, and how much of it there is.
 //
@@ -201,7 +205,7 @@ func cgroupMemoryMB(root string) int64 {
 	if err != nil || bytes <= 0 {
 		return 0
 	}
-	return bytes / (1024 * 1024)
+	return bytes / bytesPerMiB
 }
 
 // maxCPUFreq is the fastest clock any processor runs at, in megahertz.
@@ -333,7 +337,7 @@ func sysctlMB(key string) int64 {
 	if err != nil || bytes <= 0 {
 		return 0
 	}
-	return bytes / (1024 * 1024)
+	return bytes / bytesPerMiB
 }
 
 // runProbe runs a short-lived read-only command, returning "" if anything at

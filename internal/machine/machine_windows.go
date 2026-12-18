@@ -53,5 +53,5 @@ func physicalMemoryMB() int64 {
 	if r == 0 {
 		return 0
 	}
-	return int64(st.totalPhys / (1024 * 1024))
+	return int64(st.totalPhys / bytesPerMiB)
 }
