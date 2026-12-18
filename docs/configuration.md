@@ -638,7 +638,7 @@ migration is the only way back from it.
 | `github.allow_workflow_cancellation` | `ZOOMIES_ALLOW_WORKFLOW_CANCELLATION` | at once | Allow cancelling workflow runs: Let operators ask GitHub to cancel the workflow run that owns a job. Turning it off is what a read-only Actions grant wants. |
 | `github.api_base_url` | `ZOOMIES_GITHUB_API_BASE_URL` | at once | GitHub API base URL, https://api.github.com for github.com, your Enterprise Server's /api/v3, or a GHE.com tenant's address. It is the default for a new installation; each existing one keeps the base it was added with. |
 | `github.poll_fallback` | `ZOOMIES_POLL_FALLBACK` | next restart | Poll for queued jobs: List queued jobs on a timer as well as waiting for webhooks. On by default: a controller that silently stops scaling because a webhook was misconfigured is worse than a few extra API calls. |
-| `github.toolchain_scan_interval` | `ZOOMIES_TOOLCHAIN_SCAN_INTERVAL` | at once | Toolchain scan interval: How often every workflow is read for the toolchain versions each pool's jobs install. 0, the default, scans only when asked: a scan reads every workflow file in every repository, from the GitHub quota the scheduler shares. |
+| `github.toolchain_scan_interval` | `ZOOMIES_TOOLCHAIN_SCAN_INTERVAL` | at once | Toolchain scan interval: How often every workflow is read for the toolchain versions each pool's jobs install. 0, the default, scans only when asked, and once after the controller starts if a pool keeps the action archives or a tool cache: a scan reads every workflow file in every repository, from the GitHub quota the scheduler shares. |
 | `github.poll_interval` | `ZOOMIES_POLL_INTERVAL` | at once | Poll interval: How often the fallback poller looks for queued jobs and checks unfinished ones against GitHub. Each check makes up to 25 GitHub calls, so a short interval spends the App's rate limit quickly. |
 | `github.runner_image` | `ZOOMIES_RUNNER_IMAGE` | at once | Default runner image: The container image a new pool runs when it names neither an image nor an operating system. |
 | `github.runner_version` | `ZOOMIES_RUNNER_VERSION` | at once | Pinned runner release: Pin the actions/runner release. Empty tracks whatever the image carries. |
@@ -1035,7 +1035,7 @@ github:
 
 ```yaml
 github:
-  toolchain_scan_interval: 24h   # 0, the default, scans only when asked
+  toolchain_scan_interval: 24h   # 0, the default, scans only when asked (and once on starting, for the host caches)
 ```
 
 A toolchain scan reads every workflow every installation can see and records,
@@ -2811,11 +2811,12 @@ version. It downloads through the pool's proxy, or the agent's, and trusts the
 host's [extra CA](#agentextra_ca_file-behind-a-proxy-that-re-signs-tls) as the
 runners do.
 
-A host whose agent predates the fill is not asked. A host that joins, or comes
-back after being out of contact for longer than the heartbeat window, is sent
-what the last scan asked for as it connects, so a machine a provider starts is
-filled without another scan. Nothing is sent before a scan has run since the
-controller started.
+A host whose agent predates the fill is not asked. A host that joins, comes
+back after being out of contact for longer than the heartbeat window, or whose
+agent restarted, is sent what the last scan asked for as it connects, so a
+machine a provider starts is filled without another scan. The controller keeps
+the last scan in memory, so with the interval at 0 it scans once after it
+starts when a pool keeps a cache a scan fills, and hosts are filled from that.
 
 #### Reading actions from the host
 
@@ -2841,10 +2842,11 @@ The folder is filled by the agent, not by the jobs. The
 reads every `uses:` in every workflow and in the local actions they call, and
 when it finishes, each host that can run a pool with `cache.actions` set is sent
 the actions it found and downloads the archives it does not hold yet. A host
-that joins, or comes back after being out of contact for longer than the
-heartbeat window, is sent the last scan's actions as it connects, so a machine a
-provider starts is filled without another scan; before a scan has run since the
-controller started there is nothing to send. A scan keeps:
+that joins, comes back after being out of contact for longer than the
+heartbeat window, or whose agent restarted, is sent the last scan's actions as
+it connects, so a machine a provider starts is filled without another scan. A
+controller that has just started has no scan to send, so with the interval at 0
+it runs one once when a pool keeps the archives. A scan keeps:
 
 | A step that uses | Is kept |
 | --- | --- |
@@ -2878,9 +2880,9 @@ download goes through the agent's proxy and trusts the host's
 [extra CA](#agentextra_ca_file-behind-a-proxy-that-re-signs-tls). It needs a
 container backend and a host with a shared folder. A host whose agent predates
 the option is not asked and mounts nothing. With
-`github.toolchain_scan_interval` at 0, the default, the folder is filled only
-when you start a scan, so set an interval for it to follow the workflows as
-they change.
+`github.toolchain_scan_interval` at 0, the default, the folder is filled from
+the scan the controller runs once on starting and from the scans you start, so
+set an interval for it to follow the workflows as they change.
 
 #### The shared folder
 

@@ -1165,12 +1165,16 @@ func (c *Controller) Heartbeat(ctx context.Context, hostID string, req agent.Hea
 	}
 
 	h.LastHeartbeat = now
+	restarted := c.agentRestarted(hostID, req.AgentStartedAt)
 	if !wasHealthy {
 		// The host was over its heartbeat window and has come back; the Hosts
 		// page should say so without waiting for the health sweep.
 		c.publishHost(h)
+	}
+	if !wasHealthy || restarted {
 		// It may have been gone long enough for its process to restart, or its
-		// folders to be emptied; the fill is one task per host, so a host that
+		// process restarted too quickly to be missed, and either can follow its
+		// folders being emptied; the fill is one task per host, so a host that
 		// is still filling is left to finish.
 		c.fillCachesOnConnect(ctx, h)
 	}

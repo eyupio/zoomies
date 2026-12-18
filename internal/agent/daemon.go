@@ -258,6 +258,9 @@ type Agent struct {
 	// retention is Options.FinishedRetention: how long a finished runner's
 	// workload outlives its report before the reconciler deletes it.
 	retention time.Duration
+	// startedAt is when this agent process was made, sent on every beat so the
+	// controller can tell a restart it never saw as an absence.
+	startedAt time.Time
 	logs      *logRelay
 	notify    *notifier
 
@@ -577,6 +580,7 @@ func New(opts Options) (*Agent, error) {
 		removing:         make(map[string]removal),
 		cpuFactor:        1,
 	}
+	a.startedAt = a.now()
 	a.logs = newLogRelay(opts.Transport, log)
 	// Built here rather than in Run, so the field is set before any goroutine
 	// exists. Run's loop is not the only caller of heartbeat -- the tests call
@@ -1104,6 +1108,7 @@ func (a *Agent) sendHeartbeat(ctx context.Context, imageProtection *[]string) er
 		RegistryMirror:         a.opts.Backends.RegistryMirrorReport(),
 		DiskPause:              pause,
 		RequestImageProtection: imageProtection != nil,
+		AgentStartedAt:         &a.startedAt,
 	})
 	if err != nil {
 		a.expireBoosts(ctx)

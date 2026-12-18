@@ -238,6 +238,12 @@ type HeartbeatRequest struct {
 	// service and from an agent too old to send it, which the controller reads
 	// alike; an older controller ignores it, so ProtocolVersion does not move.
 	Caches []backend.CacheStats `json:"caches,omitempty"`
+	// AgentStartedAt is when this agent process started. A process that
+	// restarts inside the heartbeat window never reads as an absence, and what
+	// restarted it may have emptied the host's caches, so a change here is how
+	// the controller knows to fill them again. Absent from an older agent,
+	// which the controller reads as no restart; an older controller ignores it.
+	AgentStartedAt *time.Time `json:"agent_started_at,omitempty"`
 	// RegistryMirror is what this host's registry mirror has done, holds and has
 	// wrong with it: figures cumulative for this agent process, so a reader takes
 	// differences and reads a fall as a restart, the bytes held now, and a problem
