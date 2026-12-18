@@ -3,6 +3,19 @@
 Short notes on security findings and the fixes made for them. One entry per
 pull request, newest first.
 
+## 2026-12-17: robots.txt and sitemap.xml no-store without an external URL
+
+When `server.external_url` is empty, `/robots.txt` (with `server.allow_indexing`
+on) and `/sitemap.xml` fill the Sitemap directive and every `<loc>` entry from
+each request's `Host` header. Both responses carried `Cache-Control: public,
+max-age=300`, so a shared HTTP cache keyed on URL alone could hand one caller's
+host-derived answer back to another, pointing a crawler at a forged address.
+
+Fix: switch both responses to `Cache-Control: no-store` whenever
+`server.external_url` is not a valid absolute URL; the cacheable path is
+unchanged when it is set, because the origin is then fixed and sharing the
+cached answer is safe. Mirrors the earlier MCP discovery fix.
+
 ## 2026-11-26: Agent's HTTP client refuses redirects
 
 The ordinary agent HTTP client (`internal/agent/httptransport.go`) left
