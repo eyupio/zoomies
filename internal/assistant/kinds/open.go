@@ -124,13 +124,18 @@ func newTransport(localOnly bool, refuse func(netip.Addr) string) *http.Transpor
 	return t
 }
 
-// proxyAddress is the host:port the transport dials for a proxy URL.
+// proxyAddress is the host:port the transport dials for a proxy URL, with the
+// default ports net/http fills in when the URL gives none.
 func proxyAddress(u *url.URL) string {
 	port := u.Port()
 	if port == "" {
-		port = "80"
-		if u.Scheme == "https" {
+		switch u.Scheme {
+		case "https":
 			port = "443"
+		case "socks5", "socks5h":
+			port = "1080"
+		default:
+			port = "80"
 		}
 	}
 	return net.JoinHostPort(u.Hostname(), port)

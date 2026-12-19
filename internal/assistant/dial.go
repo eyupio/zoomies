@@ -89,9 +89,24 @@ func NewDialer(localOnly bool, refuse func(netip.Addr) string, proxied func(addr
 		if len(addrs) == 0 {
 			return nil, fmt.Errorf("refusing %s: it resolves to nothing", host)
 		}
-		// The address judged is the address dialled, so a second answer from
-		// the resolver cannot swap in one that was never checked.
-		return dialer.DialContext(ctx, network, net.JoinHostPort(addrs[0].String(), port))
+		// The addresses judged are the addresses dialled, so a second answer
+		// from the resolver cannot swap in one that was never checked. Each is
+		// tried in turn, as net.Dialer would, so a dual-stack provider with a
+		// broken IPv6 route still answers on IPv4.
+		var firstErr error
+		for _, a := range addrs {
+			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(a.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		return nil, firstErr
 	}
 }
 

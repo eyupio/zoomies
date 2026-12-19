@@ -122,3 +122,24 @@ func TestTheDialerRefusesANameThatResolvesWhereAProviderMayNotBe(t *testing.T) {
 		t.Error("after a proxied dial, a private name was dialled")
 	}
 }
+
+// A checked dial tries every address the name resolved to, as net.Dialer
+// does, so a dual-stack provider whose first address is unreachable still
+// answers on the next one rather than failing every check and chat.
+func TestACheckedDialFallsBackToTheNextAddress(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	// Nothing listens on 127.0.0.2, so the first address refuses the connect.
+	stubResolver(t, map[string][]netip.Addr{
+		"dualstack.example": {netip.MustParseAddr("127.0.0.2"), netip.MustParseAddr("127.0.0.1")},
+	})
+	refuseNothing := func(netip.Addr) string { return "" }
+	conn, err := NewDialer(false, refuseNothing, nil)(context.Background(), "tcp", net.JoinHostPort("dualstack.example", itoa(l.Addr().(*net.TCPAddr).Port)))
+	if err != nil {
+		t.Fatalf("the second address was never tried: %v", err)
+	}
+	conn.Close()
+}
