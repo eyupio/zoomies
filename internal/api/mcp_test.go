@@ -528,7 +528,7 @@ func TestAToolCallBeyondItsCallersBudgetIsRefusedWithTheSentence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("authenticating the token: %v", err)
 	}
-	key := id.String()
+	key := budgetKey(id)
 	for i := 0; i < inProcessPerCaller; i++ {
 		if ok, _ := h.api.inProcessBudget.take(key); !ok {
 			t.Fatalf("slot %d for the caller must be allowed", i+1)

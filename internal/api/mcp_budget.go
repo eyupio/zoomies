@@ -3,6 +3,8 @@ package api
 import (
 	"sync"
 	"time"
+
+	"github.com/eyupio/zoomies/internal/auth"
 )
 
 // inProcessBudget bounds how many route answers one caller may be holding
@@ -20,6 +22,9 @@ type inProcessBudget struct {
 	mu        sync.Mutex
 	held      map[string]int
 	totalHeld int
+	// perCaller and total override inProcessPerCaller and inProcessTotal
+	// when set, for the budget the long-poll waits are held to.
+	perCaller, total int
 }
 
 const (
@@ -30,6 +35,12 @@ const (
 	// inProcessTotal is the fleet-wide ceiling, so many callers together
 	// still pin a bounded slice of this process's memory.
 	inProcessTotal = 16
+	// A wait for the fleet to change holds a request open for up to half a
+	// minute and buffers almost nothing, so waits have a budget of their own:
+	// counted against the answers' sixteen, a few agents following the fleet,
+	// as the server instructions tell them to, locked every other tool call out.
+	inProcessWaitsPerCaller = 2
+	inProcessWaitsTotal     = 64
 )
 
 // inProcessRetryAfter is how long a refused caller is told to wait. The
@@ -49,7 +60,11 @@ func (b *inProcessBudget) take(key string) (ok bool, retryAfter time.Duration) {
 	if b.held == nil {
 		b.held = map[string]int{}
 	}
-	if b.held[key] >= inProcessPerCaller || b.totalHeld >= inProcessTotal {
+	perCaller, total := inProcessPerCaller, inProcessTotal
+	if b.perCaller > 0 {
+		perCaller, total = b.perCaller, b.total
+	}
+	if b.held[key] >= perCaller || b.totalHeld >= total {
 		return false, inProcessRetryAfter
 	}
 	b.held[key]++
@@ -77,4 +92,19 @@ func (b *inProcessBudget) give(key string) {
 		b.held[key] = n - 1
 	}
 	b.totalHeld--
+}
+
+// budgetKey is whose allowance a call spends: the account behind the caller,
+// so one person's several tokens share one allowance and two people's tokens
+// that happen to share a name do not; the identity itself when no account is
+// behind it.
+func budgetKey(as *auth.Identity) string {
+	switch {
+	case as == nil:
+		return ""
+	case as.UserID != "":
+		return "user " + as.UserID
+	default:
+		return as.Kind + " " + as.ID
+	}
 }

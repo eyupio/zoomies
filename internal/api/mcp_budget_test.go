@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"maps"
 	"testing"
+
+	"github.com/eyupio/zoomies/internal/auth"
+	"github.com/eyupio/zoomies/internal/store"
 )
 
 // budgetStep is one move the budget is asked to make: a take, which must be
@@ -109,5 +112,45 @@ func TestTheInProcessBudgetRefusesTheThirdCallOfOneCaller(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The allowance belongs to the account: one person cannot multiply it by
+// minting more tokens, and two people whose tokens share a name do not spend
+// each other's. An identity with no account behind it has its own.
+func TestTheInProcessBudgetIsKeyedOnTheAccount(t *testing.T) {
+	alice1 := &auth.Identity{Kind: auth.KindToken, ID: "tok_1", Name: "claude", Role: store.RoleViewer, UserID: "usr_alice"}
+	alice2 := &auth.Identity{Kind: auth.KindToken, ID: "tok_2", Name: "other", Role: store.RoleViewer, UserID: "usr_alice"}
+	bob := &auth.Identity{Kind: auth.KindToken, ID: "tok_3", Name: "claude", Role: store.RoleViewer, UserID: "usr_bob"}
+	if budgetKey(alice1) != budgetKey(alice2) {
+		t.Error("two tokens of one account have separate allowances")
+	}
+	if budgetKey(alice1) == budgetKey(bob) {
+		t.Error("two accounts' tokens with the same name share an allowance")
+	}
+	ownerless := &auth.Identity{Kind: auth.KindToken, ID: "tok_4", Name: "claude", Role: store.RoleViewer}
+	if budgetKey(ownerless) == budgetKey(alice1) || budgetKey(ownerless) == budgetKey(nil) {
+		t.Error("a token with no owner shares another caller's allowance")
+	}
+}
+
+// Waits hold a request open and buffer almost nothing, so a fleet of agents
+// following changes spends the waits' allowance and leaves the answers' alone.
+func TestWaitsDoNotSpendTheAnswersAllowance(t *testing.T) {
+	h := newHarness(t)
+	s := h.api
+	for i := 0; i < inProcessTotal; i++ {
+		if ok, _ := s.inProcessWaits.take(fmt.Sprintf("user %d", i)); !ok {
+			t.Fatalf("wait %d was refused; the waits' allowance is %d", i, inProcessWaitsTotal)
+		}
+	}
+	if ok, _ := s.inProcessBudget.take("user answer"); !ok {
+		t.Fatal("sixteen open waits refused an ordinary tool call")
+	}
+	if ok, _ := s.inProcessWaits.take("user 0"); !ok {
+		t.Fatal("a second wait of one caller was refused")
+	}
+	if ok, _ := s.inProcessWaits.take("user 0"); ok {
+		t.Fatal("a third wait of one caller was allowed")
 	}
 }
