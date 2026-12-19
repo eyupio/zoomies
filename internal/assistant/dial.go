@@ -51,10 +51,21 @@ func IsLocalAddress(ip netip.Addr) bool {
 // localOnly set it resolves the host first and refuses to connect when any
 // address the name resolves to is public, so the promise that a local model
 // stays local is kept against the resolver's answer and not the name's look.
-func NewDialer(localOnly bool) func(ctx context.Context, network, address string) (net.Conn, error) {
+//
+// With refuse set it also refuses any address refuse names a reason for. A
+// provider's address is checked when it is saved, but only as written: a name
+// is judged when it is dialled, or anyone who may save one could point it at a
+// name that resolves to this machine or its network. proxied says whether an
+// address is the egress proxy a request was sent through, which is where the
+// operator chose to send it; the provider behind it is judged by CheckHost.
+func NewDialer(localOnly bool, refuse func(netip.Addr) string, proxied func(address string) bool) func(ctx context.Context, network, address string) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		if !localOnly {
+		check := refuse
+		if check != nil && proxied != nil && proxied(address) {
+			check = nil
+		}
+		if !localOnly && check == nil {
 			return dialer.DialContext(ctx, network, address)
 		}
 		host, port, err := net.SplitHostPort(address)
@@ -66,13 +77,36 @@ func NewDialer(localOnly bool) func(ctx context.Context, network, address string
 			return nil, err
 		}
 		for _, a := range addrs {
-			if !IsLocalAddress(a) {
+			if localOnly && !IsLocalAddress(a) {
 				return nil, fmt.Errorf("local-only mode refuses %s: it resolves to %s, which is not on this machine or a private network", host, a)
+			}
+			if check != nil {
+				if why := check(a); why != "" {
+					return nil, fmt.Errorf("%s resolves to %s, %s", host, a, why)
+				}
 			}
 		}
 		if len(addrs) == 0 {
-			return nil, fmt.Errorf("local-only mode refuses %s: it resolves to nothing", host)
+			return nil, fmt.Errorf("refusing %s: it resolves to nothing", host)
 		}
+		// The address judged is the address dialled, so a second answer from
+		// the resolver cannot swap in one that was never checked.
 		return dialer.DialContext(ctx, network, net.JoinHostPort(addrs[0].String(), port))
 	}
+}
+
+// CheckHost refuses a host when any address it resolves to is one refuse
+// names a reason for. It is the check for a request sent through a proxy,
+// where the dialer only ever sees the proxy's address.
+func CheckHost(ctx context.Context, host string, refuse func(netip.Addr) string) error {
+	addrs, err := lookupIP(ctx, host)
+	if err != nil {
+		return err
+	}
+	for _, a := range addrs {
+		if why := refuse(a); why != "" {
+			return fmt.Errorf("%s resolves to %s, %s", host, a, why)
+		}
+	}
+	return nil
 }

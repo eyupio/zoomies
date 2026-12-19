@@ -3,10 +3,12 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"net/netip"
 	"time"
 
 	"github.com/eyupio/zoomies/internal/assistant"
 	"github.com/eyupio/zoomies/internal/assistant/kinds"
+	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/store"
 )
 
@@ -42,14 +44,33 @@ func (c *Controller) OpenAssistantProvider(row *store.AssistantProvider, apiKey 
 		return c.openProvider(row, apiKey)
 	}
 	return kinds.Open(assistant.Kind(row.Kind), kinds.Config{
-		BaseURL:   row.BaseURL,
-		APIKey:    apiKey,
-		Model:     row.Model,
-		LocalOnly: c.cfg().Assistant.LocalOnly,
+		BaseURL:       row.BaseURL,
+		APIKey:        apiKey,
+		Model:         row.Model,
+		LocalOnly:     c.cfg().Assistant.LocalOnly,
+		RefuseAddress: refusePrivateProvider(c.cfg().Assistant.AllowPrivateProvider),
 		// Empty is the provider's default; the kinds that cannot carry it
 		// never hold one, because the API refuses it on them.
 		ReasoningEffort: row.ReasoningEffort,
 	})
+}
+
+// refusePrivateProvider is what keeps a provider's name from reaching what its
+// address could not: the address is checked as written when it is saved, and
+// anyone who may keep a personal provider could otherwise save a name that
+// resolves to this machine, the cloud metadata service or the LAN, and read
+// the answers back out of a failed check.
+func refusePrivateProvider(allowPrivate bool) func(netip.Addr) string {
+	if allowPrivate {
+		return nil
+	}
+	return func(a netip.Addr) string {
+		what := config.PrivateAddress(a)
+		if what == "" {
+			return ""
+		}
+		return "which is " + what + "; a provider there needs " + config.AllowPrivateProviderSetting + " turned on"
+	}
 }
 
 // CheckAssistantProvider runs Check and a one-token completion, which is

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/github"
 	"github.com/eyupio/zoomies/internal/store"
 )
@@ -85,6 +86,8 @@ func TestRepairChecksProgressWhileTheOnlyModelWorkerIsBusy(t *testing.T) {
 	for _, panicCheck := range []bool{false, true} {
 		t.Run(fmt.Sprintf("check panic %t", panicCheck), func(t *testing.T) {
 			h := newHarness(t)
+			// The model is a test server on this machine.
+			h.c.UpdateConfig(func(cfg *config.Config) { cfg.Assistant.AllowPrivateProvider = true })
 			inst := h.installation()
 			entered, release := make(chan struct{}), make(chan struct{})
 			var modelCalls atomic.Int32

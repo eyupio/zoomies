@@ -29,7 +29,15 @@ func TestOpeningAProviderHonoursLocalOnly(t *testing.T) {
 	if err := c.st.CreateAssistantProvider(context.Background(), row); err != nil {
 		t.Fatal(err)
 	}
+	// The address was only ever checked as written when saved; a provider on
+	// this machine is reached only once private providers are allowed, by
+	// whatever name it is given.
 	check := c.CheckAssistantProvider(context.Background(), row)
+	if check.OK || !strings.Contains(check.Error, config.AllowPrivateProviderSetting) {
+		t.Fatalf("a loopback provider with private providers not allowed: %+v; want it refused, naming the setting", check)
+	}
+	c.UpdateConfig(func(cfg *config.Config) { cfg.Assistant.AllowPrivateProvider = true })
+	check = c.CheckAssistantProvider(context.Background(), row)
 	if !check.OK || check.Model != "m" {
 		t.Fatalf("a loopback provider with local-only off: %+v", check)
 	}
