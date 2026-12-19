@@ -244,6 +244,9 @@ func (s *Service) finish(ctx context.Context, c *store.SignInChallenge, u *store
 	}
 	u.LastLoginAt = &now
 	s.accountLogins.Reset(normalizeForLimiter(u.Username))
+	// The code that got here was right, so it gives back its slot in the
+	// address's minute, as a right password does.
+	s.logins.Refund(addressKey(ip))
 	return token, nil
 }
 

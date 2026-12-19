@@ -755,6 +755,10 @@ func (s *Service) Login(ctx context.Context, username, password, ip, ua string) 
 	if !cryptox.VerifyPassword(password, u.PasswordHash) {
 		return nil, "", ErrInvalidCredentials
 	}
+	// A right password is not a guess: it gives back its own slot in the
+	// address's minute, and only that one, so the wrong guesses before it
+	// still count.
+	s.logins.Refund(addressKey(ip))
 	// The password was right, so the caller owns this account and can be told
 	// why it still cannot sign in.
 	if u.Disabled {
@@ -791,9 +795,9 @@ func (s *Service) Login(ctx context.Context, username, password, ip, ua string) 
 	}
 	u.LastLoginAt = &now
 	// The attempts that got here were this account's own, so they no longer
-	// count against it. The address's are left to age out of their minute:
-	// clearing them let anyone with an account of their own sign in to wipe
-	// the count of the guesses they had just made at someone else's.
+	// count against it. The address's are not cleared, only this one given
+	// back above: clearing them let anyone with an account of their own sign
+	// in to wipe the count of the guesses they had just made at someone else's.
 	s.accountLogins.Reset(account)
 	return u, token, nil
 }

@@ -1328,7 +1328,27 @@ func TestSigningInAsYourselfDoesNotClearYourAddressesGuesses(t *testing.T) {
 	if _, _, err := s.Login(t.Context(), "mallory", testPassword, ip, ""); err != nil {
 		t.Fatalf("signing in as yourself = %v", err)
 	}
+	// The sign-in gave back only its own slot: the two guesses still count,
+	// so one more fills the minute and the next is refused.
+	if _, _, err := s.Login(t.Context(), "victim", "guess", ip, ""); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("the third guess = %v; want it charged and refused as wrong", err)
+	}
 	if _, _, err := s.Login(t.Context(), "victim", "guess", ip, ""); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("a guess after signing in as yourself = %v; want the address's count to have kept the guesses", err)
+	}
+}
+
+// Behind one NAT, or in a test suite, the same address signs in correctly
+// many times a minute. A right password is not a guess, so those never use up
+// the address's allowance and lock the next person out.
+func TestRightPasswordsDoNotUseUpTheAddresssAllowance(t *testing.T) {
+	cfg := config.Default()
+	cfg.Security.RateLimitLogins = 3
+	s, st, _ := newServiceWith(t, cfg)
+	addUser(t, st, "alice", store.RoleViewer, nil)
+	for i := range 10 {
+		if _, _, err := s.Login(t.Context(), "alice", testPassword, "10.2.0.2", ""); err != nil {
+			t.Fatalf("sign-in %d = %v", i+1, err)
+		}
 	}
 }

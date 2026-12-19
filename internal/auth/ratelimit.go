@@ -124,6 +124,20 @@ func (l *RateLimiter) Reset(key string) {
 	l.mu.Unlock()
 }
 
+// Refund gives back key's latest attempt. A sign-in that proved its password
+// or code calls it, so the person's own sign-ins never use up their address's
+// allowance, while the wrong guesses before it still count until they age out.
+func (l *RateLimiter) Refund(key string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	if hits := l.hits[key]; len(hits) > 0 {
+		l.hits[key] = hits[:len(hits)-1]
+	}
+	l.mu.Unlock()
+}
+
 // Keys returns how many distinct keys are being tracked. It exists for the
 // memory-growth test and for a debug endpoint.
 func (l *RateLimiter) Keys() int {
