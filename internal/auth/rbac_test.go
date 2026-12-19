@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eyupio/zoomies/internal/store"
 )
@@ -429,7 +430,7 @@ func TestATokenCannotMintMoreThanItsMakerHolds(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := MintWithin(tc.by, tc.role, tc.scopes)
+			err := MintWithin(tc.by, tc.role, tc.scopes, nil)
 			if tc.wantOK && err != nil {
 				t.Fatalf("refused: %v", err)
 			}
@@ -450,7 +451,7 @@ func TestATokenCannotMintMoreThanItsMakerHolds(t *testing.T) {
 func TestAScopedTokenCannotMintWithScopesThatComeToNothing(t *testing.T) {
 	by := &Identity{Kind: KindToken, Role: store.RoleAdmin, Scopes: []string{"pools:read", "tokens:own"}}
 	for _, scopes := range [][]string{{""}, {" "}, {"", "  "}, nil} {
-		if err := MintWithin(by, store.RoleAdmin, scopes); err == nil {
+		if err := MintWithin(by, store.RoleAdmin, scopes, nil); err == nil {
 			t.Errorf("a scoped token minted an unscoped one with scopes %q", scopes)
 		} else if !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("scopes %q: a refusal has to be something the API answers 422 to, got %v", scopes, err)
@@ -559,6 +560,38 @@ func TestAScopedCallerCannotManageAnAccountThatWouldOutreachItsScopes(t *testing
 			}
 			if err != nil && !strings.Contains(err.Error(), "users:write") {
 				t.Errorf("the refusal does not name the scopes the caller is limited to: %v", err)
+			}
+		})
+	}
+}
+
+// A token's expiry is authority too: a leaked one-hour token that could mint
+// a token that never expires would make the hour meaningless.
+func TestATokenCannotMintOneThatOutlivesIt(t *testing.T) {
+	end := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	before, after := end.Add(-time.Minute), end.Add(time.Minute)
+	expiring := &Identity{Kind: KindToken, Role: store.RoleAdmin, ExpiresAt: &end}
+	tests := []struct {
+		name    string
+		by      *Identity
+		expires *time.Time
+		wantOK  bool
+	}{
+		{"an expiring token cannot mint one that never expires", expiring, nil, false},
+		{"an expiring token cannot mint one that lasts longer", expiring, &after, false},
+		{"an expiring token can mint one that ends first", expiring, &before, true},
+		{"an expiring token can mint one that ends with it", expiring, &end, true},
+		{"a token that never expires mints one that never expires", &Identity{Kind: KindToken, Role: store.RoleAdmin}, nil, true},
+		{"a signed-in user mints one that never expires", &Identity{Kind: KindUser, Role: store.RoleAdmin}, nil, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := MintWithin(tc.by, store.RoleAdmin, nil, tc.expires)
+			if tc.wantOK != (err == nil) {
+				t.Fatalf("MintWithin = %v, want allowed %v", err, tc.wantOK)
+			}
+			if err != nil && !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("a refusal has to be something the API answers 422 to, got %v", err)
 			}
 		})
 	}
