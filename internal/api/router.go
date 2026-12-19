@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"runtime/debug"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/eyupio/zoomies/internal/agent"
 	"github.com/eyupio/zoomies/internal/auth"
+	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/github"
 )
 
@@ -36,6 +38,7 @@ func (s *Server) routes() http.Handler {
 	// handlers so that a panic becomes a 500 rather than a dropped connection;
 	// the access log sits outside the handlers so it can time them.
 	r.Use(s.withRequestInfo)
+	r.Use(s.refuseForeignHostWithoutAuth)
 	r.Use(s.recoverPanics)
 	r.Use(s.accessLog)
 	r.Use(s.securityHeaders)
@@ -759,6 +762,28 @@ func (s *Server) agentRoutes() chi.Router {
 
 // withRequestInfo establishes the request ID, the client address and the
 // request-scoped logger.
+// refuseForeignHostWithoutAuth answers only to a loopback name while
+// authentication is off. With no credential to check, the Origin and CSRF
+// checks compare a request with its own Host, and a page whose name an
+// attacker re-points at 127.0.0.1 passes both: every request it sends would
+// act as the platform identity. Auth off is only ever allowed on a loopback
+// listener, so a browser that is really talking to it names it as one.
+func (s *Server) refuseForeignHostWithoutAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg().Security.DisableAuth {
+			host := r.Host
+			if h, _, err := net.SplitHostPort(host); err == nil {
+				host = h
+			}
+			if !config.LoopbackHost(host) {
+				forbidden(w, "authentication is off, so this controller answers only to localhost, 127.0.0.1 or [::1]; open it by one of those names")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) withRequestInfo(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-ID")

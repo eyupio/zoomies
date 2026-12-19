@@ -781,6 +781,12 @@ documentation recommends, and it is reachable by the whole internet. With
 nothing in front of it, this is a warning, because it is genuinely useful for
 local development.
 
+While it is on, the controller answers only requests that name it as
+`localhost`, a `.localhost` name, `127.0.0.1` or `[::1]`, and refuses any other
+`Host` with 403. A web page can re-point its own name at 127.0.0.1 (DNS
+rebinding), and with no credential to check, the browser's same-origin checks
+would then let it act as the administrator on a developer's machine.
+
 ### `security.public_view: true`
 
 A request with no credential is a visitor: the viewer role narrowed to reading
