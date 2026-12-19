@@ -85,7 +85,7 @@ func tunable(key string) bool {
 // tunableList is the allowlist as a person reads it, with the one rule that
 // tells a section from a single key.
 func tunableList() string {
-	return strings.Join(tunableSettings, " ") + " (a name ending in a dot stands for every key under it), except " + strings.Join(untunableSettings, " ")
+	return strings.Join(tunableSettings, " ") + " (a name ending in a dot stands for every key under it), except " + strings.Join(untunableSettings, ", ")
 }
 
 var pullPolicies = []string{"if-not-present", "always", "pinned-only"}
