@@ -80,6 +80,7 @@ on its own runners, and cannot read pools, jobs, users or the audit log.
 | Someone reaches a freshly deployed controller before its owner does | The first-run endpoint needs the setup token printed in the controller's log, not merely an empty database |
 | A host enrolled with a join token tries to become a different host, or to advertise labels that win it another pool's work | Taking over an existing host by name needs that host's own agent token; join-token labels win over the agent's |
 | A host enrolled with a join token names itself so that a problem shows an administrator a command to copy | A host's name may not hold a backtick, a control character or more than 128 characters. The join refuses one before it redeems the token, and a rename is held to the same rule. A name stored before that is shown with its backticks as apostrophes in every sentence about the host, so it cannot open a command either |
+| Someone with no join token asks the join endpoint about host names or IDs, to list the fleet's machines | The join checks the token, without spending it, before it looks up any host, so a request without a token that could enrol one is told only about the token. A rented machine claiming its own enrolment proves it by its address instead |
 | A stolen browser session | Sessions are hashed at rest, `HttpOnly` + `SameSite=Lax` + `Secure` (when the external URL is https), and expire |
 | A stolen API token | Tokens are stored as SHA-256 hashes, scoped by role, optionally expiring, individually revocable |
 | Someone reads the database file or a backup | GitHub App private keys, webhook secrets and OIDC client secrets are AES-256-GCM sealed with a key held outside the database |
@@ -288,7 +289,10 @@ says so when it does, and a daemon that already applies limits is left alone.
   does would let whoever holds that username at the identity provider take over
   the local account, or the bootstrap account the provisioner's token belongs
   to, so it takes `oidc.link_by_username`. An `email` claim is used as a
-  username only when the provider says `email_verified`.
+  username only when the provider says `email_verified`; with
+  `oidc.username_claim: email`, an address the provider has not verified can
+  sign up a new account but never adopts an existing one without
+  `oidc.link_by_username`.
 * **API tokens**: `zoo_<prefix>_<secret>`, sent as `Authorization: Bearer`.
   Carry a role and optionally a narrower scope list. A token can mint tokens,
   but never one wider than itself: the role is capped at the caller's, a
@@ -735,7 +739,11 @@ token over a network you trust.
 
 Turns the sign-in rate limit off, so a password can be guessed from one address
 as fast as the controller answers. The default of ten attempts per address per
-minute is generous for a person and hopeless for a dictionary.
+minute is generous for a person and hopeless for a dictionary. An IPv6 address
+is counted with the rest of its /64, since a host can send from any address in
+one, and a request the limit refuses never takes one of the controller's two
+password-check slots, so a flood of refused attempts cannot crowd out real
+sign-ins.
 
 ### `oidc.link_by_username: true`
 
@@ -780,6 +788,12 @@ its own is not enough: loopback behind a reverse proxy is the deployment this
 documentation recommends, and it is reachable by the whole internet. With
 nothing in front of it, this is a warning, because it is genuinely useful for
 local development.
+
+While it is on, the controller answers only requests that name it as
+`localhost`, a `.localhost` name, `127.0.0.1` or `[::1]`, and refuses any other
+`Host` with 403. A web page can re-point its own name at 127.0.0.1 (DNS
+rebinding), and with no credential to check, the browser's same-origin checks
+would then let it act as the administrator on a developer's machine.
 
 ### `security.public_view: true`
 

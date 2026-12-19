@@ -827,7 +827,7 @@ An administrator tool: needs `--allow-admin`.
 
 Change tuning settings
 
-Change these settings: scheduler. capacity_demand. retention. runners. limits. log. metrics. images. status. ui. updates.check_interval (a name ending in a dot stands for every key under it) -- scheduling, retention, limits and the like. A null value clears the stored setting, so the key goes back to the file or the default. Every key is checked before any is written and the whole call is refused if one fails. Security, sign-in, GitHub, provider, server, database, agent and backup settings are not changeable here: a person makes those at the Settings page. A change the running process cannot apply is stored and named in pending_restart. Needs an administrator token and `security.mcp_admin_tools` on.
+Change these settings: scheduler. capacity_demand. retention. runners. limits. log. metrics. images. status. ui. updates.check_interval (a name ending in a dot stands for every key under it), except runners.env, capacity_demand.destination_url, capacity_demand.signing_secret, metrics.public -- scheduling, retention, limits and the like. A null value clears the stored setting, so the key goes back to the file or the default. Every key is checked before any is written and the whole call is refused if one fails. Security, sign-in, GitHub, provider, server, database, agent and backup settings are not changeable here: a person makes those at the Settings page. A change the running process cannot apply is stored and named in pending_restart. Needs an administrator token and `security.mcp_admin_tools` on.
 
 Arguments:
 

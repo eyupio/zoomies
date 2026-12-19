@@ -6,6 +6,7 @@ import (
 	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/store"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -95,4 +96,18 @@ func TestAnOwnedViewerTokenCannotRunItsAdministratorsSubscriptionTool(t *testing
 		t.Fatal(err)
 	}
 	h.do(request{method: "POST", path: "/api/v1/assistant/personal/chat", token: token, body: map[string]any{"messages": []map[string]string{{"role": "user", "content": "hello"}}}}).mustStatus(t, 403, "token role applies to subscription tools")
+}
+
+// The platform role ranks above admin, so a platform account may run the
+// controller's subscription tools as an administrator may; the check once
+// compared the role with "admin" exactly and refused it.
+func TestAPlatformAccountMayUseSubscriptionToolsAsAnAdministratorMay(t *testing.T) {
+	h := newHarness(t)
+	_, platform := h.user("platform", store.RolePlatform)
+	for _, kind := range []string{"claude_code", "codex", "copilot"} {
+		resp := h.do(request{method: "POST", path: "/api/v1/assistant/personal/providers/check", cookie: platform, body: map[string]any{"name": "My plan", "kind": kind}})
+		if strings.Contains(string(resp.body), "require an administrator") {
+			t.Errorf("%s: a platform account was refused as not an administrator: %s", kind, resp.body)
+		}
+	}
 }

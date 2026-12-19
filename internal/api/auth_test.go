@@ -1099,3 +1099,49 @@ func TestARefusedLoginLeavesTheBrowsersSessionAlone(t *testing.T) {
 	h.do(request{method: http.MethodGet, path: "/api/v1/auth/session", cookie: login.cookie.Value}).
 		mustStatus(t, http.StatusOK, "the session after a refused login")
 }
+
+// With authentication off every request is the platform identity, and the
+// Origin and CSRF checks only compare a request with its own Host. A page
+// whose name was re-pointed at 127.0.0.1 passes both, so the controller has to
+// refuse any name that is not loopback: that is the attack, and a browser
+// really talking to a loopback listener always names it as one.
+func TestWithAuthOffOnlyALoopbackNameIsAnswered(t *testing.T) {
+	h := newHarness(t, func(c *config.Config) { c.Security.DisableAuth = true })
+	get := func(host string) int {
+		t.Helper()
+		r, err := http.NewRequest(http.MethodGet, h.srv.URL+"/api/v1/pools", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Host = host
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, host := range []string{"attacker.example:8080", "attacker.example", "10.0.0.5:8080"} {
+		if got := get(host); got != http.StatusForbidden {
+			t.Errorf("Host %s answered %d with auth off; want 403", host, got)
+		}
+	}
+	for _, host := range []string{"localhost:8080", "127.0.0.1:8080", "[::1]:8080", "app.localhost"} {
+		if got := get(host); got != http.StatusOK {
+			t.Errorf("Host %s answered %d with auth off; want it served", host, got)
+		}
+	}
+
+	// With authentication on, the name is not what keeps a caller out.
+	on := newHarness(t)
+	r, _ := http.NewRequest(http.MethodGet, on.srv.URL+"/api/v1/pools", nil)
+	r.Host = "zoomies.example.com"
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("with auth on, a request with no credential answered %d; want 401, not a refusal for its name", resp.StatusCode)
+	}
+}

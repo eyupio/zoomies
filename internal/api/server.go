@@ -105,6 +105,9 @@ type Server struct {
 	// holding at once, for the MCP and assistant paths that reach every
 	// route through inProcessAPI. See mcp_budget.go.
 	inProcessBudget inProcessBudget
+	// inProcessWaits is the same for the long-poll waits, which hold no
+	// answer worth bounding and have their own, separate allowance.
+	inProcessWaits inProcessBudget
 }
 
 // cfg is the configuration as it currently stands. It comes from the
@@ -132,6 +135,7 @@ func New(opts Options) (*Server, error) {
 
 	cfg := opts.Controller.Config()
 	s := &Server{
+		inProcessWaits:  inProcessBudget{perCaller: inProcessWaitsPerCaller, total: inProcessWaitsTotal},
 		ctrl:            opts.Controller,
 		auth:            opts.Controller.Auth(),
 		log:             log,

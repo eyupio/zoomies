@@ -178,6 +178,9 @@ func (b *DockerBackend) FillActionCache(ctx context.Context, actions []ActionReq
 		budget = maxActionFolderBytes
 	}
 	used := folderBytes(dir)
+	// One client for the fill: a transport per archive would read the bundle
+	// again each time and leave its own idle connections behind.
+	client := b.actionHTTPClient()
 	out := make([]ActionFill, 0, len(actions))
 	for _, a := range actions {
 		if ctx.Err() != nil {
@@ -205,7 +208,7 @@ func (b *DockerBackend) FillActionCache(ctx context.Context, actions []ActionReq
 			out = append(out, fill)
 			continue
 		}
-		n, err := b.fetchActionArchive(ctx, a, path, room)
+		n, err := b.fetchActionArchive(ctx, client, a, path, room)
 		if err != nil {
 			fill.Outcome, fill.Reason = ActionFailed, err.Error()
 		} else {
@@ -220,7 +223,7 @@ func (b *DockerBackend) FillActionCache(ctx context.Context, actions []ActionReq
 
 // fetchActionArchive downloads one archive of at most limit bytes beside where
 // it belongs and renames it into place, so a runner never finds half of one.
-func (b *DockerBackend) fetchActionArchive(ctx context.Context, a ActionRequest, path string, limit int64) (int64, error) {
+func (b *DockerBackend) fetchActionArchive(ctx context.Context, client *http.Client, a ActionRequest, path string, limit int64) (int64, error) {
 	base := b.actionArchiveBase
 	if base == "" {
 		base = defaultActionArchiveBase
@@ -231,7 +234,7 @@ func (b *DockerBackend) fetchActionArchive(ctx context.Context, a ActionRequest,
 	if err != nil {
 		return 0, err
 	}
-	resp, err := b.actionHTTPClient().Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, err
 	}

@@ -517,6 +517,18 @@ func (s *Store) GetJoinToken(ctx context.Context, id string) (*JoinToken, error)
 	return t, err
 }
 
+// GetJoinTokenByHash returns the join token with this hash, spent or not,
+// without spending it. A join checks the token with it before saying anything
+// about the fleet's hosts, and redeems it later with RedeemJoinToken.
+func (s *Store) GetJoinTokenByHash(ctx context.Context, hash string) (*JoinToken, error) {
+	row := s.read.QueryRowContext(ctx, `SELECT `+joinCols+` FROM join_tokens WHERE token_hash = ?`, hash)
+	t, err := scanJoin(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return t, err
+}
+
 // JoinClaim is what the agent redeeming a token says it is: the host row the
 // join will land on, and the name it asked for.
 //

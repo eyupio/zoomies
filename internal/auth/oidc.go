@@ -80,6 +80,9 @@ type Claims struct {
 	Groups []string
 	// Role is what those groups map to.
 	Role store.Role
+	// UsernameUnverified is set when the username is an email address the
+	// provider has not said it checked, so it is a value the person typed.
+	UsernameUnverified bool
 }
 
 // OIDCProvider is optional single sign-on. A nil *OIDCProvider is a valid
@@ -321,6 +324,9 @@ func (p *OIDCProvider) claimsFrom(subject string, raw map[string]any) (*Claims, 
 		SessionID: claimString(raw, "sid"),
 		Groups:    claimStrings(raw, groupsClaim),
 	}
+	if usernameClaim == "email" && !claimBool(raw, "email_verified") {
+		c.UsernameUnverified = true
+	}
 	if c.Username == "" && claimBool(raw, "email_verified") {
 		// Providers that do not send preferred_username almost always send an
 		// email; falling back beats failing a login the operator cannot debug.
@@ -408,6 +414,13 @@ func (p *OIDCProvider) EnsureUser(ctx context.Context, st *store.Store, claims *
 		// SSO. It is also how a matching username at the identity provider
 		// could claim a local account -- so an account that has a password of
 		// its own is only adopted when the operator has asked for exactly that.
+		// A typed address proves nothing about whose account this is: anyone
+		// could enter a colleague's address at the provider and inherit the
+		// account made ahead for them, and its role.
+		if claims.UsernameUnverified && !p.cfg.LinkByUsername {
+			return nil, fmt.Errorf("an account named %q already exists, and the identity provider has not verified that this sign-in owns that email address, so it was not linked; "+
+				"have the provider send email_verified, or an administrator can set oidc.link_by_username for the migration", username)
+		}
 		if u.PasswordHash != "" && !p.cfg.LinkByUsername {
 			return nil, fmt.Errorf("an account named %q already exists and signs in with a password, so this single sign-on identity was not linked to it; "+
 				"an administrator can set oidc.link_by_username for the migration, or create an SSO account under another name", username)

@@ -199,7 +199,7 @@ func (s *Service) challenge(ctx context.Context, token, purpose, ua string) (*st
 // password attempt is charged to, so a code is no cheaper to guess than the
 // password in front of it.
 func (s *Service) allowAttempt(ip, username string) bool {
-	if ip != "" && !s.logins.Allow(ip) {
+	if ip != "" && !s.logins.Allow(addressKey(ip)) {
 		s.logger.Warn("two-step rate limit hit", "ip", ip, "username", username)
 		return false
 	}
@@ -243,8 +243,10 @@ func (s *Service) finish(ctx context.Context, c *store.SignInChallenge, u *store
 		s.logger.Warn("could not record last login", "user", u.Username, "error", err)
 	}
 	u.LastLoginAt = &now
-	s.logins.Reset(ip)
 	s.accountLogins.Reset(normalizeForLimiter(u.Username))
+	// The code that got here was right, so it gives back its slot in the
+	// address's minute, as a right password does.
+	s.logins.Refund(addressKey(ip))
 	return token, nil
 }
 

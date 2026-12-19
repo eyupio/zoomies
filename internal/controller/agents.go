@@ -610,6 +610,16 @@ func (c *Controller) join(ctx context.Context, req agent.JoinRequest, ip string,
 		return nil, auth.Invalid("the join request carried no host name; start the agent with --name or set agent.name, since it is how this host appears in the UI")
 	}
 
+	// The token is checked, not yet spent, before anything below can say
+	// whether a host of this name or ID is enrolled: those refusals named the
+	// host and its ID to anyone who asked, with no token at all. A claim is
+	// proved by the machine's address instead, further down.
+	if !embedded && req.JoinToken != agent.ClaimToken {
+		if err := c.authsvc.CheckJoinToken(ctx, req.JoinToken, name); err != nil {
+			return nil, err
+		}
+	}
+
 	// Reuse the row this machine already owns, so re-joining a rebuilt machine
 	// does not leave a duplicate behind. The join token has to be redeemed
 	// against the final ID, so this lookup comes first.

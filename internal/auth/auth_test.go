@@ -1279,3 +1279,76 @@ func TestARestrictedPasswordSignInLetsOnlyAdministratorsThrough(t *testing.T) {
 		t.Fatalf("with the restriction lifted a viewer signs in, got %v", err)
 	}
 }
+
+// An IPv6 host commonly holds a whole /64 and can send from any address in
+// it, so a per-address count would never stop it: the count is per /64.
+func TestAnIPv6HostIsCountedPerSlash64(t *testing.T) {
+	for ip, want := range map[string]string{
+		"2001:db8:1:2::1":     "2001:db8:1:2::/64",
+		"2001:db8:1:2:ffff::": "2001:db8:1:2::/64",
+		"fe80::1%eth0":        "fe80::/64",
+		"10.0.0.9":            "10.0.0.9",
+		"::ffff:10.0.0.9":     "::ffff:10.0.0.9",
+		"not an address":      "not an address",
+	} {
+		if got := addressKey(ip); got != want {
+			t.Errorf("addressKey(%q) = %q, want %q", ip, got, want)
+		}
+	}
+
+	cfg := config.Default()
+	cfg.Security.RateLimitLogins = 2
+	s, st, _ := newServiceWith(t, cfg)
+	addUser(t, st, "alice", store.RoleAdmin, nil)
+	for i := range 2 {
+		ip := fmt.Sprintf("2001:db8:1:2::%x", i+1)
+		if _, _, err := s.Login(t.Context(), "alice", "wrong", ip, ""); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatalf("attempt %d from %s = %v; want ErrInvalidCredentials", i+1, ip, err)
+		}
+	}
+	if _, _, err := s.Login(t.Context(), "alice", "wrong", "2001:db8:1:2::99", ""); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("a third address in the same /64 = %v; want ErrRateLimited", err)
+	}
+}
+
+// Someone with an account of their own used to clear their address's count by
+// signing in as themselves between guesses at another person's password.
+func TestSigningInAsYourselfDoesNotClearYourAddressesGuesses(t *testing.T) {
+	cfg := config.Default()
+	cfg.Security.RateLimitLogins = 3
+	s, st, _ := newServiceWith(t, cfg)
+	addUser(t, st, "victim", store.RoleAdmin, nil)
+	addUser(t, st, "mallory", store.RoleViewer, nil)
+	const ip = "10.2.0.1"
+	for i := range 2 {
+		if _, _, err := s.Login(t.Context(), "victim", "guess", ip, ""); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatalf("guess %d = %v", i+1, err)
+		}
+	}
+	if _, _, err := s.Login(t.Context(), "mallory", testPassword, ip, ""); err != nil {
+		t.Fatalf("signing in as yourself = %v", err)
+	}
+	// The sign-in gave back only its own slot: the two guesses still count,
+	// so one more fills the minute and the next is refused.
+	if _, _, err := s.Login(t.Context(), "victim", "guess", ip, ""); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("the third guess = %v; want it charged and refused as wrong", err)
+	}
+	if _, _, err := s.Login(t.Context(), "victim", "guess", ip, ""); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("a guess after signing in as yourself = %v; want the address's count to have kept the guesses", err)
+	}
+}
+
+// Behind one NAT, or in a test suite, the same address signs in correctly
+// many times a minute. A right password is not a guess, so those never use up
+// the address's allowance and lock the next person out.
+func TestRightPasswordsDoNotUseUpTheAddresssAllowance(t *testing.T) {
+	cfg := config.Default()
+	cfg.Security.RateLimitLogins = 3
+	s, st, _ := newServiceWith(t, cfg)
+	addUser(t, st, "alice", store.RoleViewer, nil)
+	for i := range 10 {
+		if _, _, err := s.Login(t.Context(), "alice", testPassword, "10.2.0.2", ""); err != nil {
+			t.Fatalf("sign-in %d = %v", i+1, err)
+		}
+	}
+}

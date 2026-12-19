@@ -192,15 +192,16 @@ func TestWrongCodesEndThePendingSignIn(t *testing.T) {
 }
 
 // A code is no cheaper to guess than the password in front of it: every
-// attempt is charged to the same per-address counter, and a success is what
-// clears it.
+// wrong code is charged to the same per-address counter a wrong password is.
+// The right password in front of them gave its slot back, so it is the three
+// wrong codes that fill the minute.
 func TestCodeFailuresCountTowardTheSignInLimit(t *testing.T) {
 	s, st, c := newTwoStepService(t, func(cfg *config.Config) { cfg.Security.RateLimitLogins = 3 })
 	u := addUser(t, st, "ada", store.RoleOperator, nil)
 	secret, _ := enrol(t, s, u, c)
 
-	pending := signInPassword(t, s, "ada") // attempt 1
-	for i := 0; i < 2; i++ {               // attempts 2 and 3
+	pending := signInPassword(t, s, "ada")
+	for i := 0; i < 3; i++ {
 		if _, err := s.VerifySignIn(t.Context(), pending.Challenge, "000000", "192.0.2.1", testUA); !errors.Is(err, ErrInvalidTwoStepCode) {
 			t.Fatalf("wrong code = %v", err)
 		}

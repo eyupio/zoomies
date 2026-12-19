@@ -729,3 +729,33 @@ func TestTwoExternalURLsGetDifferentIndexValidators(t *testing.T) {
 		t.Error("two controllers on different addresses serve the same validator for different pages")
 	}
 }
+
+// X-Real-IP picks the address a rented machine's claim is proved by, as well
+// as the one the rate limiters and the audit log see, so it is believed only
+// from a trusted proxy, and there only when X-Forwarded-For names nobody: a
+// proxy that sets one header has not vouched for the other.
+func TestXRealIPIsBelievedOnlyFromATrustedProxyThatSentNoForwardedFor(t *testing.T) {
+	h := newHarness(t, func(c *config.Config) {
+		c.Server.TrustedProxies = []string{"10.0.0.0/8"}
+	})
+	req := func(peer, forwardedFor string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/meta", nil)
+		r.RemoteAddr = peer
+		r.Header.Set("X-Real-IP", "198.51.100.7")
+		if forwardedFor != "" {
+			r.Header.Set("X-Forwarded-For", forwardedFor)
+		}
+		return r
+	}
+	for _, c := range []struct {
+		name, peer, forwardedFor, want string
+	}{
+		{"from a client that is not a proxy", "192.0.2.9:5000", "", "192.0.2.9"},
+		{"from a trusted proxy that sent X-Forwarded-For", "10.0.0.2:443", "203.0.113.1", "203.0.113.1"},
+		{"from a trusted proxy that sent only X-Real-IP", "10.0.0.2:443", "", "198.51.100.7"},
+	} {
+		if got := h.api.resolveClientIP(req(c.peer, c.forwardedFor)); got != c.want {
+			t.Errorf("%s: resolved %q, want %q", c.name, got, c.want)
+		}
+	}
+}
