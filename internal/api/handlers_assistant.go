@@ -559,5 +559,5 @@ func (s *Server) ownedAssistantProvider(r *http.Request, id string) (*store.Assi
 
 func (s *Server) isAssistantAdmin(r *http.Request) bool {
 	id := Identity(r.Context())
-	return s.cfg().Security.DisableAuth || id != nil && id.Role == "admin"
+	return s.cfg().Security.DisableAuth || id != nil && id.Role.AtLeast(store.RoleAdmin)
 }
