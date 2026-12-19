@@ -501,3 +501,35 @@ func TestSingleSignOnKeepsTheRoleOfTheLastPlatformAccount(t *testing.T) {
 		t.Errorf("platform accounts = %d, want 1", n)
 	}
 }
+
+// With username_claim set to email, an address the provider has not verified
+// is whatever the person typed at it. Adopting the account an administrator
+// made ahead for that address would hand its role to anyone who typed a
+// colleague's address, so it is refused unless the provider vouches for it.
+func TestAnUnverifiedEmailDoesNotAdoptTheAccountMadeForThatAddress(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, store.Options{Path: ":memory:", Now: newClock().Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	want := addUser(t, st, "alice@example.com", store.RoleOperator, func(u *store.User) { u.PasswordHash = "" })
+	p := &OIDCProvider{cfg: config.OIDC{UsernameClaim: "email"}}
+
+	typed, err := p.claimsFrom("sub-typed", map[string]any{"email": "alice@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.EnsureUser(ctx, st, typed, true); err == nil || !strings.Contains(err.Error(), "email_verified") {
+		t.Fatalf("EnsureUser with an unverified address = %v; want a refusal that names email_verified", err)
+	}
+
+	verified, err := p.claimsFrom("sub-alice", map[string]any{"email": "alice@example.com", "email_verified": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.EnsureUser(ctx, st, verified, false)
+	if err != nil || got.ID != want.ID {
+		t.Fatalf("EnsureUser with a verified address = %+v, %v; want the account made for it", got, err)
+	}
+}

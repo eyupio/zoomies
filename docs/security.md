@@ -289,7 +289,10 @@ says so when it does, and a daemon that already applies limits is left alone.
   does would let whoever holds that username at the identity provider take over
   the local account, or the bootstrap account the provisioner's token belongs
   to, so it takes `oidc.link_by_username`. An `email` claim is used as a
-  username only when the provider says `email_verified`.
+  username only when the provider says `email_verified`; with
+  `oidc.username_claim: email`, an address the provider has not verified can
+  sign up a new account but never adopts an existing one without
+  `oidc.link_by_username`.
 * **API tokens**: `zoo_<prefix>_<secret>`, sent as `Authorization: Bearer`.
   Carry a role and optionally a narrower scope list. A token can mint tokens,
   but never one wider than itself: the role is capped at the caller's, a
