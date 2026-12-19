@@ -269,3 +269,23 @@ func TestEditPoolIsAnAdministratorTool(t *testing.T) {
 		t.Error("prewarming and sizing a pool are an operator's, not an administrator's")
 	}
 }
+
+// Each of these sits in a section update_settings may otherwise write, and
+// each decides what runs in a job, where fleet data goes or who may read it:
+// an agent steered by text a workflow wrote must not reach them.
+func TestUpdateSettingsRefusesTheKeysThatReachJobsOrSendDataAway(t *testing.T) {
+	for _, key := range []string{"runners.env", "capacity_demand.destination_url", "capacity_demand.signing_secret", "metrics.public"} {
+		if tunable(key) {
+			t.Errorf("%s is tunable over MCP", key)
+		}
+		_, err := call(t, "update_settings", &recorder{object: `{}`}, `{"changes":{"`+key+`":"x"}}`)
+		if err == nil || !strings.Contains(err.Error(), key+" cannot be changed over MCP") || !strings.Contains(err.Error(), "except") {
+			t.Errorf("%s: error = %v, want a refusal that names the key and the exceptions", key, err)
+		}
+	}
+	for _, key := range []string{"runners.default_cpus", "capacity_demand.cooldown", "metrics.enabled"} {
+		if !tunable(key) {
+			t.Errorf("%s, a knob beside the refused keys, is no longer tunable", key)
+		}
+	}
+}

@@ -55,7 +55,21 @@ var tunableSettings = []string{
 	"log.", "metrics.", "images.", "status.", "ui.", "updates.check_interval",
 }
 
+// untunableSettings are keys inside a tunable section that update_settings may
+// still not write, because each decides what runs in a job, where fleet data
+// is sent, or who may read it. runners.env reaches every job's environment, and
+// BASH_ENV or a proxy set there runs code beside every job's secrets or reads
+// its traffic; the capacity-demand destination and its secret choose who
+// receives the fleet's demand and what it trusts; metrics.public hands job and
+// repository names to anyone.
+var untunableSettings = []string{
+	"runners.env", "capacity_demand.destination_url", "capacity_demand.signing_secret", "metrics.public",
+}
+
 func tunable(key string) bool {
+	if slices.Contains(untunableSettings, key) {
+		return false
+	}
 	for _, p := range tunableSettings {
 		if strings.HasSuffix(p, ".") {
 			if strings.HasPrefix(key, p) {
@@ -71,7 +85,7 @@ func tunable(key string) bool {
 // tunableList is the allowlist as a person reads it, with the one rule that
 // tells a section from a single key.
 func tunableList() string {
-	return strings.Join(tunableSettings, " ") + " (a name ending in a dot stands for every key under it)"
+	return strings.Join(tunableSettings, " ") + " (a name ending in a dot stands for every key under it), except " + strings.Join(untunableSettings, " ")
 }
 
 var pullPolicies = []string{"if-not-present", "always", "pinned-only"}
