@@ -733,18 +733,35 @@ function leaks(text: string, facts: PlatformFacts): string[] {
 }
 
 /** Every /api/ response a page receives, kept as text for the scan. */
-function recordResponses(page: Page): Array<{ url: string; body: string }> {
-  const seen: Array<{ url: string; body: string }> = [];
-  page.on('response', async (res) => {
+type RecordedResponses = Array<{ url: string; body: string }> & {
+  /** Waits for every body still being read. A body still being read when the
+   * page navigates is lost, so a test that needs one calls this first. */
+  settled(): Promise<void>;
+};
+
+function recordResponses(page: Page): RecordedResponses {
+  const pending = new Set<Promise<void>>();
+  const seen = Object.assign([] as Array<{ url: string; body: string }>, {
+    settled: async () => {
+      await page.waitForLoadState('networkidle');
+      await Promise.all(pending);
+    },
+  });
+  page.on('response', (res) => {
     const url = res.url();
     if (!url.includes('/api/')) return;
     // A stream never finishes, so its body never arrives; streamWhile reads it.
     if ((res.headers()['content-type'] ?? '').includes('text/event-stream')) return;
-    try {
-      seen.push({ url, body: await res.text() });
-    } catch {
-      /* a response the page navigated away from has no body left to read */
-    }
+    const read = res
+      .text()
+      .then((body) => {
+        seen.push({ url, body });
+      })
+      .catch(() => {
+        /* a response the page navigated away from has no body left to read */
+      });
+    pending.add(read);
+    void read.finally(() => pending.delete(read));
   });
   return seen;
 }
@@ -937,10 +954,13 @@ test.describe('what each role is shown', () => {
 
     await page.goto('/settings/configuration');
     await expect(page.getByText(facts.databasePath).first()).toBeVisible();
+    // The bind address and the state directory arrive in this page's
+    // responses, and the next navigation drops any body still being read.
+    await responses.settled();
     await page.goto('/settings/backups');
     await expect(page.getByRole('heading', { name: 'Backups', level: 1 })).toBeVisible();
     await expect(page.getByText('Backups needs the platform role', { exact: true })).toHaveCount(0);
-    await page.waitForLoadState('networkidle');
+    await responses.settled();
     expect(leaks(responses.map((r) => r.body).join('\n'), facts)).toEqual(
       expect.arrayContaining([`the bind address ${facts.bind}`, `a path under ${facts.stateDir}`]),
     );
