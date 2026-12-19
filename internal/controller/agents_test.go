@@ -1759,3 +1759,33 @@ func TestARejoinedHostIsNotSentTheTasksOfItsOldRegistration(t *testing.T) {
 		t.Errorf("the re-joined host's queue holds %d pending and %d in flight tasks from its old registration, want none", pending, inflight)
 	}
 }
+
+// The join endpoint answers anyone. Before the token was checked first, a
+// request with no token naming a host, or a guessed host ID, was told that host
+// was enrolled or retired and given its ID: a list of the fleet's machines for
+// the asking. Only a token that could enrol a host may learn about one.
+func TestAJoinWithoutAValidTokenLearnsNothingAboutEnrolledHosts(t *testing.T) {
+	h := newHarness(t)
+	first, err := h.c.Join(h.ctx, joinRequest("build01", h.joinToken(t, nil, 0)), "10.0.0.9")
+	if err != nil {
+		t.Fatalf("join: %v", err)
+	}
+	for _, token := range []string{"", "zjt_not-a-token"} {
+		for _, req := range []agent.JoinRequest{
+			joinRequest("build01", token),
+			func() agent.JoinRequest {
+				r := joinRequest("elsewhere", token)
+				r.PreviousHostID = first.HostID
+				return r
+			}(),
+		} {
+			_, err := h.c.Join(h.ctx, req, "10.0.0.66")
+			if err == nil {
+				t.Fatalf("a join with token %q was accepted", token)
+			}
+			if !strings.Contains(err.Error(), "join token") || strings.Contains(err.Error(), first.HostID) {
+				t.Errorf("token %q, previous host %q: refusal %q should be about the token and not name the host", token, req.PreviousHostID, err)
+			}
+		}
+	}
+}

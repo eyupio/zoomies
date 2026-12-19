@@ -1600,18 +1600,46 @@ func (s *Service) RedeemJoinToken(ctx context.Context, token string, claim store
 		return nil, Invalid("no join token supplied; create one with `zoomies hosts join-token create`")
 	}
 	t, err := s.store.RedeemJoinToken(ctx, cryptox.HashToken(token), claim, s.Now())
+	return t, joinTokenRefusal(err, claim.Name)
+}
+
+// CheckJoinToken refuses a join token RedeemJoinToken would refuse, for the
+// same reasons in the same words, without spending it. A join asks it first,
+// so that whether a host of some name or ID is enrolled is only told to
+// someone holding a token that could enrol one.
+func (s *Service) CheckJoinToken(ctx context.Context, token, name string) error {
+	if strings.TrimSpace(token) == "" {
+		return Invalid("no join token supplied; create one with `zoomies hosts join-token create`")
+	}
+	t, err := s.store.GetJoinTokenByHash(ctx, cryptox.HashToken(token))
+	if err == nil {
+		switch {
+		case t.UsedAt != nil:
+			err = store.ErrJoinTokenUsed
+		case !t.Usable(s.Now()):
+			err = store.ErrJoinTokenExpired
+		case t.ExpectedName != "" && t.ExpectedName != name:
+			err = store.ErrJoinTokenScope
+		}
+	}
+	return joinTokenRefusal(err, name)
+}
+
+// joinTokenRefusal turns what the store said of a join token into the
+// sentence the agent's operator is shown.
+func joinTokenRefusal(err error, name string) error {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		return nil, Invalid("this join token is not valid; create a new one with `zoomies hosts join-token create`")
+		return Invalid("this join token is not valid; create a new one with `zoomies hosts join-token create`")
 	case errors.Is(err, store.ErrJoinTokenUsed):
-		return nil, Invalid("this join token has already been used; each one enrols exactly one host, so create another with `zoomies hosts join-token create`")
+		return Invalid("this join token has already been used; each one enrols exactly one host, so create another with `zoomies hosts join-token create`")
 	case errors.Is(err, store.ErrJoinTokenExpired):
-		return nil, Invalid("this join token has expired; create a new one with `zoomies hosts join-token create`")
+		return Invalid("this join token has expired; create a new one with `zoomies hosts join-token create`")
 	case errors.Is(err, store.ErrJoinTokenScope):
-		return nil, Invalid("this join token was minted for a machine Zoomies created and cannot enrol %q; "+
-			"it is not a token to reuse by hand, and a machine that has lost it is replaced rather than re-enrolled", claim.Name)
+		return Invalid("this join token was minted for a machine Zoomies created and cannot enrol %q; "+
+			"it is not a token to reuse by hand, and a machine that has lost it is replaced rather than re-enrolled", name)
 	}
-	return t, err
+	return err
 }
 
 // NewAgentToken mints the long-lived credential an agent gets when it enrols,
