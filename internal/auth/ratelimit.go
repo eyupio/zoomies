@@ -1,9 +1,26 @@
 package auth
 
 import (
+	"net/netip"
 	"sync"
 	"time"
 )
+
+// addressKey is the key an address is counted under. An IPv6 host is
+// commonly given a whole /64 and can send from any address in it, so per
+// address it would have an unbounded budget; it is counted per /64, as one
+// IPv4 address is counted alone.
+func addressKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Is6() || a.Is4In6() {
+		return ip
+	}
+	p, err := a.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}
 
 // RateLimiter is a sliding-window counter keyed by client address.
 //

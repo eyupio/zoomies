@@ -735,7 +735,11 @@ token over a network you trust.
 
 Turns the sign-in rate limit off, so a password can be guessed from one address
 as fast as the controller answers. The default of ten attempts per address per
-minute is generous for a person and hopeless for a dictionary.
+minute is generous for a person and hopeless for a dictionary. An IPv6 address
+is counted with the rest of its /64, since a host can send from any address in
+one, and a request the limit refuses never takes one of the controller's two
+password-check slots, so a flood of refused attempts cannot crowd out real
+sign-ins.
 
 ### `oidc.link_by_username: true`
 

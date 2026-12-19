@@ -631,7 +631,7 @@ func (s *Service) CreateUnattendedIdentity(ctx context.Context, in Unattended) (
 // to wait, so the 429 can carry a Retry-After a client can act on rather than
 // the promise of one.
 func (s *Service) LoginRetryAfter(ip string) time.Duration {
-	return s.logins.RetryAfter(ip)
+	return s.logins.RetryAfter(addressKey(ip))
 }
 
 // AllowJoin reports whether another enrolment attempt from this address is
@@ -641,18 +641,18 @@ func (s *Service) LoginRetryAfter(ip string) time.Duration {
 // which makes it guessable in exactly the way a sign-in is. Legitimate joins
 // are rare -- once per machine -- so a limit that never troubles an operator
 // still costs an attacker every attempt.
-func (s *Service) AllowJoin(ip string) bool { return s.joins.Allow(ip) }
+func (s *Service) AllowJoin(ip string) bool { return s.joins.Allow(addressKey(ip)) }
 
 // JoinRetryAfter says how long a refused address has to wait, so the 429 can
 // carry a Retry-After the agent's own backoff can use.
-func (s *Service) JoinRetryAfter(ip string) time.Duration { return s.joins.RetryAfter(ip) }
+func (s *Service) JoinRetryAfter(ip string) time.Duration { return s.joins.RetryAfter(addressKey(ip)) }
 
 // AllowSSOStart reports whether another single sign-on start from this address
 // is within the rate limit, and records it. The login limiter is shared:
 // /auth/oidc/start mints a fresh entry in the bounded state cache on every
 // call, so an unrated endpoint lets one address lock every real SSO sign-in
 // out with ErrTooManyPendingSignIns until states expire.
-func (s *Service) AllowSSOStart(ip string) bool { return s.logins.Allow(ip) }
+func (s *Service) AllowSSOStart(ip string) bool { return s.logins.Allow(addressKey(ip)) }
 
 // logoutsPerMinute is how many back-channel logout tokens one address may
 // present in a minute, genuine or not. Checking one costs a signature
@@ -661,15 +661,17 @@ const logoutsPerMinute = 600
 
 // AllowBackchannelLogout reports whether another logout token from this
 // address is within its limit, and records it.
-func (s *Service) AllowBackchannelLogout(ip string) bool { return s.logouts.Allow(ip) }
+func (s *Service) AllowBackchannelLogout(ip string) bool { return s.logouts.Allow(addressKey(ip)) }
 
 // BackchannelLogoutRetryAfter is the Retry-After the 429 promises.
 func (s *Service) BackchannelLogoutRetryAfter(ip string) time.Duration {
-	return s.logouts.RetryAfter(ip)
+	return s.logouts.RetryAfter(addressKey(ip))
 }
 
 // SSOStartRetryAfter is the Retry-After the 429 promises.
-func (s *Service) SSOStartRetryAfter(ip string) time.Duration { return s.logins.RetryAfter(ip) }
+func (s *Service) SSOStartRetryAfter(ip string) time.Duration {
+	return s.logins.RetryAfter(addressKey(ip))
+}
 
 // Login verifies a password and returns the user together with the plaintext
 // session token the caller should set as a cookie. The token is not stored: the
@@ -711,14 +713,11 @@ func (s *Service) takePasswordCheck(ctx context.Context, what, ip string) (relea
 }
 
 func (s *Service) Login(ctx context.Context, username, password, ip, ua string) (*store.User, string, error) {
-	release, err := s.takePasswordCheck(ctx, "login", ip)
-	if err != nil {
-		return nil, "", err
-	}
-	defer release()
-
+	// The limits are charged before a password-check slot is taken, so a
+	// request they refuse never holds one of the two slots every sign-in on
+	// this controller shares.
 	account := normalizeForLimiter(username)
-	if !s.logins.Allow(ip) {
+	if !s.logins.Allow(addressKey(ip)) {
 		s.logger.Warn("login rate limit hit", "ip", ip, "username", username)
 		return nil, "", ErrRateLimited
 	}
@@ -731,6 +730,11 @@ func (s *Service) Login(ctx context.Context, username, password, ip, ua string) 
 		s.logger.Warn("login rate limit hit for an account", "ip", ip, "username", username)
 		return nil, "", ErrRateLimited
 	}
+	release, err := s.takePasswordCheck(ctx, "login", ip)
+	if err != nil {
+		return nil, "", err
+	}
+	defer release()
 
 	u, err := s.store.GetUserByUsername(ctx, username)
 	if errors.Is(err, store.ErrNotFound) {
@@ -786,9 +790,10 @@ func (s *Service) Login(ctx context.Context, username, password, ip, ua string) 
 		s.logger.Warn("could not record last login", "user", u.Username, "error", err)
 	}
 	u.LastLoginAt = &now
-	// The attempts that got here were legitimate, so they should not count
-	// against the next person behind the same NAT, nor against this account.
-	s.logins.Reset(ip)
+	// The attempts that got here were this account's own, so they no longer
+	// count against it. The address's are left to age out of their minute:
+	// clearing them let anyone with an account of their own sign in to wipe
+	// the count of the guesses they had just made at someone else's.
 	s.accountLogins.Reset(account)
 	return u, token, nil
 }
