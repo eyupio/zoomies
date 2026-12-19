@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -46,9 +47,14 @@ const defaultActionArchiveBase = "https://codeload.github.com"
 
 const (
 	// maxActionArchiveBytes bounds one archive. The largest actions in common
-	// use are a few megabytes; something a hundred times that is not an action
+	// use are a few megabytes; something dozens of times that is not an action
 	// worth a host's disk.
-	maxActionArchiveBytes = 512 << 20
+	maxActionArchiveBytes = 128 << 20
+	// maxActionFolderBytes bounds the whole folder. Anyone who can merge a
+	// workflow chooses what a fill asks for, and the folder shares a disk with
+	// every runner on the host, so without a total a few hundred large pins
+	// would fill it and fail every job there.
+	maxActionFolderBytes = 2 << 30
 	// actionArchiveKeep is how long an archive no fill has asked for is kept.
 	// A fill asks for everything the workflows name today, so an archive this
 	// old is one every workflow has moved on from.
@@ -167,6 +173,11 @@ func (b *DockerBackend) FillActionCache(ctx context.Context, actions []ActionReq
 		return nil, fmt.Errorf("backend: creating the action archive folder %s: %w", dir, err)
 	}
 	now := time.Now()
+	budget := b.actionArchiveBudget
+	if budget <= 0 {
+		budget = maxActionFolderBytes
+	}
+	used := folderBytes(dir)
 	out := make([]ActionFill, 0, len(actions))
 	for _, a := range actions {
 		if ctx.Err() != nil {
@@ -187,11 +198,19 @@ func (b *DockerBackend) FillActionCache(ctx context.Context, actions []ActionReq
 			out = append(out, fill)
 			continue
 		}
-		n, err := b.fetchActionArchive(ctx, a, path)
+		room := min(int64(maxActionArchiveBytes), budget-used)
+		if room <= 0 {
+			fill.Outcome = ActionFailed
+			fill.Reason = fmt.Sprintf("the host's action archive folder already holds its limit of %d MiB; its jobs download this action as before", budget>>20)
+			out = append(out, fill)
+			continue
+		}
+		n, err := b.fetchActionArchive(ctx, a, path, room)
 		if err != nil {
 			fill.Outcome, fill.Reason = ActionFailed, err.Error()
 		} else {
 			fill.Outcome, fill.Bytes = ActionFetched, n
+			used += n
 		}
 		out = append(out, fill)
 	}
@@ -199,9 +218,9 @@ func (b *DockerBackend) FillActionCache(ctx context.Context, actions []ActionReq
 	return out, nil
 }
 
-// fetchActionArchive downloads one archive beside where it belongs and renames
-// it into place, so a runner never finds half of one.
-func (b *DockerBackend) fetchActionArchive(ctx context.Context, a ActionRequest, path string) (int64, error) {
+// fetchActionArchive downloads one archive of at most limit bytes beside where
+// it belongs and renames it into place, so a runner never finds half of one.
+func (b *DockerBackend) fetchActionArchive(ctx context.Context, a ActionRequest, path string, limit int64) (int64, error) {
 	base := b.actionArchiveBase
 	if base == "" {
 		base = defaultActionArchiveBase
@@ -234,9 +253,9 @@ func (b *DockerBackend) fetchActionArchive(ctx context.Context, a ActionRequest,
 		return 0, err
 	}
 	defer os.Remove(tmp.Name())
-	n, err := io.Copy(tmp, io.LimitReader(resp.Body, maxActionArchiveBytes+1))
-	if err == nil && n > maxActionArchiveBytes {
-		err = fmt.Errorf("the archive is larger than %d MiB", maxActionArchiveBytes>>20)
+	n, err := io.Copy(tmp, io.LimitReader(resp.Body, limit+1))
+	if err == nil && n > limit {
+		err = fmt.Errorf("the archive is larger than the %d MiB this host has room for", limit>>20)
 	}
 	if err == nil {
 		// What tar is about to be handed has to be a gzip stream; an error
@@ -284,6 +303,21 @@ func (b *DockerBackend) actionHTTPClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	return &http.Client{Transport: transport}
+}
+
+// folderBytes is what the regular files below dir take, leftovers included:
+// it is the disk the folder holds, not only what a runner reads.
+func folderBytes(dir string) int64 {
+	var total int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				total += fi.Size()
+			}
+		}
+		return nil
+	})
+	return total
 }
 
 // evictActionArchives removes the archives last asked for before cutoff, the

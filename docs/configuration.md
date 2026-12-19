@@ -2871,8 +2871,9 @@ For the same reason a pool's own cache may not be kept there. A pool whose
 `cache.source` puts its cache in `cache/actions`, as written or through a
 link, has its runners refused with a message that names the folder: point the
 source somewhere else. The folder is outside every pool's `cache.size_limit`.
-What bounds it is the 256 actions and the 512 MiB one archive may reach; an
-archive is usually a few megabytes.
+What bounds it is 2 GiB for the whole folder and 128 MiB for one archive; an
+archive is usually a few megabytes. An archive that would take the folder past
+its limit is reported as failed, and its jobs download it as before.
 
 `GET /api/v1/toolchains` lists what the scan found under `actions`, and each
 host's latest fill under `action_fills`, with what became of every archive. The
