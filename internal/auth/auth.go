@@ -173,6 +173,11 @@ type Identity struct {
 	UserID string
 	// IP is the client address the request came from, recorded in the audit log.
 	IP string
+	// ExpiresAt is when the token behind this identity stops working, nil for
+	// one that never does and for every other kind. A token it mints may not
+	// outlive it (MintWithin), or a leaked short-lived token would be one
+	// request away from a permanent one.
+	ExpiresAt *time.Time
 }
 
 // Can reports whether this identity may perform a.
@@ -1030,14 +1035,15 @@ func (s *Service) authenticateToken(ctx context.Context, token, ip string) (*Ide
 	}
 	s.touch(ctx, t.ID, now)
 	return &Identity{
-		Kind:    KindToken,
-		ID:      t.ID,
-		Name:    t.Name,
-		Role:    role,
-		Scopes:  t.Scopes,
-		TokenID: t.ID,
-		UserID:  t.UserID,
-		IP:      ip,
+		Kind:      KindToken,
+		ID:        t.ID,
+		Name:      t.Name,
+		Role:      role,
+		Scopes:    t.Scopes,
+		TokenID:   t.ID,
+		UserID:    t.UserID,
+		IP:        ip,
+		ExpiresAt: t.ExpiresAt,
 	}, nil
 }
 

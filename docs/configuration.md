@@ -496,7 +496,7 @@ means 1,073,741,824 bytes. The reserve needs an agent restart.
 
 | Key | Environment | Takes effect | What it is |
 | --- | --- | --- | --- |
-| `assistant.allow_private_provider` | `ZOOMIES_ASSISTANT_ALLOW_PRIVATE_PROVIDER` | at once | Allow a private provider address: Let an assistant provider's address name this machine or a private network, which is where a local model lives. Off, saving one is refused with a 422 that names this switch in the `base_url` field error. It opens only the assistant's providers; `security.allow_private_egress` is not consulted for them and stays as it is. |
+| `assistant.allow_private_provider` | `ZOOMIES_ASSISTANT_ALLOW_PRIVATE_PROVIDER` | at once | Allow a private provider address: Let an assistant provider's address name this machine or a private network, which is where a local model lives. Off, saving one is refused with a 422 that names this switch in the `base_url` field error, and a name that resolves there is refused when the assistant connects, with an error that names it too. It opens only the assistant's providers; `security.allow_private_egress` is not consulted for them and stays as it is. |
 | `assistant.local_only` | `ZOOMIES_ASSISTANT_LOCAL_ONLY` | at once | Local models only: Refuse any assistant connection that resolves to a public address, after resolving it, so nothing the assistant is told can leave this machine or the LAN whatever a provider row says. A hosted provider cannot be reached while this is on. |
 
 ### `backup`
@@ -2871,8 +2871,9 @@ For the same reason a pool's own cache may not be kept there. A pool whose
 `cache.source` puts its cache in `cache/actions`, as written or through a
 link, has its runners refused with a message that names the folder: point the
 source somewhere else. The folder is outside every pool's `cache.size_limit`.
-What bounds it is the 256 actions and the 512 MiB one archive may reach; an
-archive is usually a few megabytes.
+What bounds it is 2 GiB for the whole folder and 128 MiB for one archive; an
+archive is usually a few megabytes. An archive that would take the folder past
+its limit is reported as failed, and its jobs download it as before.
 
 `GET /api/v1/toolchains` lists what the scan found under `actions`, and each
 host's latest fill under `action_fills`, with what became of every archive. The

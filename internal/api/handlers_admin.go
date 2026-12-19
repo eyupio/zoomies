@@ -432,7 +432,7 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		unprocessable(w, "this token has no owner, so it cannot mint tokens; sign in as a user, or use a token created by one", nil)
 		return
 	}
-	if err := auth.MintWithin(id, role, req.Scopes); err != nil {
+	if err := auth.MintWithin(id, role, req.Scopes, expiresAt); err != nil {
 		unprocessable(w, err.Error(), nil)
 		return
 	}

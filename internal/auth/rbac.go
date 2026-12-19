@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/eyupio/zoomies/internal/store"
 )
@@ -571,17 +572,22 @@ func ManageWithin(by *Identity, roles ...store.Role) error {
 // it. A token is a way to hand authority on, and handing on more than one
 // holds is how a narrowly scoped credential that leaked turns into an
 // unscoped one that never expires: the role may not exceed the caller's, and
-// a caller narrowed by scopes may only mint a token narrowed at least as far.
+// a caller narrowed by scopes may only mint a token narrowed at least as far,
+// and a caller that expires may only mint a token that expires no later.
 //
 // The check is made against the actions themselves rather than the scope
 // strings, so "pools:*" covers "pools:write", any scope on a resource covers
 // reading it, and a new action needs no change here.
-func MintWithin(by *Identity, role store.Role, scopes []string) error {
+func MintWithin(by *Identity, role store.Role, scopes []string, expiresAt *time.Time) error {
 	if by == nil {
 		return Invalid("a token can only be minted by an authenticated caller")
 	}
 	if !by.Role.AtLeast(role) {
 		return Invalid("a %s cannot mint a %s token; a token carries no more than the caller that made it", by.Role, role)
+	}
+	if by.ExpiresAt != nil && (expiresAt == nil || expiresAt.After(*by.ExpiresAt)) {
+		return Invalid("this token expires at %s, so a token it mints has to expire no later; set expires_in to end before then, or sign in to mint a longer-lived one",
+			by.ExpiresAt.UTC().Format(time.RFC3339))
 	}
 	if len(by.Scopes) == 0 {
 		return nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -66,6 +67,28 @@ func TestAnOpenedProviderFollowsNoRedirect(t *testing.T) {
 		}
 		if leaked != nil {
 			t.Errorf("%s: the redirect target received headers %v", k, leaked)
+		}
+	}
+}
+
+// The proxy's address is let through the provider check only when it is the
+// address the transport really dials, so the default ports have to be the ones
+// net/http fills in; a SOCKS proxy given without a port is dialled on 1080.
+func TestProxyAddressUsesTheTransportsDefaultPorts(t *testing.T) {
+	for raw, want := range map[string]string{
+		"http://proxy.lan":      "proxy.lan:80",
+		"https://proxy.lan":     "proxy.lan:443",
+		"socks5://127.0.0.1":    "127.0.0.1:1080",
+		"socks5h://127.0.0.1":   "127.0.0.1:1080",
+		"http://proxy.lan:3128": "proxy.lan:3128",
+		"socks5://[::1]:9050":   "[::1]:9050",
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := proxyAddress(u); got != want {
+			t.Errorf("proxyAddress(%s) = %s, want %s", raw, got, want)
 		}
 	}
 }

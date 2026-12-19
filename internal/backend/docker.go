@@ -365,6 +365,9 @@ type DockerBackend struct {
 	// actionArchiveBase is where action archives are downloaded from; empty is
 	// GitHub. Tests point it at a server of their own.
 	actionArchiveBase string
+	// actionArchiveBudget overrides maxActionFolderBytes when positive, so a
+	// test can fill the folder without gigabytes.
+	actionArchiveBudget int64
 	// cacheSvcs runs the pool cache services runners are pointed at.
 	cacheSvcs     *cacheServices
 	cacheGate     sync.Mutex

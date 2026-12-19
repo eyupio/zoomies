@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eyupio/zoomies/internal/auth"
 	"github.com/eyupio/zoomies/internal/cryptox"
@@ -94,4 +95,31 @@ func TestAnOwnerlessTokenCannotMintTokens(t *testing.T) {
 	}
 	// It still does its own job.
 	h.do(request{method: http.MethodGet, path: "/api/v1/pools", token: orphan}).mustStatus(t, http.StatusOK, "use the ownerless token")
+}
+
+// A leaked short-lived token, a CI job's say, was one request away from one
+// with the same authority that never expires: the cap covered role and scopes
+// and not time. A token it mints now ends no later than it does.
+func TestAnExpiringTokenCannotMintOneThatOutlivesIt(t *testing.T) {
+	h := newHarness(t)
+	admin, _ := h.user("admin", store.RoleAdmin)
+	end := h.ctrl.Auth().Now().Add(time.Hour)
+	_, short, err := h.ctrl.Auth().CreateAPIToken(h.ctx, auth.NewToken{
+		Name: "ci-hour", Role: store.RoleAdmin, UserID: admin.ID, ExpiresAt: &end,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, expiresIn := range []string{"", "2h"} {
+		resp := h.do(request{method: http.MethodPost, path: "/api/v1/tokens", token: short,
+			body: map[string]any{"name": "escaped", "role": "admin", "expires_in": expiresIn}})
+		resp.mustStatus(t, http.StatusUnprocessableEntity, "mint a token that outlives its maker, expires_in "+expiresIn)
+		if msg := resp.errorMessage(t); !strings.Contains(msg, "expires") {
+			t.Errorf("expires_in %q: the refusal does not say the caller expires: %q", expiresIn, msg)
+		}
+	}
+	resp := h.do(request{method: http.MethodPost, path: "/api/v1/tokens", token: short,
+		body: map[string]any{"name": "within", "role": "admin", "expires_in": "30m"}})
+	resp.mustStatus(t, http.StatusCreated, "mint a token that ends before its maker")
 }

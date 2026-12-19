@@ -265,3 +265,49 @@ func TestFillActionCacheTrustsTheHostsExtraAuthority(t *testing.T) {
 		t.Fatalf("with the bundle: fills = %+v, err = %v; want the archive fetched", fills, err)
 	}
 }
+
+// The folder shares a disk with every runner on the host, and anyone who can
+// merge a workflow chooses what is asked for, so the folder as a whole has a
+// limit: an archive that would take it past that is refused, without a
+// download when there is no room at all, and nothing half-written is left.
+func TestFillActionCacheKeepsTheFolderWithinItsLimit(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		_, _ = w.Write(gzipBytes)
+	}))
+	t.Cleanup(srv.Close)
+	shared := t.TempDir()
+	b := actionBackend(shared, srv.URL)
+	b.actionArchiveBudget = 2 * int64(len(gzipBytes))
+	ask := []ActionRequest{
+		{Repository: "big/one", SHA: checkoutSHA},
+		{Repository: "big/two", SHA: checkoutSHA},
+		{Repository: "big/three", SHA: checkoutSHA},
+	}
+
+	fills, err := b.FillActionCache(context.Background(), ask)
+	if err != nil {
+		t.Fatalf("FillActionCache: %v", err)
+	}
+	var got []string
+	for _, f := range fills {
+		got = append(got, f.Repository+" "+f.Outcome)
+	}
+	if want := []string{"big/one fetched", "big/two fetched", "big/three failed"}; !slices.Equal(got, want) {
+		t.Fatalf("outcomes = %v, want %v", got, want)
+	}
+	if !strings.Contains(fills[2].Reason, "limit") || requests != 2 {
+		t.Errorf("the third archive failed with %q after %d requests; want it refused for the limit, never downloaded", fills[2].Reason, requests)
+	}
+
+	// Room for part of an archive is not room for it.
+	b.actionArchiveBudget += int64(len(gzipBytes)) - 1
+	fills, err = b.FillActionCache(context.Background(), ask[2:])
+	if err != nil || len(fills) != 1 || fills[0].Outcome != ActionFailed || !strings.Contains(fills[0].Reason, "room") {
+		t.Fatalf("a fill with too little room = %+v, %v; want the archive refused for its size", fills, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(shared, "cache", "actions", "*", "*")); len(left) != 2 {
+		t.Errorf("the folder holds %v; want only the two archives that fit", left)
+	}
+}

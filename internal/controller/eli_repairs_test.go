@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/eyupio/zoomies/internal/assistant"
+	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/github"
 	"github.com/eyupio/zoomies/internal/prrepair"
 	"github.com/eyupio/zoomies/internal/store"
@@ -195,6 +196,8 @@ func TestRepairWorkerSelectsTheHybridProviderAndRecordsRealCheckOutcome(t *testi
 	for _, trigger := range []string{"mention", "automatic", "revoked", "expired-lease", "cancelled", "queued-old"} {
 		t.Run(trigger, func(t *testing.T) {
 			h := newHarness(t)
+			// The model is a test server on this machine.
+			h.c.UpdateConfig(func(cfg *config.Config) { cfg.Assistant.AllowPrivateProvider = true })
 			inst := h.installation()
 			fake := &repairFake{Client: h.gh.Client(inst.Target, inst.TargetType), check: "failed"}
 			h.c.clients.entries[inst.ID] = &clientEntry{client: fake, updatedAt: inst.UpdatedAt.Truncate(time.Millisecond)}
@@ -700,6 +703,8 @@ func TestARepairPublishesOnlyAfterTheModelCorrectsAMixedAction(t *testing.T) {
 // is about paying for the repair rather than about testing a provider.
 func TestARepairThatCannotPaySaysTheProviderIsOutOfCredit(t *testing.T) {
 	h := newHarness(t)
+	// The model is a test server on this machine.
+	h.c.UpdateConfig(func(cfg *config.Config) { cfg.Assistant.AllowPrivateProvider = true })
 	inst := h.installation()
 	fake := &repairFake{Client: h.gh.Client(inst.Target, inst.TargetType), check: "waiting"}
 	h.c.clients.entries[inst.ID] = &clientEntry{client: fake, updatedAt: inst.UpdatedAt.Truncate(time.Millisecond)}

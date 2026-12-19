@@ -292,8 +292,8 @@ says so when it does, and a daemon that already applies limits is left alone.
 * **API tokens**: `zoo_<prefix>_<secret>`, sent as `Authorization: Bearer`.
   Carry a role and optionally a narrower scope list. A token can mint tokens,
   but never one wider than itself: the role is capped at the caller's, a
-  scoped token can only mint within its scopes, and the result belongs to the
-  same account, so a leaked token narrowed to one resource cannot be turned
+  scoped token can only mint within its scopes, a token that expires can only
+  mint one that expires no later, and the result belongs to the same account, so a leaked token narrowed to one resource cannot be turned
   into an unscoped one that outlives its revocation. Anybody signed in may
   create, list and revoke their own tokens, never at a role above their own;
   an administrator sees and revokes everybody's, and every one of those acts
@@ -899,8 +899,10 @@ machine (Ollama at `http://localhost:11434`) is the ordinary case there and
 the blanket `security.allow_private_egress` would open every other URL with
 it. Off, saving a provider whose address names this machine or a private
 network is refused with a 422 that names this switch in the `base_url` field
-error; the same address in a provider row an upgrade brought along is left
-alone until it is re-saved. On, that address is accepted, and the switch is named at startup and
+error. The address is judged again where it resolves each time the assistant
+connects, so a name that resolves to this machine or a private network is
+refused too, and so is such an address in a provider row an upgrade brought
+along: the connection fails with an error that names this switch. On, that address is accepted, and the switch is named at startup and
 in the problems drawer as `egress.private_provider_allowed`, a warning, for
 the reason the blanket switch is: an administrator who can add a provider can
 aim the assistant's requests at the cloud metadata service or an admin port on

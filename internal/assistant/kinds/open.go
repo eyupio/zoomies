@@ -7,8 +7,12 @@ package kinds
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/eyupio/zoomies/internal/assistant"
@@ -21,6 +25,10 @@ type Config struct {
 	APIKey    string
 	Model     string
 	LocalOnly bool
+	// RefuseAddress, when set, names why the assistant may not connect to an
+	// address, or "" when it may. It is applied to what a provider's name
+	// resolves to, so a name cannot reach what its address could not.
+	RefuseAddress func(netip.Addr) string
 	// ReasoningEffort is passed to a kind that can send it; see
 	// assistant.SupportsReasoningEffort.
 	ReasoningEffort string
@@ -35,7 +43,7 @@ func Open(kind assistant.Kind, cfg Config) (assistant.Provider, error) {
 	// A model API never needs a redirect, and Go's client would carry a
 	// custom header such as x-api-key across hosts, so none is followed.
 	client := &http.Client{
-		Transport: newTransport(cfg.LocalOnly),
+		Transport: newTransport(cfg.LocalOnly, cfg.RefuseAddress),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return fmt.Errorf("the provider answered with a redirect to %s, which is not followed: give the address the API answers at", req.URL.Host)
 		},
@@ -81,9 +89,17 @@ func Open(kind assistant.Kind, cfg Config) (assistant.Provider, error) {
 // newTransport is an http.Transport with the assistant's dialer. In
 // local-only mode no proxy is consulted either: a proxy is the one way a
 // request to a local name could leave the machine, so the mode closes it.
-func newTransport(localOnly bool) *http.Transport {
+//
+// With refuse set, a request sent through a proxy has its provider's name
+// judged before it goes, since the dialer then only sees the proxy, and the
+// proxy's own address is the one the dialer lets through unjudged.
+func newTransport(localOnly bool, refuse func(netip.Addr) string) *http.Transport {
+	var proxies sync.Map
 	t := &http.Transport{
-		DialContext:           assistant.NewDialer(localOnly),
+		DialContext: assistant.NewDialer(localOnly, refuse, func(address string) bool {
+			_, ok := proxies.Load(address)
+			return ok
+		}),
 		Proxy:                 http.ProxyFromEnvironment,
 		ResponseHeaderTimeout: 60 * time.Second,
 		ForceAttemptHTTP2:     true,
@@ -91,5 +107,36 @@ func newTransport(localOnly bool) *http.Transport {
 	if localOnly {
 		t.Proxy = nil
 	}
+	if refuse != nil && t.Proxy != nil {
+		proxy := t.Proxy
+		t.Proxy = func(req *http.Request) (*url.URL, error) {
+			u, err := proxy(req)
+			if err != nil || u == nil {
+				return u, err
+			}
+			if err := assistant.CheckHost(req.Context(), req.URL.Hostname(), refuse); err != nil {
+				return nil, err
+			}
+			proxies.Store(proxyAddress(u), struct{}{})
+			return u, nil
+		}
+	}
 	return t
+}
+
+// proxyAddress is the host:port the transport dials for a proxy URL, with the
+// default ports net/http fills in when the URL gives none.
+func proxyAddress(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		switch u.Scheme {
+		case "https":
+			port = "443"
+		case "socks5", "socks5h":
+			port = "1080"
+		default:
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
 }
