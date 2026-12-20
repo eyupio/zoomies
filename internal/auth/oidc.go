@@ -124,8 +124,19 @@ func NewOIDC(ctx context.Context, cfg config.OIDC, externalURL string) (*OIDCPro
 		redirect = strings.TrimRight(externalURL, "/") + OIDCCallbackPath
 	}
 
-	provider, err := oidc.NewProvider(ctx, strings.TrimRight(cfg.Issuer, "/"))
+	// The issuer keeps its trailing slash, if it has one: discovery
+	// compares it verbatim with the one the document advertises, and
+	// go-oidc trims the suffix itself when it builds the discovery URL.
+	issuer := strings.TrimSpace(cfg.Issuer)
+	provider, err := oidc.NewProvider(ctx, issuer)
 	if err != nil {
+		var mismatch *oidc.IssuerMismatchError
+		if errors.As(err, &mismatch) {
+			return nil, &discoveryError{
+				msg:   fmt.Sprintf("the provider advertises its issuer as %s, but oidc.issuer is %s; set oidc.issuer to the provider's own spelling", mismatch.Discovered, mismatch.Provided),
+				cause: err,
+			}
+		}
 		return nil, &discoveryError{
 			msg:   fmt.Sprintf("could not read the OpenID configuration from %s: %v; check oidc.issuer and that this host can reach it", cfg.Issuer, err),
 			cause: err,
