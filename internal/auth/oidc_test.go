@@ -17,7 +17,7 @@ import (
 // discovery serves just enough of an OpenID provider for oidc.NewProvider to
 // finish its discovery request, so the constructor can be tested without a real
 // identity provider or any network access.
-func discovery(t *testing.T) *httptest.Server {
+func discovery(t *testing.T, issuerSuffix string) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
@@ -25,7 +25,7 @@ func discovery(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"issuer":                                srv.URL,
+			"issuer":                                srv.URL + issuerSuffix,
 			"authorization_endpoint":                srv.URL + "/authorize",
 			"token_endpoint":                        srv.URL + "/token",
 			"jwks_uri":                              srv.URL + "/jwks",
@@ -74,7 +74,7 @@ func TestNewOIDCRequiresItsSettings(t *testing.T) {
 }
 
 func TestNewOIDCDerivesTheRedirectURL(t *testing.T) {
-	srv := discovery(t)
+	srv := discovery(t, "")
 	cfg := config.Default().OIDC
 	cfg.Enabled, cfg.Issuer, cfg.ClientID, cfg.ClientSecret = true, srv.URL, "zoomies", "shh"
 
@@ -109,6 +109,37 @@ func TestNewOIDCDerivesTheRedirectURL(t *testing.T) {
 	}
 	if _, err := p.Complete(t.Context(), state, "code"); err == nil {
 		t.Error("a spent state was accepted a second time")
+	}
+}
+
+func TestNewOIDCRefusesAnIssuerTheProviderDoesNotAdvertise(t *testing.T) {
+	srv := discovery(t, "")
+	cfg := config.Default().OIDC
+	cfg.Enabled, cfg.ClientID, cfg.ClientSecret = true, "zoomies", "shh"
+	cfg.Issuer = srv.URL + "/"
+
+	_, err := NewOIDC(t.Context(), cfg, "https://zoomies.example.com")
+	if err == nil || !strings.Contains(err.Error(), "oidc.issuer") {
+		t.Fatalf("NewOIDC with an issuer spelling the provider does not advertise = %v; want a discovery error that names oidc.issuer", err)
+	}
+	var d *discoveryError
+	if !errors.As(err, &d) {
+		t.Errorf("a mismatching issuer should be a discovery error, got %T", err)
+	}
+}
+
+func TestNewOIDCAcceptsTheIssuerTheProviderAdvertises(t *testing.T) {
+	srv := discovery(t, "/")
+	cfg := config.Default().OIDC
+	cfg.Enabled, cfg.ClientID, cfg.ClientSecret = true, "zoomies", "shh"
+	cfg.Issuer = srv.URL + "/"
+
+	p, err := NewOIDC(t.Context(), cfg, "https://zoomies.example.com")
+	if err != nil {
+		t.Fatalf("NewOIDC with the issuer spelling the provider advertises = %v; want success", err)
+	}
+	if !p.Enabled() {
+		t.Error("a constructed provider should be enabled")
 	}
 }
 
