@@ -2675,15 +2675,46 @@ test.describe('with Kennel Club on', () => {
       expect(sent).toEqual([]);
     });
 
-    test('an operator is not offered the tick boxes: stopping is an administrator’s', async ({
+    test('an operator may tick and copy the prompts, and is not offered stopping, which is an administrator’s', async ({
       page,
     }) => {
       await actAs(page, 'operator');
-      await goto(page, '/kennel/repositories', 'Repositories');
-      await expect(listRows(page).first()).toBeVisible();
-      await expect(listRows(page).first().getByRole('checkbox')).toHaveCount(0);
-      await expect(page.getByRole('checkbox', { name: /^Select every/ })).toHaveCount(0);
-      await expect(bulkBar(page)).toHaveCount(0);
+      await goto(page, '/kennel/repositories?active=all', 'Repositories');
+      await tick(page, PUBLIC_REPO);
+      await expect(bulkBar(page).getByRole('button', { name: 'Copy fix prompts' })).toBeVisible();
+      await expect(bulkBar(page).getByRole('button', { name: 'Stop tracking' })).toHaveCount(0);
+    });
+
+    // Fixing happens in the repositories, so what the list hands over for several
+    // at once is what a coding agent is given: the API's own prompts, unchanged.
+    test('the ticked repositories’ prompts are copied whole, each under its repository’s name', async ({
+      page,
+    }) => {
+      // A headless browser will not let a test read the clipboard, so the page's
+      // one write to it is recorded instead.
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async (value: string) => sessionStorage.setItem('copied', value),
+          },
+        });
+      });
+      const row = await repository(page, PUBLIC_REPO);
+      const doc = (await page.request
+        .get(`/api/v1/kennel/repositories/${row.id}`)
+        .then((r) => r.json())) as { findings: { prompt: string }[] };
+      expect(doc.findings.length).toBeGreaterThan(0);
+      await goto(page, '/kennel/repositories?active=all', 'Repositories');
+      await tick(page, PUBLIC_REPO);
+      await bulkBar(page).getByRole('button', { name: 'Copy fix prompts' }).click();
+      await expect(page.getByText('Copied the fix prompts')).toBeVisible();
+      const copied = await page.evaluate(() => sessionStorage.getItem('copied'));
+      expect(copied).toBe(`# ${PUBLIC_REPO}\n\n${doc.findings.map((f) => f.prompt).join('\n')}`);
+      // Copying changes nothing, so what was ticked stays ticked.
+      await expect(
+        listRows(page).filter({ hasText: PUBLIC_REPO }).getByRole('checkbox'),
+      ).toBeChecked();
     });
   });
 });

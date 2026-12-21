@@ -22,9 +22,9 @@
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { capitalise, formatNumber, NO_VALUE } from '$lib/format';
+  import { capitalise, formatNumber, NO_VALUE, pluralise } from '$lib/format';
   import { SvelteMap } from 'svelte/reactivity';
-  import { EyeOff, Search, Trophy } from '@lucide/svelte';
+  import { Copy, EyeOff, Search, Trophy } from '@lucide/svelte';
   import {
     getKennelOverview,
     listInstallations,
@@ -57,7 +57,13 @@
   import type { BulkStopResult } from '$lib/kennel/BulkTrackingDialog.svelte';
   import KennelShell from '$lib/kennel/KennelShell.svelte';
   import KennelTurnOn from '$lib/kennel/KennelTurnOn.svelte';
-  import { openFindingsText, planStop, stopOutcome, worstSeverity } from '$lib/kennel/words';
+  import {
+    fixPrompts,
+    openFindingsText,
+    planStop,
+    stopOutcome,
+    worstSeverity,
+  } from '$lib/kennel/words';
   import { kennelClub } from '$lib/state/kennel.svelte';
   import { registerSearch } from '$lib/keys';
   import { router } from '$lib/router';
@@ -377,7 +383,7 @@
   const loaded = new SvelteMap<string, KennelRepository>();
 
   // Stopping silences a repository's errors, which is an administrator's decision,
-  // so nobody else is offered a column of tick boxes that could only be refused.
+  // so nobody else is offered it.
   const canAdmin = $derived(session.can('admin'));
 
   let bulk = $state<{
@@ -425,9 +431,38 @@
     settleBulk = undefined;
   }
 
-  const bulkActions = $derived<BulkAction[]>(
-    canAdmin ? [{ id: 'stop-tracking', label: 'Stop tracking', icon: EyeOff, run: askToStop }] : [],
-  );
+  // Fixing is done in the repositories, by whoever works in them, so what the list
+  // can hand over for several at once is the prompts. Reading them changes nothing,
+  // so anybody who can see the list may copy them.
+  async function copyFixPrompts(ids: string[]): Promise<boolean> {
+    const prompts = fixPrompts(ids, loaded);
+    if (prompts.findings === 0) {
+      toasts.info('Nothing to fix', 'Nothing is open on the repositories you ticked.');
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(prompts.text);
+    } catch {
+      toasts.error(
+        'Could not copy to the clipboard',
+        'Your browser did not allow clipboard access. Open a repository and copy its prompts there.',
+      );
+      return false;
+    }
+    toasts.success(
+      'Copied the fix prompts',
+      `${pluralise(prompts.findings, 'finding')} across ${pluralise(prompts.repositories, 'repository', 'repositories')}. Paste them into your coding agent, one repository at a time.`,
+    );
+    // Kept ticked: copying is not something that can be done twice by accident.
+    return false;
+  }
+
+  const bulkActions = $derived<BulkAction[]>([
+    { id: 'copy-fix-prompts', label: 'Copy fix prompts', icon: Copy, run: copyFixPrompts },
+    ...(canAdmin
+      ? [{ id: 'stop-tracking', label: 'Stop tracking', icon: EyeOff, run: askToStop }]
+      : []),
+  ]);
 
   // How many more would be listed without the scope, with the same filters, so the
   // page can say what it is leaving out instead of quietly leaving it out.
@@ -699,7 +734,7 @@
           {columns}
           fetcher={fetchRepositories}
           rowId={(row) => row.id}
-          selectable={canAdmin}
+          selectable
           {bulkActions}
           {filters}
           defaultSort="severity"

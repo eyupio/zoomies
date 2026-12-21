@@ -295,6 +295,29 @@ export function planStop<T extends { tracking: { tracked: boolean } }>(
   return plan;
 }
 
+/**
+ * The prompts for everything open on the ticked repositories, as one text to hand
+ * a coding agent: each repository's name as a heading, then its findings' prompts
+ * whole, as the controller wrote them. Nothing here is composed by the page, so
+ * what an agent reads for several repositories is what it would read for one. A
+ * repository with nothing to fix, or that the page no longer holds, is left out.
+ */
+export function fixPrompts(
+  ids: readonly string[],
+  known: ReadonlyMap<string, { name: string; findings: readonly { prompt?: string }[] }>,
+): { text: string; repositories: number; findings: number } {
+  const sections: string[] = [];
+  let findings = 0;
+  for (const id of new Set(ids)) {
+    const row = known.get(id);
+    const prompts = (row?.findings ?? []).flatMap((finding) => finding.prompt ?? []);
+    if (!row || prompts.length === 0) continue;
+    findings += prompts.length;
+    sections.push(`# ${row.name}\n\n${prompts.join('\n')}`);
+  }
+  return { text: sections.join('\n'), repositories: sections.length, findings };
+}
+
 const repositoriesCount = (count: number): string =>
   count === 1 ? '1 repository' : `${count} repositories`;
 
