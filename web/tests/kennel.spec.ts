@@ -420,6 +420,26 @@ test.describe('with Kennel Club on', () => {
     await auditThePage(page, 'a repository');
   });
 
+  // The list said "2 warnings" and nothing else, so somebody looking at twenty
+  // rows that need attention could not tell what was wrong with any of them.
+  test('a row in the list opens in place on what is wrong and what to change', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'the phone draws rows as cards; the desktop grid is what is tested');
+    await goto(
+      page,
+      `/kennel/repositories?active=all&q=${encodeURIComponent(PUBLIC_REPO)}`,
+      'Repositories',
+    );
+    const row = page.getByRole('row').filter({ hasText: PUBLIC_REPO });
+    await row.getByRole('button', { name: 'Show findings' }).click();
+    const weak = page.getByRole('article', { name: /weak isolation/ });
+    await expect(weak).toContainText('What to change');
+    await page.getByRole('link', { name: 'Open the repository' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: PUBLIC_REPO })).toBeVisible();
+  });
+
   test('the list narrows by the API’s own filters, and says so when nothing matches', async ({
     page,
   }) => {

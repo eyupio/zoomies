@@ -52,6 +52,7 @@
   import Select from '$lib/components/Select.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Switch from '$lib/components/Switch.svelte';
+  import Finding from '$lib/kennel/Finding.svelte';
   import BulkTrackingDialog from '$lib/kennel/BulkTrackingDialog.svelte';
   import type { BulkStopResult } from '$lib/kennel/BulkTrackingDialog.svelte';
   import KennelShell from '$lib/kennel/KennelShell.svelte';
@@ -498,6 +499,11 @@
     },
   ]);
 
+  // A row opened in place shows the worst few: enough to say what is wrong and
+  // what to change without leaving the list, and short enough to scroll past.
+  // The repository's own page has the rest, with waiving and the fixes.
+  const PREVIEW = 3;
+
   function open(row: KennelRepository): void {
     router.navigate(`/kennel/repositories/${encodeURIComponent(row.id)}`);
   }
@@ -518,7 +524,11 @@
 
 {#snippet findingsCell(row: KennelRepository)}
   {#if row.tracking.tracked}
-    <span>{openFindingsText(row.counts)}</span>
+    {#if row.findings.length > 0}
+      <a href="/kennel/repositories/{encodeURIComponent(row.id)}">{openFindingsText(row.counts)}</a>
+    {:else}
+      <span>{openFindingsText(row.counts)}</span>
+    {/if}
     {#if row.counts.waived > 0}
       <span class="waived">, {row.counts.waived} waived</span>
     {/if}
@@ -535,6 +545,26 @@
   {:else}
     <span class="waived">Not yet</span>
   {/if}
+{/snippet}
+
+{#snippet findingsPreview(row: KennelRepository)}
+  {@const href = `/kennel/repositories/${encodeURIComponent(row.id)}`}
+  <div class="preview">
+    {#if !row.tracking.tracked}
+      <p class="waived">Kennel Club is not looking at this repository.</p>
+    {:else if row.findings.length === 0}
+      <p class="waived">Nothing is open on this repository.</p>
+    {:else}
+      {#each row.findings.slice(0, PREVIEW) as finding (`${finding.code}:${finding.subject}`)}
+        <Finding {finding} files={row.files} repository={row.name} />
+      {/each}
+    {/if}
+    <a {href}>
+      {row.findings.length > PREVIEW
+        ? `See all ${row.findings.length} findings and what to change`
+        : 'Open the repository'}
+    </a>
+  </div>
 {/snippet}
 
 <KennelShell current="repositories">
@@ -677,6 +707,8 @@
           noun="repositories"
           {liveKey}
           onopen={open}
+          expanded={findingsPreview}
+          expandHeader="Findings"
           emptyTitle={anyFilter
             ? activeOnly
               ? 'No active repositories match those filters'
@@ -791,6 +823,12 @@
     .view {
       flex: none;
     }
+  }
+  .preview {
+    display: flex;
+    flex-direction: column;
+    gap: var(--z-space-3);
+    font-size: var(--z-text-sm);
   }
   .name {
     font-family: var(--z-font-mono);
