@@ -16,6 +16,7 @@ import {
   scoreText,
   openFindingsText,
   planStop,
+  fixPrompts,
   reasonHint,
   reasonLength,
   stopOutcome,
@@ -437,4 +438,18 @@ test('only a ci.no_timeout finding names jobs a fix can be previewed for, once e
     timeoutFixTargets(finding, [])[0]?.label,
     'a workflow with an unusual name, line 3 (job 1)',
   );
+});
+
+// The prompt is the controller's text; a page that reworded it for several
+// repositories would hand an agent something the API never carried.
+test('the prompts for several repositories are each repository’s own, whole, under its name', () => {
+  const known = new Map([
+    ['kcr_a', { name: 'acme/a', findings: [{ prompt: 'Fix one.\n' }, { prompt: 'Fix two.\n' }] }],
+    ['kcr_b', { name: 'acme/b', findings: [] }],
+    ['kcr_c', { name: 'acme/c', findings: [{}, { prompt: 'Fix three.\n' }] }],
+  ]);
+  const out = fixPrompts(['kcr_c', 'kcr_b', 'kcr_a', 'kcr_a', 'kcr_zzz'], known);
+  assert.equal(out.text, '# acme/c\n\nFix three.\n\n# acme/a\n\nFix one.\n\nFix two.\n');
+  assert.equal(out.repositories, 2);
+  assert.equal(out.findings, 3);
 });

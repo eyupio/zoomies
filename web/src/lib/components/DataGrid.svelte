@@ -1577,6 +1577,9 @@
   .bulk {
     display: flex;
     align-items: center;
+    /* Two actions and "Clear selection" are wider than a phone, and a bar that
+       does not wrap makes the whole page scroll sideways. */
+    flex-wrap: wrap;
     gap: var(--z-space-2);
   }
 

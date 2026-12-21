@@ -22,9 +22,9 @@
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { capitalise, formatNumber, NO_VALUE } from '$lib/format';
+  import { capitalise, formatNumber, NO_VALUE, pluralise } from '$lib/format';
   import { SvelteMap } from 'svelte/reactivity';
-  import { EyeOff, Search, Trophy } from '@lucide/svelte';
+  import { Copy, EyeOff, Search, Trophy } from '@lucide/svelte';
   import {
     getKennelOverview,
     listInstallations,
@@ -52,11 +52,18 @@
   import Select from '$lib/components/Select.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Switch from '$lib/components/Switch.svelte';
+  import Finding from '$lib/kennel/Finding.svelte';
   import BulkTrackingDialog from '$lib/kennel/BulkTrackingDialog.svelte';
   import type { BulkStopResult } from '$lib/kennel/BulkTrackingDialog.svelte';
   import KennelShell from '$lib/kennel/KennelShell.svelte';
   import KennelTurnOn from '$lib/kennel/KennelTurnOn.svelte';
-  import { openFindingsText, planStop, stopOutcome, worstSeverity } from '$lib/kennel/words';
+  import {
+    fixPrompts,
+    openFindingsText,
+    planStop,
+    stopOutcome,
+    worstSeverity,
+  } from '$lib/kennel/words';
   import { kennelClub } from '$lib/state/kennel.svelte';
   import { registerSearch } from '$lib/keys';
   import { router } from '$lib/router';
@@ -376,7 +383,7 @@
   const loaded = new SvelteMap<string, KennelRepository>();
 
   // Stopping silences a repository's errors, which is an administrator's decision,
-  // so nobody else is offered a column of tick boxes that could only be refused.
+  // so nobody else is offered it.
   const canAdmin = $derived(session.can('admin'));
 
   let bulk = $state<{
@@ -424,9 +431,38 @@
     settleBulk = undefined;
   }
 
-  const bulkActions = $derived<BulkAction[]>(
-    canAdmin ? [{ id: 'stop-tracking', label: 'Stop tracking', icon: EyeOff, run: askToStop }] : [],
-  );
+  // Fixing is done in the repositories, by whoever works in them, so what the list
+  // can hand over for several at once is the prompts. Reading them changes nothing,
+  // so anybody who can see the list may copy them.
+  async function copyFixPrompts(ids: string[]): Promise<boolean> {
+    const prompts = fixPrompts(ids, loaded);
+    if (prompts.findings === 0) {
+      toasts.info('Nothing to fix', 'Nothing is open on the repositories you ticked.');
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(prompts.text);
+    } catch {
+      toasts.error(
+        'Could not copy to the clipboard',
+        'Your browser did not allow clipboard access. Open a repository and copy its prompts there.',
+      );
+      return false;
+    }
+    toasts.success(
+      'Copied the fix prompts',
+      `${pluralise(prompts.findings, 'finding')} across ${pluralise(prompts.repositories, 'repository', 'repositories')}. Paste them into your coding agent, one repository at a time.`,
+    );
+    // Kept ticked: copying is not something that can be done twice by accident.
+    return false;
+  }
+
+  const bulkActions = $derived<BulkAction[]>([
+    { id: 'copy-fix-prompts', label: 'Copy fix prompts', icon: Copy, run: copyFixPrompts },
+    ...(canAdmin
+      ? [{ id: 'stop-tracking', label: 'Stop tracking', icon: EyeOff, run: askToStop }]
+      : []),
+  ]);
 
   // How many more would be listed without the scope, with the same filters, so the
   // page can say what it is leaving out instead of quietly leaving it out.
@@ -498,6 +534,11 @@
     },
   ]);
 
+  // A row opened in place shows the worst few: enough to say what is wrong and
+  // what to change without leaving the list, and short enough to scroll past.
+  // The repository's own page has the rest, with waiving and the fixes.
+  const PREVIEW = 3;
+
   function open(row: KennelRepository): void {
     router.navigate(`/kennel/repositories/${encodeURIComponent(row.id)}`);
   }
@@ -518,7 +559,11 @@
 
 {#snippet findingsCell(row: KennelRepository)}
   {#if row.tracking.tracked}
-    <span>{openFindingsText(row.counts)}</span>
+    {#if row.findings.length > 0}
+      <a href="/kennel/repositories/{encodeURIComponent(row.id)}">{openFindingsText(row.counts)}</a>
+    {:else}
+      <span>{openFindingsText(row.counts)}</span>
+    {/if}
     {#if row.counts.waived > 0}
       <span class="waived">, {row.counts.waived} waived</span>
     {/if}
@@ -535,6 +580,26 @@
   {:else}
     <span class="waived">Not yet</span>
   {/if}
+{/snippet}
+
+{#snippet findingsPreview(row: KennelRepository)}
+  {@const href = `/kennel/repositories/${encodeURIComponent(row.id)}`}
+  <div class="preview">
+    {#if !row.tracking.tracked}
+      <p class="waived">Kennel Club is not looking at this repository.</p>
+    {:else if row.findings.length === 0}
+      <p class="waived">Nothing is open on this repository.</p>
+    {:else}
+      {#each row.findings.slice(0, PREVIEW) as finding (`${finding.code}:${finding.subject}`)}
+        <Finding {finding} files={row.files} repository={row.name} />
+      {/each}
+    {/if}
+    <a {href}>
+      {row.findings.length > PREVIEW
+        ? `See all ${row.findings.length} findings and what to change`
+        : 'Open the repository'}
+    </a>
+  </div>
 {/snippet}
 
 <KennelShell current="repositories">
@@ -669,7 +734,7 @@
           {columns}
           fetcher={fetchRepositories}
           rowId={(row) => row.id}
-          selectable={canAdmin}
+          selectable
           {bulkActions}
           {filters}
           defaultSort="severity"
@@ -677,6 +742,8 @@
           noun="repositories"
           {liveKey}
           onopen={open}
+          expanded={findingsPreview}
+          expandHeader="Findings"
           emptyTitle={anyFilter
             ? activeOnly
               ? 'No active repositories match those filters'
@@ -791,6 +858,12 @@
     .view {
       flex: none;
     }
+  }
+  .preview {
+    display: flex;
+    flex-direction: column;
+    gap: var(--z-space-3);
+    font-size: var(--z-text-sm);
   }
   .name {
     font-family: var(--z-font-mono);
