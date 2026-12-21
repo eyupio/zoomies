@@ -12,7 +12,7 @@
 # base-image bump that nothing else moved with it, so the image shipped a build
 # on a Node that no check ran. Changing the major is a deliberate change of all
 # of them together, which is why dependabot.yml leaves node's majors alone.
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS ui
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS ui
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json* ./
 # No `|| npm install` fallback: that turns a lockfile CI would reject into an
@@ -28,7 +28,7 @@ RUN npm run build
 # it should be the one CI and the release binaries are built with (the version in
 # .github/actions/setup-go): it was left on 1.27.1 while they moved to 1.27.2, so
 # the images were built with a different compiler from the binaries.
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 RUN apk add --no-cache git ca-certificates
 COPY go.mod go.sum ./
@@ -168,7 +168,7 @@ CMD ["agent"]
 # CI and releases publish ghcr.io/eyupio/zoomies-git so a moved base image is
 # checked before conflict repair needs it. `make image-gitworker` builds it
 # locally; the controller does not start the worker yet.
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS gitworker
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS gitworker
 # No package index is kept: after this line the image installs nothing, ever.
 RUN apk add --no-cache git
 # Re-declared after FROM for the same reason the other targets' are.
