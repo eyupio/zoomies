@@ -296,10 +296,22 @@ func TestRateLimit(t *testing.T) {
 	}
 }
 
-func TestPendingRunSurfacesOnlyRunnableJobs(t *testing.T) {
+func TestPendingRunInTheMostRecentlyPushedRepositorySurfacesOnlyRunnableJobs(t *testing.T) {
+	// Listing two statuses across forty repositories exhausts the request
+	// budget even when all but one are quiet. Put the busy repository last
+	// in the response so only the ordering by push time brings it forward.
+	var repos []string
+	for i := range 39 {
+		repos = append(repos, fmt.Sprintf(`{"full_name":"acme/quiet-%d"}`, i))
+	}
+	repos = append(repos, `{"full_name":"acme/widgets","pushed_at":"2024-05-01T10:00:00Z"}`)
+	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
+		case "/installation/repositories":
+			_, _ = fmt.Fprintf(w, `{"total_count":40,"repositories":[%s]}`, strings.Join(repos, ","))
 		case "/repos/acme/widgets/actions/runs":
 			if r.URL.Query().Get("status") == "pending" {
 				_, _ = w.Write([]byte(`{"workflow_runs":[{"id":1,"status":"pending"}]}`))
@@ -313,6 +325,10 @@ func TestPendingRunSurfacesOnlyRunnableJobs(t *testing.T) {
 				{"id":13,"status":"completed","name":"done"}
 			]}`))
 		default:
+			if strings.HasPrefix(r.URL.Path, "/repos/acme/quiet-") && strings.HasSuffix(r.URL.Path, "/actions/runs") {
+				_, _ = w.Write([]byte(`{"workflow_runs":[]}`))
+				return
+			}
 			http.NotFound(w, r)
 		}
 	}))
@@ -321,9 +337,12 @@ func TestPendingRunSurfacesOnlyRunnableJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs, err := newAppClient(c, c, "acme/widgets", store.TargetRepo, 1, "https://github.com").ListQueuedJobs(context.Background())
+	jobs, err := newAppClient(c, c, "acme", store.TargetOrg, 1, "https://github.com").ListQueuedJobs(context.Background())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if n := requests.Load(); n > maxPollRequests {
+		t.Fatalf("the sweep made %d requests, over its budget of %d", n, maxPollRequests)
 	}
 	if len(jobs) != 1 || jobs[0].ID != 12 || jobs[0].RunID != 1 {
 		t.Fatalf("expected just the queued job from the pending run, got %+v", jobs)

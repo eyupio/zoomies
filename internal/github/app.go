@@ -37,7 +37,7 @@ const (
 	// repository listing, the run listings per repository and the job
 	// listing per run (a page each, for a run with more than a hundred jobs).
 	// maxPollRuns bounds only the last of those, and a
-	// hundred-repository organisation costs two hundred run listings before
+	// hundred-repository organisation can cost hundreds of run listings before
 	// a single job is looked at -- every thirty seconds, in exactly the
 	// failure the poller exists for, which spent the installation's hourly
 	// quota in about ten minutes and then starved JIT minting. Sixty a sweep
@@ -782,57 +782,55 @@ func (c *appClient) ListQueuedJobs(ctx context.Context) ([]QueuedJob, error) {
 	seen := make(map[int64]bool)
 	var out []QueuedJob
 
-	// A run can still be pending after a concurrency slot opens and a job
-	// becomes queued. Check these runs last so the extra reads never displace
-	// queued or in-progress runs from the sweep's request budget.
-	for _, statuses := range [][]string{{"queued", "in_progress"}, {"pending"}} {
-		for _, full := range repos {
+	for _, full := range repos {
+		if budget <= 0 || requests <= 0 {
+			break
+		}
+		owner, name, _ := SplitTarget(full)
+		if name == "" {
+			continue
+		}
+		// GitHub can queue a job while the run is still pending. Check all
+		// three statuses before moving to a less recently pushed repository,
+		// since even empty listings count against the sweep's request budget.
+		for _, status := range []string{"queued", "in_progress", "pending"} {
 			if budget <= 0 || requests <= 0 {
 				break
 			}
-			owner, name, _ := SplitTarget(full)
-			if name == "" {
-				continue
+			if err := ctx.Err(); err != nil {
+				return nil, err
 			}
-			for _, status := range statuses {
+			requests--
+			runs, resp, err := c.readClient().Actions.ListRepositoryWorkflowRuns(ctx, owner, name,
+				&gh.ListWorkflowRunsOptions{
+					Status:      status,
+					ListOptions: gh.ListOptions{PerPage: min(budget, pollPerPage)},
+				})
+			if err != nil {
+				e := classify(resp, err)
+				// A repository with Actions disabled 404s. That is normal in a
+				// large org and must not abort the whole sweep.
+				if errors.Is(e, ErrNotFound) {
+					break
+				}
+				return out, c.decorate("list workflow runs for "+full, e)
+			}
+			for _, run := range runs.WorkflowRuns {
 				if budget <= 0 || requests <= 0 {
 					break
 				}
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
+				budget--
 				requests--
-				runs, resp, err := c.readClient().Actions.ListRepositoryWorkflowRuns(ctx, owner, name,
-					&gh.ListWorkflowRunsOptions{
-						Status:      status,
-						ListOptions: gh.ListOptions{PerPage: min(budget, pollPerPage)},
-					})
+				jobs, err := c.queuedJobsForRun(ctx, owner, name, run, &requests)
 				if err != nil {
-					e := classify(resp, err)
-					// A repository with Actions disabled 404s. That is normal in a
-					// large org and must not abort the whole sweep.
-					if errors.Is(e, ErrNotFound) {
-						break
-					}
-					return out, c.decorate("list workflow runs for "+full, e)
+					return out, err
 				}
-				for _, run := range runs.WorkflowRuns {
-					if budget <= 0 || requests <= 0 {
-						break
+				for _, j := range jobs {
+					if seen[j.ID] {
+						continue
 					}
-					budget--
-					requests--
-					jobs, err := c.queuedJobsForRun(ctx, owner, name, run, &requests)
-					if err != nil {
-						return out, err
-					}
-					for _, j := range jobs {
-						if seen[j.ID] {
-							continue
-						}
-						seen[j.ID] = true
-						out = append(out, j)
-					}
+					seen[j.ID] = true
+					out = append(out, j)
 				}
 			}
 		}
