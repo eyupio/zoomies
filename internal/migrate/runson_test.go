@@ -653,3 +653,22 @@ func TestAnOverrideWithNoJobIsIgnored(t *testing.T) {
 		t.Fatalf("jobs = %v, want an override with no job to be dropped", got.jobs)
 	}
 }
+
+func TestAJobMarkedToKeepItsRunnerIsLeftAlone(t *testing.T) {
+	m := Mapping{Labels: map[string]string{"ubuntu-latest": "zoomies-linux-x64"}}
+	in := `jobs:
+  above:
+    # zoomies:keep this service only accepts GitHub's runners
+    # (and says so here)
+    runs-on: ubuntu-latest
+  beside:
+    runs-on: ubuntu-latest # zoomies:keep
+  moved:
+    # an ordinary comment
+    runs-on: ubuntu-latest
+`
+	got := File(in, m)
+	if len(got.Rewrites) != 1 || got.Rewrites[0].Job != "moved" || len(got.Skips) != 2 {
+		t.Fatalf("rewrites = %+v, skips = %+v; want only moved rewritten", got.Rewrites, got.Skips)
+	}
+}
