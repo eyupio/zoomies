@@ -116,10 +116,11 @@ that is one inserted line on the same terms.
        - uses: actions/checkout@v4
 ```
 
-Five things it leaves alone, and says so:
+Six things it leaves alone, and says so:
 
 | It sees | It does | Because |
 | --- | --- | --- |
+| `# zoomies:keep` on the `runs-on` line, or in the comments directly above it | Skips it | You marked the job as one that has to stay where it is: a publishing service that accepts only GitHub's runners, or a watchdog for this fleet. |
 | `runs-on: ${{ matrix.os }}` | Skips it | What it resolves to is decided elsewhere in the file, or in a reusable workflow, or by a repository variable. |
 | `runs-on: [self-hosted, linux]` | Skips it | Somebody already pointed this job somewhere deliberate. |
 | `runs-on: acme-bigbox` | Skips it | Not a label any hosted-runner vendor publishes, so it is a runner group or a fleet of your own. |

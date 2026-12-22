@@ -652,6 +652,7 @@ jobs:
     # The drill uses two local processes and no Docker daemon. Keep it off the
     # project runner pool so a lost runner cannot discard its evidence or block
     # this independent integration check.
+    # zoomies:keep the upgrade drill stays on GitHub's runners; a test holds it there.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -326,6 +326,12 @@ func File(content string, m Mapping) Result {
 		lineNo := i + 1
 		job := tracker.job
 
+		if markedKeep(lines, i, comment) {
+			res.Skips = append(res.Skips, Skip{Line: lineNo, Job: job, Value: strings.TrimSpace(value),
+				Reason: "the workflow marks this job `" + keepMarker + "`, so it stays where it is"})
+			continue
+		}
+
 		// A matrix axis, or an include entry, that is called runs-on is data for
 		// an expression, not this job's own label: collapsing it turned a list
 		// into a scalar and the workflow stopped being valid. It is left as it
@@ -375,6 +381,28 @@ func File(content string, m Mapping) Result {
 
 	res.Content = joinLines(lines)
 	return res
+}
+
+// keepMarker on a `runs-on` line, or in the comment lines directly above it,
+// pins that job: some have to stay on GitHub's runners (a service that accepts
+// results from nowhere else, a watchdog for this fleet) and only the
+// repository knows which.
+const keepMarker = "zoomies:keep"
+
+func markedKeep(lines []line, at int, trailing string) bool {
+	if strings.Contains(trailing, keepMarker) {
+		return true
+	}
+	for j := at - 1; j >= 0; j-- {
+		above := strings.TrimSpace(lines[j].text)
+		if !strings.HasPrefix(above, "#") {
+			return false
+		}
+		if strings.Contains(above, keepMarker) {
+			return true
+		}
+	}
+	return false
 }
 
 // outcome is what deciding one `runs-on` produced: where it goes, what hosted
