@@ -62,6 +62,6 @@ dotnet 10.0.405 - amd64 sha512:04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c
 dotnet 10.0.405 - arm64 sha512:edd11c67120c01ca567547f5eaf018fbff6dad7f3bf09b2528b81f4e52c99aec931be3a486552578b988937ef3fabf7a097e9d9fdc91473c79503ae3cee8d7bb https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-arm64.tar.gz
 maven 3.10.3 - - sha512:7d3df2acfb4fd2a6e0e2bd19509e336484cc7c205e6c26bdba4cf5656a6513ee64d97e8de0350eb484b8e905c9b4b0058b9a14086293fed788599b593a3c16ff https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.3/apache-maven-3.10.3-bin.tar.gz
 gradle 9.9.4 - - sha256:b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b https://services.gradle.org/distributions/gradle-9.9.4-bin.zip
-rustup 1.29.3 - amd64 sha256:b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
-rustup 1.29.3 - arm64 sha256:9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-unknown-linux-gnu/rustup-init
+rustup 1.29.4 - amd64 sha256:dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13 https://static.rust-lang.org/rustup/archive/1.29.4/x86_64-unknown-linux-gnu/rustup-init
+rustup 1.29.4 - arm64 sha256:62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125 https://static.rust-lang.org/rustup/archive/1.29.4/aarch64-unknown-linux-gnu/rustup-init
 rust 1.100.1 - - - -
