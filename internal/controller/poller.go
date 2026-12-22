@@ -188,14 +188,13 @@ func (c *Controller) discoverJobs(ctx context.Context) {
 				// Hold this installation only. Its quota is its own, and the
 				// sweep abandoning the rest would let one organisation out of
 				// quota stop every other one from scaling.
-				until := rateLimitHold(err, now)
-				c.holdGitHub(inst.ID, until)
-				c.log.Warn("GitHub rate-limited the fallback poller for an installation; standing down for it",
-					"installation", inst.ID, "until", until.UTC().Format(time.RFC3339), "error", err)
+				c.holdRateLimited(inst.ID, err, c.Now(), "polling for queued jobs")
+			} else {
+				c.log.Warn("could not poll for queued jobs", "installation", inst.ID, "error", err)
+			}
+			if len(jobs) == 0 {
 				continue
 			}
-			c.log.Warn("could not poll for queued jobs", "installation", inst.ID, "error", err)
-			continue
 		}
 		// Waiting and running both: "found" is what the listing held, and
 		// "changed" the part of it still waiting for a runner.

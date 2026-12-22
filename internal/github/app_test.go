@@ -296,6 +296,65 @@ func TestRateLimit(t *testing.T) {
 	}
 }
 
+func TestPendingRunSurfacesOnlyRunnableJobs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/repos/acme/widgets/actions/runs":
+			if r.URL.Query().Get("status") == "pending" {
+				_, _ = w.Write([]byte(`{"workflow_runs":[{"id":1,"status":"pending"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"workflow_runs":[]}`))
+		case "/repos/acme/widgets/actions/runs/1/jobs":
+			_, _ = w.Write([]byte(`{"jobs":[
+				{"id":11,"status":"pending","name":"waiting"},
+				{"id":12,"status":"queued","name":"build","labels":["self-hosted"]},
+				{"id":13,"status":"completed","name":"done"}
+			]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, err := newGitHubClient(srv.Client(), srv.URL+"/", srv.URL+"/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := newAppClient(c, c, "acme/widgets", store.TargetRepo, 1, "https://github.com").ListQueuedJobs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 || jobs[0].ID != 12 || jobs[0].RunID != 1 {
+		t.Fatalf("expected just the queued job from the pending run, got %+v", jobs)
+	}
+}
+
+func TestPendingReadFailureKeepsPreviouslyDiscoveredJobs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Query().Get("status") == "queued":
+			_, _ = w.Write([]byte(`{"workflow_runs":[{"id":1}]}`))
+		case r.URL.Query().Get("status") == "pending":
+			http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
+		case r.URL.Path == "/repos/acme/widgets/actions/runs/1/jobs":
+			_, _ = w.Write([]byte(`{"jobs":[{"id":11,"status":"queued","name":"check","labels":["self-hosted"]}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"workflow_runs":[]}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, err := newGitHubClient(srv.Client(), srv.URL+"/", srv.URL+"/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := newAppClient(c, c, "acme/widgets", store.TargetRepo, 1, "https://github.com").ListQueuedJobs(context.Background())
+	if err == nil || len(jobs) != 1 || jobs[0].ID != 11 {
+		t.Fatalf("expected the queued job and the error, got jobs=%+v err=%v", jobs, err)
+	}
+}
+
 func TestListQueuedJobs(t *testing.T) {
 	eachTarget(t, func(t *testing.T, f *FakeGitHub, c Client, _ string, kind store.TargetType) {
 		ctx := context.Background()
@@ -859,9 +918,9 @@ func TestThePollerReadsEveryPageOfALargeRunsJobs(t *testing.T) {
 	if want := 3 * pollPerPage; len(jobs) != want {
 		t.Fatalf("found %d jobs, want all %d across three pages", len(jobs), want)
 	}
-	// Two run listings (queued, in progress) and one request per job page.
-	if n := requests.Load(); n != 5 {
-		t.Fatalf("the sweep made %d requests, want 5", n)
+	// Three run listings (queued, in progress, pending) and one request per job page.
+	if n := requests.Load(); n != 6 {
+		t.Fatalf("the sweep made %d requests, want 6", n)
 	}
 }
 
@@ -882,10 +941,10 @@ func TestAnUnchangedFallbackPollRevalidatesEveryRead(t *testing.T) {
 			t.Fatalf("found %d jobs, want the same %d on every sweep", len(jobs), pollPerPage)
 		}
 	}
-	if got, want := requests.Load(), int32(6); got != want {
+	if got, want := requests.Load(), int32(8); got != want {
 		t.Fatalf("two sweeps made %d requests, want %d", got, want)
 	}
-	if got, want := conditional.Load(), int32(3); got != want {
+	if got, want := conditional.Load(), int32(4); got != want {
 		t.Fatalf("second sweep made %d conditional requests, want all %d", got, want)
 	}
 }
