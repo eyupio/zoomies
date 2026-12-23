@@ -351,7 +351,8 @@ type Client interface {
 	CreateRunnerGroup(ctx context.Context, req RunnerGroupCreate) (*RunnerGroup, error)
 	// ListQueuedJobs is the webhook fallback: it walks recent workflow runs and
 	// returns the jobs still waiting for a runner and the ones running on one.
-	// Status tells the two apart.
+	// Status tells the two apart. A failed later read can return jobs
+	// already discovered alongside the error.
 	ListQueuedJobs(ctx context.Context) ([]QueuedJob, error)
 	// GetWorkflowJob reconciles a known job even after its run has completed.
 	GetWorkflowJob(ctx context.Context, repo string, id int64) (*WorkflowJobEvent, error)
