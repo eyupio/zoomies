@@ -296,24 +296,27 @@ func TestRateLimit(t *testing.T) {
 	}
 }
 
-func TestPendingRunInTheMostRecentlyPushedRepositorySurfacesOnlyRunnableJobs(t *testing.T) {
-	// Listing two statuses across forty repositories exhausts the request
-	// budget even when all but one are quiet. Put the busy repository last
-	// in the response so only the ordering by push time brings it forward.
+func TestPollingPendingRunsLeavesRoomForOlderQueuedRuns(t *testing.T) {
+	// Return the newest repository last. A separate pending pass never
+	// reaches it, while checking pending everywhere misses repository 25.
 	var repos []string
-	for i := range 39 {
-		repos = append(repos, fmt.Sprintf(`{"full_name":"acme/quiet-%d"}`, i))
+	for rank := 40; rank >= 2; rank-- {
+		repos = append(repos, fmt.Sprintf(`{"full_name":"acme/repo-%d","pushed_at":"2024-05-01T09:%02d:00Z"}`, rank, 60-rank))
 	}
 	repos = append(repos, `{"full_name":"acme/widgets","pushed_at":"2024-05-01T10:00:00Z"}`)
-	var requests atomic.Int32
+	var requests, pending atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
+		status := r.URL.Query().Get("status")
+		if status == "pending" {
+			pending.Add(1)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/installation/repositories":
 			_, _ = fmt.Fprintf(w, `{"total_count":40,"repositories":[%s]}`, strings.Join(repos, ","))
 		case "/repos/acme/widgets/actions/runs":
-			if r.URL.Query().Get("status") == "pending" {
+			if status == "pending" {
 				_, _ = w.Write([]byte(`{"workflow_runs":[{"id":1,"status":"pending"}]}`))
 				return
 			}
@@ -324,8 +327,14 @@ func TestPendingRunInTheMostRecentlyPushedRepositorySurfacesOnlyRunnableJobs(t *
 				{"id":12,"status":"queued","name":"build","labels":["self-hosted"]},
 				{"id":13,"status":"completed","name":"done"}
 			]}`))
+		case "/repos/acme/repo-25/actions/runs/2/jobs":
+			_, _ = w.Write([]byte(`{"jobs":[{"id":25,"status":"queued","name":"test","labels":["self-hosted"]}]}`))
 		default:
-			if strings.HasPrefix(r.URL.Path, "/repos/acme/quiet-") && strings.HasSuffix(r.URL.Path, "/actions/runs") {
+			if r.URL.Path == "/repos/acme/repo-25/actions/runs" && status == "queued" {
+				_, _ = w.Write([]byte(`{"workflow_runs":[{"id":2,"status":"queued"}]}`))
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, "/repos/acme/repo-") && strings.HasSuffix(r.URL.Path, "/actions/runs") {
 				_, _ = w.Write([]byte(`{"workflow_runs":[]}`))
 				return
 			}
@@ -344,8 +353,11 @@ func TestPendingRunInTheMostRecentlyPushedRepositorySurfacesOnlyRunnableJobs(t *
 	if n := requests.Load(); n > maxPollRequests {
 		t.Fatalf("the sweep made %d requests, over its budget of %d", n, maxPollRequests)
 	}
-	if len(jobs) != 1 || jobs[0].ID != 12 || jobs[0].RunID != 1 {
-		t.Fatalf("expected just the queued job from the pending run, got %+v", jobs)
+	if len(jobs) != 2 || jobs[0].ID != 12 || jobs[0].RunID != 1 || jobs[1].ID != 25 || jobs[1].RunID != 2 {
+		t.Fatalf("expected the two queued jobs in repositories 1 and 25, got %+v", jobs)
+	}
+	if got := pending.Load(); got != 5 {
+		t.Fatalf("made %d pending run listings, want 5", got)
 	}
 }
 

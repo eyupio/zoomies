@@ -44,6 +44,8 @@ const (
 	// at the default interval is 7,200 an hour at the very worst, and the
 	// poller only sweeps at all while no webhook has arrived.
 	maxPollRequests = 60
+	// Leave room for queued and in-progress runs in older repositories.
+	maxPendingRepos = 5
 	// maxPollRepos caps how many of the installation's repositories one poll
 	// walks. Organisations with more repositories than this rely on webhooks.
 	maxPollRepos = 100
@@ -782,7 +784,7 @@ func (c *appClient) ListQueuedJobs(ctx context.Context) ([]QueuedJob, error) {
 	seen := make(map[int64]bool)
 	var out []QueuedJob
 
-	for _, full := range repos {
+	for i, full := range repos {
 		if budget <= 0 || requests <= 0 {
 			break
 		}
@@ -790,10 +792,12 @@ func (c *appClient) ListQueuedJobs(ctx context.Context) ([]QueuedJob, error) {
 		if name == "" {
 			continue
 		}
-		// GitHub can queue a job while the run is still pending. Check all
-		// three statuses before moving to a less recently pushed repository,
-		// since even empty listings count against the sweep's request budget.
-		for _, status := range []string{"queued", "in_progress", "pending"} {
+		// GitHub can queue a job while its run is still pending.
+		statuses := []string{"queued", "in_progress"}
+		if i < maxPendingRepos {
+			statuses = append(statuses, "pending")
+		}
+		for _, status := range statuses {
 			if budget <= 0 || requests <= 0 {
 				break
 			}
