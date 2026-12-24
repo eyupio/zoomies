@@ -35,12 +35,12 @@
       {#each data.rows as row (row.id)}
         <li class="row" class:low={row.low}>
           <Tooltip bare whenTruncated text={row.name}>
-            <span class="name" aria-label={`${row.name}: ${row.note}`}>{row.name}</span>
+            <span class="name">{row.name}</span>
           </Tooltip>
           <span class="track" class:unread={row.share === null} aria-hidden="true">
             {#if row.share !== null}<i style:width={`${(row.share * 100).toFixed(1)}%`}></i>{/if}
           </span>
-          <span class="note" aria-hidden="true">{row.note}</span>
+          <span class="note">{row.note}</span>
         </li>
       {/each}
     </ul>

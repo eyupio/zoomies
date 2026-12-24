@@ -889,12 +889,17 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
   await expect(machines.getByRole('listitem')).toHaveCount(1);
   // The fixture's provider owns two of four; the sentence says the same.
   await expect(machines).toContainText('2 of 4');
+  // The figures are the picture's only words, so they must reach a screen reader and not only the eye.
+  await expect(machines.getByRole('listitem')).toMatchAriaSnapshot('- listitem: /2 of 4/');
   await expect(page.getByTestId('band-providers')).toContainText('2 machines are owned');
 
   await goto(page, '/installations', 'Installations');
   const quota = page.getByTestId('band-installations').getByTestId('band-quota');
   await expect(quota).toBeVisible();
   await expect(quota.getByRole('listitem')).toHaveCount(1);
+  const note = (await quota.locator('.note').innerText()).trim();
+  expect(note).not.toBe('');
+  expect(await quota.getByRole('listitem').ariaSnapshot()).toContain(note);
 
   await goto(page, '/kennel', 'Kennel Club');
   // Kennel Club is off in the fixture, so the band keeps its sentence alone.
