@@ -125,15 +125,16 @@ Things to know before you add one:
   setting and no key or token. What you type to Eli does leave this machine, for the
   vendor.
 * **Codex and Copilot have tools of their own, and cannot be run without them.**
-  Claude Code is run with every one of its tools off, in its safe mode. Codex has no
-  such mode: it is run in its read-only sandbox, so it can read files the controller's
-  user can read, and it is asked in the prompt not to. Copilot is run with nobody to
-  ask and none of its approval options passed, so a tool that needs permission does
-  not run. For both, whatever their tools did is ignored: it is not shown and Eli
-  does nothing on the strength of it, but ignoring what a tool did is not the same as
-  the tool not having done it. Only the person who added the provider can ask it
-  anything, and in a chat nothing about your fleet is put in the question, so what
-  could lead one to read a file is the person's own words.
+  Claude Code is run with every one of its tools off, in its safe mode, and with file
+  attachments off, so a path written as `@/path` in a question is only text to it.
+  Codex has no such mode: it is run in its read-only sandbox, so it can read files
+  the controller's user can read, and it is asked in the prompt not to. Copilot is
+  run with nobody to ask and none of its approval options passed, so a tool that
+  needs permission does not run. For both, whatever their tools did is ignored: it is
+  not shown and Eli does nothing on the strength of it, but ignoring what a tool did is
+  not the same as the tool not having done it. Only the person who added the provider
+  can ask it anything, and in a chat nothing about your fleet is put in the question,
+  so what could lead one to read a file is the person's own words.
 * **Codex and Copilot do not answer repairs.** A repair's question is not only your
   words: it holds the pull request's text, its diff and its failing job's log, which
   whoever opened the pull request wrote, and what the model answers is committed to
@@ -141,7 +142,8 @@ Things to know before you add one:
   the controller's machine and put it in the fix. So a repair through either is
   refused, in the answer to the request or in a comment on the pull request, and
   says what to use: an API provider (Anthropic, OpenAI or OpenAI-compatible) or
-  Claude Code, which has no tool to read with.
+  Claude Code, which has no tool to read with and does not open the files a
+  question names.
 * **Copilot's question is a command line argument.** Anyone who can list processes on
   the controller's machine can read it while the answer is being made.
 * **They follow the programs' releases.** The options Zoomies uses are the

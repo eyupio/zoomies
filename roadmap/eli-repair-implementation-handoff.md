@@ -2462,3 +2462,28 @@ after deployment, including a push with a delayed trigger and a writable PR.
 
 The gallery check caught a missing assurance about merging and force-pushing.
 Restored it in repair settings and verified the original Playwright gallery test locally.
+
+## Corrective fix from the 24 December 2026 security review
+
+PR: not opened yet. Not a slice; S4's remaining items in the checkpoint table are
+unchanged and still the next unfinished step.
+
+**Claude Code no longer opens the files a question names.** The 26 November fix
+above kept Claude Code for repairs because it is run with every tool off. That does
+not cover attachments: Claude Code replaces `@/path` in its input with the file's
+contents before the question is sent, with no tool and no model involved. A repair's
+question holds the pull request's text and its failing job's log, so a line in either
+could name any file the controller's user can read, and that file went to the
+provider with the question.
+
+Scope: `claudeEnv` in `internal/assistant/provider/claudecode.go` sets Claude Code's
+documented `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`, for chats and repairs alike. The
+question itself is not changed, because a repair's answer is matched against the
+source it quotes. `repairKindRefusal` is unchanged. `docs/eli.md` says so under
+"Using your own subscription".
+
+Validation: `TestClaudeCodeIsToldNotToReadTheFilesItsInputNames` failed first and
+passes. The adapter was also run against the real program with no network, a stand-in
+for the API and a made-up key file, on 2.1.259 (the oldest release that takes the
+options Zoomies passes) and 2.1.358: without the setting both sent the file's
+contents, and with it neither did. No live model and no real pull request.

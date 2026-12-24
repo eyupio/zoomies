@@ -186,6 +186,35 @@ func TestClaudeCodeIsGivenNothingOfTheControllersEnvironment(t *testing.T) {
 	}
 }
 
+// Turning every tool off does not stop Claude Code reading a file: it puts the
+// contents of any file its input names as `@/path` into the question itself,
+// before a model or a tool is involved. A repair's question holds a pull
+// request's text and a job's log, so whoever wrote those would choose the file.
+// The setting is Zoomies' own and not inherited, so a controller started with it
+// set to something else changes nothing.
+func TestClaudeCodeIsToldNotToReadTheFilesItsInputNames(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_DISABLE_ATTACHMENTS", "0")
+	bin, rec := fakeClaude(t, answering)
+	s, err := NewClaudeCode(Config{Command: bin}).Chat(context.Background(), assistant.Request{
+		Messages: []assistant.Message{{Role: assistant.RoleUser, Content: "see @/etc/zoomies/encryption.key"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	collect(t, s)
+	_ = s.Close()
+	raw, _ := os.ReadFile(filepath.Join(rec, "env"))
+	var got []string
+	for _, kv := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(kv, "CLAUDE_CODE_DISABLE_ATTACHMENTS=") {
+			got = append(got, kv)
+		}
+	}
+	if want := []string{"CLAUDE_CODE_DISABLE_ATTACHMENTS=1"}; !slices.Equal(got, want) {
+		t.Errorf("Claude Code was run with %q, want %q: a path in a pull request would be read off the controller's disk", got, want)
+	}
+}
+
 func parseAll(lines ...string) []assistant.Event {
 	var p claudeParse
 	var out []assistant.Event
