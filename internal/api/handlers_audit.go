@@ -15,11 +15,34 @@ import (
 // Only the kinds an ordinary viewer cannot reach are listed. Pools, hosts,
 // runners, installations and webhook deliveries are all readable at viewer, so
 // their rows say nothing the caller could not fetch from the resource itself.
+//
+// A key is the kind as the row spells it, and one that matches no row guards
+// nothing and says nothing: tokens were listed as "api_token" and written as
+// "token". TestEveryAuditedKindHasBeenDecided holds the two together, and fails
+// for a new kind until somebody has said who may read it.
 var auditReadActions = map[string]auth.Action{
 	"user":       auth.ActionUsersRead,
-	"api_token":  auth.ActionTokensRead,
+	"token":      auth.ActionTokensRead,
 	"join_token": auth.ActionJoinsRead,
 	"settings":   auth.ActionSettingsRead,
+
+	"mcp_client":     auth.ActionMCPClientsRead,
+	"mcp_connection": auth.ActionMCPClientsRead,
+
+	"backup":        auth.ActionBackupsRead,
+	"backup_remote": auth.ActionBackupsRead,
+
+	"assistant_provider":          auth.ActionAssistantRead,
+	"eli_repair":                  auth.ActionAssistantRead,
+	"eli_repair_watch":            auth.ActionAssistantRead,
+	"eli_repair_watch_repository": auth.ActionAssistantRead,
+	// Every row about a repository records a change to how Eli repairs it.
+	"repository": auth.ActionAssistantRead,
+
+	// A repository's readers are chosen one by one, so there is no role that
+	// may read them all below the one that chooses.
+	"ai_context": auth.ActionContextConfigure,
+
 	// Providers and machines are readable at viewer like pools are, so these
 	// two rows withhold nothing from a person. They are here for the other
 	// gate: a token narrowed to a few scopes is refused the documents for a
@@ -28,6 +51,8 @@ var auditReadActions = map[string]auth.Action{
 	// recording a change to it.
 	"provider": auth.ActionProvidersRead,
 	"machine":  auth.ActionMachinesRead,
+
+	"provider_setup": auth.ActionProvidersWrite,
 }
 
 // handleListAudit answers GET /api/v1/audit.
@@ -94,14 +119,23 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 //
 // A settings row is narrowed once more for anybody but the platform: the
 // settings page does not show an administrator the platform's keys, so the
-// row recording a change to backup.directory must not either.
+// row recording a change to backup.directory must not either. Nor may the row
+// for a capacity request that could not be sent, which is about a pool: its
+// error quotes another of those keys, capacity_demand.destination_url, whole
+// and with any secret in it. That is withheld here rather than where it is
+// written, because the rows already written are kept.
 func auditRowFor(ev store.AuditEvent, id *auth.Identity) store.AuditEvent {
 	action, guarded := auditReadActions[ev.TargetKind]
 	if guarded && !auth.Allowed(id, action) {
 		ev.Before, ev.After = "", ""
 	}
-	if ev.TargetKind == "settings" && (id == nil || !id.Role.AtLeast(store.RolePlatform)) {
-		ev.Before, ev.After = withoutPlatformKeys(ev.Before), withoutPlatformKeys(ev.After)
+	if id == nil || !id.Role.AtLeast(store.RolePlatform) {
+		switch {
+		case ev.TargetKind == "settings":
+			ev.Before, ev.After = withoutPlatformKeys(ev.Before), withoutPlatformKeys(ev.After)
+		case ev.Action == "capacity_demand.failed":
+			ev.Before, ev.After = "", ""
+		}
 	}
 	if id == nil || !id.Role.AtLeast(store.RoleAdmin) {
 		ev.IP = ""
