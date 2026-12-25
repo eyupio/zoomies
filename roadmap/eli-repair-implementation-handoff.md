@@ -2465,8 +2465,8 @@ Restored it in repair settings and verified the original Playwright gallery test
 
 ## Corrective fix from the 24 December 2026 security review
 
-PR: not opened yet. Not a slice; S4's remaining items in the checkpoint table are
-unchanged and still the next unfinished step.
+PR: https://github.com/eyupio/zoomies/pull/1698. Not a slice; S4's remaining items in
+the checkpoint table are unchanged and still the next unfinished step.
 
 **Claude Code no longer opens the files a question names.** The 26 November fix
 above kept Claude Code for repairs because it is run with every tool off. That does
