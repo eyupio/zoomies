@@ -729,8 +729,8 @@ func TestOIDCCallbackRefusesAStateThisBrowserDidNotStart(t *testing.T) {
 			}
 			resp := h.do(req)
 			resp.mustStatus(t, http.StatusFound, "callback with "+tc.name)
-			if loc := resp.header.Get("Location"); !strings.HasPrefix(loc, "/login?error=") {
-				t.Fatalf("Location = %q; want a redirect back to the login page", loc)
+			if reason := loginError(t, resp); !strings.Contains(reason, "did not start in this browser") {
+				t.Fatalf("the login page was told %q", reason)
 			}
 			if resp.cookie != nil && resp.cookie.Value != "" {
 				t.Fatal("a refused callback issued a session")

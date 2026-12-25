@@ -8,8 +8,10 @@
   the next sign-in.
 
   Turning it off and issuing new recovery codes both ask for the password and
-  a current code, because a borrowed session cookie is neither. The recovery
-  codes appear in the same dialog that produced them and nowhere else.
+  a current code, because a borrowed session cookie is neither. Turning it on
+  asks for the password, or whoever finds a browser left signed in could put
+  their own phone on the account and lock its owner out. The recovery codes
+  appear in the same dialog that produced them and nowhere else.
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -22,7 +24,7 @@
     regenerateRecoveryCodes,
     setupTwoStep,
   } from '$lib/api/client';
-  import type { TwoStepStatus } from '$lib/api/types';
+  import type { TwoStepSetup, TwoStepStatus } from '$lib/api/types';
   import { sentence } from '$lib/errors';
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
@@ -55,12 +57,8 @@
   /* -- turning it on ------------------------------------------------------- */
 
   let enrolOpen = $state(false);
+  let setup = $state<TwoStepSetup | null>(null);
   let issued = $state<string[] | null>(null);
-
-  function startEnrol(): void {
-    issued = null;
-    enrolOpen = true;
-  }
 
   async function confirmEnrol(code: string): Promise<void> {
     const out = await confirmTwoStep({ code });
@@ -72,9 +70,9 @@
     await refresh();
   }
 
-  /* -- turning it off, and new codes --------------------------------------- */
+  /* -- the password first: turning it on or off, and new codes -------------- */
 
-  type Reauth = 'disable' | 'codes';
+  type Reauth = 'enrol' | 'disable' | 'codes';
   let reauth = $state<Reauth | null>(null);
   let reauthOpen = $state(false);
   let password = $state('');
@@ -93,16 +91,23 @@
 
   async function submitReauth(event?: SubmitEvent): Promise<void> {
     event?.preventDefault();
-    if (!password || !code.trim()) {
+    const codeMissing = reauth !== 'enrol' && !code.trim();
+    if (!password || codeMissing) {
       errors = {
         ...(password ? {} : { password: 'Enter your password.' }),
-        ...(code.trim() ? {} : { code: 'Enter a code from your app, or a recovery code.' }),
+        ...(codeMissing ? { code: 'Enter a code from your app, or a recovery code.' } : {}),
       };
       return;
     }
     busy = true;
     errors = {};
     try {
+      if (reauth === 'enrol') {
+        setup = await setupTwoStep({ password });
+        reauthOpen = false;
+        enrolOpen = true;
+        return;
+      }
       if (reauth === 'disable') {
         await disableTwoStep({ password, code });
         toasts.success(
@@ -178,7 +183,7 @@
           Turn off
         </Button>
       {:else}
-        <Button variant="primary" icon={ShieldCheck} onclick={startEnrol}>
+        <Button variant="primary" icon={ShieldCheck} onclick={() => startReauth('enrol')}>
           Turn on two-step verification
         </Button>
       {/if}
@@ -196,8 +201,9 @@
 >
   {#if issued}
     <RecoveryCodes codes={issued} account={session.identity?.name ?? ''} />
-  {:else if enrolOpen}
-    <TwoStepEnrol load={setupTwoStep} confirm={confirmEnrol} />
+  {:else if enrolOpen && setup}
+    {@const key = setup}
+    <TwoStepEnrol load={() => Promise.resolve(key)} confirm={confirmEnrol} />
   {/if}
   {#snippet footer()}
     {#if issued}
@@ -212,14 +218,18 @@
   bind:open={reauthOpen}
   title={issued
     ? 'Your new recovery codes'
-    : reauth === 'disable'
-      ? 'Turn off two-step verification'
-      : 'Issue new recovery codes'}
+    : reauth === 'enrol'
+      ? 'Confirm your password'
+      : reauth === 'disable'
+        ? 'Turn off two-step verification'
+        : 'Issue new recovery codes'}
   description={issued
     ? 'Every earlier recovery code has stopped working.'
-    : reauth === 'disable'
-      ? 'Your password alone will sign you in.'
-      : 'Every recovery code you have now stops working.'}
+    : reauth === 'enrol'
+      ? 'Then scan a code with your authenticator app.'
+      : reauth === 'disable'
+        ? 'Your password alone will sign you in.'
+        : 'Every recovery code you have now stops working.'}
   size="sm"
   dismissible={!issued}
 >
@@ -240,20 +250,22 @@
           />
         {/snippet}
       </Field>
-      <Field label="Code from your app" hint="Or one of your recovery codes." error={errors.code}>
-        {#snippet children({ id, describedBy, invalid })}
-          <Input
-            bind:value={code}
-            {id}
-            {describedBy}
-            {invalid}
-            name="code"
-            autocomplete="one-time-code"
-            spellcheck={false}
-            mono
-          />
-        {/snippet}
-      </Field>
+      {#if reauth !== 'enrol'}
+        <Field label="Code from your app" hint="Or one of your recovery codes." error={errors.code}>
+          {#snippet children({ id, describedBy, invalid })}
+            <Input
+              bind:value={code}
+              {id}
+              {describedBy}
+              {invalid}
+              name="code"
+              autocomplete="one-time-code"
+              spellcheck={false}
+              mono
+            />
+          {/snippet}
+        </Field>
+      {/if}
     </form>
   {/if}
   {#snippet footer()}
@@ -267,7 +279,7 @@
         variant={reauth === 'disable' ? 'danger' : 'primary'}
         loading={busy}
       >
-        {reauth === 'disable' ? 'Turn off' : 'Issue new codes'}
+        {reauth === 'enrol' ? 'Continue' : reauth === 'disable' ? 'Turn off' : 'Issue new codes'}
       </Button>
     {/if}
   {/snippet}

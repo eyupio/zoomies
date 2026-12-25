@@ -834,7 +834,7 @@ token scoped `backups:read`. See
 | --- | --- |
 | `users list` | The accounts that can sign in. |
 | `users create` | `--username` and `--role`; omit `--password` for an account that signs in through single sign-on. |
-| `users passwd <user-id>` | Set a password. Read from the terminal without echo, or from stdin when piped, never a flag, because a password in a flag is a password in the shell history. |
+| `users passwd <user-id>` | Set a password. Read from the terminal without echo, or from stdin when piped, never a flag, because a password in a flag is a password in the shell history. `--revoke-tokens` also revokes the API tokens the account owns, for when the old password may have been stolen: a token works without it. |
 | `users reset-two-step <user-id>` | Turn off two-step verification for somebody who has lost their authenticator and their recovery codes. Their sessions end and the reset is audited; see [Two-step verification](two-step.md#lost-your-phone). |
 | `users delete <user-id>` | Refused if it would leave no enabled administrator. |
 | `tokens list` | Metadata only. The value is not stored. Your own tokens; everybody's for an administrator. |

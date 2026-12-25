@@ -74,6 +74,14 @@ test('turning it on shows a QR code, the key, and ten recovery codes once', asyn
 
   await page.goto('/settings/account');
   await page.getByRole('button', { name: 'Turn on two-step verification' }).click();
+  // The password first: whoever finishes this holds the phone that signs in.
+  const confirm = page.getByRole('dialog', { name: 'Confirm your password' });
+  await expect(confirm.getByLabel('Code from your app')).toHaveCount(0);
+  await confirm.getByLabel('Password').fill('not the password');
+  await confirm.getByRole('button', { name: 'Continue' }).click();
+  await expect(confirm.getByText('The current password is not correct')).toBeVisible();
+  await confirm.getByLabel('Password').fill(ADMIN.password);
+  await confirm.getByLabel('Password').press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Turn on two-step verification' });
   await expect(dialog.getByRole('img', { name: /QR code/ })).toBeVisible();
 

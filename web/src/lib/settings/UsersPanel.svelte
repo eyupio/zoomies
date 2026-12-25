@@ -25,6 +25,7 @@
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
   import Badge from '$lib/components/Badge.svelte';
+  import Checkbox from '$lib/components/Checkbox.svelte';
   import Button from '$lib/components/Button.svelte';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Dialog from '$lib/components/Dialog.svelte';
@@ -248,6 +249,7 @@
   let resetOpen = $state(false);
   let resetting = $state<User | null>(null);
   let resetPassword = $state('');
+  let resetTokens = $state(false);
   let resetBusy = $state(false);
   let resetErrors = $state<Record<string, string>>({});
 
@@ -260,6 +262,7 @@
   function openReset(user: User): void {
     resetting = user;
     resetPassword = '';
+    resetTokens = false;
     resetErrors = {};
     resetOpen = true;
   }
@@ -270,7 +273,10 @@
     resetBusy = true;
     resetErrors = {};
     try {
-      await resetUserPassword(user.id, { new_password: resetPassword });
+      await resetUserPassword(user.id, {
+        new_password: resetPassword,
+        revoke_api_tokens: resetTokens,
+      });
       toasts.success(
         `Password reset for ${user.username ?? 'the account'}`,
         'They must choose their own the next time they sign in. Send them this one over something private.',
@@ -690,6 +696,11 @@
         />
       {/snippet}
     </Field>
+    <Checkbox
+      bind:checked={resetTokens}
+      label="Also revoke their API tokens"
+      description="Do this if the password may have been stolen: a token works without it. Anything running on one stops."
+    />
   </form>
 
   {#snippet footer()}

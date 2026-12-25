@@ -34,6 +34,7 @@
   import RecoveryCodes from '$lib/twostep/RecoveryCodes.svelte';
   import TwoStepEnrol from '$lib/twostep/TwoStepEnrol.svelte';
   import { authFailureText, sentence } from '$lib/errors';
+  import { MIN_PASSWORD_LENGTH, passwordStrength } from '$lib/passwords';
   import { router } from '$lib/router';
   import { session } from '$lib/state/session.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -49,13 +50,24 @@
   let failure = $state<ApiError | null>(null);
   /**
    * Why a single sign-on attempt was sent back here. The controller cannot
-   * render a page of its own for a failed SSO callback, so it redirects to
-   * /login with the reason in the query string; it is read once and then
-   * dropped from the address, so a reload does not repeat a stale complaint.
+   * render a page of its own for a failed SSO callback, so it redirects here
+   * with the reason in a cookie, never in the address: this page shows it as
+   * the instance's own words, and anybody can write a link. Read once and
+   * cleared, so a reload does not repeat a stale complaint.
    */
-  let ssoFailure = $state(
-    untrack(() => new URLSearchParams(location.search).get('error')?.trim() ?? ''),
-  );
+  let ssoFailure = $state(untrack(takeSignInError));
+
+  function takeSignInError(): string {
+    const name = 'zoomies_sign_in_error=';
+    const cookie = document.cookie.split('; ').find((c) => c.startsWith(name));
+    if (!cookie) return '';
+    document.cookie = `${name}; path=/login; max-age=0`;
+    try {
+      return decodeURIComponent(cookie.slice(name.length));
+    } catch {
+      return '';
+    }
+  }
   /**
    * The break-glass door. With oidc.hide_password_login on, the page offers
    * single sign-on alone -- but the day the identity provider is what is
@@ -110,6 +122,7 @@
 
   async function finish(result: TwoStepSignIn): Promise<void> {
     await session.completeTwoStep(result);
+    pending = null;
     if (result.recovery_code_used) {
       const left = result.recovery_codes_left ?? 0;
       toasts.success(
@@ -117,7 +130,60 @@
         `That code is spent; ${left} ${left === 1 ? 'is' : 'are'} left. Issue new ones from Settings, Account.`,
       );
     }
-    router.navigate(destination);
+    enter();
+  }
+
+  /** On to where they were going, unless a password has to be chosen first. */
+  function enter(): void {
+    if (session.phase === 'ready') router.navigate(destination);
+  }
+
+  /*
+    The password this account signed in with was set by somebody else, so two
+    people know it. The controller answers nothing but the change until its
+    owner has chosen their own.
+  */
+  let chosen = $state('');
+  let repeated = $state('');
+  let chosenErrors = $state<Record<string, string>>({});
+  let chosenInput = $state<HTMLInputElement | null>(null);
+  let repeatedInput = $state<HTMLInputElement | null>(null);
+
+  $effect(() => {
+    // The button that was pressed to get here has gone, and the focus with it.
+    if (session.phase === 'password') chosenInput?.focus();
+  });
+
+  async function choosePassword(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    chosenErrors = {};
+    if (chosen.length < MIN_PASSWORD_LENGTH) {
+      chosenErrors = { new_password: `Use at least ${MIN_PASSWORD_LENGTH} characters.` };
+      chosenInput?.focus();
+      return;
+    }
+    if (repeated !== chosen) {
+      chosenErrors = { repeated: 'These do not match.' };
+      repeatedInput?.focus();
+      return;
+    }
+    submitting = true;
+    try {
+      await session.changePassword(undefined, chosen);
+      chosen = '';
+      repeated = '';
+      enter();
+    } catch (cause) {
+      chosenErrors = {
+        new_password:
+          cause instanceof ApiError
+            ? sentence(cause.fieldErrors().new_password ?? cause.message)
+            : 'That password was not saved. Try again.',
+      };
+      void tick().then(() => chosenInput?.focus());
+    } finally {
+      submitting = false;
+    }
   }
 
   async function submitCode(event: SubmitEvent): Promise<void> {
@@ -215,10 +281,6 @@
    */
   const host = location.host;
 
-  $effect(() => {
-    if (ssoFailure) router.setQuery({ error: null });
-  });
-
   const usernameError = $derived(
     touched.username && username.trim() === '' ? 'Enter your username.' : undefined,
   );
@@ -300,7 +362,8 @@
         revealed = false;
         return;
       }
-      router.navigate(destination);
+      password = '';
+      enter();
     } catch (cause) {
       failure =
         cause instanceof ApiError
@@ -346,6 +409,57 @@
       <p class="note">
         Turn authentication back on in the configuration file before this instance is reachable by
         anyone you do not trust.
+      </p>
+    {:else if session.phase === 'password'}
+      <h1>Choose a new password</h1>
+      <p class="lede">
+        Somebody else set the password on this account. Choose one only you know to carry on.
+      </p>
+      <form onsubmit={choosePassword} novalidate>
+        <Field
+          label="New password"
+          hint={passwordStrength(chosen)}
+          error={chosenErrors.new_password}
+        >
+          {#snippet children({ id, describedBy, invalid })}
+            <Input
+              bind:value={chosen}
+              bind:element={chosenInput}
+              {id}
+              {describedBy}
+              {invalid}
+              size="lg"
+              type="password"
+              name="new-password"
+              autocomplete="new-password"
+              disabled={submitting}
+            />
+          {/snippet}
+        </Field>
+        <Field label="New password again" error={chosenErrors.repeated}>
+          {#snippet children({ id, describedBy, invalid })}
+            <Input
+              bind:value={repeated}
+              bind:element={repeatedInput}
+              {id}
+              {describedBy}
+              {invalid}
+              size="lg"
+              type="password"
+              name="new-password-again"
+              autocomplete="new-password"
+              disabled={submitting}
+            />
+          {/snippet}
+        </Field>
+        <Button type="submit" variant="primary" size="lg" full loading={submitting}>
+          Save and continue
+        </Button>
+      </form>
+      <p class="note">
+        Signed in as {session.displayName}.
+        <button type="button" class="linkish" onclick={() => void session.logout()}>Sign out</button
+        >
       </p>
     {:else if pending?.two_step === 'verify'}
       <h1>Enter your code</h1>

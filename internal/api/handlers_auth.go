@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -297,13 +298,7 @@ func (s *Server) handleLogoutOthers(w http.ResponseWriter, r *http.Request) {
 // between the app and the login page.
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	id := Identity(r.Context())
-	must := false
-	if id.Kind == auth.KindUser && id.ID != "" {
-		if u, err := s.ctrl.Store().GetUser(r.Context(), id.ID); err == nil {
-			must = u.MustChangePassword
-		}
-	}
-	writeJSON(w, http.StatusOK, newIdentityResponse(id, must))
+	writeJSON(w, http.StatusOK, newIdentityResponse(id, id.MustChangePassword))
 }
 
 const maxPreferenceBytes = 64 << 10
@@ -752,21 +747,25 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	c, err := r.Cookie(oidcStateCookie)
+	startedHere := err == nil && c.Value != "" &&
+		subtle.ConstantTimeCompare([]byte(c.Value), []byte(q.Get("state"))) == 1
 	if e := q.Get("error"); e != "" {
-		desc := q.Get("error_description")
-		if desc == "" {
-			desc = e
+		reason := "the identity provider refused the sign-in"
+		// The provider's words are only the provider's when they answer a
+		// sign-in this browser began; otherwise they are whoever wrote the link's.
+		if startedHere {
+			reason += ": " + cmp.Or(q.Get("error_description"), e)
 		}
 		s.clearOIDCStateCookie(w)
-		s.redirectToLogin(w, r, "the identity provider refused the sign-in: "+desc)
+		s.redirectToLogin(w, r, reason)
 		return
 	}
 
 	// The state has to be the one this browser was handed when it started.
 	// Checked before the server-side state is spent, so a callback that
 	// arrives in the wrong browser leaves the real one able to finish.
-	if c, err := r.Cookie(oidcStateCookie); err != nil || c.Value == "" ||
-		subtle.ConstantTimeCompare([]byte(c.Value), []byte(q.Get("state"))) != 1 {
+	if !startedHere {
 		s.logger(r).Warn("a single sign-on callback arrived in a browser that did not start it")
 		s.clearOIDCStateCookie(w)
 		s.redirectToLogin(w, r, "this sign-in did not start in this browser, or took longer than "+
@@ -847,8 +846,29 @@ func (s *Server) ssoUnavailable(w http.ResponseWriter) {
 	}})
 }
 
-// redirectToLogin sends a failed sign-in back to the login page with the reason
-// in the query string, which is where the UI renders it.
+// SignInErrorCookie carries why a single sign-on failed to the login page,
+// which reads it once and clears it. A cookie and not the address, because the
+// page shows what it is given under this controller's name, and anybody can
+// write a link.
+const SignInErrorCookie = "zoomies_sign_in_error"
+
+// maxSignInError keeps the reason inside the 4 KB a browser allows a cookie:
+// a character can be twelve once it is escaped.
+const maxSignInError = 300
+
+// redirectToLogin sends a failed sign-in back to the login page with the
+// reason, which is where the UI renders it.
 func (s *Server) redirectToLogin(w http.ResponseWriter, r *http.Request, reason string) {
-	http.Redirect(w, r, "/login?error="+urlQueryEscape(reason), http.StatusFound)
+	if runes := []rune(reason); len(runes) > maxSignInError {
+		reason = string(runes[:maxSignInError])
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     SignInErrorCookie,
+		Value:    url.PathEscape(reason),
+		Path:     "/login",
+		Secure:   s.cfg().CookieSecureValue(),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   60,
+	})
+	http.Redirect(w, r, "/login", http.StatusFound)
 }

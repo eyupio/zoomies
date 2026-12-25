@@ -53,6 +53,10 @@ type twoStepCodeRequest struct {
 	Code string `json:"code"`
 }
 
+type twoStepSetupRequest struct {
+	Password string `json:"password"`
+}
+
 type twoStepReauthRequest struct {
 	Password string `json:"password"`
 	Code     string `json:"code"`
@@ -216,6 +220,8 @@ func (s *Server) failSetup(w http.ResponseWriter, r *http.Request, err error) {
 		rateLimited(w, err.Error(), s.auth.LoginRetryAfter(ClientIP(r.Context())))
 	case errors.Is(err, auth.ErrTwoStepAlreadyOn):
 		conflict(w, err.Error())
+	case errors.Is(err, auth.ErrWrongPassword):
+		unprocessable(w, err.Error(), []fieldError{{"password", err.Error()}})
 	case errors.Is(err, auth.ErrInvalidTwoStepCode):
 		unprocessable(w, err.Error(), []fieldError{{"code", err.Error()}})
 	case errors.Is(err, auth.ErrInvalidInput):
@@ -256,13 +262,17 @@ func (s *Server) handleTwoStepStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleTwoStepSetup answers POST /auth/two-step/setup: a new key, not yet
-// in force.
+// in force, for somebody who has given their password again.
 func (s *Server) handleTwoStepSetup(w http.ResponseWriter, r *http.Request) {
 	id, ok := ownAccount(w, r)
 	if !ok {
 		return
 	}
-	setup, err := s.auth.BeginTwoStep(r.Context(), id.ID, s.twoStepHost(r))
+	var req twoStepSetupRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	setup, err := s.auth.BeginTwoStep(r.Context(), id.ID, req.Password, s.twoStepHost(r), ClientIP(r.Context()))
 	if err != nil {
 		s.failSetup(w, r, err)
 		return

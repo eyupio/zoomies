@@ -42,6 +42,11 @@ func TestUserLifecycle(t *testing.T) {
 		body: map[string]any{"username": "carol", "password": "short", "role": "viewer"}})
 	short.mustStatus(t, http.StatusUnprocessableEntity, "short password")
 
+	_, bobs, err := h.ctrl.Auth().CreateAPIToken(h.ctx, auth.NewToken{Name: "bobs-ci", UserID: bob.ID, Role: store.RoleViewer})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	patched := h.do(request{method: http.MethodPatch, path: "/api/v1/users/" + bob.ID, cookie: cookie,
 		body: map[string]any{"role": "viewer", "display_name": "Bob"}})
 	patched.mustStatus(t, http.StatusOK, "patch user")
@@ -49,6 +54,22 @@ func TestUserLifecycle(t *testing.T) {
 	patched.into(t, &updated)
 	if updated.Role != store.RoleViewer || updated.DisplayName != "Bob" {
 		t.Errorf("updated user = %+v", updated)
+	}
+
+	// An API token is a way in that does not need the password, so a reset
+	// after a theft has to be able to end those too. They are left alone unless
+	// that is asked for: most resets are a forgotten password, and the tokens
+	// may be running somebody's automation.
+	works := func() bool {
+		return h.do(request{method: http.MethodGet, path: "/api/v1/hosts", token: bobs}).status == http.StatusOK
+	}
+	for _, revoke := range []bool{false, true} {
+		h.do(request{method: http.MethodPost, path: "/api/v1/users/" + bob.ID + "/password", cookie: cookie,
+			body: map[string]any{"new_password": testPassword, "revoke_api_tokens": revoke}}).
+			mustStatus(t, http.StatusNoContent, "a reset")
+		if works() == revoke {
+			t.Errorf("after a reset with revoke_api_tokens=%v, the account's token works = %v", revoke, !revoke)
+		}
 	}
 
 	// The last administrator cannot be demoted, disabled or deleted.

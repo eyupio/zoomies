@@ -130,9 +130,18 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			info.log = info.log.With("identity", id.String())
 		}
 		s.forgetLapsedSession(w, r, id)
+		if id.MustChangePassword && !slices.Contains(beforePasswordChange, r.URL.Path) {
+			forbidden(w, "this account's password was set by somebody else, so it has to be changed before anything else: "+
+				"sign in to the Zoomies UI and choose one, or send new_password to POST /api/v1/auth/password")
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
+
+// beforePasswordChange is what an account whose password somebody else set may
+// still reach: who it is, the change itself, and the way out.
+var beforePasswordChange = []string{"/api/v1/auth/session", "/api/v1/auth/password", "/api/v1/auth/logout"}
 
 // forgetLapsedSession clears the session cookie of a browser that sent one and
 // was answered as a public view's visitor: the session behind it ran out or was

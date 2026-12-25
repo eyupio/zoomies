@@ -14,7 +14,6 @@
   import { fleet } from '$lib/state/fleet.svelte';
   import { refresh } from '$lib/state/refresh.svelte';
   import { session } from '$lib/state/session.svelte';
-  import { toasts } from '$lib/state/toasts.svelte';
   import ErrorState from '$lib/components/ErrorState.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Toaster from '$lib/components/Toaster.svelte';
@@ -43,7 +42,6 @@
   let navMenuOpen = $state(false);
   let shortcutsOpen = $state(false);
   let announcement = $state('');
-  let warnedAboutPassword = false;
 
   const Page = $derived(router.component);
   const authenticated = $derived(session.phase === 'ready');
@@ -156,22 +154,6 @@
   $effect(() => {
     if (authenticated) void eli.refresh();
     else eli.reset();
-  });
-
-  // An administrator has reset this password; say so once rather than letting
-  // the operator discover it at the worst moment.
-  $effect(() => {
-    if (authenticated && session.mustChangePassword && !warnedAboutPassword) {
-      warnedAboutPassword = true;
-      toasts.push({
-        tone: 'warning',
-        title: 'Your password must be changed',
-        message:
-          'It was reset by an administrator. Change it in Settings before doing anything else.',
-        timeout: 0,
-        action: { label: 'Open your account', run: () => router.navigate('/settings/account') },
-      });
-    }
   });
 
   /**

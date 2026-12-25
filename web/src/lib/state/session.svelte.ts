@@ -27,6 +27,11 @@ export type SessionPhase =
   | 'bootstrap'
   /** Accounts exist but nobody is signed in. */
   | 'anonymous'
+  /**
+   * Signed in with a password somebody else set. The API answers nothing but
+   * the change until it is made, so the product is not drawn behind it.
+   */
+  | 'password'
   /** Signed in, or authentication is switched off. */
   | 'ready'
   /** The controller could not be reached at all. */
@@ -70,10 +75,6 @@ class Session {
    */
   get visitor(): boolean {
     return this.#identity?.kind === 'public';
-  }
-  /** The administrator reset this password and it has to change before anything else. */
-  get mustChangePassword(): boolean {
-    return this.#identity?.must_change_password === true;
   }
   /** A display name for the user menu, falling back to something truthful. */
   get displayName(): string {
@@ -149,6 +150,10 @@ class Session {
     try {
       this.#identity = await getSession();
       noteSignedIn();
+      if (this.#identity.must_change_password) {
+        this.#phase = 'password';
+        return;
+      }
       // Auth-disabled sessions resolve to a fixed identity with no row behind
       // it, so there is no account for a table layout to belong to.
       if (!this.authDisabled && this.#identity.kind === 'user' && this.#identity.id) {
@@ -194,6 +199,10 @@ class Session {
     // must not be read as this session ending.
     noteSignedIn();
     this.#identity = identity;
+    if (identity.must_change_password) {
+      this.#phase = 'password';
+      return;
+    }
     // The account's saved layout and dismissals follow the person in; the
     // page does not wait for them, because a slow answer there looked like a
     // sign-in that had hung and sent people to reload. Both swallow their own

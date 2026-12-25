@@ -22,7 +22,8 @@ and most password managers.
 
 ## Turn it on
 
-1. Open **Settings → Account** and choose **Turn on two-step verification**.
+1. Open **Settings → Account**, choose **Turn on two-step verification** and
+   type your password.
 2. Scan the QR code with your authenticator app. If you cannot scan (on the
    phone you are reading this on, say) choose **Enter the key instead** and
    type the key into the app. The entry is named *Zoomies* and shows your

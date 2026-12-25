@@ -91,14 +91,14 @@ Conventions:
 | POST | `/api/v1/auth/two-step/enrol/confirm` | - | `{code}` from the new authenticator: turns two-step on, signs in, and returns the ten recovery codes, shown once. |
 | POST | `/api/v1/auth/logout` | viewer | Clears the session. |
 | POST | `/api/v1/auth/logout-others` | viewer | Ends every other session of the caller's account and every MCP connection it holds; this browser stays signed in. Returns `{mcp_connections_ended}`. A session only. Audited as `auth.logout_others` and `mcp_connection.revoke_all`. |
-| GET | `/api/v1/auth/session` | viewer | The current identity: id, name, role, scopes, `must_change_password`. |
+| GET | `/api/v1/auth/session` | viewer | The current identity: id, name, role, scopes, `must_change_password`. While that is true the session is answered `403` by every route but this one, `/auth/password` and `/auth/logout`. |
 | GET | `/api/v1/auth/preferences` | viewer | The current account's private interface document: table widths and column order under `table_layouts`, how Eli answers under `assistant` (`length`, `tone`), how its page bands stand under `bands` (`hidden` pages, page `sizes`, and `picture` with the per-page `picture_pages`), and how its panels are arranged under `panels` (per page, the `order` drawn and the `hidden`). A page or cut this build does not know is dropped on read. Non-account identities receive an empty document. |
 | PUT | `/api/v1/auth/preferences` | viewer | Replace the signed-in account's private preference document: table layouts, the answer style, the page bands and the panel layouts. A length, tone, page, cut, dog size or panel this build does not have is a 422, with the field it came from. API tokens cannot save one because they are not an account. |
 | GET | `/api/v1/auth/problem-dismissals` | viewer | The problems the signed-in account has dismissed or snoozed, so a decision made in one browser holds in every other. Expired snoozes are not returned. `stored` is false for non-account identities, whose client keeps them in the browser. |
 | PATCH | `/api/v1/auth/problem-dismissals` | viewer | Add or remove dismissals as one batch (`set`, `remove`) and return what the account now holds. Never changes what `GET /problems` reports. |
-| POST | `/api/v1/auth/password` | viewer | `{old_password, new_password}` for the caller's own account. Invalidates the caller's other sessions and ends every MCP connection the account holds (audited as `mcp_connection.revoke_all`). Wrong guesses at the old password share the login rate limits and answer `429` with `Retry-After`. |
+| POST | `/api/v1/auth/password` | viewer | `{old_password, new_password}` for the caller's own account; `old_password` is not asked for while `must_change_password` is set. Invalidates the caller's other sessions and ends every MCP connection the account holds (audited as `mcp_connection.revoke_all`). Wrong guesses at the old password share the login rate limits and answer `429` with `Retry-After`. |
 | GET | `/api/v1/auth/two-step` | viewer | The caller's own two-step state: `available` (false for single sign-on), `enabled`, `enabled_at`, `recovery_codes_left`, `required`. Refused for an API token, which is never asked for a code. |
-| POST | `/api/v1/auth/two-step/setup` | viewer | A new key (`secret`, `otpauth_uri`, and `qr_svg`, the address drawn as a QR code by the controller) not in force until confirmed. 409 when two-step is already on. |
+| POST | `/api/v1/auth/two-step/setup` | viewer | `{password}`: a new key (`secret`, `otpauth_uri`, and `qr_svg`, the address drawn as a QR code by the controller) not in force until confirmed. 409 when two-step is already on. |
 | POST | `/api/v1/auth/two-step/confirm` | viewer | `{code}`: turns two-step on, ends the account's other sessions, and returns ten single-use `recovery_codes`, shown once. |
 | POST | `/api/v1/auth/two-step/disable` | viewer | `{password, code}`: turns it off. The code may be a recovery code. |
 | POST | `/api/v1/auth/two-step/recovery-codes` | viewer | `{password, code}`: replaces every recovery code and returns the new ones. |
@@ -516,7 +516,7 @@ through `POST /installations/manifest` asks for them only when the request says
 | GET | `/api/v1/users/{id}` | admin | |
 | PATCH | `/api/v1/users/{id}` | admin | Refuses to demote or disable the last enabled admin. |
 | DELETE | `/api/v1/users/{id}` | admin | Same refusal. |
-| POST | `/api/v1/users/{id}/password` | admin | Admin reset; sets `must_change_password`. |
+| POST | `/api/v1/users/{id}/password` | admin | Admin reset: `{new_password, revoke_api_tokens?}`. Sets `must_change_password`, ends the account's sessions and MCP connections, and with `revoke_api_tokens` the API tokens it owns. |
 | DELETE | `/api/v1/users/{id}/two-step` | admin | Reset a lost authenticator: removes the account's key and recovery codes and ends its sessions. Audited as `user.two_step_reset`. |
 | GET | `/api/v1/tokens` | viewer | Metadata only, with the `user_id` that minted each. Your own; everybody's for an administrator (`tokens:read`). |
 | POST | `/api/v1/tokens` | viewer | `{name, role, scopes, expires_in}` → the plaintext **once**. Anybody signed in mints their own, never above their own role. Audited as `token.create`. |

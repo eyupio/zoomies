@@ -171,6 +171,9 @@ type Identity struct {
 	// the account still ends every credential that descends from it. Empty
 	// for an agent, the controller itself, and a token that has no owner.
 	UserID string
+	// MustChangePassword is a session of an account whose password somebody
+	// else set. It may choose its own and do nothing else until it has.
+	MustChangePassword bool
 	// IP is the client address the request came from, recorded in the audit log.
 	IP string
 	// ExpiresAt is when the token behind this identity stops working, nil for
@@ -1075,7 +1078,12 @@ func (s *Service) authenticateSession(ctx context.Context, cookie, ip string) (*
 	if u.Disabled {
 		return nil, ErrAccountDisabled
 	}
-	return &Identity{Kind: KindUser, ID: u.ID, Name: u.Username, Role: u.Role, UserID: u.ID, IP: ip}, nil
+	return &Identity{Kind: KindUser, ID: u.ID, Name: u.Username, Role: u.Role, UserID: u.ID,
+		// An account on single sign-on is not stopped over a local password
+		// it may never have typed.
+		// shortcut: one that signs in with that password all the same is asked by the
+		// UI and not held to it, record how a session was made if that matters.
+		MustChangePassword: u.MustChangePassword && u.OIDCSubject == "", IP: ip}, nil
 }
 
 // touch records that a token was used, at most once per touchInterval.

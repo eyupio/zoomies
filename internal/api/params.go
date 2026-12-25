@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -313,7 +312,3 @@ func millis(d time.Duration) int64 {
 	}
 	return d.Milliseconds()
 }
-
-// urlQueryEscape escapes a value for a query string. It is a thin wrapper so
-// that handlers building a redirect do not import net/url for one call.
-func urlQueryEscape(v string) string { return url.QueryEscape(v) }

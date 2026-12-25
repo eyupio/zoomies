@@ -475,6 +475,17 @@ connections**; an administrator sees everybody's there, and the clients.
 terminated by Zoomies. Default lifetime seven days. Changing a password
 invalidates every other session for that user.
 
+**A password somebody else set is good for one thing.** An account an
+administrator created or reset signs in with it and is asked for one of its
+own; until that is given, the API answers its session `403` on everything but
+reading who it is, changing the password and signing out. An account linked to
+single sign-on is not stopped this way, because the password is not what it
+signs in with. A reset ends the account's sessions and MCP connections. It
+leaves its **API tokens** working, since most resets are a forgotten password
+and a token may be running somebody's automation: after a theft, tick **Also
+revoke their API tokens**, or give `zoomies users passwd` the
+`--revoke-tokens` flag.
+
 Login is rate limited per source address (default 10/minute) and, more loosely,
 per account, so a pool of addresses does not buy an unbounded budget against one
 person. An unknown username runs the argon2 KDF anyway, so response timing does
@@ -545,8 +556,10 @@ code) voids the old one.
 
 **Turning it off** takes the current password and a current code, so a stolen
 session cookie cannot remove the second factor from the account it stole.
-Turning it on ends every other session of the account: they were signed in with
-less than the account now asks for.
+Turning it on takes the password too, or somebody at a browser left signed in
+could put their own phone on the account and lock its owner out, and it ends
+every other session of the account: they were signed in with less than the
+account now asks for.
 
 **The reset procedure.** Somebody who has lost their phone and their recovery
 codes asks an administrator, who resets it from the account's row on

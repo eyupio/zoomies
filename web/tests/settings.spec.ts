@@ -322,7 +322,10 @@ test('Enter submits a dialog with text fields, and a typed-name confirmation onl
   await page.getByRole('menuitem', { name: 'Reset password' }).click();
   const reset = dialog(page, new RegExp(`Reset password for ${username}`));
   await reset.getByLabel('New password').fill('another-long-enough-password');
+  await reset.getByRole('checkbox', { name: 'Also revoke their API tokens' }).check();
+  const sent = page.waitForRequest((r) => /\/users\/[^/]+\/password$/.test(r.url()));
   await reset.getByLabel('New password').press('Enter');
+  expect((await sent).postDataJSON()).toMatchObject({ revoke_api_tokens: true });
   await expect(reset).toBeHidden();
 
   // The irreversible one. Enter with the wrong name is nothing at all; with
