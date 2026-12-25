@@ -77,3 +77,14 @@ func TestARunsJobsAreFoundThroughAnIndex(t *testing.T) {
 		})
 	}
 }
+
+// The Kennel Club asks, for each repository it evaluates, how many of its jobs
+// are waiting. Going through an index on repo reads every job the repository
+// ever ran, so the busiest repository would be the slowest to look at.
+func TestAKennelsQueuedJobsAreCountedFromTheQueue(t *testing.T) {
+	s := newTestStore(t)
+	plan := explainPlan(t, s, kennelQueuedSQL, "o/r", string(JobQueued))
+	if len(plan) != 1 || !strings.Contains(plan[0], "SEARCH jobs USING INDEX idx_jobs_state_queued (state=?)") {
+		t.Errorf("the queued count is not read from the queue: %q", plan)
+	}
+}
