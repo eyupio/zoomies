@@ -106,6 +106,13 @@ type KennelFleetFacts struct {
 	Matrices []KennelMatrix
 }
 
+// kennelQueuedSQL names its index because the planner picks the wrong one: with
+// no statistics to go by it takes an index on repo, and reads every job the
+// repository has ever run to count the few that are waiting. The index on state
+// reads only the queue.
+const kennelQueuedSQL = `SELECT COUNT(*) FROM jobs INDEXED BY idx_jobs_state_queued
+	WHERE repo = ? AND state = ? AND matched = 1`
+
 // KennelFleetFacts answers the five questions the exposure and capacity checks
 // ask of the jobs table.
 func (s *Store) KennelFleetFacts(ctx context.Context, q KennelFleetQuery) (*KennelFleetFacts, error) {
@@ -117,7 +124,7 @@ func (s *Store) KennelFleetFacts(ctx context.Context, q KennelFleetQuery) (*Kenn
 		return nil, err
 	}
 	if err := s.read.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM jobs WHERE repo = ? AND state = ? AND matched = 1`,
+		kennelQueuedSQL,
 		q.Repo, string(JobQueued)).Scan(&out.Queued); err != nil {
 		return nil, err
 	}
