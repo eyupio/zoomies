@@ -54,7 +54,7 @@ func (s *Server) handleRecoveryHosts(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, "reading recovery hosts", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newList(hosts))
+	writeJSON(w, http.StatusOK, forReader(r.Context(), newList(hosts)))
 }
 func (s *Server) handleRetireRecoveryHost(w http.ResponseWriter, r *http.Request) {
 	id := chiURLParam(r, "id")

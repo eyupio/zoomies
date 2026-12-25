@@ -36,6 +36,7 @@ func usersPasswd(ctx context.Context, e *env, args []string) error {
 	fs := newFlagSet(e, "zoomies users passwd <user-id>",
 		"Set an account's password. Every session it had ends, and its owner is asked to choose their own at the next sign-in.")
 	cf := registerClientFlags(fs, false)
+	revoke := fs.Bool("revoke-tokens", false, "also revoke the API tokens the account owns, which work without the password")
 	fs.example(
 		"zoomies users passwd usr_7f3a",
 		`printf '%s' "$new" | zoomies users passwd usr_7f3a`,
@@ -60,10 +61,16 @@ func usersPasswd(ctx context.Context, e *env, args []string) error {
 		return err
 	}
 	body := map[string]any{"new_password": password}
+	if *revoke {
+		body["revoke_api_tokens"] = true
+	}
 	if _, err := client.post(ctx, "/users/"+url.PathEscape(id)+"/password", nil, body, nil); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.out, "Set a new password for %s. Their sessions have ended, and they choose their own at the next sign-in.\n", id)
+	if *revoke {
+		fmt.Fprintln(e.out, "The API tokens they own are revoked.")
+	}
 	return nil
 }
 

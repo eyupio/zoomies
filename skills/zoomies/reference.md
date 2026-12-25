@@ -2718,6 +2718,7 @@ Usage:
 Flags:
   --ca-file                  PEM file holding the controller's certificate
   --insecure                 do not verify the controller's certificate
+  --revoke-tokens            also revoke the API tokens the account owns, which work without the password
   --timeout=30s              how long to wait for one request
   --token                    an API token (or ZOOMIES_TOKEN)
   --url                      the controller, e.g. https://zoomies.example.com (or ZOOMIES_URL)

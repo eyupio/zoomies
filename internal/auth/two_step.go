@@ -360,17 +360,22 @@ func (s *Service) TwoStepStatus(ctx context.Context, userID string) (*TwoStepSta
 }
 
 // BeginTwoStep mints a new secret for an account and stores it, unconfirmed.
-// host is the address the instance was reached on; the authenticator app
-// lists the entry as the account and that address, so two instances do not
-// produce two identical entries.
-func (s *Service) BeginTwoStep(ctx context.Context, userID, host string) (*TwoStepSetup, error) {
-	u, err := s.store.GetUser(ctx, userID)
+// It takes the password, because whoever finishes this holds the only phone
+// that signs in afterwards: a browser left signed in would otherwise be enough
+// to lock the account's owner out of it.
+func (s *Service) BeginTwoStep(ctx context.Context, userID, password, host, ip string) (*TwoStepSetup, error) {
+	u, err := s.confirmPassword(ctx, userID, password, ip)
 	if err != nil {
 		return nil, err
 	}
-	if u.PasswordHash == "" {
-		return nil, ErrTwoStepUnavailable
-	}
+	return s.beginTwoStep(ctx, u, host)
+}
+
+// beginTwoStep is BeginTwoStep once the password has been checked. host is the
+// address the instance was reached on; the authenticator app lists the entry as
+// the account and that address, so two instances do not produce two identical
+// entries.
+func (s *Service) beginTwoStep(ctx context.Context, u *store.User, host string) (*TwoStepSetup, error) {
 	secret := newTOTPSecret()
 	sealed, err := s.sealSecret(secret)
 	if err != nil {
@@ -454,7 +459,7 @@ func (s *Service) EnrolDuringSignIn(ctx context.Context, challenge, host, ua str
 	if err != nil {
 		return nil, err
 	}
-	return s.BeginTwoStep(ctx, u.ID, host)
+	return s.beginTwoStep(ctx, u, host)
 }
 
 // ConfirmDuringSignIn finishes an enrolment the sign-in required, and signs
@@ -485,6 +490,19 @@ func (s *Service) ConfirmDuringSignIn(ctx context.Context, challenge, code, ip, 
 // for: the password and a current code. A stolen session cookie is neither,
 // so it cannot take the second factor off the account it stole.
 func (s *Service) reauthenticate(ctx context.Context, userID, password, code, ip string) (*store.User, error) {
+	u, err := s.confirmPassword(ctx, userID, password, ip)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.checkSecondFactor(ctx, u.ID, code); err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+// confirmPassword asks a signed-in account for its password again, charged to
+// the sign-in limits as every other guess at one is.
+func (s *Service) confirmPassword(ctx context.Context, userID, password, ip string) (*store.User, error) {
 	u, err := s.store.GetUser(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -502,9 +520,6 @@ func (s *Service) reauthenticate(ctx context.Context, userID, password, code, ip
 	}
 	if !cryptox.VerifyPassword(password, u.PasswordHash) {
 		return nil, ErrWrongPassword
-	}
-	if _, err := s.checkSecondFactor(ctx, u.ID, code); err != nil {
-		return nil, err
 	}
 	return u, nil
 }

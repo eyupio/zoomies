@@ -834,7 +834,7 @@ token scoped `backups:read`. See
 | --- | --- |
 | `users list` | The accounts that can sign in. |
 | `users create` | `--username` and `--role`; omit `--password` for an account that signs in through single sign-on. |
-| `users passwd <user-id>` | Set a password. Read from the terminal without echo, or from stdin when piped, never a flag, because a password in a flag is a password in the shell history. |
+| `users passwd <user-id>` | Set a password. Read from the terminal without echo, or from stdin when piped, never a flag, because a password in a flag is a password in the shell history. `--revoke-tokens` also revokes the API tokens the account owns, for when the old password may have been stolen: a token works without it. |
 | `users reset-two-step <user-id>` | Turn off two-step verification for somebody who has lost their authenticator and their recovery codes. Their sessions end and the reset is audited; see [Two-step verification](two-step.md#lost-your-phone). |
 | `users delete <user-id>` | Refused if it would leave no enabled administrator. |
 | `tokens list` | Metadata only. The value is not stored. Your own tokens; everybody's for an administrator. |
@@ -1119,6 +1119,11 @@ command, file, container name and image recorded during installation. Pass
 `--config-dir` only for an installation outside the platform default. For a
 custom controller image, `deployment update --image <ref>` names the intended
 replacement explicitly.
+
+Run as root, these commands, `upgrade` and `uninstall` use that file only when
+root, or the person who ran `sudo`, owns it and its folder and nobody else can
+write to either: it names commands to run. Otherwise they stop, say whose it is
+and give the command that puts it right.
 
 `uninstall`'s `--deregister` and `--volumes` are three-state in practice: typed,
 they mean what they say; untouched, they mean *ask*. In `--non-interactive` mode

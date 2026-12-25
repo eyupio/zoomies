@@ -1,11 +1,15 @@
 package backend
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -90,5 +94,55 @@ func TestDockerChildrenKeepGitHubsAddressWithoutTheOptIn(t *testing.T) {
 		if l != "docker:https://results.example/" {
 			t.Errorf("a docker child was given %q without the pool opting in", l)
 		}
+	}
+}
+
+// A pool's key is the path of its service's address, and GitHub's client throws
+// the path of an address away, so it is this script that has to put it back,
+// whichever way the action makes the call.
+func TestTheRedirectKeepsThePathOfTheServicesAddress(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed here; the runner image has its own")
+	}
+	var mu sync.Mutex
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		paths = append(paths, r.URL.RequestURI())
+	}))
+	t.Cleanup(srv.Close)
+	probe := filepath.Join(t.TempDir(), "probe.js")
+	if err := os.WriteFile(probe, []byte(`
+const https = require('https');
+const call = '/twirp/github.actions.results.api.v1.CacheService/Get';
+const done = (make) => new Promise((ok, no) => make((res) => { res.resume(); res.on('end', ok); }).on('error', no));
+(async () => {
+  await done((cb) => https.request({ hostname: 'results.invalid', path: call + '?options', method: 'POST' }, cb).end());
+  await done((cb) => https.get('https://results.invalid' + call + '?get', cb));
+  await fetch('https://results.invalid' + call + '?fetch');
+  await fetch(new Request('https://results.invalid' + call + '?request', { method: 'POST', body: '{}' }));
+})();
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{srv.URL + "/key/", srv.URL + "/key", srv.URL + "/", srv.URL} {
+		cmd := exec.Command(node, "--require="+redirectPreload, probe)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "ZOOMIES_CACHE_SERVICE_URL=" + address}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("node failed: %v\n%s", err, out)
+		}
+		prefix := strings.TrimSuffix(strings.TrimPrefix(address, srv.URL), "/")
+		var want []string
+		for _, how := range []string{"options", "get", "fetch", "request"} {
+			want = append(want, prefix+"/twirp/github.actions.results.api.v1.CacheService/Get?"+how)
+		}
+		mu.Lock()
+		if !slices.Equal(paths, want) {
+			t.Errorf("with %s the service was asked for %q, want %q", address, paths, want)
+		}
+		paths = nil
+		mu.Unlock()
 	}
 }

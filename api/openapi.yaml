@@ -1292,9 +1292,20 @@ paths:
       tags: [auth]
       summary: Start turning two-step verification on
       description: >-
-        Returns a new key as text, as an otpauth:// address and as a QR code drawn on the
-        server. Nothing changes at sign-in until /auth/two-step/confirm accepts a code from it.
+        Takes the current password, because whoever finishes the setup holds the phone that
+        signs in afterwards. Returns a new key as text, as an otpauth:// address and as a QR
+        code drawn on the server. Nothing changes at sign-in until /auth/two-step/confirm
+        accepts a code from it.
       x-zoomies-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
       responses:
         "200":
           description: A new key
@@ -1304,6 +1315,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /auth/two-step/confirm:
     post:
@@ -1643,8 +1655,8 @@ paths:
       description: >-
         Where the identity provider sends the browser back. On success the session cookie is
         set and the browser is redirected into the app; on any failure it is redirected to
-        the login page with the reason in the query string, because whoever is here is a
-        person trying to sign in and that is where they can try again.
+        the login page with the reason in a cookie that page reads once, because whoever is
+        here is a person trying to sign in and that is where they can try again.
       security: []
       parameters:
         - { name: code, in: query, schema: { type: string } }
@@ -7600,7 +7612,10 @@ paths:
       operationId: resetUserPassword
       tags: [admin]
       summary: Reset a user's password
-      description: Sets `must_change_password`, so the user picks their own on next sign-in.
+      description: >-
+        Sets `must_change_password`, so the user has to pick their own on next sign-in before
+        anything else answers them, and ends their sessions and MCP connections. Their API
+        tokens go on working unless `revoke_api_tokens` is set.
       x-zoomies-role: admin
       requestBody:
         required: true
@@ -7611,6 +7626,12 @@ paths:
               required: [new_password]
               properties:
                 new_password: { type: string, minLength: 12, format: password }
+                revoke_api_tokens:
+                  type: boolean
+                  default: false
+                  description: >-
+                    Also revoke every API token the account owns. A token works without the
+                    password, so set it when the password may have been stolen.
       responses:
         "204": { description: Reset }
 
@@ -8827,7 +8848,8 @@ paths:
         Every key with its value, its kind, the layer it came from and whether it
         can be changed here, plus the same configuration as a nested object. No
         secret's value is ever sent. The validator's findings are included so the
-        UI can show each one next to the setting it concerns.
+        UI can show each one next to the setting it concerns; a caller below platform
+        is given only the ones about a setting they are shown.
       x-zoomies-role: admin
       responses:
         "200":
@@ -14832,7 +14854,7 @@ components:
         workflow: { type: string, description: "Absent on a repository's pin." }
         job_name: { type: string, description: "Absent on a repository's pin." }
         class: { $ref: "#/components/schemas/SizeClass" }
-        created_by: { type: string }
+        created_by: { type: string, description: Absent for a visitor to a public view. }
         created_at: { type: string, format: date-time }
 
     SizePinRequest:
@@ -16670,6 +16692,9 @@ components:
           description: >-
             Sealed with the instance key and never returned. An empty string leaves the
             stored credential alone, so a form with a blank password box does not erase it.
+            An edit that gives the endpoint another host, or gives another `tailcat_address`,
+            has to carry it, because the stored one is only sent to the address it was saved
+            for.
         machine_labels: { type: object, additionalProperties: { type: string } }
         machine_capacity: { type: integer, minimum: 1, default: 2 }
         machine_backend: { $ref: "#/components/schemas/BackendKind" }
@@ -17875,7 +17900,11 @@ components:
         name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
         scopes: { type: array, items: { type: string } }
-        must_change_password: { type: boolean }
+        must_change_password:
+          type: boolean
+          description: >-
+            Somebody else set the password. Until its owner changes it, every other route
+            answers this session 403.
 
     UserPreferences:
       type: object

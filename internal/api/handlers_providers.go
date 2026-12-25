@@ -519,6 +519,7 @@ func (s *Server) handleUpdateProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	errs = append(errs, s.validateProvider(r, &p, row.ID)...)
 	errs = append(errs, s.connectionErrors(&in, &p)...)
+	errs = append(errs, s.credentialForNewAddress(&in, row)...)
 	if len(errs) > 0 {
 		unprocessable(w, "this provider cannot be changed as described", errs)
 		return
@@ -627,6 +628,32 @@ func (s *Server) connectionErrors(in *providerInput, p *store.Provider) []fieldE
 	return errs
 }
 
+// credentialForNewAddress refuses an edit that would send the sealed credential
+// somewhere other than the address it was saved for: it is never shown, and
+// whoever answers at the new one would be handed it. A private gateway's address
+// is as much a new destination as the endpoint is.
+func (s *Server) credentialForNewAddress(in *providerInput, saved *store.Provider) []fieldError {
+	if len(saved.CredentialsEnc) == 0 || in.Credential != nil && strings.TrimSpace(*in.Credential) != "" {
+		return nil
+	}
+	moved := in.Endpoint != nil && endpointHost(*in.Endpoint) != endpointHost(saved.Endpoint)
+	if _, gateway, _, _ := in.connection(saved); gateway != "" && !moved {
+		kept, err := s.key.OpenString(saved.TailcatAddressEnc)
+		moved = err != nil || kept != gateway
+	}
+	if !moved {
+		return nil
+	}
+	return []fieldError{{"credential", "enter the credential again for the new address; the saved one is only sent to the address it was saved for"}}
+}
+
+func endpointHost(endpoint string) string {
+	if u, err := url.Parse(strings.TrimSpace(endpoint)); err == nil {
+		return strings.ToLower(u.Host)
+	}
+	return endpoint
+}
+
 // applyConnection writes the connection half of a request after the row has
 // been saved: the sealed address, or its removal. It answers the client itself
 // on failure and reports whether the caller may carry on.
@@ -711,6 +738,7 @@ func (s *Server) handleValidateProvider(w http.ResponseWriter, r *http.Request) 
 		// has one is told nothing is wrong, exactly as the PATCH will.
 		if row, err := s.ctrl.Store().GetProvider(r.Context(), existingID); err == nil {
 			p.TailcatAddressEnc = row.TailcatAddressEnc
+			errs = append(errs, s.credentialForNewAddress(&in, row)...)
 		}
 	}
 	errs = append(errs, s.connectionErrors(&in, p)...)

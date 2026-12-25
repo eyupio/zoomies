@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/eyupio/zoomies/internal/github"
 	"github.com/eyupio/zoomies/internal/naming"
 	"github.com/eyupio/zoomies/internal/prrepair"
+	"github.com/eyupio/zoomies/internal/scheduler"
 	"github.com/eyupio/zoomies/internal/store"
 	"github.com/eyupio/zoomies/internal/version"
 )
@@ -47,6 +49,9 @@ const (
 // agent has replied, without the HTTP request that carried the answer knowing
 // anything about watchers or providers.
 type conflictJob struct {
+	// HostID is the host asked to merge, so that an answer which does not check
+	// out names the machine to look at.
+	HostID         string
 	WatchID        string
 	InstallationID string
 	Repo           string
@@ -184,11 +189,11 @@ func (c *Controller) processPendingConflictAnswers(ctx context.Context) {
 // a fetch of three archives must not hold the observation lease while a slow
 // GitHub answers.
 func (c *Controller) startConflictRepair(ctx context.Context, key string, raw github.Client, watch *store.EliRepairWatch, pull github.RepairPull, conflict github.RepairConflict) {
-	host, ok := c.mergeHost(ctx)
+	host, ok := c.mergeHost(ctx, watch.InstallationID)
 	if !ok {
-		c.log.Warn("no host can run the merge worker, so the conflict is not being repaired",
+		c.log.Warn("no host may run the merge worker for this repository, so the conflict is not being repaired",
 			"watch", watch.ID, "repo", watch.Repo, "pull", watch.PullNumber,
-			"fix", "upgrade an agent to one that advertises "+agent.FeatureMergeWorker)
+			"fix", "the worker is given the repository's source, so it runs on the controller's own host or one an enabled pool of this installation can place a runner on; upgrade one of those to an agent that advertises "+agent.FeatureMergeWorker+", or add a pool for this installation")
 		c.releaseConflict(key)
 		return
 	}
@@ -198,6 +203,7 @@ func (c *Controller) startConflictRepair(ctx context.Context, key string, raw gi
 		gitfetch.Pin{Ancestor: conflict.MergeBaseSHA, Base: conflict.BaseSHA, Head: conflict.HeadSHA},
 		naming.GitWorkerImage(version.Channel(version.Version)),
 		&conflictJob{
+			HostID:         host.ID,
 			WatchID:        watch.ID,
 			InstallationID: watch.InstallationID,
 			Repo:           watch.Repo,
@@ -223,17 +229,29 @@ func (c *Controller) startConflictRepair(ctx context.Context, key string, raw gi
 		"base", conflict.BaseSHA, "merge_base", conflict.MergeBaseSHA)
 }
 
-// mergeHost picks a host that advertises the worker. A cordoned host is still
-// eligible because cordoning stops new jobs, not the repair of one already open.
-func (c *Controller) mergeHost(ctx context.Context) (*store.Host, bool) {
+// mergeHost picks a host that advertises the worker and is trusted with the
+// repository already. The worker is given the repository's whole source, so a host
+// that only serves somebody else's pools is not asked, however idle it is. The
+// controller's own host is, because the source is on it before anybody is asked.
+//
+// A cordoned host is still eligible because cordoning stops new jobs, not the
+// repair of one already open.
+func (c *Controller) mergeHost(ctx context.Context, installationID string) (*store.Host, bool) {
 	hosts, err := c.st.ListHosts(ctx)
+	if err != nil {
+		return nil, false
+	}
+	pools, err := c.st.ListPools(ctx)
 	if err != nil {
 		return nil, false
 	}
 	now := c.Now()
 	candidates := make([]*store.Host, 0, len(hosts))
 	for _, host := range hosts {
-		if !host.Healthy(now) || !host.Supports(agent.FeatureMergeWorker) {
+		serves := host.Embedded || slices.ContainsFunc(pools, func(p *store.Pool) bool {
+			return p.Enabled && p.InstallationID == installationID && scheduler.HostCouldRun(host, p)
+		})
+		if !serves || !host.Healthy(now) || !host.Supports(agent.FeatureMergeWorker) {
 			continue
 		}
 		candidates = append(candidates, host)
@@ -257,7 +275,7 @@ func (c *Controller) mergeHost(ctx context.Context) (*store.Host, bool) {
 // processConflictAnswer resolves one worker answer and, if every gate still
 // holds, publishes the two-parent merge commit.
 func (c *Controller) processConflictAnswer(ctx context.Context, id string) {
-	job, answer, ok := c.merge.takeAnswer(id)
+	job, repo, answer, ok := c.merge.takeAnswer(id)
 	if !ok {
 		return
 	}
@@ -278,6 +296,21 @@ func (c *Controller) processConflictAnswer(ctx context.Context, id string) {
 			"watch", job.WatchID, "repo", job.Repo, "pull", job.PullNumber,
 			"unsupported", len(answer.Result.Unsupported), "truncated", answer.Result.Truncated)
 		c.holdConflict(key, conflictPermanentCooldown)
+		return
+	}
+	// The host is where jobs run, and this answer is on its way to a contributor's
+	// branch. From here on only what the pinned commits account for is used.
+	changes, conflicts, err := conflictresolve.Verify(ctx, repo, *answer.Result)
+	if errors.Is(err, conflictresolve.ErrUnverified) {
+		c.log.Warn("a host's merge could not be confirmed from the commits it was given, so nothing was published and it needs a person",
+			"watch", job.WatchID, "repo", job.Repo, "pull", job.PullNumber, "host", job.HostID, "error", err,
+			"fix", "resolve this conflict by hand; if the same host does this on merges that others confirm, treat the host as compromised")
+		c.holdConflict(key, conflictPermanentCooldown)
+		return
+	}
+	if err != nil {
+		c.log.Warn("could not check a host's merge", "watch", job.WatchID, "repo", job.Repo, "pull", job.PullNumber, "host", job.HostID, "error", err)
+		c.releaseConflict(key)
 		return
 	}
 	watch, policy, installation, provider, err := c.currentConflictAuthority(ctx, job)
@@ -316,13 +349,13 @@ func (c *Controller) processConflictAnswer(ctx context.Context, id string) {
 		maxTokens: provider.MaxOutputTokens,
 	}
 	modelCtx, cancel := context.WithTimeout(ctx, conflictModelTimeout)
-	resolved, err := conflictresolve.Resolve(modelCtx, model, answer.Result.Conflicts, policy.AllowWorkflows)
+	resolved, err := conflictresolve.Resolve(modelCtx, model, conflicts, policy.AllowWorkflows)
 	cancel()
 	if err != nil {
 		c.logConflictFailure(job, key, err)
 		return
 	}
-	merged, err := conflictresolve.ApplyChanges(answer.Result.Changes, resolved)
+	merged, err := conflictresolve.ApplyChanges(changes, resolved)
 	if err != nil {
 		c.log.Warn("a conflict resolution could not be put back into the merged tree", "watch", job.WatchID, "repo", job.Repo, "pull", job.PullNumber, "error", err)
 		c.holdConflict(key, conflictPermanentCooldown)
@@ -364,13 +397,13 @@ func (c *Controller) processConflictAnswer(ctx context.Context, id string) {
 		c.releaseConflict(key)
 		return
 	}
-	changes := make([]github.ConflictChange, 0, len(merged))
+	commit := make([]github.ConflictChange, 0, len(merged))
 	for _, change := range merged {
-		changes = append(changes, github.ConflictChange{
+		commit = append(commit, github.ConflictChange{
 			Path: change.Path, Mode: change.Mode, Content: change.Content, SHA: change.SHA, Deleted: change.Deleted,
 		})
 	}
-	sha, err := writer.CommitConflictResolution(ctx, job.Repo, pull, job.BaseSHA, changes)
+	sha, err := writer.CommitConflictResolution(ctx, job.Repo, pull, job.BaseSHA, commit)
 	if err != nil {
 		if errors.Is(err, github.ErrSetupConflict) {
 			c.log.Info("the pull request moved while the conflict was being resolved", "watch", job.WatchID, "repo", job.Repo, "pull", job.PullNumber)
@@ -388,7 +421,7 @@ func (c *Controller) processConflictAnswer(ctx context.Context, id string) {
 	c.conflictPublished(key)
 	c.log.Info("published a conflict resolution",
 		"watch", job.WatchID, "repo", job.Repo, "pull", job.PullNumber, "commit", sha,
-		"files", len(changes), "conflicts", len(answer.Result.Conflicts))
+		"files", len(commit), "conflicts", len(conflicts))
 }
 
 // logConflictFailure classifies a model or resolution failure. A conflict no

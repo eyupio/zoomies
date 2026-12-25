@@ -479,8 +479,14 @@ func TestAStagedRestoreIsCheckedNowAndAppliedAtTheNextStart(t *testing.T) {
 	if len(insts) != 1 || insts[0].Target != "acme" {
 		t.Errorf("the restored database is not the backup: %+v", insts)
 	}
-	if f, _ := restored.RecoveryFenced(ctx); !f.Fenced {
+	// The reason is served to anybody by /readyz, so it says which backup and
+	// not where on this machine it was kept.
+	f, _ := restored.RecoveryFenced(ctx)
+	if !f.Fenced {
 		t.Error("the restored fleet is not fenced")
+	}
+	if !strings.Contains(f.Reason, e.ID) || strings.Contains(f.Reason, string(filepath.Separator)) {
+		t.Errorf("the fence says %q, want the backup %s by name and no path", f.Reason, e.ID)
 	}
 	if nothing, err := ApplyStaged(ctx, cfg, nil); nothing != nil || err != nil {
 		t.Errorf("a second start applied something: %+v, %v", nothing, err)

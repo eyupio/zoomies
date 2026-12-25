@@ -1,10 +1,6 @@
 <!--
-  Your own account.
-
-  Small, and first in the section, because of one specific moment: an
-  administrator resets somebody's password, the shell tells them to change it
-  in Settings, and this is what they have to find when they get here. When that
-  is the case the card says so and the button is the primary one on the page.
+  Your own account. A password somebody else set is changed on the sign-in
+  page, before anything here can be reached.
 
   Refreshing asks who we are again, which is how a role granted a minute ago
   starts to apply without signing out and in.
@@ -98,7 +94,7 @@
   onrefresh={() => session.refresh()}
 />
 
-<section class="profile" class:urgent={session.mustChangePassword} aria-labelledby="account-name">
+<section class="profile" aria-labelledby="account-name">
   <span class="avatar" aria-hidden="true">{initial}</span>
   <div class="identity">
     <h2 id="account-name" class="name">Signed in as {session.displayName}</h2>
@@ -109,16 +105,11 @@
       {#if session.authDisabled}
         <Badge tone="pending" label="Authentication off" size="sm" dot={false} />
       {/if}
-      {#if session.mustChangePassword}
-        <Badge tone="danger" label="Change required" size="sm" dot={false} />
-      {/if}
     </div>
     <p class="detail">
       {#if session.authDisabled}
         Every request is treated as an administrator, because authentication is switched off in the
         configuration.
-      {:else if session.mustChangePassword}
-        Your password was set by somebody else. Choose your own in the Password card below.
       {:else}
         {roleDetail || roleLabel(session.role)}
       {/if}
@@ -133,21 +124,11 @@
       <div class="body">
         <h3 id="password-heading" class="title">Password</h3>
         <p class="detail">
-          {#if session.mustChangePassword}
-            Set by somebody else. Choose your own now.
-          {:else}
-            Changing it ends every other session signed in as you, and every MCP connection.
-          {/if}
+          Changing it ends every other session signed in as you, and every MCP connection.
         </p>
       </div>
       <div class="actions">
-        <Button
-          variant={session.mustChangePassword ? 'primary' : 'secondary'}
-          icon={KeyRound}
-          onclick={start}
-        >
-          Change password
-        </Button>
+        <Button icon={KeyRound} onclick={start}>Change password</Button>
       </div>
     </section>
 
@@ -197,11 +178,7 @@
       void change();
     }}
   >
-    <Field
-      label="Current password"
-      hint="Leave empty if an administrator just reset it for you."
-      error={errors.old_password}
-    >
+    <Field label="Current password" error={errors.old_password}>
       {#snippet children({ id, describedBy, invalid })}
         <Input
           bind:value={current}
@@ -270,10 +247,6 @@
     border: var(--z-border-width) solid var(--z-border);
     border-radius: var(--z-radius-lg);
     background: var(--z-surface);
-  }
-  .profile.urgent {
-    border-color: var(--z-pending-border);
-    background: var(--z-pending-subtle);
   }
   .avatar {
     display: inline-grid;

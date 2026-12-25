@@ -159,7 +159,10 @@ verifies a copy of the controller's database through the same backup package
 the schedule uses, and prints the copy's name and the command that restores it.
 Run as root, the copy is given to the account that owns the backup directory, so
 the service can list, prune and ship it like any other; if that cannot be done
-the upgrade says so, with the `chown` to run, and carries on.
+the upgrade says so, with the `chown` to run, and carries on. That copy is taken
+in `/var/tmp` first (`/tmp` when it cannot be), in a folder only root can enter,
+so there has to be room for the database there as well as in the backup
+directory.
 `--no-backup` goes without it for an operator who keeps their own copies or
 whose database is elsewhere. A remote agent's card provides the command
 pinned to its controller's release.
@@ -1047,6 +1050,15 @@ The role earns its keep on the other shape; an instance one team operates
 while another uses the fleet. There you separate the two deliberately, by
 giving the fleet's people `admin` and keeping `platform` for whoever runs the
 process. An upgrade will not do that to you on its own.
+
+Single sign-on belongs to `platform` too. The identity provider says who
+somebody is and which of its groups hold which role, so an administrator who
+could change it could give themselves `platform`. A fleet administrator no
+longer sees or changes the `oidc.*` settings, apart from the button's text
+(`oidc.label`) and whether the password form shows
+(`oidc.hide_password_login`). What is set today stays in force and people sign
+in as before; a change to it now takes an account with the `platform` role, or
+the environment.
 
 The last enabled `platform` account cannot be demoted, disabled or deleted,
 for the same reason the last administrator could not be: an instance nobody

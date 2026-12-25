@@ -94,6 +94,9 @@ func (s *Service) putBlob(w http.ResponseWriter, r *http.Request, id string) {
 		http.NotFound(w, r)
 		return
 	}
+	// From here every path is built from the id this service made up, and not from
+	// the request's copy of it, so no request can name a file.
+	id = p.ID
 
 	q := r.URL.Query()
 	switch q.Get("comp") {

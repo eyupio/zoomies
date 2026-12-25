@@ -223,8 +223,9 @@ func TestRestoreInvalidatesTheCredentialsTheBackupFroze(t *testing.T) {
 	if !fence.Fenced {
 		t.Fatal("the restored database is not marked for recovery")
 	}
-	if !strings.Contains(fence.Reason, src) {
-		t.Errorf("the reason does not say where this came from: %q", fence.Reason)
+	// By name, and not by path: /readyz gives the reason to anybody who asks.
+	if !strings.Contains(fence.Reason, filepath.Base(src)) || strings.Contains(fence.Reason, filepath.Dir(src)) {
+		t.Errorf("the reason does not name the backup this came from, or says where it is kept: %q", fence.Reason)
 	}
 	// An audit row, in the restored database, where anyone asking why this
 	// fleet is fenced will look.

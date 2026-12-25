@@ -4,7 +4,8 @@
 // restores and saves what actions/cache and the setup-* actions keep, here and
 // not in GitHub's service, so a workflow changes nothing and a fresh runner no
 // longer starts cold. It speaks the toolkit's v2 protocol: four
-// JSON calls under /twirp/ and one blob URL per entry.
+// JSON calls under /twirp/, behind the service's own key, and one blob URL per
+// entry.
 //
 // It is only a cache. Every answer it cannot give is a miss, a lost upload is
 // a slower build and never a failed one, and nothing here reads the clock,
@@ -13,6 +14,7 @@
 package cacheservice
 
 import (
+	"crypto/subtle"
 	"log/slog"
 	"net/http"
 	"os"
@@ -59,6 +61,14 @@ type Service struct {
 	opts Options
 	log  *slog.Logger
 	now  func() time.Time
+	// key is what a caller must know to use this service. The port is open to every
+	// job on the host and a job's token is read and not verified, so without it any
+	// of them could read and replace what another pool keeps here.
+	//
+	// shortcut: one key for the life of the service, so a job that prints it to a
+	// log others read gives the cache away until the agent restarts; give each
+	// runner a key and drop it with the runner if that turns out to matter.
+	key string
 
 	count counters
 
@@ -122,7 +132,7 @@ func New(opts Options) (*Service, error) {
 	if now == nil {
 		now = time.Now
 	}
-	s := &Service{opts: opts, log: log, now: now, budget: opts.Budget,
+	s := &Service{opts: opts, log: log, now: now, key: newID(), budget: opts.Budget,
 		entries: map[string]*entry{}, pending: map[string]*pending{}}
 	if s.budget != nil {
 		s.mu = &s.budget.mu
@@ -219,14 +229,25 @@ const (
 	blobPrefix  = "/_blob/"
 )
 
-// ServeHTTP routes the two kinds of request the toolkit makes.
+// URL is what a runner is given to reach this service at addr, a host and port.
+// It holds the service's key, so it goes to the runners the cache is for and to
+// nothing else, a log least of all.
+func (s *Service) URL(addr string) string { return "http://" + addr + "/" + s.key + "/" }
+
+// ServeHTTP routes the two kinds of request the toolkit makes. A call has to carry
+// the service's key in front of its path; a blob's address needs none, because it
+// holds an id as hard to guess, which only an answered call gives out.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch {
-	case strings.HasPrefix(r.URL.Path, twirpPrefix):
-		s.twirp(w, r, strings.TrimPrefix(r.URL.Path, twirpPrefix))
-	case strings.HasPrefix(r.URL.Path, blobPrefix):
-		s.blob(w, r, strings.TrimPrefix(r.URL.Path, blobPrefix))
-	default:
-		http.NotFound(w, r)
+	if blob, ok := strings.CutPrefix(r.URL.Path, blobPrefix); ok {
+		s.blob(w, r, blob)
+		return
 	}
+	key, method, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), twirpPrefix)
+	if !ok || subtle.ConstantTimeCompare([]byte(key), []byte(s.key)) != 1 {
+		// In the protocol's own form, so a client takes it as final: one with a runner
+		// image from before the key would otherwise retry each call for a minute.
+		writeTwirpError(w, "bad_route", "no cache at this address; if this job's pool serves the Actions cache from its host, its runner image is older than the host's agent and needs refreshing")
+		return
+	}
+	s.twirp(w, r, method)
 }

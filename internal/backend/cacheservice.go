@@ -28,9 +28,10 @@ const defaultCacheServiceBytes = 10 << 30
 // shared with exactly the runners the pool cache is shared with and no others.
 // Each listens on its own port, on the host's address on the network the
 // runners are attached to and on nothing else: a runner reaches the host there,
-// and a machine on the host's LAN does not. That port is the whole of the
-// isolation between pools: the service reads the token's claim and does not
-// verify it, so a job that is handed an address, or finds one, can use it.
+// and a machine on the host's LAN does not. Every job on the host can reach every
+// one of those ports, so what keeps pools apart is the key in the address a runner
+// is given: the service answers nobody without it. It does not verify the job's
+// token, so a job that is handed an address can use all of that cache.
 //
 // The one service of an identity is listened on once for each network its
 // runners are attached to. A second service over the same folder would sweep
@@ -198,7 +199,7 @@ func (c *cacheServices) urlForGateway(ctx context.Context, spec Spec, network st
 			ReadHeaderTimeout: 10 * time.Second,
 			IdleTimeout:       2 * time.Minute,
 		},
-		url: "http://" + ln.Addr().String() + "/",
+		url: svc.URL(ln.Addr().String()),
 		svc: svc, poolID: spec.PoolID, identity: identity,
 	}
 	c.running[key] = r

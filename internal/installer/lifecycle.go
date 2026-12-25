@@ -49,6 +49,9 @@ func ControlDeployment(ctx context.Context, opts DeploymentControlOptions) error
 	if opts.ConfigDir == "" {
 		opts.ConfigDir = config.ConfigDir()
 	}
+	if err := DeploymentRecordRefused(opts.ConfigDir); err != nil {
+		return err
+	}
 	rec, ok := ReadDeploymentRecord(opts.ConfigDir)
 	if !ok || !rec.Deployment.Containerised() {
 		return fmt.Errorf("installer: no containerised Zoomies deployment was found in %s", DeploymentRecordPath(opts.ConfigDir))

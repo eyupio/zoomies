@@ -821,7 +821,7 @@ export interface paths {
         put?: never;
         /**
          * Start turning two-step verification on
-         * @description Returns a new key as text, as an otpauth:// address and as a QR code drawn on the server. Nothing changes at sign-in until /auth/two-step/confirm accepts a code from it.
+         * @description Takes the current password, because whoever finishes the setup holds the phone that signs in afterwards. Returns a new key as text, as an otpauth:// address and as a QR code drawn on the server. Nothing changes at sign-in until /auth/two-step/confirm accepts a code from it.
          */
         post: operations["setupTwoStep"];
         delete?: never;
@@ -1153,7 +1153,7 @@ export interface paths {
         };
         /**
          * Finish single sign-on
-         * @description Where the identity provider sends the browser back. On success the session cookie is set and the browser is redirected into the app; on any failure it is redirected to the login page with the reason in the query string, because whoever is here is a person trying to sign in and that is where they can try again.
+         * @description Where the identity provider sends the browser back. On success the session cookie is set and the browser is redirected into the app; on any failure it is redirected to the login page with the reason in a cookie that page reads once, because whoever is here is a person trying to sign in and that is where they can try again.
          */
         get: operations["oidcCallback"];
         put?: never;
@@ -4821,7 +4821,7 @@ export interface paths {
         put?: never;
         /**
          * Reset a user's password
-         * @description Sets `must_change_password`, so the user picks their own on next sign-in.
+         * @description Sets `must_change_password`, so the user has to pick their own on next sign-in before anything else answers them, and ends their sessions and MCP connections. Their API tokens go on working unless `revoke_api_tokens` is set.
          */
         post: operations["resetUserPassword"];
         delete?: never;
@@ -5751,7 +5751,7 @@ export interface paths {
         };
         /**
          * The effective configuration, key by key
-         * @description Every key with its value, its kind, the layer it came from and whether it can be changed here, plus the same configuration as a nested object. No secret's value is ever sent. The validator's findings are included so the UI can show each one next to the setting it concerns.
+         * @description Every key with its value, its kind, the layer it came from and whether it can be changed here, plus the same configuration as a nested object. No secret's value is ever sent. The validator's findings are included so the UI can show each one next to the setting it concerns; a caller below platform is given only the ones about a setting they are shown.
          */
         get: operations["getSettings"];
         put?: never;
@@ -10271,6 +10271,7 @@ export interface components {
             /** @description Absent on a repository's pin. */
             job_name?: string;
             class: components["schemas"]["SizeClass"];
+            /** @description Absent for a visitor to a public view. */
             created_by?: string;
             /** Format: date-time */
             created_at?: string;
@@ -12010,7 +12011,7 @@ export interface components {
             settings?: {
                 [key: string]: string;
             };
-            /** @description Sealed with the instance key and never returned. An empty string leaves the stored credential alone, so a form with a blank password box does not erase it. */
+            /** @description Sealed with the instance key and never returned. An empty string leaves the stored credential alone, so a form with a blank password box does not erase it. An edit that gives the endpoint another host, or gives another `tailcat_address`, has to carry it, because the stored one is only sent to the address it was saved for. */
             credential?: string;
             machine_labels?: {
                 [key: string]: string;
@@ -12938,6 +12939,7 @@ export interface components {
             name?: string;
             role?: components["schemas"]["Role"];
             scopes?: string[];
+            /** @description Somebody else set the password. Until its owner changes it, every other route answers this session 403. */
             must_change_password?: boolean;
         };
         /** @description Private, account-scoped interface choices. Unknown table and column ids are harmless, because a layout is the UI's own; a band naming a page or cut this build does not have is refused. */
@@ -16321,7 +16323,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: password */
+                    password: string;
+                };
+            };
+        };
         responses: {
             /** @description A new key */
             200: {
@@ -16335,6 +16344,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
         };
     };
     confirmTwoStep: {
@@ -22763,6 +22773,11 @@ export interface operations {
                 "application/json": {
                     /** Format: password */
                     new_password: string;
+                    /**
+                     * @description Also revoke every API token the account owns. A token works without the password, so set it when the password may have been stolen.
+                     * @default false
+                     */
+                    revoke_api_tokens?: boolean;
                 };
             };
         };

@@ -245,22 +245,32 @@ type TakeOptions struct {
 //
 // Taken as root, the copy is given to whoever owns the backup directory, which
 // is the account the service runs as. Left root's, it is a backup the service
-// can neither list, prune nor ship.
+// can neither list, prune nor ship. See takeForOwner.
 func Take(ctx context.Context, st *store.Store, opts TakeOptions) (*Entry, error) {
 	if opts.Config == nil {
 		return nil, errors.New("backup: a configuration is needed to say what is being backed up")
 	}
+	dir := opts.Dir
+	if dir == "" {
+		dir = Dir(opts.Config)
+	}
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, fmt.Errorf("backup: finding %s: %w", dir, err)
+	}
+	if os.Geteuid() == 0 && !rootsAlone(root) {
+		return takeForOwner(ctx, st, opts, root)
+	}
+	return takeIn(ctx, st, opts, root)
+}
+
+// takeIn is Take into a directory nobody but this account can change, or as
+// the account whose directory it is.
+func takeIn(ctx context.Context, st *store.Store, opts TakeOptions, root string) (*Entry, error) {
 	now := opts.Now
 	if now == nil {
 		now = time.Now
 	}
-	root := opts.Dir
-	if root == "" {
-		root = Dir(opts.Config)
-	}
-	// Asked before MkdirAll, which as root would make a missing directory
-	// root's and leave nothing to inherit from.
-	uid, gid, handOn := inheritedOwner(root, os.Geteuid())
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, fmt.Errorf("backup: creating %s: %w", root, err)
 	}
@@ -280,21 +290,6 @@ func Take(ctx context.Context, st *store.Store, opts TakeOptions) (*Entry, error
 		}
 	}()
 
-	var made *os.Root
-	if handOn {
-		if made, err = openMade(dest, os.Geteuid()); err != nil {
-			// A share that sets the owner of everything on it (CIFS with uid=,
-			// sshfs, NFS with root squash) answers the same way as a directory
-			// swapped in by the service account, and the two cannot be told
-			// apart from here, so it is refused and the message names both.
-			return nil, fmt.Errorf("backup: %s does not belong to root just after root made it (%w), so no copy was taken. "+
-				"Either something else writes to %s and replaced it, or %s is on a share that sets the owner of every file itself "+
-				"(CIFS, sshfs, NFS with root squash), where root cannot hand a copy over safely: there, take the backup as the account "+
-				"that owns %s and not as root, or run the upgrade with --no-backup after taking one that way", dest, err, root, root, root)
-		}
-		defer made.Close()
-	}
-
 	dbPath := filepath.Join(dest, DBName)
 	if err := st.Backup(ctx, dbPath); err != nil {
 		return nil, err
@@ -306,19 +301,7 @@ func Take(ctx context.Context, st *store.Store, opts TakeOptions) (*Entry, error
 	if err := writeManifest(dest, m); err != nil {
 		return nil, err
 	}
-	// The copy was written by name, so a name that now leads elsewhere means it is not all in this directory.
-	if handOn && !isMade(dest, made) {
-		return nil, fmt.Errorf("backup: %s was replaced while the copy was being taken, so the copy is not whole and was not kept; find out what else writes to %s, then take the backup again", dest, root)
-	}
 	ok = true
-	// The copy is sound whoever owns it, so a failure here is a warning and not
-	// a reason to throw away the one thing an upgrade is waiting on.
-	if handOn {
-		if err := handOver(root, made, uid, gid, (*os.Root).Lchown); err != nil && opts.Warn != nil {
-			opts.Warn("could not give the backup in %s to uid %d, the owner of %s, so the service may not be able to read it: %v; fix it with: sudo chown -R %d:%d %s",
-				dest, uid, root, err, uid, gid, dest)
-		}
-	}
 	return Get(root, filepath.Base(dest))
 }
 
@@ -327,13 +310,18 @@ func Take(ctx context.Context, st *store.Store, opts TakeOptions) (*Entry, error
 // is what pressing the button twice looks like, and the second must not fail
 // or overwrite the first.
 func newDir(root string, taken time.Time) (string, error) {
-	base := filepath.Join(root, DirPrefix+taken.Format("20060102-150405"))
+	return firstFree(filepath.Join(root, DirPrefix+taken.Format("20060102-150405")),
+		func(dest string) error { return os.Mkdir(dest, 0o700) })
+}
+
+// firstFree makes base, or the first suffix of it that is not already there.
+func firstFree(base string, mkdir func(string) error) (string, error) {
 	for n := 0; n < 1000; n++ {
 		dest := base
 		if n > 0 {
 			dest = fmt.Sprintf("%s-%d", base, n+1)
 		}
-		err := os.Mkdir(dest, 0o700)
+		err := mkdir(dest)
 		if err == nil {
 			return dest, nil
 		}

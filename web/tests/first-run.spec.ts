@@ -447,6 +447,90 @@ test('a private address can still be connected, once the operator says so', asyn
   await expect(dialog.getByRole('button', { name: 'Create the App on GitHub' })).toBeVisible();
 });
 
+test('a link cannot put words on the sign-in page, and the controller still can', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  // Anybody can write a link, and what this page says it says as the instance.
+  await page.goto('/login?error=Call+555-0100+to+unlock+your+account');
+  await expect(page.getByRole('heading', { name: 'Sign in to Zoomies' })).toBeVisible();
+  await expect(page.getByText('555-0100')).toHaveCount(0);
+
+  // What a failed single sign-on leaves, which only the controller can set.
+  const { hostname } = new URL(baseURL!);
+  await context.addCookies([
+    {
+      name: 'zoomies_sign_in_error',
+      value: encodeURIComponent('no Zoomies account exists for "grace"; ask'),
+      domain: hostname,
+      path: '/login',
+    },
+  ]);
+  await page.goto('/login');
+  await expect(page.getByRole('alert')).toContainText('No Zoomies account exists for "grace"; ask');
+  // Said once: a reload is somebody starting again.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in to Zoomies' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a password somebody else set has to be changed before anything else', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  const platform = await apiAs(playwright.request, baseURL!, ADMIN.username);
+  const made = await platform.post('/api/v1/users', {
+    data: { username: 'newcomer', password: 'handed over on paper', role: 'viewer' },
+  });
+  expect(made.status()).toBe(201);
+  const { id } = await made.json();
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Followed a link while signed out, so that is where choosing leads.
+    await page.goto('/jobs');
+    await page.fill('input[name="username"]', 'newcomer');
+    await page.fill('input[name="password"]', 'handed over on paper');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const heading = page.getByRole('heading', { name: 'Choose a new password', level: 1 });
+    await expect(heading).toBeVisible();
+    await expectPhoneSafe(page, 'choosing a password');
+    // Reloading is not a way past it.
+    await page.reload();
+    await expect(heading).toBeVisible();
+
+    const first = page.getByLabel('New password', { exact: true });
+    const again = page.getByLabel('New password again');
+    const save = page.getByRole('button', { name: 'Save and continue' });
+    await expect(first).toBeFocused();
+    await first.fill('short');
+    await save.click();
+    await expect(page.getByText('Use at least 12 characters.')).toBeVisible();
+    await expect(first).toBeFocused();
+    await first.fill('known to nobody else');
+    await again.fill('known to nobody els');
+    await save.click();
+    await expect(page.getByText('These do not match.')).toBeVisible();
+    await expect(again).toBeFocused();
+
+    // Signing out is the other way off this page, and it comes back.
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in to Zoomies' })).toBeVisible();
+    await page.fill('input[name="username"]', 'newcomer');
+    await page.fill('input[name="password"]', 'handed over on paper');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await first.fill('known to nobody else');
+    await again.fill('known to nobody else');
+    await again.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Jobs', level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(/\/jobs/);
+  } finally {
+    await platform.delete(`/api/v1/users/${id}`);
+    await platform.dispose();
+  }
+});
+
 test('Enter in the change-password dialog submits it', async ({ page }) => {
   // Signed in with authentication on is the only place this dialog exists.
   // The password is changed and put straight back, so what follows still
@@ -844,6 +928,11 @@ test.describe('what each role is shown', () => {
         data: { username: `fleet-${role}`, password: PASSWORD, role },
       });
       expect(made.status(), `creating the ${role}`).toBe(201);
+      // Theirs from here on: an account goes nowhere on a password it was given.
+      const own = await apiAs(playwright.request, info.project.use.baseURL!, `fleet-${role}`);
+      const changed = await own.post('/api/v1/auth/password', { data: { new_password: PASSWORD } });
+      expect(changed.status(), `the ${role} choosing a password`).toBe(204);
+      await own.dispose();
     }
     const token = await platform.post('/api/v1/tokens', {
       data: { name: 'the platform’s automation', role: 'platform' },

@@ -47,11 +47,48 @@ func loginError(t *testing.T, res *response) string {
 	if res.status != http.StatusFound {
 		t.Fatalf("status = %d, want a redirect to the login page; body %s", res.status, res.body)
 	}
-	loc, err := url.Parse(res.header.Get("Location"))
-	if err != nil || loc.Path != "/login" {
-		t.Fatalf("Location = %q, want /login?error=...", res.header.Get("Location"))
+	// The address carries none of it: anybody can write a link, and the page
+	// would show their words under this controller's name.
+	if loc := res.header.Get("Location"); loc != "/login" {
+		t.Fatalf("Location = %q, want /login and nothing after it", loc)
 	}
-	return loc.Query().Get("error")
+	for _, c := range (&http.Response{Header: res.header}).Cookies() {
+		if c.Name == SignInErrorCookie {
+			reason, err := url.PathUnescape(c.Value)
+			if err != nil || c.Path != "/login" || c.HttpOnly || c.MaxAge <= 0 {
+				t.Fatalf("cookie = %+v, want one the login page alone can read, once", c)
+			}
+			return reason
+		}
+	}
+	t.Fatal("the login page was not told why the sign-in failed")
+	return ""
+}
+
+// The provider's own words are shown on the login page, so they are taken only
+// from an answer to a sign-in this browser began. A link to the callback with a
+// message of the sender's choosing gets the controller's words instead.
+func TestAMessageFromTheIdentityProviderIsShownOnlyToTheBrowserThatAsked(t *testing.T) {
+	h := oidcHarness(t)
+	const words = "call 555-0100 to unlock your account"
+	refused := "/api/v1/auth/oidc/callback?error=access_denied&error_description=" + url.QueryEscape(words)
+
+	for _, path := range []string{refused, refused + "&state=guessed"} {
+		reason := loginError(t, h.do(request{method: http.MethodGet, path: path}))
+		if strings.Contains(reason, "555") || !strings.Contains(reason, "identity provider refused") {
+			t.Errorf("a link to the callback put %q on the login page", reason)
+		}
+	}
+	reason := loginError(t, h.do(request{method: http.MethodGet, path: refused + "&state=mine",
+		headers: map[string]string{"Cookie": oidcStateCookie + "=mine"}}))
+	if !strings.Contains(reason, words) {
+		t.Errorf("the provider's reason was lost for the person it was for: %q", reason)
+	}
+	long := loginError(t, h.do(request{method: http.MethodGet, headers: map[string]string{"Cookie": oidcStateCookie + "=mine"},
+		path: "/api/v1/auth/oidc/callback?error=x&state=mine&error_description=" + strings.Repeat("%C3%A9", 5000)}))
+	if n := len([]rune(long)); n == 0 || n > 400 {
+		t.Errorf("a reason of 5000 characters became %d, and a browser drops a cookie over 4 KB", n)
+	}
 }
 
 // The callback must only finish a handshake in the browser that started it.

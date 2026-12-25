@@ -400,6 +400,20 @@ func TestUsersPasswdTakesTheSecretFromStandardInputNotAFlag(t *testing.T) {
 		t.Errorf("output = %q, want it to name the account", out)
 	}
 
+	if _, asked := body["revoke_api_tokens"]; asked {
+		t.Errorf("body = %v, and nobody asked for the account's tokens to be revoked", body)
+	}
+
+	// After a theft the account's tokens go with its password.
+	stolen, stolenOut, stolenErr := newTestEnv(t)
+	stolen.in = strings.NewReader("a-long-enough-password\n")
+	if code := dispatch(context.Background(), stolen, []string{"users", "passwd", "usr_7f3a", "--revoke-tokens", "--url", srv.URL}); code != exitOK {
+		t.Fatalf("exit code = %d\n%s", code, stolenErr)
+	}
+	if body["revoke_api_tokens"] != true || !strings.Contains(stolenOut.String(), "API tokens") {
+		t.Errorf("body = %v, output = %q, want the tokens revoked and said so", body, stolenOut)
+	}
+
 	// Nothing piped in and no terminal to prompt on is a usage error, not an
 	// empty password sent to the server.
 	e2, _, _ := newTestEnv(t)

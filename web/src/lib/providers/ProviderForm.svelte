@@ -1151,7 +1151,7 @@
           <Field
             label="Credential"
             hint={editing
-              ? 'Sealed in the database and never shown again. Leave this empty to keep the stored one.'
+              ? 'Sealed in the database and never shown again. Leave this empty to keep the stored one; a new address needs it again.'
               : 'Sealed with the instance key. It is never returned, never logged, and never reaches a guest.'}
             help={kind?.credential_source}
             error={errors.credential}

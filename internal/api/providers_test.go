@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1218,4 +1219,68 @@ func TestAMinimumOfMachinesMustFitInsideTheMaximum(t *testing.T) {
 	ok := h.do(request{method: http.MethodPatch, path: "/api/v1/providers/" + prov.ID, cookie: cookie,
 		body: map[string]any{"min_machines": 0}})
 	ok.mustStatus(t, http.StatusOK, "a minimum of zero")
+}
+
+// The sealed credential can create and destroy machines, and nobody is ever
+// shown it. An edit that sent it to an address of the editor's choosing would
+// show it to them all the same, so a new address needs it typed again. A
+// private gateway's address decides who answers just as the endpoint does.
+func TestAProvidersCredentialIsNotSentToANewAddressUntilItIsTypedAgain(t *testing.T) {
+	h := newHarness(t)
+	admin, _ := h.user("admin", store.RoleAdmin)
+	cookie := h.session(admin)
+	gateway, another := privateAddress(t), privateAddress(t)
+	made := h.do(request{method: http.MethodPost, path: "/api/v1/providers", cookie: cookie,
+		body: map[string]any{"kind": "fake", "name": "home-lab", "endpoint": "https://pve.lan:8006",
+			"credential": "zoomies@pve!ci=secret", "tailcat_address": gateway, "settings": map[string]string{"zone": "zone-a"}}})
+	made.mustStatus(t, http.StatusCreated, "create a private provider")
+	id := made.json(t)["id"].(string)
+	before, err := h.st.GetProvider(h.ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		change  map[string]any
+		refused bool
+	}{
+		{"another host", map[string]any{"endpoint": "https://elsewhere.example:8006"}, true},
+		{"another port", map[string]any{"endpoint": "https://pve.lan:9006"}, true},
+		{"another host and a blank credential", map[string]any{"endpoint": "https://elsewhere.example:8006", "credential": " "}, true},
+		{"another gateway", map[string]any{"tailcat_address": another}, true},
+		{"the same address in other letters", map[string]any{"endpoint": "https://PVE.lan:8006/"}, false},
+		{"the same gateway again", map[string]any{"tailcat_address": gateway}, false},
+		{"a new name", map[string]any{"name": "home-lab-2"}, false},
+		{"another host with its own credential", map[string]any{"endpoint": "https://elsewhere.example:8006", "credential": "zoomies@pve!ci=other"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dry := map[string]any{"kind": "fake", "name": "home-lab", "settings": map[string]string{"zone": "zone-a"}}
+			for k, v := range tc.change {
+				dry[k] = v
+			}
+			checked := h.do(request{method: http.MethodPost, path: "/api/v1/providers/validate?id=" + id, cookie: cookie, body: dry})
+			checked.mustStatus(t, http.StatusOK, "the dry run")
+			var verdict validateProviderResponse
+			checked.into(t, &verdict)
+			told := slices.ContainsFunc(verdict.Errors, func(e fieldError) bool { return e.Field == "credential" })
+			if told != tc.refused {
+				t.Errorf("the dry run asked for the credential = %v, want %v: %+v", told, tc.refused, verdict.Errors)
+			}
+
+			resp := h.do(request{method: http.MethodPatch, path: "/api/v1/providers/" + id, cookie: cookie, body: tc.change})
+			if !tc.refused {
+				resp.mustStatus(t, http.StatusOK, "the edit")
+				return
+			}
+			resp.mustStatus(t, http.StatusUnprocessableEntity, "the edit")
+			if !strings.Contains(string(resp.body), "enter the credential again") {
+				t.Errorf("the refusal does not say what to do: %s", resp.body)
+			}
+			row, _ := h.st.GetProvider(h.ctx, id)
+			if row.Endpoint != before.Endpoint || string(row.TailcatAddressEnc) != string(before.TailcatAddressEnc) {
+				t.Errorf("the refused edit was saved: %q", row.Endpoint)
+			}
+		})
+	}
 }

@@ -22,9 +22,9 @@ import (
 // without Zoomies ever holding it. The sign-in lives in Claude Code's own store
 // and is made through Anthropic's own flow; this package never reads it, never
 // asks for a key and never sends one. It runs the binary as published, with
-// every tool turned off, in an empty directory and with an environment of its
-// own, so the model cannot read a file, run a command or reach a server on this
-// machine, whatever it is asked.
+// every tool and every file attachment turned off, in an empty directory and with
+// an environment of its own, so the model cannot read a file, run a command or
+// reach a server on this machine, whatever it is asked.
 //
 // Who may use it is not decided here: Anthropic's terms are that each person
 // uses their own subscription, and the controller refuses anybody else.
@@ -69,7 +69,14 @@ var claudeCandidates = func() []string {
 // particular no ZOOMIES_ variable and no Anthropic key: a key in the environment
 // would make it bill an API account instead of the person's subscription, which is
 // not what was asked for.
-func claudeEnv(environ []string) []string { return cliEnv(environ, "CLAUDE_CONFIG_DIR") }
+//
+// The one thing added is Claude Code's own switch for reading the files its input
+// names. Without it `@/path` anywhere in the question is replaced by that file's
+// contents before the question is sent, with every tool off, and a repair's
+// question is text that whoever opened the pull request wrote.
+func claudeEnv(environ []string) []string {
+	return append(cliEnv(environ, "CLAUDE_CONFIG_DIR"), "CLAUDE_CODE_DISABLE_ATTACHMENTS=1")
+}
 
 // claudeArgs is how Claude Code is run. Every flag is there for a reason: the
 // print mode and stream so there is something to read, no built-in tool and no

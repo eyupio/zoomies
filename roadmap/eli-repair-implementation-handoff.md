@@ -1,6 +1,6 @@
 # Eli Repair implementation handoff
 
-Last updated: 14 November 2026.
+Last updated: 25 December 2026.
 
 This file is the continuation record for the repository-first Eli Repair setup,
 continuous PR watching and merge-conflict repair work. Read it before changing
@@ -2462,3 +2462,54 @@ after deployment, including a push with a delayed trigger and a writable PR.
 
 The gallery check caught a missing assurance about merging and force-pushing.
 Restored it in repair settings and verified the original Playwright gallery test locally.
+
+## Corrective fix from the 24 December 2026 security review
+
+PR: https://github.com/eyupio/zoomies/pull/1698. Not a slice; S4's remaining items in
+the checkpoint table are unchanged and still the next unfinished step.
+
+**Claude Code no longer opens the files a question names.** The 26 November fix
+above kept Claude Code for repairs because it is run with every tool off. That does
+not cover attachments: Claude Code replaces `@/path` in its input with the file's
+contents before the question is sent, with no tool and no model involved. A repair's
+question holds the pull request's text and its failing job's log, so a line in either
+could name any file the controller's user can read, and that file went to the
+provider with the question.
+
+Scope: `claudeEnv` in `internal/assistant/provider/claudecode.go` sets Claude Code's
+documented `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`, for chats and repairs alike. The
+question itself is not changed, because a repair's answer is matched against the
+source it quotes. `repairKindRefusal` is unchanged. `docs/eli.md` says so under
+"Using your own subscription".
+
+Validation: `TestClaudeCodeIsToldNotToReadTheFilesItsInputNames` failed first and
+passes. The adapter was also run against the real program with no network, a stand-in
+for the API and a made-up key file, on 2.1.259 (the oldest release that takes the
+options Zoomies passes) and 2.1.358: without the setting both sent the file's
+contents, and with it neither did. No live model and no real pull request.
+
+**A host no longer decides what a conflict repair commits.** The controller published
+whatever a merge worker's answer held. The worker runs on an agent's host, where jobs
+run too, so a host, or anybody with its token, could have put any file on a
+contributor's branch, workflows included and with `allow_workflows` off, or left out
+the target's changes so that merging the pull request took them back out. Any host with
+the feature was also sent the repository, whichever installation its pools served.
+
+Scope: `conflictresolve.Verify` holds the answer to the controller's own copy of the
+three commits, read back by `internal/gitbare`. A file only the target changed must be
+the target's exactly and must be there. A file both changed is accepted when the
+controller's own line merge (`threeway.go`) reaches the same text, including across a
+rename; otherwise the model is asked, from the controller's text. Anything else
+publishes nothing, is held for an hour and is logged with the host's name. The prepared
+repository is now kept until the answer has been dealt with. `mergeHost` asks only the
+controller's own host or one an enabled pool of the same installation can run on, so an
+installation with neither gets no conflict repairs, and the log says so. Decision 0022
+records why.
+
+Validation: the tests that tamper with an answer each failed first, among them a host
+returning a workflow and a Makefile with no conflict left, which was published, and
+pass. Against real Git, over random histories: 9,366 files Git merged cleanly were each
+either published byte for byte as Git has them or, for 171 of them, handed to the model;
+and none of 203 merges with renames and deletions that Git finished was refused. A
+smaller run of the first is kept as a test. Not run: the worker image, a live model or a
+real pull request, so the live validation in S4 is still the next unfinished step.

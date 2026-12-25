@@ -438,3 +438,18 @@ func TestACheckTheControllerHasNotHeardOfHasNoTitle(t *testing.T) {
 		}
 	}
 }
+
+// The check that follows an upgrade runs as root on an address the service can
+// write, and the Docker command starts ssh with what an ssh:// one says.
+func TestTheDockerCheckRunsNothingOnAnAddressZoomiesDoesNotUse(t *testing.T) {
+	for _, address := range []string{"ssh://-oProxyCommand=touch%20made/x", "SSH://somewhere", "--config=/tmp/theirs"} {
+		f := fake()
+		e := New(Options{System: f, DockerHost: address})
+		if r := detectLogs(context.Background(), e); r.Status != Skip {
+			t.Errorf("%s: the check answered %s, want it skipped", address, r.Status)
+		}
+		if len(f.calls) > 0 {
+			t.Errorf("%s: ran %q", address, f.calls)
+		}
+	}
+}

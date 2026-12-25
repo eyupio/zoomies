@@ -310,7 +310,8 @@ export const confirmTwoStepEnrolment = (body: Body<'confirmTwoStepEnrolment'>) =
 export const getTwoStep = (signal?: AbortSignal) =>
   api.get<Result<'getTwoStep'>>('/auth/two-step', { signal });
 
-export const setupTwoStep = () => api.post<Result<'setupTwoStep'>>('/auth/two-step/setup', {});
+export const setupTwoStep = (body: Body<'setupTwoStep'>) =>
+  api.post<Result<'setupTwoStep'>>('/auth/two-step/setup', { body });
 
 export const confirmTwoStep = (body: Body<'confirmTwoStep'>) =>
   api.post<Result<'confirmTwoStep'>>('/auth/two-step/confirm', { body });

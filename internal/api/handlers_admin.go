@@ -258,11 +258,15 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 
 type resetPasswordRequest struct {
 	NewPassword string `json:"new_password"`
+	// RevokeAPITokens is for a reset after a theft: a token is a way in that
+	// never needed the password. It is asked for and not assumed, because most
+	// resets are a forgotten password and the tokens may be running automation.
+	RevokeAPITokens bool `json:"revoke_api_tokens"`
 }
 
 // handleResetPassword is the administrator's reset. It flags the account so its
 // owner chooses their own password at the next sign-in, and ends every session
-// the account had.
+// the account had, and its API tokens where that is asked for.
 func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	id := chiURLParam(r, "id")
 	var req resetPasswordRequest
@@ -286,7 +290,15 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "resetting the password", err)
 		return
 	}
-	s.auth.Auditor().Act(r.Context(), Identity(r.Context()), "user.password_reset", "user", id, nil)
+	var revoked int64
+	if req.RevokeAPITokens {
+		if revoked, err = s.ctrl.Store().RevokeAPITokensForUser(r.Context(), id); err != nil {
+			s.fail(w, r, "the password was reset, but its API tokens still work: revoking them", err)
+			return
+		}
+	}
+	s.auth.Auditor().Act(r.Context(), Identity(r.Context()), "user.password_reset", "user", id,
+		map[string]any{"api_tokens_revoked": revoked})
 	noContent(w)
 }
 

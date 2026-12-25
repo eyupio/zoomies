@@ -193,7 +193,8 @@ keep the agent alive on that machine. It keeps its identity in `--state-dir`
 (the same directory as the agent's credentials by default, mode 0600), so a
 restart keeps the same address and the provider row keeps working. Moving that
 file aside starts the gateway with a new address, which the provider then has
-to be given.
+to be given, along with its API token again: the saved token is only sent to the
+address it was saved for.
 
 **The address is a credential.** Whoever holds it can open connections to the
 hypervisor's API, so it is handled exactly as the API token is: sealed on the

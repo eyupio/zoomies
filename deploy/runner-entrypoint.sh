@@ -50,18 +50,26 @@ set -euo pipefail
 # reads them from the descriptor, once, and closes it before anything is started.
 # Whether descriptor 9 is open is what tells the two apart, so no variable an
 # operator could set decides it. The values are single lines (a base64
-# configuration, a token, an address).
-jitconfig="" runner_token="" runner_url=""
+# configuration, an address, a token).
+#
+# The registration token has a descriptor of its own, 8, which this shell passes
+# on and never reads. A step can read an ancestor's memory as well as its
+# environment where the host does not forbid it, and a shell does not wipe what a
+# variable held. This one outlives every job a persistent runner takes, so it
+# learns only that there is a token.
+jitconfig="" runner_url="" has_token=""
 if { : <&9; } 2>/dev/null; then
   IFS= read -r jitconfig <&9 || true
-  IFS= read -r runner_token <&9 || true
   IFS= read -r runner_url <&9 || true
+  IFS= read -r has_token <&9 || true
   exec 9<&-
 elif [ -n "${ZOOMIES_JITCONFIG:-}${ZOOMIES_RUNNER_TOKEN:-}${ZOOMIES_RUNNER_URL:-}${ACTIONS_RUNNER_INPUT_JITCONFIG:-}" ]; then
-  exec 9<<CREDENTIALS
-${ZOOMIES_JITCONFIG:-}
+  exec 8<<TOKEN 9<<CREDENTIALS
 ${ZOOMIES_RUNNER_TOKEN:-}
+TOKEN
+${ZOOMIES_JITCONFIG:-}
 ${ZOOMIES_RUNNER_URL:-}
+${ZOOMIES_RUNNER_TOKEN:+yes}
 CREDENTIALS
   exec env -u ZOOMIES_JITCONFIG -u ACTIONS_RUNNER_INPUT_JITCONFIG -u ZOOMIES_RUNNER_TOKEN -u ZOOMIES_RUNNER_URL \
     "$BASH" "$0" "$@"
@@ -244,11 +252,10 @@ if [ -n "${DOCKER_HOST:-}" ] || [ -S /var/run/docker.sock ]; then
   fi
 fi
 
-# The credentials were read at the top of this script, into shell variables that
-# were never exported, so what starts below inherits none of them: not through its
-# environment, and not through the entrypoint's own, which was started without
-# them. config.sh and the cleanup trap below read the variables. The unset is for a
-# run that came by another way and still has them set.
+# The credentials left the environment at the top of this script, so what starts
+# below inherits none of them: not through its environment, and not through the
+# entrypoint's own, which was started without them. The unset is for a run that
+# came by another way and still has them set.
 unset ZOOMIES_JITCONFIG ACTIONS_RUNNER_INPUT_JITCONFIG ZOOMIES_RUNNER_TOKEN ZOOMIES_RUNNER_URL
 
 # JobServerQueue traces the same secret-masked lines it sends to GitHub's live
@@ -276,6 +283,8 @@ filter_runner_output() {
 }
 
 start_runner() {
+  # The token's descriptor goes before anything that could run a job starts.
+  exec 8<&-
   printf 'ZOOMIES_BUILD_LOG_V1\n'
   exec 3> >(filter_runner_output)
   output_filter=$!
@@ -298,7 +307,7 @@ start_runner() {
 if [ -n "${jitconfig}" ]; then
   log "starting with a just-in-time configuration (ephemeral, single use)"
   start_runner --jitconfig "${jitconfig}"
-elif [ -n "${runner_token}" ]; then
+elif [ -n "${has_token}" ]; then
   : "${runner_url:?ZOOMIES_RUNNER_URL is required alongside ZOOMIES_RUNNER_TOKEN}"
   log "registering ${ZOOMIES_RUNNER_NAME:-unnamed} against ${runner_url}"
 
@@ -306,7 +315,6 @@ elif [ -n "${runner_token}" ]; then
     --unattended
     --replace
     --url "${runner_url}"
-    --token "${runner_token}"
     --name "${ZOOMIES_RUNNER_NAME:-$(hostname)}"
     --work /home/runner/_work
   )
@@ -315,22 +323,19 @@ elif [ -n "${runner_token}" ]; then
   [ "${ZOOMIES_EPHEMERAL:-false}" = "true" ] && args+=(--ephemeral)
   [ "${ZOOMIES_RUNNER_NO_DEFAULT_LABELS:-false}" = "true" ] && args+=(--no-default-labels)
 
-  ./config.sh "${args[@]}"
+  # The token is read by a process of its own, which becomes config.sh and is
+  # gone, with the memory it held it in, before the runner takes a job.
+  (
+    IFS= read -r runner_token <&8
+    exec ./config.sh "${args[@]}" --token "${runner_token}" 8<&-
+  )
 
-  # Best effort, and only that: a registration token expires an hour after it
-  # was minted, so this succeeds for a runner that lived less than an hour and
-  # quietly fails for one that lived longer. What actually keeps the GitHub
-  # runner list clean is the controller, which deletes a persistent runner's
-  # registration by name when it removes the runner, and whose reaper deletes
-  # any offline registration of a runner it knows to be gone. Ephemeral
+  # Nothing here deregisters the runner when it exits. That took keeping the
+  # token for as long as the runner lived and then handing it to config.sh, a
+  # file any job could have replaced by then. The controller deletes a persistent
+  # runner's registration by name when it removes the runner, and its reaper
+  # deletes any offline registration of a runner it knows to be gone. Ephemeral
   # runners deregister themselves.
-  # shellcheck disable=SC2317  # invoked by trap, which shellcheck cannot see
-  cleanup() {
-    log "removing this runner's registration, if the token is still good"
-    ./config.sh remove --token "${runner_token}" >/dev/null 2>&1 || true
-  }
-  trap cleanup EXIT
-
   start_runner
 else
   log "no credentials supplied."

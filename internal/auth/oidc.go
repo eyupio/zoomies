@@ -419,11 +419,11 @@ func (p *OIDCProvider) EnsureUser(ctx context.Context, st *store.Store, claims *
 		// account made ahead for them, and its role.
 		if claims.UsernameUnverified && !p.cfg.LinkByUsername {
 			return nil, fmt.Errorf("an account named %q already exists, and the identity provider has not verified that this sign-in owns that email address, so it was not linked; "+
-				"have the provider send email_verified, or an administrator can set oidc.link_by_username for the migration", username)
+				"have the provider send email_verified, or whoever runs this controller can set oidc.link_by_username for the migration", username)
 		}
 		if u.PasswordHash != "" && !p.cfg.LinkByUsername {
 			return nil, fmt.Errorf("an account named %q already exists and signs in with a password, so this single sign-on identity was not linked to it; "+
-				"an administrator can set oidc.link_by_username for the migration, or create an SSO account under another name", username)
+				"whoever runs this controller can set oidc.link_by_username for the migration, or create an SSO account under another name", username)
 		}
 		// An account with no password is not always one made for single
 		// sign-on: the one ZOOMIES_BOOTSTRAP_ADMIN makes has none either, and
@@ -438,7 +438,7 @@ func (p *OIDCProvider) EnsureUser(ctx context.Context, st *store.Store, claims *
 			}
 			if tokens > 0 {
 				return nil, fmt.Errorf("the account %q is used by API tokens and has never signed in with single sign-on, so this identity was not linked to it; "+
-					"an administrator can set oidc.link_by_username to link it, or create an SSO account under another name", username)
+					"whoever runs this controller can set oidc.link_by_username to link it, or create an SSO account under another name", username)
 			}
 		}
 		u.OIDCSubject = claims.Subject
@@ -448,7 +448,7 @@ func (p *OIDCProvider) EnsureUser(ctx context.Context, st *store.Store, claims *
 	}
 
 	if !allowSignup {
-		return nil, fmt.Errorf("no Zoomies account exists for %q; an administrator must create it first, or turn on oidc.allow_signup to create accounts on first sign-in", username)
+		return nil, fmt.Errorf("no Zoomies account exists for %q; an administrator must create it first, or whoever runs this controller can turn on oidc.allow_signup to create accounts on first sign-in", username)
 	}
 	role := claims.Role
 	if !role.Valid() {

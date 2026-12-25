@@ -50,7 +50,8 @@ func withSignIn(value string) map[string]string {
 // page does, and returns the key.
 func enrolOverAPI(t *testing.T, h *harness, session string) (string, []string) {
 	t.Helper()
-	setup := h.do(request{method: http.MethodPost, path: "/api/v1/auth/two-step/setup", cookie: session})
+	setup := h.do(request{method: http.MethodPost, path: "/api/v1/auth/two-step/setup", cookie: session,
+		body: map[string]any{"password": testPassword}})
 	setup.mustStatus(t, http.StatusOK, "setup")
 	var s struct {
 		Secret string `json:"secret"`
@@ -288,6 +289,28 @@ func TestSingleSignOnAccountsAreUnaffectedByRequiredTwoStep(t *testing.T) {
 	if body := status.json(t); body["available"] != false || body["required"] != true {
 		t.Errorf("status = %v, want unavailable for this account", body)
 	}
-	h.do(request{method: http.MethodPost, path: "/api/v1/auth/two-step/setup", cookie: session}).
+	h.do(request{method: http.MethodPost, path: "/api/v1/auth/two-step/setup", cookie: session, body: map[string]any{}}).
 		mustStatus(t, http.StatusUnprocessableEntity, "setup for a single sign-on account")
+}
+
+// Whoever turns two-step on decides which phone signs in from then on. Somebody
+// at a browser left signed in could otherwise put their own on the account and
+// lock its owner out, so it takes the password, as turning it off does.
+func TestTurningTwoStepOnTakesThePassword(t *testing.T) {
+	h := newHarness(t, func(c *config.Config) { c.Security.RateLimitLogins = 3 })
+	_, session := h.user("alice", store.RoleOperator)
+	setup := func(password string) *response {
+		return h.do(request{method: http.MethodPost, path: "/api/v1/auth/two-step/setup", cookie: session,
+			body: map[string]any{"password": password}})
+	}
+	for _, password := range []string{"", "not the password at all"} {
+		refused := setup(password)
+		refused.mustStatus(t, http.StatusUnprocessableEntity, "setup with the password "+password)
+		if !strings.Contains(string(refused.body), `"field":"password"`) || strings.Contains(string(refused.body), "secret") {
+			t.Errorf("the refusal does not point at the password field: %s", refused.body)
+		}
+	}
+	setup(testPassword).mustStatus(t, http.StatusOK, "setup with the password")
+	limited := setup(testPassword)
+	limited.mustStatus(t, http.StatusTooManyRequests, "a fourth guess in the minute")
 }

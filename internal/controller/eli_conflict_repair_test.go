@@ -40,6 +40,8 @@ func newConflictFixture(t *testing.T, h *harness) conflictFixture {
 		Number: 1, HeadSHA: head, BaseRef: "release", BaseSHA: base, MergeBaseSHA: ancestor,
 		Mergeable: false, MergeableKnown: true, MergeState: "dirty",
 	}
+	// The pool is what makes the host one that may be given this repository.
+	h.pool(inst, "runners")
 	host := h.hostWith("merge-host", agent.FeatureMergeWorker)
 	watch, err := h.c.AdmitEliRepairWatch(h.ctx, EliWatchAdmission{
 		Repo: repo, PullNumber: 1, InstallationID: inst.ID, OwnerID: "usr_owner",
