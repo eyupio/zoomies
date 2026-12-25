@@ -45,6 +45,12 @@ the whole product, read-only, with a line under the top bar saying so and a
 | Installations, webhook deliveries and the update status | Eli, its conversations and its repairs |
 | Kennel Club's findings and the problems list | Migrations |
 
+Decisions are shown without the person who made them. A visitor reads that a
+failure was marked as known, a finding was waived, a host's check was accepted or
+a runner was drained, with the time and the reason, and *Somebody* or nothing
+where the name would be. The reason is shown as it was typed, so leave names
+out of it on a fleet that is public.
+
 The live event stream follows the same rule: a frame is sent only to somebody
 who could fetch what it carries, so a visitor never receives an audit row.
 

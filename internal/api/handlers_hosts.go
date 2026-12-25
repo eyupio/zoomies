@@ -36,7 +36,7 @@ func (s *Server) handleListHosts(w http.ResponseWriter, r *http.Request) {
 	for _, h := range hosts {
 		out = append(out, s.ctrl.HostView(h).For(platform))
 	}
-	writeJSON(w, http.StatusOK, newList(out))
+	writeJSON(w, http.StatusOK, forReader(r.Context(), newList(out)))
 }
 
 // handleListHostSamples answers GET /api/v1/hosts/samples: every host's
@@ -72,7 +72,7 @@ func (s *Server) handleGetHost(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "reading the host", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.ctrl.HostView(h).For(isPlatform(r)))
+	writeJSON(w, http.StatusOK, forReader(r.Context(), s.ctrl.HostView(h).For(isPlatform(r))))
 }
 
 type hostUpdateRequest struct {

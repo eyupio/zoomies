@@ -5751,7 +5751,7 @@ export interface paths {
         };
         /**
          * The effective configuration, key by key
-         * @description Every key with its value, its kind, the layer it came from and whether it can be changed here, plus the same configuration as a nested object. No secret's value is ever sent. The validator's findings are included so the UI can show each one next to the setting it concerns.
+         * @description Every key with its value, its kind, the layer it came from and whether it can be changed here, plus the same configuration as a nested object. No secret's value is ever sent. The validator's findings are included so the UI can show each one next to the setting it concerns; a caller below platform is given only the ones about a setting they are shown.
          */
         get: operations["getSettings"];
         put?: never;
@@ -10271,6 +10271,7 @@ export interface components {
             /** @description Absent on a repository's pin. */
             job_name?: string;
             class: components["schemas"]["SizeClass"];
+            /** @description Absent for a visitor to a public view. */
             created_by?: string;
             /** Format: date-time */
             created_at?: string;

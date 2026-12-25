@@ -39,9 +39,9 @@ type kennelStack struct {
 	exposed, rebuilt, quiet string
 }
 
-func newKennelStack(t *testing.T) *kennelStack {
+func newKennelStack(t *testing.T, mutate ...func(*config.Config)) *kennelStack {
 	t.Helper()
-	h := newHarness(t)
+	h := newHarness(t, mutate...)
 	inst := h.installation()
 	persistent := h.pool(inst, "linux-x64")
 	persistent.Ephemeral = false

@@ -64,12 +64,11 @@ func (s *Server) handleListRunners(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, "listing runners", err)
 		return
 	}
-	visitor := isVisitor(r.Context())
 	out := make([]runnerResponse, 0, len(runners))
 	for _, run := range runners {
-		out = append(out, view.View(run).For(visitor))
+		out = append(out, view.View(run))
 	}
-	writeJSON(w, http.StatusOK, newPage(out, total, p))
+	writeJSON(w, http.StatusOK, forReader(r.Context(), newPage(out, total, p)))
 }
 
 // handleGetRunner answers GET /api/v1/runners/{id}.
@@ -92,7 +91,7 @@ func (s *Server) handleGetRunner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail := runnerDetailResponse{
-		RunnerView: view.For(isVisitor(r.Context())),
+		RunnerView: view,
 		Timeline:   runnerTimeline(run, s.ctrl.Now()),
 	}
 
@@ -110,7 +109,7 @@ func (s *Server) handleGetRunner(w http.ResponseWriter, r *http.Request) {
 			detail.Pool = &p
 		}
 	}
-	writeJSON(w, http.StatusOK, detail)
+	writeJSON(w, http.StatusOK, forReader(r.Context(), detail))
 }
 
 // handleRunnerTimeline answers GET /api/v1/runners/{id}/timeline.
@@ -120,7 +119,7 @@ func (s *Server) handleRunnerTimeline(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, "reading the runner", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newList(runnerTimeline(run, s.ctrl.Now())))
+	writeJSON(w, http.StatusOK, forReader(r.Context(), newList(runnerTimeline(run, s.ctrl.Now()))))
 }
 
 // runnerTimeline reconstructs a runner's life from the timestamps its row
@@ -257,7 +256,7 @@ func drainReason(r *http.Request) string {
 	if id == nil || id.Name == "" {
 		return "requested through the API"
 	}
-	return "requested by " + id.Name
+	return requestedBy + id.Name
 }
 
 type bulkRunnerRequest struct {

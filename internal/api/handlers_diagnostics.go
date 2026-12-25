@@ -260,7 +260,7 @@ func (s *Server) supportBundle(ctx context.Context) supportBundle {
 
 	gather("config", func() error {
 		b.Config = s.settingsConfig(callerRoleCtx(ctx))
-		b.Findings = s.cfg().Validate().ForUI()
+		b.Findings = findingsFor(callerRoleCtx(ctx), s.cfg().Validate().ForUI())
 		return nil
 	})
 	gather("problems", func() error {

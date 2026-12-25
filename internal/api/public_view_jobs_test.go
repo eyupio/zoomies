@@ -20,15 +20,18 @@ const staffName = "ada-lovelace"
 // which the runner's page and frames still point at.
 func (h *harness) failedJobOnARunner(t *testing.T) (*store.Job, *store.Runner) {
 	t.Helper()
-	inst := h.installation()
-	pool := h.pool(inst, "linux")
-	run := h.runner(pool, h.host("vm-1"), store.RunnerIdle)
+	return h.failedJobOn(t, h.pool(h.installation(), "linux"), h.host("vm-1"))
+}
+
+func (h *harness) failedJobOn(t *testing.T, pool *store.Pool, host *store.Host) (*store.Job, *store.Runner) {
+	t.Helper()
+	run := h.runner(pool, host, store.RunnerIdle)
 	done := time.Now().UTC().Add(-time.Minute)
 	started := done.Add(-2 * time.Minute)
 	failed, err := h.st.UpsertJob(h.ctx, &store.Job{
 		GitHubJobID: 7201, GitHubRunID: 56, Repo: "acme/widgets", Workflow: "CI", JobName: "build",
 		Labels: store.StringSlice{"self-hosted", "linux", "x64"}, State: store.JobCompleted,
-		Conclusion: "failure", InstallationID: inst.ID, PoolID: pool.ID, Matched: true,
+		Conclusion: "failure", InstallationID: pool.InstallationID, PoolID: pool.ID, Matched: true,
 		QueuedAt: started.Add(-time.Minute), StartedAt: &started, CompletedAt: &done, RunAttempt: 1,
 	})
 	if err != nil {

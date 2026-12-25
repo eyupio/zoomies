@@ -320,3 +320,40 @@ func TestAnAdministratorsSupportBundleLeavesOutThePlatformsConfiguration(t *test
 		t.Error("the platform's own bundle is missing its backup directory")
 	}
 }
+
+// A finding quotes the setting it is about, so a warning on a setting an
+// administrator is not shown is another way of showing it. They keep the ones on
+// the settings that are theirs to change.
+func TestAnAdministratorIsShownFindingsOnlyOnTheSettingsTheyAreShown(t *testing.T) {
+	h := newHarness(t, func(c *config.Config) {
+		c.Server.Bind = "0.0.0.0:8080" // bind.public_no_tls, the platform's
+		c.OIDC.Issuer = "https://sso.example.test"
+		c.Scheduler.AutoRerunLimit = -1 // scheduler.auto_rerun_limit, the fleet's
+	})
+	for _, tc := range []struct {
+		role     store.Role
+		platform bool
+	}{{store.RoleAdmin, false}, {store.RolePlatform, true}} {
+		u, _ := h.user(string(tc.role)+"-findings", tc.role)
+		for _, path := range []string{"/api/v1/settings", "/api/v1/diagnostics/bundle"} {
+			var got struct {
+				Findings []config.Finding `json:"findings"`
+			}
+			h.do(request{method: http.MethodGet, path: path, cookie: h.session(u)}).into(t, &got)
+			fleet, platform := 0, []string{}
+			for _, f := range got.Findings {
+				if st, ok := config.LookupSetting(f.Setting); ok && !platformsOwn(st) {
+					fleet++
+				} else {
+					platform = append(platform, f.Code)
+				}
+			}
+			if fleet == 0 {
+				t.Errorf("%s as %s lost the finding on the fleet's own setting: %+v", path, tc.role, got.Findings)
+			}
+			if tc.platform != (len(platform) > 0) {
+				t.Errorf("%s as %s carries the platform's findings %v, want any = %v", path, tc.role, platform, tc.platform)
+			}
+		}
+	}
+}

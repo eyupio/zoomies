@@ -339,6 +339,19 @@ func platformsOwn(st config.Setting) bool {
 	return st.Platform() || st.Scope == config.ScopeBootstrap
 }
 
+// findingsFor keeps the findings about settings the caller is shown, because a
+// finding quotes the value it is about. One that names no setting, or a whole
+// section, describes the process and stays with the platform.
+func findingsFor(who store.Role, findings []config.Finding) []config.Finding {
+	if who.AtLeast(store.RolePlatform) {
+		return findings
+	}
+	return slices.DeleteFunc(findings, func(f config.Finding) bool {
+		st, ok := config.LookupSetting(f.Setting)
+		return !ok || platformsOwn(st)
+	})
+}
+
 // platformOnly blanks a string that describes the process's own machine --
 // where its configuration file is, where its database is -- for anybody but
 // the platform. A fleet's administrator has no use for a path on somebody
@@ -447,7 +460,7 @@ func (s *Server) settingsPage(r *http.Request) (settingsResponse, error) {
 	stale := *c
 	stale.SetSources(c.Sources())
 	findings := append(config.ApplyStored(&stale, sealed, s.key).ForUI(), c.Validate().ForUI()...)
-	findings = s.dropAnsweredElsewhere(r, findings)
+	findings = findingsFor(who, s.dropAnsweredElsewhere(r, findings))
 
 	return settingsResponse{
 		Config:              s.settingsConfig(who),

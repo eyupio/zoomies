@@ -146,7 +146,7 @@ func (s *Server) handleListKennelRepositories(w http.ResponseWriter, r *http.Req
 		s.failKennel(w, r, "listing Kennel Club's repositories", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newPage(rows, total, p))
+	writeJSON(w, http.StatusOK, forReader(r.Context(), newPage(rows, total, p)))
 }
 
 // handleGetKennelRepository answers GET /api/v1/kennel/repositories/{id}.
@@ -156,7 +156,7 @@ func (s *Server) handleGetKennelRepository(w http.ResponseWriter, r *http.Reques
 		s.failKennel(w, r, "reading a Kennel Club repository", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(w, http.StatusOK, forReader(r.Context(), v))
 }
 
 // handleRecheckKennelRepository answers POST /api/v1/kennel/repositories/{id}/recheck.

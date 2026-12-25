@@ -8827,7 +8827,8 @@ paths:
         Every key with its value, its kind, the layer it came from and whether it
         can be changed here, plus the same configuration as a nested object. No
         secret's value is ever sent. The validator's findings are included so the
-        UI can show each one next to the setting it concerns.
+        UI can show each one next to the setting it concerns; a caller below platform
+        is given only the ones about a setting they are shown.
       x-zoomies-role: admin
       responses:
         "200":
@@ -14832,7 +14833,7 @@ components:
         workflow: { type: string, description: "Absent on a repository's pin." }
         job_name: { type: string, description: "Absent on a repository's pin." }
         class: { $ref: "#/components/schemas/SizeClass" }
-        created_by: { type: string }
+        created_by: { type: string, description: Absent for a visitor to a public view. }
         created_at: { type: string, format: date-time }
 
     SizePinRequest:

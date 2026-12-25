@@ -934,19 +934,6 @@ type RunnerView struct {
 	CleanedUpAt *time.Time `json:"cleaned_up_at,omitempty"`
 }
 
-// For is the runner as one audience may read it: the job it is still pointed at
-// is narrowed as a job is, because the runner's page and frames carry the same
-// job the jobs routes do. It narrows a copy, so the job the view points to,
-// which may be shared, is never changed.
-func (v RunnerView) For(visitor bool) RunnerView {
-	if !visitor || v.CurrentJob == nil {
-		return v
-	}
-	job := v.CurrentJob.For(visitor)
-	v.CurrentJob = &job
-	return v
-}
-
 // CPUResourceView keeps the playful fleet voice beside exact numbers and a
 // stable state. Operators can scan the label; clients and alerts use State.
 type CPUResourceView struct {

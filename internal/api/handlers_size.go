@@ -22,7 +22,7 @@ func (s *Server) handleListSizePins(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, "listing size pins", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, newList(pins))
+	writeJSON(w, http.StatusOK, forReader(r.Context(), newList(pins)))
 }
 
 // sizePinRequest is what PUT /size-pins takes.
