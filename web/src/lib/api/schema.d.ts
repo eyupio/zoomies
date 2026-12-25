@@ -12010,7 +12010,7 @@ export interface components {
             settings?: {
                 [key: string]: string;
             };
-            /** @description Sealed with the instance key and never returned. An empty string leaves the stored credential alone, so a form with a blank password box does not erase it. */
+            /** @description Sealed with the instance key and never returned. An empty string leaves the stored credential alone, so a form with a blank password box does not erase it. An edit that gives the endpoint another host, or gives another `tailcat_address`, has to carry it, because the stored one is only sent to the address it was saved for. */
             credential?: string;
             machine_labels?: {
                 [key: string]: string;
