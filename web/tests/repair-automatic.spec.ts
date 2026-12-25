@@ -36,7 +36,11 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 async function sectionLink(page: import('@playwright/test').Page, name: string) {
   const nav = page.getByRole('navigation', { name: 'On this page' });
   const link = nav.getByRole('link', { name });
-  if (!(await link.isVisible())) await nav.locator('details.more > summary').click();
+  const more = nav.locator('details.more > summary');
+  // The link appears once its section has been read. Asking before then would
+  // send a desktop to the phone's More group, which it never shows.
+  await expect(link.or(more).filter({ visible: true }).first()).toBeVisible();
+  if (!(await link.isVisible())) await more.click();
   await expect(link).toBeVisible();
 }
 
