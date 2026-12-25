@@ -1120,6 +1120,11 @@ command, file, container name and image recorded during installation. Pass
 custom controller image, `deployment update --image <ref>` names the intended
 replacement explicitly.
 
+Run as root, these commands, `upgrade` and `uninstall` use that file only when
+root, or the person who ran `sudo`, owns it and its folder and nobody else can
+write to either: it names commands to run. Otherwise they stop, say whose it is
+and give the command that puts it right.
+
 `uninstall`'s `--deregister` and `--volumes` are three-state in practice: typed,
 they mean what they say; untouched, they mean *ask*. In `--non-interactive` mode
 name the ones you mean.

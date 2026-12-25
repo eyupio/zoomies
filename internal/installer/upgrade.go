@@ -618,7 +618,10 @@ func shortImageID(id string) string {
 
 func prepareUpgrade(ctx context.Context, opts UpgradeOptions) (*upgradePlan, error) {
 	p := &upgradePlan{opts: opts}
-	data, err := os.ReadFile(DeploymentRecordPath(opts.ConfigDir))
+	data, err := readRecordFile(opts.ConfigDir)
+	if errors.Is(err, errRecordNotRoots) {
+		return nil, err
+	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("installer: read the existing deployment: %w", err)
 	}
@@ -822,6 +825,15 @@ func (p *upgradePlan) pullRunnerImages(ctx context.Context) error {
 		runsAgent := p.unit == UnitAgent || len(p.nativeUnits) > 1 || s.cfg.Agent.Embedded
 		if !runsAgent || (s.cfg.Agent.Backend != "docker" && s.cfg.Agent.Backend != "podman") {
 			return nil
+		}
+		// The service can write this setting and this may be root, so root gives
+		// the Docker command only the kinds of address the service uses: for an
+		// ssh:// one it would start ssh with the rest of the address.
+		if host := s.cfg.Agent.DockerHost; host != "" {
+			if _, err := backend.NewAPIClient(host); err != nil {
+				PaletteFor(p.opts.Out).Warn(p.opts.Out, "Runner images were not refreshed, because agent.docker_host is not an address Zoomies can use: %v", err)
+				return nil
+			}
 		}
 		p.opts.DockerHost = s.cfg.Agent.DockerHost
 		if s.cfg.Agent.Backend == "podman" {

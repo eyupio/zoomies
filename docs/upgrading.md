@@ -159,7 +159,10 @@ verifies a copy of the controller's database through the same backup package
 the schedule uses, and prints the copy's name and the command that restores it.
 Run as root, the copy is given to the account that owns the backup directory, so
 the service can list, prune and ship it like any other; if that cannot be done
-the upgrade says so, with the `chown` to run, and carries on.
+the upgrade says so, with the `chown` to run, and carries on. That copy is taken
+in `/var/tmp` first (`/tmp` when it cannot be), in a folder only root can enter,
+so there has to be room for the database there as well as in the backup
+directory.
 `--no-backup` goes without it for an operator who keeps their own copies or
 whose database is elsewhere. A remote agent's card provides the command
 pinned to its controller's release.

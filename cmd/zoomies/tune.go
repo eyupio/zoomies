@@ -73,6 +73,9 @@ func runTune(ctx context.Context, e *env, args []string) error {
 		// systemd units, and a container deployment has none: the controller is a
 		// container, which the wait counted as running work and --kill-running stopped and
 		// never started again, and a pending restart could never find a quiet moment.
+		if err := installer.DeploymentRecordRefused(config.ConfigDir()); err != nil {
+			return err
+		}
 		if rec, ok := installer.ReadDeploymentRecord(config.ConfigDir()); ok && rec.Deployment.Containerised() {
 			name := firstNonBlank(rec.Container, "the zoomies container")
 			return fmt.Errorf("this host runs Zoomies in a container (%s), and a maintenance restart takes a host out of service by stopping systemd units that it does not have; "+

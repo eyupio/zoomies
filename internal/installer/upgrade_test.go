@@ -386,6 +386,33 @@ func TestNativeRunnerRefreshUsesTheDefaultSocketAndOnlyStockRepositories(t *test
 	}
 }
 
+// The address is a setting the service can write, and the update helper runs
+// this as root. For an ssh:// one the Docker command starts ssh with the rest of
+// the address, which older ones let begin with an option naming a command to run.
+func TestAnUpgradeGivesDockerNoAddressZoomiesItselfWouldRefuse(t *testing.T) {
+	for _, address := range []string{"ssh://-oProxyCommand=touch%20made/x", "SSH://somewhere", "--config=/tmp/theirs"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "zoomies.yaml"), []byte("agent:\n  backend: docker\n  docker_host: \""+address+"\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var ran []string
+		var out bytes.Buffer
+		p := upgradePlan{unit: UnitAgent, nativeUnits: []string{UnitAgent}, opts: UpgradeOptions{ConfigDir: dir, Out: &out, run: func(_ context.Context, name string, args ...string) (string, error) {
+			ran = append(ran, name+" "+strings.Join(args, " "))
+			return "", nil
+		}}}
+		if err := p.pullRunnerImages(context.Background()); err != nil {
+			t.Errorf("%s: a runner image that cannot be refreshed stopped the upgrade: %v", address, err)
+		}
+		if len(ran) > 0 {
+			t.Errorf("ran %q", ran)
+		}
+		if !strings.Contains(out.String(), "agent.docker_host") {
+			t.Errorf("%s: nothing said why the images were left alone: %s", address, out.String())
+		}
+	}
+}
+
 func TestUpgradeResultFollowsVerificationAndHealth(t *testing.T) {
 	opts, out, _ := waitFixture(t, 0, "running", composeHealthCheck)
 	opts.Doctor = func(_ context.Context, _ *config.Config) { out.WriteString("Health observed\n") }

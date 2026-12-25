@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -259,6 +260,14 @@ func planServiceLimit(ctx context.Context, e *Engine, r Result) (Change, error) 
 func dockerInfo(ctx context.Context, e *Engine, format string) (string, error) {
 	a := []string{}
 	if e.DockerHost != "" {
+		// The agent's kinds of address and no other: this can be root on a
+		// setting the service wrote, and for an ssh:// one the Docker command
+		// starts ssh with the rest of the address.
+		if !slices.ContainsFunc([]string{"unix://", "tcp://", "http://", "https://", "/"}, func(kind string) bool {
+			return strings.HasPrefix(e.DockerHost, kind)
+		}) {
+			return "", fmt.Errorf("agent.docker_host %q is not an address Zoomies can use; set it to unix:///var/run/docker.sock or tcp://host:2375", e.DockerHost)
+		}
 		a = append(a, "--host", e.DockerHost)
 	}
 	a = append(a, "info", "--format", format)

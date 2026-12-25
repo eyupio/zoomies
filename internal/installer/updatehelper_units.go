@@ -238,6 +238,9 @@ func ResolveHelperInstall(configDir string) (InstallHelperOptions, error) {
 const rootNeedsNoHelper = `a service that runs as root can upgrade itself and needs no helper; update this host with "sudo zoomies upgrade"`
 
 func resolveHelperInstall(configDir, unitDir string, lookup func(string) (*user.User, error), executable string) (InstallHelperOptions, error) {
+	if err := DeploymentRecordRefused(configDir); err != nil {
+		return InstallHelperOptions{}, err
+	}
 	if rec, ok := ReadDeploymentRecord(configDir); ok && rec.Deployment.Containerised() {
 		return InstallHelperOptions{
 			Deployment: rec.Deployment, StateDir: SharedHostDir, ConfigDir: configDir,

@@ -227,6 +227,11 @@ func Uninstall(ctx context.Context, opts UninstallOptions) error {
 	u := newUI(opts.Out)
 	log := opts.Logger.With("component", "installer.uninstall")
 
+	// Going on as if there were no container would leave one running, with its
+	// configuration gone from under it.
+	if err := DeploymentRecordRefused(opts.configDir()); err != nil {
+		return err
+	}
 	items := UninstallItems(opts)
 	u.step("This will remove Zoomies from this host")
 	anything := false

@@ -2,8 +2,8 @@ package installer
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -243,8 +243,12 @@ func WriteDeploymentRecord(configDir string, r DeploymentRecord) (string, error)
 // is not an error: it means this host was installed natively, or by a version
 // of Zoomies that predates the record, and the caller falls back to looking
 // for a unit file.
+//
+// A record root refuses is reported the same way, so anything that would do
+// harm by taking a container for a native install asks DeploymentRecordRefused
+// first.
 func ReadDeploymentRecord(configDir string) (DeploymentRecord, bool) {
-	b, err := os.ReadFile(filepath.Join(configDir, deploymentRecordFile))
+	b, err := readRecordFile(configDir)
 	if err != nil {
 		return DeploymentRecord{}, false
 	}
@@ -256,6 +260,19 @@ func ReadDeploymentRecord(configDir string) (DeploymentRecord, bool) {
 		return DeploymentRecord{}, false
 	}
 	return r, true
+}
+
+// errRecordNotRoots marks a record that is there and that root will not use.
+var errRecordNotRoots = errors.New("could have been written by somebody other than root")
+
+// DeploymentRecordRefused says why this process will not act on the record in
+// configDir, and what to do about it. It is nil when there is no record, or
+// when the record is one it may use.
+func DeploymentRecordRefused(configDir string) error {
+	if _, err := readRecordFile(configDir); errors.Is(err, errRecordNotRoots) {
+		return err
+	}
+	return nil
 }
 
 // DeploymentRecordPath is where the record for a config directory lives, which
