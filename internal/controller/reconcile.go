@@ -1452,10 +1452,9 @@ func (c *Controller) failRunner(ctx context.Context, id, reason string, fault st
 //
 // A JIT-registered runner carries the ID GitHub minted for it. One registered
 // with a registration token -- a non-ephemeral pool -- has none until GitHub
-// is asked, so it is looked up by name; the alternative was the container's
-// own config.sh remove on exit, with a registration token that expires after
-// an hour and had usually expired, leaving exactly the ghost that comment
-// promised to prevent.
+// is asked, so it is looked up by name. Nothing on the host does this: the
+// container's own config.sh remove on exit needed the registration token kept
+// where every job could take it, and an hour old it no longer worked anyway.
 func (c *Controller) deleteRegistration(ctx context.Context, r *store.Runner, pool *store.Pool) {
 	if !c.mayAct() {
 		return
