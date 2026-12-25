@@ -112,34 +112,48 @@ func TestNewOIDCDerivesTheRedirectURL(t *testing.T) {
 	}
 }
 
-func TestNewOIDCRefusesAnIssuerTheProviderDoesNotAdvertise(t *testing.T) {
-	srv := discovery(t, "")
-	cfg := config.Default().OIDC
-	cfg.Enabled, cfg.ClientID, cfg.ClientSecret = true, "zoomies", "shh"
-	cfg.Issuer = srv.URL + "/"
+// A trailing slash is invisible in a settings form, and an install that had
+// one in oidc.issuer worked before discovery kept the slash, so either spelling
+// of it has to be accepted against either spelling the provider advertises.
+func TestNewOIDCAcceptsAnIssuerThatDiffersOnlyByATrailingSlash(t *testing.T) {
+	for _, tc := range []struct{ name, advertised, configured string }{
+		{"both without", "", ""},
+		{"both with", "/", "/"},
+		{"configured with, advertised without", "", "/"},
+		{"configured without, advertised with", "/", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := discovery(t, tc.advertised)
+			cfg := config.Default().OIDC
+			cfg.Enabled, cfg.ClientID, cfg.ClientSecret = true, "zoomies", "shh"
+			cfg.Issuer = srv.URL + tc.configured
 
-	_, err := NewOIDC(t.Context(), cfg, "https://zoomies.example.com")
-	if err == nil || !strings.Contains(err.Error(), "oidc.issuer") {
-		t.Fatalf("NewOIDC with an issuer spelling the provider does not advertise = %v; want a discovery error that names oidc.issuer", err)
-	}
-	var d *discoveryError
-	if !errors.As(err, &d) {
-		t.Errorf("a mismatching issuer should be a discovery error, got %T", err)
+			p, err := NewOIDC(t.Context(), cfg, "https://zoomies.example.com")
+			if err != nil {
+				t.Fatalf("NewOIDC = %v; want success", err)
+			}
+			if !p.Enabled() {
+				t.Error("a constructed provider should be enabled")
+			}
+		})
 	}
 }
 
-func TestNewOIDCAcceptsTheIssuerTheProviderAdvertises(t *testing.T) {
-	srv := discovery(t, "/")
+// A real mismatch is a setting that waits for a restart, so it must not be a
+// discovery error: the retry loop would try the same wrong value for ever and
+// the problems list would say it was retrying.
+func TestNewOIDCRefusesAnIssuerTheProviderDoesNotAdvertise(t *testing.T) {
+	srv := discovery(t, "/realms/zoomies")
 	cfg := config.Default().OIDC
 	cfg.Enabled, cfg.ClientID, cfg.ClientSecret = true, "zoomies", "shh"
-	cfg.Issuer = srv.URL + "/"
+	cfg.Issuer = srv.URL
 
-	p, err := NewOIDC(t.Context(), cfg, "https://zoomies.example.com")
-	if err != nil {
-		t.Fatalf("NewOIDC with the issuer spelling the provider advertises = %v; want success", err)
+	_, err := NewOIDC(t.Context(), cfg, "https://zoomies.example.com")
+	if err == nil || !strings.Contains(err.Error(), "oidc.issuer") || !strings.Contains(err.Error(), "/realms/zoomies") {
+		t.Fatalf("NewOIDC with an issuer the provider does not advertise = %v; want an error naming oidc.issuer and the advertised spelling", err)
 	}
-	if !p.Enabled() {
-		t.Error("a constructed provider should be enabled")
+	if errors.Is(err, ErrOIDCDiscovery) {
+		t.Error("a mismatching issuer should not be retried as a discovery failure")
 	}
 }
 

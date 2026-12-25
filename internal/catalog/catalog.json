@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_from": "ed543dbd",
+  "generated_from": "ea0052f",
   "entries": [
     {
       "id": "agent.backend_missing",
@@ -2115,8 +2115,8 @@
       "category": "security",
       "severity": "error",
       "detection": "runtime",
-      "detects": "Single sign-on is configured but not working: the identity provider could not be reached, or did not answer with an OpenID configuration, or a setting it needs is missing. Password sign-in still works and the sign-in page shows its form while this lasts, but accounts that only ever signed in through single sign-on cannot sign in. When the provider is unreachable the controller tries again by itself, backing off from five seconds to five minutes, and the entry clears once it answers; no restart. Check that this host can reach `oidc.issuer`; a missing setting is named in the entry and needs a restart once corrected.",
-      "fix": "Single sign-on is configured but not working: the identity provider could not be reached, or did not answer with an OpenID configuration, or a setting it needs is missing. Password sign-in still works and the sign-in page shows its form while this lasts, but accounts that only ever signed in through single sign-on cannot sign in. When the provider is unreachable the controller tries again by itself, backing off from five seconds to five minutes, and the entry clears once it answers; no restart. Check that this host can reach `oidc.issuer`; a missing setting is named in the entry and needs a restart once corrected.",
+      "detects": "Single sign-on is configured but not working: the identity provider could not be reached, or did not answer with an OpenID configuration, or a setting it needs is missing. Password sign-in still works and the sign-in page shows its form while this lasts, but accounts that only ever signed in through single sign-on cannot sign in. When the provider is unreachable the controller tries again by itself, backing off from five seconds to five minutes, and the entry clears once it answers; no restart. Check that this host can reach `oidc.issuer`. A missing setting, or an `oidc.issuer` that differs from the issuer the provider advertises by more than a trailing slash, is named in the entry and needs a restart once corrected.",
+      "fix": "Single sign-on is configured but not working: the identity provider could not be reached, or did not answer with an OpenID configuration, or a setting it needs is missing. Password sign-in still works and the sign-in page shows its form while this lasts, but accounts that only ever signed in through single sign-on cannot sign in. When the provider is unreachable the controller tries again by itself, backing off from five seconds to five minutes, and the entry clears once it answers; no restart. Check that this host can reach `oidc.issuer`. A missing setting, or an `oidc.issuer` that differs from the issuer the provider advertises by more than a trailing slash, is named in the entry and needs a restart once corrected.",
       "verify": null,
       "docs_html": "https://zoomies.sh/problem-codes/#runtime-pools-jobs-and-runners",
       "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#runtime-pools-jobs-and-runners"

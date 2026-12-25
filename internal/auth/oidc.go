@@ -129,16 +129,21 @@ func NewOIDC(ctx context.Context, cfg config.OIDC, externalURL string) (*OIDCPro
 	// go-oidc trims the suffix itself when it builds the discovery URL.
 	issuer := strings.TrimSpace(cfg.Issuer)
 	provider, err := oidc.NewProvider(ctx, issuer)
+	var mismatch *oidc.IssuerMismatchError
+	if errors.As(err, &mismatch) && strings.TrimRight(mismatch.Discovered, "/") == strings.TrimRight(issuer, "/") {
+		// A trailing slash is the one difference an operator cannot see in
+		// the settings form, and an install that set one used to work, so
+		// take the provider's own spelling from the same discovery URL.
+		provider, err = oidc.NewProvider(ctx, mismatch.Discovered)
+	}
 	if err != nil {
-		var mismatch *oidc.IssuerMismatchError
 		if errors.As(err, &mismatch) {
-			return nil, &discoveryError{
-				msg:   fmt.Sprintf("the provider advertises its issuer as %s, but oidc.issuer is %s; set oidc.issuer to the provider's own spelling", mismatch.Discovered, mismatch.Provided),
-				cause: err,
-			}
+			// Not a discoveryError: the setting waits for a restart, so
+			// retrying with the same value could never succeed.
+			return nil, fmt.Errorf("the provider advertises its issuer as %q, but oidc.issuer is %q; set oidc.issuer to the provider's own spelling and restart: %w", mismatch.Discovered, mismatch.Provided, err)
 		}
 		return nil, &discoveryError{
-			msg:   fmt.Sprintf("could not read the OpenID configuration from %s: %v; check oidc.issuer and that this host can reach it", cfg.Issuer, err),
+			msg:   fmt.Sprintf("could not read the OpenID configuration from %s: %v; check oidc.issuer and that this host can reach it", issuer, err),
 			cause: err,
 		}
 	}
