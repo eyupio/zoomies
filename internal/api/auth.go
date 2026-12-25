@@ -130,7 +130,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			info.log = info.log.With("identity", id.String())
 		}
 		s.forgetLapsedSession(w, r, id)
-		if id.MustChangePassword && !slices.Contains(beforePasswordChange, r.URL.Path) {
+		if id.SignInUnfinished && !slices.Contains(beforePasswordChange, r.URL.Path) {
 			forbidden(w, "this account's password was set by somebody else, so it has to be changed before anything else: "+
 				"sign in to the Zoomies UI and choose one, or send new_password to POST /api/v1/auth/password")
 			return

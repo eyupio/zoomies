@@ -298,7 +298,7 @@ func (s *Server) handleLogoutOthers(w http.ResponseWriter, r *http.Request) {
 // between the app and the login page.
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	id := Identity(r.Context())
-	writeJSON(w, http.StatusOK, newIdentityResponse(id, id.MustChangePassword))
+	writeJSON(w, http.StatusOK, newIdentityResponse(id, id.SignInUnfinished))
 }
 
 const maxPreferenceBytes = 64 << 10
