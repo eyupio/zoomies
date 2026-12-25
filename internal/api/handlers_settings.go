@@ -183,7 +183,9 @@ func (s *Server) settingsConfig(who store.Role) map[string]any {
 
 	setNested(out, "github.webhook_url", c.WebhookURL())
 	setNested(out, "github.polling_only", s.ctrl.PollingOnly())
-	setNested(out, "oidc.redirect_url", s.oidcRedirectURL())
+	if who.AtLeast(store.RolePlatform) {
+		setNested(out, "oidc.redirect_url", s.oidcRedirectURL())
+	}
 	return out
 }
 

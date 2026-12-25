@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/store"
 )
 
@@ -175,6 +176,60 @@ func TestAnAdministratorChangingAPlatformSettingIsToldWhoseItIs(t *testing.T) {
 	})
 	if ok.status != http.StatusOK {
 		t.Fatalf("the platform could not change its own listener: %d %s", ok.status, ok.body)
+	}
+}
+
+// Nobody may grant a role above their own, and single sign-on grants roles: an
+// administrator who chose the identity provider, or which of its groups are the
+// platform, would hold the platform role at their next sign-in.
+func TestAnAdministratorCannotReachThePlatformRoleThroughSingleSignOn(t *testing.T) {
+	h := newHarness(t)
+	admin, _ := h.user("fleet-admin", store.RoleAdmin)
+	plat, _ := h.user("operator-of-record", store.RolePlatform)
+	patch := func(u *store.User, key string, value any) *response {
+		return h.do(request{method: http.MethodPatch, path: "/api/v1/settings", cookie: h.session(u),
+			body: map[string]any{key: value}})
+	}
+
+	for key, value := range map[string]any{
+		"oidc.enabled": true, "oidc.issuer": "https://login.example.test", "oidc.client_id": "theirs",
+		"oidc.client_secret": "theirs", "oidc.redirect_url": "https://zoomies.example.test/api/v1/auth/oidc/callback",
+		"oidc.scopes": []string{"openid", "groups"}, "oidc.username_claim": "nickname", "oidc.groups_claim": "teams",
+		"oidc.platform_groups": []string{"everyone"}, "oidc.admin_groups": []string{"everyone"},
+		"oidc.operator_groups": []string{"everyone"}, "oidc.allow_signup": true, "oidc.link_by_username": true,
+	} {
+		resp := patch(admin, key, value)
+		if resp.status != http.StatusUnprocessableEntity || !strings.Contains(string(resp.body), "whoever runs this controller") {
+			t.Errorf("an administrator setting %s = %d, want it refused as the platform's: %s", key, resp.status, resp.body)
+		}
+	}
+
+	// How the sign-in page looks lets nobody in, so it stays the fleet's.
+	if resp := patch(admin, "oidc.label", "Sign in with Example"); resp.status != http.StatusOK {
+		t.Errorf("an administrator could not name the sign-in button: %d %s", resp.status, resp.body)
+	}
+	if resp := patch(plat, "oidc.platform_groups", []string{"site-reliability"}); resp.status != http.StatusOK {
+		t.Errorf("the platform could not set its own groups: %d %s", resp.status, resp.body)
+	}
+}
+
+// The page adds a few worked-out values to the settings it shows, and one of
+// them is where the identity provider sends people back to. Adding it for
+// everybody would put a platform setting back on the page that left it out.
+func TestAFleetAdministratorIsNotShownTheSingleSignOnRedirect(t *testing.T) {
+	const where = "https://zoomies.example.test/api/v1/auth/oidc/callback"
+	h := newHarness(t, func(c *config.Config) { c.OIDC.RedirectURL = where })
+	for role, want := range map[store.Role]bool{store.RoleAdmin: false, store.RolePlatform: true} {
+		u, _ := h.user(string(role)+"-reader", role)
+		for _, path := range []string{"/api/v1/settings", "/api/v1/diagnostics/bundle"} {
+			resp := h.do(request{method: http.MethodGet, path: path, cookie: h.session(u)})
+			if resp.status != http.StatusOK {
+				t.Fatalf("GET %s as %s = %d: %s", path, role, resp.status, resp.body)
+			}
+			if got := strings.Contains(string(resp.body), where); got != want {
+				t.Errorf("GET %s shows %s the redirect address = %v, want %v", path, role, got, want)
+			}
+		}
 	}
 }
 

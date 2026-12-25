@@ -16,7 +16,13 @@ func TestEverySettingBelongsToTheAudienceItsSectionSays(t *testing.T) {
 	// assistant.* is two switches about where this process may dial a model
 	// from and whether a private address may be saved for one: the
 	// platform's by the rule above, like security.allow_private_egress.
-	platformSections := []string{"server", "security", "log", "backup", "maintenance", "retention", "limits", "updates", "capacity_demand", "status", "assistant"}
+	// oidc.* is whom this process believes about who somebody is and which
+	// role they hold, platform included, so an administrator who could set it
+	// could hand themselves the role above their own.
+	platformSections := []string{"server", "security", "log", "backup", "maintenance", "retention", "limits", "updates", "capacity_demand", "status", "assistant", "oidc"}
+	// The two about how the sign-in page looks: neither lets anybody in, or in
+	// as anybody else.
+	fleetSignInKeys := map[string]bool{"oidc.label": true, "oidc.hide_password_login": true}
 	// The embedded agent is the controller's own half of agent.*: where this
 	// process puts its work and which daemon it dials. The rest of agent.*
 	// sizes and labels the fleet's runners.
@@ -34,6 +40,7 @@ func TestEverySettingBelongsToTheAudienceItsSectionSays(t *testing.T) {
 		section := st.Section()
 		want := false
 		switch {
+		case fleetSignInKeys[st.Key]:
 		case slices.Contains(platformSections, section):
 			want = true
 		case st.Key == "metrics.public":

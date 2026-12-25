@@ -1048,6 +1048,15 @@ while another uses the fleet. There you separate the two deliberately, by
 giving the fleet's people `admin` and keeping `platform` for whoever runs the
 process. An upgrade will not do that to you on its own.
 
+Single sign-on belongs to `platform` too. The identity provider says who
+somebody is and which of its groups hold which role, so an administrator who
+could change it could give themselves `platform`. A fleet administrator no
+longer sees or changes the `oidc.*` settings, apart from the button's text
+(`oidc.label`) and whether the password form shows
+(`oidc.hide_password_login`). What is set today stays in force and people sign
+in as before; a change to it now takes an account with the `platform` role, or
+the environment.
+
 The last enabled `platform` account cannot be demoted, disabled or deleted,
 for the same reason the last administrator could not be: an instance nobody
 can operate is one only a shell can rescue.

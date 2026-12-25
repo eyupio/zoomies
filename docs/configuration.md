@@ -719,6 +719,9 @@ the validator says so with `limits.loopback`.
 
 ### `oidc`
 
+The identity provider decides who holds which role, so the platform role sets
+these. `oidc.label` and `oidc.hide_password_login` are the fleet administrators'.
+
 | Key | Environment | Takes effect | What it is |
 | --- | --- | --- | --- |
 | `oidc.admin_groups` | `ZOOMIES_OIDC_ADMIN_GROUPS` | next restart | Administrator groups: Provider groups whose members get the administrator role. |
