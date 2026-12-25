@@ -32,7 +32,7 @@
       {#each data.rows as row (row.id)}
         <li class="row" class:paused={row.paused}>
           <Tooltip bare whenTruncated text={row.name}>
-            <span class="name" aria-label={`${row.name}: ${row.note}`}>{row.name}</span>
+            <span class="name">{row.name}</span>
           </Tooltip>
           <span class="squares" aria-hidden="true">
             {#each row.squares.slice(0, MAX_SQUARES) as kind, i (i)}
@@ -42,7 +42,7 @@
                 >+{row.squares.length - MAX_SQUARES}</span
               >{/if}
           </span>
-          <span class="note" aria-hidden="true">{row.note}</span>
+          <span class="note">{row.note}</span>
         </li>
       {/each}
     </ul>
