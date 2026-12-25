@@ -423,6 +423,9 @@ test('a revoked token is deleted from the list, and the bulk action takes only s
   await other.getByRole('button', { name: `Revoke ${kept}` }).click();
   await dialog(page, 'Revoke token').getByRole('button', { name: 'Revoke' }).click();
   await expect(dialog(page, 'Revoke token')).toBeHidden();
+  // The table is a skeleton while it reads the list again, and counting does
+  // not wait: a count taken then is nought whatever is still live.
+  await expect(other.getByRole('button', { name: `Delete ${kept}` })).toBeVisible();
   const live = await page.getByRole('button', { name: /^Revoke / }).count();
 
   await page.getByRole('button', { name: 'Delete revoked and expired' }).click();
