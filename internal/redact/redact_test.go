@@ -119,15 +119,22 @@ func TestResultsAddUp(t *testing.T) {
 // grows with the size of the text and not faster. It is checked by comparing a text
 // with one eight times its size, which holds on any machine and under the race
 // detector, where a fixed limit on seconds does not.
+//
+// The small text is read eight times over, so that both sides are the same amount of
+// work. A busy runner gives a job the processor in bursts, and one small text fitted
+// inside a burst while the large one waited through a dozen of them: that measured
+// the runner, and failed a run for it.
 func TestHostileTextTakesTimeInProportionToItsSize(t *testing.T) {
-	best := func(in string) time.Duration {
+	best := func(in string, times int) time.Duration {
 		d := time.Duration(1<<63 - 1)
 		for i := 0; i < 2; i++ {
 			started := time.Now()
-			Text(in)
+			for range times {
+				Text(in)
+			}
 			d = min(d, time.Since(started))
 		}
-		return max(d, 5*time.Millisecond)
+		return max(d, 40*time.Millisecond)
 	}
 	for name, unit := range map[string]string{
 		"plain text":              "a",
@@ -140,11 +147,12 @@ func TestHostileTextTakesTimeInProportionToItsSize(t *testing.T) {
 	} {
 		small := strings.Repeat(unit, 8<<10/len(unit))
 		large := strings.Repeat(unit, 8*8<<10/len(unit))
-		ts, tl := best(small), best(large)
-		// Linear is eight times; the bound is a good deal more than that so that
-		// noise cannot fail it, and far less than what quadratic would take (64).
-		if tl > 30*ts {
-			t.Errorf("%s: %d bytes took %v and %d bytes took %v", name, len(small), ts, len(large), tl)
+		ts, tl := best(small, 8), best(large, 1)
+		// Linear takes the large text eight times as long as one small one; the bound
+		// is thirty times one, a good deal more so that noise cannot fail it, and
+		// far less than what quadratic would take (64).
+		if tl > 30*ts/8 {
+			t.Errorf("%s: %d bytes eight times took %v and %d bytes once took %v", name, len(small), ts, len(large), tl)
 		}
 	}
 }

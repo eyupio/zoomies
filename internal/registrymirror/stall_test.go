@@ -33,19 +33,18 @@ func TestAClientThatStopsReadingDoesNotHoldTheBlobFromEveryoneElse(t *testing.T)
 	f := newFakeRegistry(t)
 	data := blobOf(64<<20, 'q')
 	digest := f.addBlob(data)
-	m, srv := newTestMirror(t, f, func(c *Config) {
-		c.MaxBytes = 512 << 20
-		c.IdleTimeout = 600 * time.Millisecond
-	})
 	path := "/v2/library/alpine/blobs/" + digest
 
-	// How long a client with nothing wrong with it waits for a blob this size.
+	// How long a client with nothing wrong with it waits for a blob this size, from
+	// a mirror with the ordinary idle timeout: a starved runner can stand still for
+	// longer than the short one below, which then cut off this download too.
+	_, usual := newTestMirror(t, f, func(c *Config) { c.MaxBytes = 512 << 20 })
 	other := blobOf(64<<20, 'p')
 	// It has its own, generous deadline: testClient's ten seconds cover the whole
 	// body, and a runner slow enough to need the adaptive bound below can take
 	// longer than that to move the blob, which would fail here instead.
 	begun := time.Now()
-	calibration, err := (&http.Client{Timeout: 2 * time.Minute}).Get(srv.URL + "/v2/library/alpine/blobs/" + f.addBlob(other))
+	calibration, err := (&http.Client{Timeout: 2 * time.Minute}).Get(usual.URL + "/v2/library/alpine/blobs/" + f.addBlob(other))
 	if err != nil {
 		t.Fatalf("the ordinary download failed: %v", err)
 	}
@@ -58,6 +57,10 @@ func TestAClientThatStopsReadingDoesNotHoldTheBlobFromEveryoneElse(t *testing.T)
 	// The stalled client is given up on after half the idle timeout, and the second
 	// client then reads the blob back from disk, which is a second pass over it.
 	bound := 3*ordinary + 5*time.Second
+	m, srv := newTestMirror(t, f, func(c *Config) {
+		c.MaxBytes = 512 << 20
+		c.IdleTimeout = max(600*time.Millisecond, ordinary)
+	})
 
 	// A client that asks and never reads: its end of the connection fills, then
 	// the mirror's write blocks.
