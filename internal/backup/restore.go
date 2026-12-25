@@ -367,6 +367,8 @@ func invalidate(ctx context.Context, live, src string, m *Manifest, opts Restore
 	}
 	defer func() { _ = st.Close() }()
 
+	// The backup's name and not its path: /readyz gives this reason to anybody.
+	src = filepath.Base(src)
 	reason := "restored from " + src
 	if m != nil && !m.TakenAt.IsZero() {
 		reason = fmt.Sprintf("restored from %s, a backup taken %s", src, m.TakenAt.Format(time.RFC3339))
