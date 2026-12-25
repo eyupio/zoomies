@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/eyupio/zoomies/internal/naming"
 )
 
 // runPools is `zoomies pools ...`: everything the Pools page does, over the
@@ -468,6 +470,9 @@ type poolSpec struct {
 	// its settings carries the others forward. The API replaces the object
 	// whole, and this CLI's own defaults would otherwise turn the cache off.
 	currentCache poolCache
+	// currentPlatform is the machine the pool asks for now, for the same reason:
+	// an architecture typed alone must not drop the distribution.
+	currentPlatform platformItem
 	// The runner timings this pool overrides of the fleet's. Empty means the
 	// pool follows the fleet, and on an edit an empty string clears an
 	// override rather than setting one -- which is the only way to say "stop
@@ -645,10 +650,23 @@ func (spec *poolSpec) body(fs *flagSet, onlyChanged bool) map[string]any {
 	if fs.changed("env") {
 		body["env"] = map[string]string(spec.envVars)
 	}
-	if fs.changed("os") || fs.changed("os-version") || fs.changed("arch") {
-		body["platform"] = map[string]any{
-			"os": *spec.os, "os_version": *spec.osVersion, "arch": *spec.arch,
+	if spec.platformChanged(fs) {
+		platform := spec.currentPlatform
+		if fs.changed("os") {
+			// A release belongs to its distribution, so moving to another one
+			// lets go of it: Debian has no 24.04 to carry forward.
+			if naming.NormalizeOS(*spec.os) != naming.NormalizeOS(platform.OS) {
+				platform.OSVersion = ""
+			}
+			platform.OS = *spec.os
 		}
+		if fs.changed("os-version") {
+			platform.OSVersion = *spec.osVersion
+		}
+		if fs.changed("arch") {
+			platform.Arch = *spec.arch
+		}
+		body["platform"] = platform
 	}
 	// The overrides go as a group, and only the ones typed. An empty string
 	// is sent as null, which is how the API is told to hand a setting back to
@@ -787,6 +805,11 @@ func (spec *poolSpec) body(fs *flagSet, onlyChanged bool) map[string]any {
 		}
 	}
 	return body
+}
+
+// platformChanged is whether the edit names any part of the pool's platform.
+func (spec *poolSpec) platformChanged(fs *flagSet) bool {
+	return fs.changed("os") || fs.changed("os-version") || fs.changed("arch")
 }
 
 // tmpfsChanged is whether any in-memory folder flag was typed.
@@ -1083,16 +1106,17 @@ func poolsEdit(ctx context.Context, e *env, args []string) error {
 		fs.changed("size-from-host") ||
 		fs.changed("cpu-burst") || fs.changed("cpu-burst-max") || fs.changed("cpu-burst-size-builds") ||
 		fs.changed("memory-burst") || fs.changed("memory-burst-max") || fs.changed("memory-burst-spill") ||
-		spec.tmpfsChanged(fs) || spec.cacheChanged(fs) {
+		spec.tmpfsChanged(fs) || spec.cacheChanged(fs) || spec.platformChanged(fs) {
 		var existing poolItem
 		if _, err := client.get(ctx, "/pools/"+url.PathEscape(id), nil, &existing); err != nil {
-			return fmt.Errorf("reading the pool as it stands, which an edit to part of its size, elastic CPU policy, in-memory folders or cache has to keep: %w", err)
+			return fmt.Errorf("reading the pool as it stands, which an edit to part of its size, elastic CPU policy, in-memory folders, cache or platform has to keep: %w", err)
 		}
 		spec.current = existing.Resources
 		spec.currentBurst = existing.CPUBurst
 		spec.currentMemoryBurst = existing.MemoryBurst
 		spec.currentTmpfs = existing.Tmpfs
 		spec.currentCache = existing.Cache
+		spec.currentPlatform = existing.Platform
 	}
 
 	body := spec.body(fs, true)
