@@ -24,7 +24,8 @@ import (
 // not write), so the residual limit is exactly this: a well-formed, forged token
 // reaches every entry of the pool it is sent to. The real boundary is the same
 // as the pool cache's: which jobs share a pool, because each pool, and each
-// repository of a repository-scoped pool, has its own listener. The docs say so.
+// repository of a repository-scoped pool, has a service of its own that answers
+// only calls carrying its key. The docs say so.
 type scope struct {
 	// write is the ref new entries are filed under; "" when the token names none.
 	write string

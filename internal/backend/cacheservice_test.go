@@ -95,6 +95,40 @@ func TestRunnersOfOnePoolShareOneServiceAndAnotherPoolHasItsOwn(t *testing.T) {
 	}
 }
 
+// The host's address on the runners' network answers every job on it, so a job can
+// find each pool's port by trying them all. What it finds has to be no use to it,
+// and the log an operator might paste somewhere must not hold what would be.
+func TestAPoolsPortIsNoUseToAnotherPoolsJob(t *testing.T) {
+	c, logs := newServices(t, t.TempDir(), loopback)
+	victim := c.urlFor(context.Background(), serviceSpec("pool_a"), "")
+	own := c.urlFor(context.Background(), serviceSpec("pool_b"), "")
+	saveEntry(t, victim, "deps", []byte("private source"))
+
+	const call = "twirp/github.actions.results.api.v1.CacheService/GetCacheEntryDownloadURL"
+	split := func(url string) (origin, path string) {
+		host, path, _ := strings.Cut(strings.TrimPrefix(url, "http://"), "/")
+		return "http://" + host + "/", path
+	}
+	origin, key := split(victim)
+	_, ownKey := split(own)
+	for name, url := range map[string]string{"its address alone": origin, "its address and another pool's key": origin + ownKey} {
+		resp, err := http.Post(url+call, "application/json", strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s answered %d, want nothing there", name, resp.StatusCode)
+		}
+	}
+	if key = strings.Trim(key, "/"); key == "" || strings.Contains(logs.String(), key) {
+		t.Errorf("the key %q is missing or in the agent's log:\n%s", key, logs)
+	}
+	if !restoreFinds(t, victim, "deps") {
+		t.Error("the pool's own job cannot use its cache")
+	}
+}
+
 func TestARepositoryScopedServiceIsNotSharedWithAnotherRepository(t *testing.T) {
 	c, _ := newServices(t, t.TempDir(), loopback)
 	one, two := serviceSpec("pool_1"), serviceSpec("pool_1")
@@ -170,7 +204,7 @@ func TestClosingStopsTheServices(t *testing.T) {
 	c, _ := newServices(t, t.TempDir(), loopback)
 	url := c.urlFor(context.Background(), serviceSpec("pool_1"), "")
 	c.close()
-	addr := strings.TrimSuffix(strings.TrimPrefix(url, "http://"), "/")
+	addr, _, _ := strings.Cut(strings.TrimPrefix(url, "http://"), "/")
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)

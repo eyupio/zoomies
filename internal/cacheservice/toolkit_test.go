@@ -41,9 +41,9 @@ func TestTheRealToolkitClientSavesAndRestores(t *testing.T) {
 	// Log each call's body: when the real client disagrees with this service,
 	// what it actually sent is the first thing anyone needs to see.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, twirpPrefix) {
+		if _, method, ok := strings.Cut(r.URL.Path, twirpPrefix); ok {
 			body, _ := io.ReadAll(r.Body)
-			t.Logf("-> %s %s", strings.TrimPrefix(r.URL.Path, twirpPrefix), body)
+			t.Logf("-> %s %s", method, body)
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
 		svc.ServeHTTP(w, r)
@@ -53,9 +53,16 @@ func TestTheRealToolkitClientSavesAndRestores(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(node, script)
+	// The toolkit drops the path of the address it is given, and the service's key
+	// is in the path, so it is reached the way a runner reaches it.
+	redirect, err := filepath.Abs(filepath.Join("..", "..", "deploy", "runner-cache-redirect.cjs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, "--require="+redirect, script)
 	cmd.Env = append(os.Environ(),
-		"ACTIONS_RESULTS_URL="+srv.URL+"/",
+		"ACTIONS_RESULTS_URL=https://results.invalid/",
+		"ZOOMIES_CACHE_SERVICE_URL="+svc.URL(srv.Listener.Addr().String()),
 		"ACTIONS_CACHE_SERVICE_V2=true",
 		"ACTIONS_RUNTIME_TOKEN="+mainToken,
 		"GITHUB_SERVER_URL=https://github.com",
@@ -156,7 +163,7 @@ func TestTheRunnersOwnNodeSendsOnlyTheCacheToTheService(t *testing.T) {
 		if strings.Contains(r.URL.Path, "ArtifactService") {
 			artifactAtService.Add(1)
 		}
-		if strings.HasPrefix(r.URL.Path, twirpPrefix) {
+		if strings.Contains(r.URL.Path, twirpPrefix) {
 			cacheCalls.Add(1)
 		}
 		svc.ServeHTTP(w, r)
@@ -212,7 +219,7 @@ func TestTheRunnersOwnNodeSendsOnlyTheCacheToTheService(t *testing.T) {
 		}
 		cacheAtGitHub.Store(0)
 
-		withService := append(base, "ZOOMIES_CACHE_SERVICE_URL="+service.URL+"/")
+		withService := append(base, "ZOOMIES_CACHE_SERVICE_URL="+svc.URL(service.Listener.Addr().String()))
 		run := exec.Command(node, toolkit)
 		run.Env = withService
 		out, err := run.CombinedOutput()

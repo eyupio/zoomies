@@ -2723,8 +2723,10 @@ with an image of its own keeps GitHub's cache.
 
 The service listens on the host's address on the network the runners are
 attached to, and on nothing else, on a port of its own for each pool (and each
-repository, for a repository-scoped cache), so it is shared with exactly the
-runners the pool cache is. It keeps its entries in the host's
+repository, for a repository-scoped cache). Every job on the host can reach every
+one of those ports, so the address a runner is given also holds a key, and the
+service answers nobody without it: it is shared with exactly the runners the pool
+cache is. It keeps its entries in the host's
 [shared folder](#the-shared-folder), under `cache/service`, within the cache's
 remaining `size_limit` after packages and tools, or 10 GiB where no limit is
 set, evicting the least recently used first. An agent restart starts a new service on a new port, and runners that
@@ -2748,12 +2750,22 @@ What the service does check, without being able to verify GitHub's signature: a
 token that is not shaped like a runtime token (three parts, a JSON payload)
 cannot restore or save anything, and a token with no write scope cannot save. Both
 are a miss or a failed save, never a failed build. What it cannot do is tell a
-real token from a forged one, so code that can reach a pool's address can read
-every entry the pool holds by sending a well-formed token that names no scopes,
-and can write under any ref it names. The `size_limit` holds for the whole pool,
+real token from a forged one, so code that has a pool's address, key included, can
+read every entry the pool holds by sending a well-formed token that names no
+scopes, and can write under any ref it names. Every job in the pool has that
+address, in `ZOOMIES_CACHE_SERVICE_URL`, and it stays good until the agent
+restarts. So a job that prints its whole environment to a log other people can
+read has shown it to them; only a job on the same host can use it. The
+`size_limit` holds for the whole pool,
 across the repositories of a repository-scoped cache, and bytes of saves still in
 flight count against it; the number of open saves, the blocks in one save and the
 bytes they hold are bounded too.
+
+The key needs a runner image from the same release as the agent, or a later one.
+An older image leaves it out, so the service refuses its calls and each one is a
+miss that says the image needs refreshing. The [image refresh](#imagesrefresh_interval-keeping-a-moving-tag-current)
+brings a stock image up to date; an image you built on one of ours needs building
+again.
 
 It needs the cache on and a container backend. On a docker-in-docker pool it also needs an agent that keeps the runner image's wrapper in the externals volume: agents before that put the real Node over it, so the runner never loaded the redirect and the service sat unused. The volume is refilled once, under a new name, and the old one is swept. Only JavaScript actions are
 redirected, so a Docker action keeps GitHub's cache, and so, by default, does

@@ -114,8 +114,8 @@ it changed the design.
    namespace and has no network of its own, so the address has to be one the
    sidecar can route to. The agent has no HTTP listener today, and the toolkit
    builds its URLs with an absolute path (`new URL("/twirp/...", base)`), so the
-   base URL cannot carry a per-runner prefix: identity has to come from the
-   port or the source address.
+   base URL alone cannot carry a prefix. The redirect script puts it back, which
+   is how the address has carried the service's key since 25 December 2026.
 5. **GitHub's protocol is not a published contract.** A change would turn into
    "always miss". Keep the real-client test in CI where node is available.
 
@@ -237,8 +237,13 @@ Not done, and why it matters:
   feature flag so the controller can say so.
 * **Where it listens.** One listener per cache identity (`cacheIdentity` in
   `internal/backend/cache.go`), bound to the address runners reach the host by,
-  never to all interfaces. The port is the identity, which is what makes a
-  pool-scoped or repository-scoped cache keep its isolation.
+  never to all interfaces. The port was to be the identity, and it is not a
+  boundary: every job on the host reaches the same address and can try each port,
+  which took under a second. So each service also has a key, in the path of the
+  address its runners are given, and answers nobody without it. The key is the
+  service's and not a runner's, so a job that prints it gives the cache away to
+  the host's other jobs until the agent restarts; a key for each runner, dropped
+  with it, is the next step if that turns out to matter.
 * **Where it keeps entries.** Beside the pool cache, under the same identity,
   inside the same `size_limit`, so the existing size accounting and eviction
   remain the one place that decides what a pool may keep.

@@ -63,7 +63,8 @@ func newHarness(t *testing.T, opts Options) *harness {
 func (h *harness) call(tok, method string, req any) (int, map[string]any) {
 	h.t.Helper()
 	body, _ := json.Marshal(req)
-	r, _ := http.NewRequest(http.MethodPost, h.srv.URL+twirpPrefix+method, bytes.NewReader(body))
+	base := strings.TrimSuffix(h.svc.URL(h.srv.Listener.Addr().String()), "/")
+	r, _ := http.NewRequest(http.MethodPost, base+twirpPrefix+method, bytes.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	if tok != "" {
 		r.Header.Set("Authorization", "Bearer "+tok)
@@ -76,6 +77,50 @@ func (h *harness) call(tok, method string, req any) (int, map[string]any) {
 	var out map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 	return resp.StatusCode, out
+}
+
+// Every pool's service on a host is an open port to every job on that host, and
+// a token is read and not verified, so the key in the address is all that keeps
+// one pool's jobs out of another's cache. Finding the port must give nothing.
+func TestAJobThatFindsAnotherPoolsPortCannotUseItsCache(t *testing.T) {
+	victim, attacker := newHarness(t, Options{}), newHarness(t, Options{})
+	if !victim.save(mainToken, "deps", "v", []byte("the victim's own")) {
+		t.Fatal("the victim could not save")
+	}
+	port := victim.srv.URL
+	own := strings.TrimPrefix(attacker.svc.URL("host"), "http://host")
+	for name, base := range map[string]string{
+		"no key":                     port,
+		"an empty key":               port + "/",
+		"the key of its own service": port + strings.TrimSuffix(own, "/"),
+		"a path in front":            port + "/x",
+	} {
+		for method, request := range map[string]map[string]string{
+			"GetCacheEntryDownloadURL": {"key": "deps", "version": "v"},
+			"CreateCacheEntry":         {"key": "poison", "version": "v"},
+		} {
+			body, _ := json.Marshal(request)
+			r, _ := http.NewRequest(http.MethodPost, base+twirpPrefix+method, bytes.NewReader(body))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Authorization", "Bearer "+mainToken)
+			resp, err := http.DefaultClient.Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			answer, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			// It has to be an error the protocol has. GitHub's client retries any other
+			// answer five times with growing waits, and a runner image from before the
+			// key sends its calls without one until it is refreshed.
+			var refusal struct{ Code, Msg string }
+			if err := json.Unmarshal(answer, &refusal); err != nil || resp.StatusCode != http.StatusNotFound || refusal.Code != "bad_route" {
+				t.Errorf("%s with %s answered %d %s", method, name, resp.StatusCode, answer)
+			}
+		}
+	}
+	if key, data := victim.restore(mainToken, "deps", "v"); key != "deps" || string(data) != "the victim's own" {
+		t.Errorf("the pool's own job restored %q, %q", key, data)
+	}
 }
 
 func (h *harness) put(url string, body []byte) int {

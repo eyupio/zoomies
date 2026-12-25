@@ -29,6 +29,9 @@ try {
 }
 
 if (target) {
+  // The path of the address is the pool's key, which the service answers nobody
+  // without, so it goes in front of every call.
+  const key = target.pathname.replace(/\/$/, '');
   const targetLib = target.protocol === 'https:' ? https : http;
   const send = targetLib.request;
 
@@ -55,6 +58,7 @@ if (target) {
     o.protocol = target.protocol;
     o.hostname = target.hostname;
     o.port = target.port || (target.protocol === 'https:' ? 443 : 80);
+    o.path = key + o.path;
     if (o.headers) {
       // The host header names the service the request was meant for.
       o.headers = Object.fromEntries(Object.entries(o.headers).filter(([k]) => k.toLowerCase() !== 'host'));
@@ -129,6 +133,7 @@ if (target) {
         if (u.pathname.startsWith(CACHE_SERVICE)) {
           u.protocol = target.protocol;
           u.host = target.host;
+          u.pathname = key + u.pathname;
           input = asUrl ? u.href : new Request(u.href, input);
         }
       } catch (_) {
