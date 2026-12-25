@@ -112,10 +112,10 @@ func (s *mergeSession) repository(ctx context.Context, id string) (MergeReposito
 	}, nil
 }
 
-// accept records the one answer for an attempt and removes the repository it was
-// built from, whatever the answer says. A conflicted merge is a successful answer:
-// the conflict is the evidence the repair is made from. The conflict loop picks
-// it up from pending; nothing else has to be woken.
+// accept records the one answer for an attempt. A conflicted merge is a successful
+// answer: the conflict is the evidence the repair is made from. The conflict loop
+// picks it up from pending, with the repository to check it against, and removes
+// that when it is done; an attempt no loop will pick up loses its repository here.
 func (s *mergeSession) accept(id string, response gitmerge.WorkerResponse) (gitmerge.WorkerResponse, error) {
 	released, err := s.attempts.answer(id, response)
 	if err != nil {
@@ -128,8 +128,9 @@ func (s *mergeSession) accept(id string, response gitmerge.WorkerResponse) (gitm
 // pending lists answers waiting for the conflict resolver.
 func (s *mergeSession) pending() []string { return s.attempts.pending() }
 
-// takeAnswer marks one answer handled and returns the job it belongs to.
-func (s *mergeSession) takeAnswer(id string) (*conflictJob, gitmerge.WorkerResponse, bool) {
+// takeAnswer marks one answer handled and returns it with the job it belongs to and
+// the repository it is checked against.
+func (s *mergeSession) takeAnswer(id string) (*conflictJob, gitfetch.Repository, gitmerge.WorkerResponse, bool) {
 	return s.attempts.takeAnswer(id)
 }
 

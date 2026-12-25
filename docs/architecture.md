@@ -814,10 +814,17 @@ pinned commits and serves it over the agent transport; the agent that was told
 to merge it unpacks the repository into a temporary workspace, runs the worker
 image there with only that workspace mounted and no network, posts the one
 answer back, and removes the workspace whatever happened. The controller removes
-a prepared repository on its answer, at its deadline, or at shutdown. A watch
-that has the conflicts capability starts that worker when GitHub reports the
-head is not mergeable, asks the model to resolve only the conflicted files it
-supplied, and builds a commit from the merged tree with the pull request head
+a prepared repository when it has dealt with the answer, at its deadline, or at
+shutdown. A watch that has the conflicts capability starts that worker when GitHub
+reports the head is not mergeable, on the controller's own host or one an enabled
+pool of the installation can run on, because the worker is given the repository's
+source. The answer is not trusted, since a host is where jobs run:
+`conflictresolve.Verify` reads the same three commits and accepts a file only the
+target changed when it is the target's byte for byte, and a file both changed when
+the controller's own line merge reaches the same text. A change that is added,
+altered or left out publishes nothing. The controller then asks the model to
+resolve only the files still in conflict, from its own copy of both sides, and
+builds a commit from the merged tree with the pull request head
 first and the pinned base second. The branch is advanced without force after the
 watch, policy, provider, installation, head and target tip are read again; a
 movement or a pause discards the work. Repository-wide admission lists open pull requests once, within a page cap, and admits eligible ones without resuming a pause

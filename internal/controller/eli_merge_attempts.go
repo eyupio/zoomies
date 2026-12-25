@@ -48,9 +48,9 @@ type mergeAttempt struct {
 // mergeAttempts holds the attempts in flight and owns their repositories.
 //
 // Everything it holds is a temporary directory on this host, so it has three ways
-// to let one go: an answer, a deadline, and shutdown. Each of them removes the
-// directory, because a controller that leaked one per conflict would fill its own
-// disk with the evidence of repairs it had already given up on.
+// to let one go: an answer that has been dealt with, a deadline, and shutdown. Each
+// of them removes the directory, because a controller that leaked one per conflict
+// would fill its own disk with the evidence of repairs it had already given up on.
 type mergeAttempts struct {
 	mu   sync.Mutex
 	now  func() time.Time
@@ -156,7 +156,8 @@ func (m *mergeAttempts) repository(id string) (gitfetch.Repository, error) {
 }
 
 // answer accepts one answer for one attempt and gives the repository back, so
-// the caller can remove it once the answer has been recorded.
+// the caller can remove it once the answer has been recorded. An attempt with a
+// job keeps its repository for the resolver, and gives back an empty one.
 func (m *mergeAttempts) answer(id string, response gitmerge.WorkerResponse) (gitfetch.Repository, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -167,10 +168,15 @@ func (m *mergeAttempts) answer(id string, response gitmerge.WorkerResponse) (git
 	if attempt.answer != nil {
 		return gitfetch.Repository{}, ErrMergeAttemptAnswered
 	}
-	// The attempt stays, without its repository, until it expires: a duplicate
-	// answer is a lost reply, and "already answered" is what that agent needs to
-	// hear. The directory belongs to the caller from here.
+	// The attempt stays until it expires: a duplicate answer is a lost reply, and
+	// "already answered" is what that agent needs to hear.
 	attempt.answer = &response
+	if attempt.job != nil {
+		// The answer is somebody else's account of a merge, and this repository is
+		// what it is checked against, so the resolver lets go of it and not this.
+		return gitfetch.Repository{}, nil
+	}
+	// The directory belongs to the caller from here.
 	repo := attempt.repo
 	attempt.repo = gitfetch.Repository{}
 	return repo, nil
@@ -190,16 +196,18 @@ func (m *mergeAttempts) pending() []string {
 	return ids
 }
 
-// takeAnswer hands the answer and the job it belongs to to the resolver once.
-func (m *mergeAttempts) takeAnswer(id string) (*conflictJob, gitmerge.WorkerResponse, bool) {
+// takeAnswer hands the resolver, once, the answer, the job it belongs to and the
+// repository it is checked against. The repository stays the attempt's: the
+// resolver removes it by abandoning the attempt.
+func (m *mergeAttempts) takeAnswer(id string) (*conflictJob, gitfetch.Repository, gitmerge.WorkerResponse, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	attempt, ok := m.byID[id]
 	if !ok || attempt.answer == nil || attempt.handled {
-		return nil, gitmerge.WorkerResponse{}, false
+		return nil, gitfetch.Repository{}, gitmerge.WorkerResponse{}, false
 	}
 	attempt.handled = true
-	return attempt.job, *attempt.answer, true
+	return attempt.job, attempt.repo, *attempt.answer, true
 }
 
 // forget lets go of one attempt without an answer, which is what a repair that

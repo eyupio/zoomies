@@ -154,7 +154,7 @@ func TestAnsweredConflictWaitsForTheResolverBeyondTheWorkerDeadline(t *testing.T
 	}
 	*clock = start.Add(time.Hour)
 	attempts.expire()
-	job, answer, ok := attempts.takeAnswer(id)
+	job, _, answer, ok := attempts.takeAnswer(id)
 	if !ok || job.WatchID != "watch" || answer.Result.Tree != "tree" {
 		t.Fatalf("lost queued answer: %+v %+v %v", job, answer, ok)
 	}

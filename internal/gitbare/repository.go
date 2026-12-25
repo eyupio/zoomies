@@ -268,14 +268,26 @@ const maxPooledBuffer = 1 << 20
 
 var objectBuffers = sync.Pool{New: func() any { return new(bytes.Buffer) }}
 
-// writeObject writes one loose object and returns its id: the SHA-1 of the header
-// and the content, which is exactly how Git names it.
-func writeObject(repo, kind string, content []byte) (string, error) {
-	header := fmt.Sprintf("%s %d\x00", kind, len(content))
+// BlobID is the name Git gives a file with this content, which is what a tree
+// records of it.
+func BlobID(content []byte) string {
+	id, _ := objectID("blob", content)
+	return id
+}
+
+// objectID names an object the way Git does, by the SHA-1 of its header and its
+// content, and returns the header with it.
+func objectID(kind string, content []byte) (id, header string) {
+	header = fmt.Sprintf("%s %d\x00", kind, len(content))
 	hash := sha1.New()
 	hash.Write([]byte(header))
 	hash.Write(content)
-	id := hex.EncodeToString(hash.Sum(nil))
+	return hex.EncodeToString(hash.Sum(nil)), header
+}
+
+// writeObject writes one loose object and returns its id.
+func writeObject(repo, kind string, content []byte) (string, error) {
+	id, header := objectID(kind, content)
 
 	target := filepath.Join(repo, "objects", id[:2], id[2:])
 	if _, err := os.Stat(target); err == nil {
