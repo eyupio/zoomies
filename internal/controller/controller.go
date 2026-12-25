@@ -1448,12 +1448,19 @@ func (c *Controller) DeleteHostForgettingMachine(ctx context.Context, id, machin
 // rows, forgets its GitHub client, and announces each thing that went in the
 // order a page wants them: runners, pools, then the installation.
 func (c *Controller) DeleteInstallation(ctx context.Context, id string) error {
+	return c.removeInstallation(ctx, id, c.st.DeleteInstallation)
+}
+
+// removeInstallation runs remove, the store's delete or purge, and announces
+// what went. What the installation owns is read first, because nothing can say
+// which pools and Kennel rows were its once the store has removed them.
+func (c *Controller) removeInstallation(ctx context.Context, id string, remove func(context.Context, string) ([]string, error)) error {
 	pools, err := c.st.ListPools(ctx)
 	if err != nil {
 		return fmt.Errorf("listing the installation's pools: %w", err)
 	}
 	kennelRows := c.kennelRowsOf(ctx, id)
-	runners, err := c.st.DeleteInstallation(ctx, id)
+	runners, err := remove(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -1474,25 +1481,7 @@ func (c *Controller) DeleteInstallation(ctx context.Context, id string) error {
 // the audit rows that name any of them. It announces what the page shows the
 // same way the delete does; history rows have no live view to retract.
 func (c *Controller) PurgeInstallation(ctx context.Context, id string) error {
-	pools, err := c.st.ListPools(ctx)
-	if err != nil {
-		return fmt.Errorf("listing the installation's pools: %w", err)
-	}
-	kennelRows := c.kennelRowsOf(ctx, id)
-	runners, err := c.st.PurgeInstallation(ctx, id)
-	if err != nil {
-		return err
-	}
-	c.Forget(id)
-	c.publishRunnersDeleted(runners)
-	for _, p := range pools {
-		if p.InstallationID == id {
-			c.PublishPoolDeleted(p.ID)
-		}
-	}
-	c.publishKennelDeleted(kennelRows)
-	c.PublishInstallationDeleted(id)
-	return nil
+	return c.removeInstallation(ctx, id, c.st.PurgeInstallation)
 }
 
 // PublishHost announces a host an operator changed: its capacity, its labels,
