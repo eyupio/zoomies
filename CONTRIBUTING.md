@@ -136,7 +136,7 @@ make lint           # vet, gofmt, staticcheck and the UI lint
 make test           # every Go test with the race detector
 ```
 
-`make test` can take an hour with few CPUs (CI splits it across six runners), so
+`make test` can take half an hour with few CPUs (CI splits it across four runners), so
 `make test-short` is the loop to work in. `make lint` runs staticcheck only if it is installed and says
 so when it is not; CI always runs it, so installing it
 (`go install honnef.co/go/tools/cmd/staticcheck@latest`) saves a round trip.
@@ -236,13 +236,14 @@ top of `.github/workflows/ci.yml`, on a pull request and on `main` alike:
 | Markdown, `docs/`, the site, the workflows | the `internal/docs` and `internal/naming` checks, which hold the prose to the code, about a minute |
 | `install.sh` | the `install.sh` checks and the upgrade test; no binaries or images |
 | `web/` | the UI and Playwright jobs, and the docs checks |
+| `web/unit/` | the UI job and the docs checks, no browser |
 | `deploy/` | the image builds and the tests that read those files |
-| Go, or anything not listed | the whole set |
-| `ci.yml`, the `Makefile`, `go.mod` | everything |
+| Go tests and their `testdata` alone | the Go suite, vet and staticcheck; nothing that drives a binary (`main` treats them as Go) |
+| Go, or anything not listed | the Go suite and everything that drives the binary, Playwright included; not the UI's own lint and unit tests |
+| `ci.yml`, `.github/actions/`, the `Makefile`, `go.mod` | everything |
 
-The Go suite is split by package across six runners (the controller and API
-packages are two shards each, the store is one, and everything else shares the
-last); `make test TEST_PKGS=./internal/store/` runs one the way CI does. Coverage is
+The Go suite is split by package across four runners (the controller, API and
+store packages are one each, and everything else shares the last); `make test TEST_PKGS=./internal/store/` runs one the way CI does. Coverage is
 measured on `main`, when the whole Go suite ran. `main` publishes the dev
 channel's binaries and images only from a commit that changes what ships (Go,
 the UI or `deploy/`) so a documentation merge leaves `--version dev` where it

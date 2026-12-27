@@ -766,9 +766,9 @@ func TestTheDevChannelPublishesEveryBinaryDistBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading the Makefile: %v", err)
 	}
-	platforms := regexp.MustCompile(`for platform in ([^;]+); do`).FindSubmatch(makefile)
+	platforms := regexp.MustCompile(`(?m)^PLATFORMS := (.+)$`).FindSubmatch(makefile)
 	if platforms == nil {
-		t.Fatal("the dist target no longer lists its platforms in a loop this test can read")
+		t.Fatal("the Makefile no longer lists its platforms in PLATFORMS, where this test can read them")
 	}
 	ci := workflowFiles(t)["ci.yml"]
 	for _, platform := range strings.Fields(string(platforms[1])) {
@@ -786,44 +786,13 @@ func TestTheDevChannelPublishesEveryBinaryDistBuilds(t *testing.T) {
 		}
 	}
 
-	// The cross-compile matrix is the other place the platforms are listed, and
-	// since a push that publishes leaves them to `make dist` the two lists now
-	// decide different runs: a pull request cross-compiles in the matrix, a
-	// publishing push builds the same five in dev-binaries. One list drifting
-	// from the other would compile a platform twice on main, or on no pull
-	// request at all, and neither would fail anything else.
-	var workflow struct {
-		Jobs map[string]struct {
-			Strategy struct {
-				Matrix struct {
-					Include []struct {
-						GOOS   string `yaml:"goos"`
-						GOARCH string `yaml:"goarch"`
-					} `yaml:"include"`
-				} `yaml:"matrix"`
-			} `yaml:"strategy"`
-		} `yaml:"jobs"`
+	// A pull request compiles the same list, so a platform cannot be published
+	// that no pull request has built.
+	if !strings.Contains(ci, "run: make cross") {
+		t.Error("ci.yml does not run `make cross`, so no pull request compiles the platforms make dist builds")
 	}
-	if err := yaml.Unmarshal([]byte(ci), &workflow); err != nil {
-		t.Fatalf("parsing ci.yml: %v", err)
-	}
-	built := map[string]bool{}
-	for _, leg := range workflow.Jobs["build-matrix"].Strategy.Matrix.Include {
-		built[leg.GOOS+"/"+leg.GOARCH] = true
-	}
-	if len(built) == 0 {
-		t.Fatal("ci.yml's build-matrix job lists no goos/goarch legs; this test needs to follow how they are written")
-	}
-	dist := strings.Fields(string(platforms[1]))
-	for platform := range built {
-		if !slices.Contains(dist, platform) {
-			t.Errorf("ci.yml's Cross-compile matrix builds %s and the Makefile's dist target does not, so a publishing push builds fewer platforms than a pull request does", platform)
-		}
-	}
-	for _, platform := range dist {
-		if !built[platform] {
-			t.Errorf("make dist builds %s and ci.yml's Cross-compile matrix does not, so no pull request compiles that platform", platform)
-		}
+	if got := strings.Count(string(makefile), "for platform in $(PLATFORMS); do"); got != 2 {
+		t.Errorf("%d Makefile targets loop over PLATFORMS, want 2: dist and cross have to build the same list", got)
 	}
 }
 

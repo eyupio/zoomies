@@ -86,7 +86,10 @@ jobs:
     outputs:
       go: ${{ steps.filter.outputs.go }}
       shards: ${{ steps.filter.outputs.shards }}
+      app: ${{ steps.filter.outputs.app }}
       web: ${{ steps.filter.outputs.web }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      context: ${{ steps.filter.outputs.context }}
       deploy: ${{ steps.filter.outputs.deploy }}
       installer: ${{ steps.filter.outputs.installer }}
       publish: ${{ steps.filter.outputs.publish }}
@@ -145,8 +148,9 @@ jobs:
           fi
           everything() {
             {
-              echo "go=true"; echo "web=true"; echo "deploy=true"; echo "installer=true"
-              echo 'shards=["controller-1","controller-2","api-1","api-2","store","rest"]'
+              echo "go=true"; echo "app=true"; echo "web=true"; echo "e2e=true"
+              echo "context=true"; echo "deploy=true"; echo "installer=true"
+              echo 'shards=["controller","api","store","rest"]'
               echo "publish=$on_main"
             } >> "$GITHUB_OUTPUT"
             exit 0
@@ -165,19 +169,39 @@ jobs:
           if ! git fetch --no-tags --depth=1 origin "$BASE" 2>/dev/null; then
             everything
           fi
-          go=false; web=false; deploy=false; installer=false; rest=false; docs=false
-          for f in $(git diff --name-only "$BASE" HEAD); do
+          # go is any Go, tests included; app is Go the binary is built from. web
+          # is anything the UI's own checks read; ui is what goes into the
+          # bundle, and browser is the Playwright suite itself.
+          #
+          # --no-renames, because a moved file is otherwise listed under its new
+          # name alone: code renamed into a test, or into docs, left the binary
+          # and nothing would say so.
+          go=false; app=false; web=false; ui=false; browser=false; context=false
+          deploy=false; installer=false; rest=false; docs=false
+          for f in $(git diff --name-only "$BASE" HEAD --no-renames); do
             case "$f" in
               # The build and the tests themselves: every job is downstream.
-              .github/workflows/ci.yml|Makefile|go.mod|go.sum) everything ;;
+              .github/workflows/ci.yml|.github/actions/*|Makefile|go.mod|go.sum) everything ;;
               # The UI, and the spec its client is generated from. The spec is
               # embedded in the binary too, so it is a Go change as well.
-              api/openapi.yaml) go=true; web=true ;;
+              api/openapi.yaml) go=true; app=true; web=true ;;
               # The controller image runs npm ci, so its inputs are the
               # image's too.
-              web/package.json|web/package-lock.json) web=true; deploy=true; docs=true ;;
+              web/package.json|web/package-lock.json) web=true; ui=true; deploy=true; docs=true ;;
+              # The UI's tests are in no bundle. Its unit tests need no browser,
+              # and its browser tests need the whole suite.
+              web/unit/*) web=true; docs=true ;;
+              web/tests/*|web/playwright.config.ts) web=true; browser=true; docs=true ;;
               # internal/docs reads the UI's source for the pages it names.
-              web/*) web=true; docs=true ;;
+              web/*) web=true; ui=true; docs=true ;;
+              # Go's own tests and what they read are compiled into nothing, so
+              # they run the Go suite and none of the jobs that drive a binary.
+              # Ahead of the prose rule: a fixture is not prose for being
+              # Markdown. test/ is left to the last rule, because the drill and
+              # the load measurement live there.
+              internal/aicontext/*_test.go) go=true; context=true ;;
+              internal/*_test.go|cmd/*_test.go|internal/*/testdata/*) go=true ;;
+              internal/aicontext/*) go=true; app=true; context=true ;;
               # Prose is prose wherever it sits: a README in deploy/ or test/ is
               # read by internal/docs and built into nothing. It has to come
               # before the directory rules below, which send everything under
@@ -189,6 +213,8 @@ jobs:
               # by the installer job's shell checks, and every deploy/ file by
               # tests in internal/backend, internal/installer and internal/docs,
               # which are in the rest shard.
+              # The UI's unit tests read the entrypoint as well.
+              deploy/runner-entrypoint.sh) deploy=true; installer=true; rest=true; web=true ;;
               deploy/runner-*.sh) deploy=true; installer=true; rest=true ;;
               # The InstaPods scripts go into no image: a pod downloads a
               # release and runs them from its checkout. The installer job
@@ -205,7 +231,7 @@ jobs:
               # internal/docs' whole-tree scans like every other file.
               test/runner-image/*) deploy=true; installer=true; docs=true ;;
               # Shell the binary embeds, and the installer job lints.
-              internal/proxmoxsetup/release_signature.sh) go=true; installer=true ;;
+              internal/proxmoxsetup/release_signature.sh) go=true; app=true; installer=true ;;
               # The scripts people curl are checked by the install.sh job and
               # exercised by the upgrade test, and internal/docs reads them: it
               # holds install.sh's release key to the binary's and its verifier
@@ -226,7 +252,7 @@ jobs:
               # runner image. The installer job lints them; the cleanup scripts
               # are also prose to internal/docs, as everything under .github/ is.
               .github/scripts/*) installer=true; docs=true ;;
-              internal/backend/toolfill.sh) go=true; installer=true ;;
+              internal/backend/toolfill.sh) go=true; app=true; installer=true ;;
               # Prose, and the workflows. internal/docs tests the problem-code
               # table, the README, the workflows and the roadmap against the
               # code, and internal/naming the image table; those two packages
@@ -236,11 +262,23 @@ jobs:
               # Files that neither ship nor are read by a test.
               .gitignore|.gitattributes|.editorconfig|LICENSE|NOTICE|.claude/*|.devcontainer/*|nixpacks.toml) ;;
               # Everything else is Go, or something Go embeds.
-              *) go=true ;;
+              *) go=true; app=true ;;
             esac
           done
+          # Main does not take the narrow answer. Its diff starts at the last run
+          # that finished, red ones included, so the push that puts a red test
+          # right is the one that has to publish the change that broke it, and it
+          # may touch nothing but the test.
+          if [ "$on_main" = true ]; then
+            if [ "$go" = true ]; then app=true; context=true; fi
+            if [ "$web" = true ]; then ui=true; fi
+          fi
+          e2e=false
+          if [ "$app" = true ] || [ "$ui" = true ] || [ "$browser" = true ]; then
+            e2e=true
+          fi
           if [ "$go" = true ]; then
-            shards='["controller-1","controller-2","api-1","api-2","store","rest"]'
+            shards='["controller","api","store","rest"]'
           elif [ "$rest" = true ]; then
             shards='["rest"]'
           elif [ "$docs" = true ]; then
@@ -252,14 +290,15 @@ jobs:
           # what deploy/ says. Any of the three changes what the dev channel
           # would ship.
           publish=false
-          if [ "$on_main" = true ] && { [ "$go" = true ] || [ "$web" = true ] || [ "$deploy" = true ]; }; then
+          if [ "$on_main" = true ] && { [ "$app" = true ] || [ "$ui" = true ] || [ "$deploy" = true ]; }; then
             publish=true
           fi
           {
-            echo "go=$go"; echo "web=$web"; echo "deploy=$deploy"; echo "installer=$installer"
+            echo "go=$go"; echo "app=$app"; echo "web=$web"; echo "e2e=$e2e"
+            echo "context=$context"; echo "deploy=$deploy"; echo "installer=$installer"
             echo "shards=$shards"; echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
-          echo "go=$go web=$web deploy=$deploy installer=$installer shards=$shards publish=$publish"
+          echo "go=$go app=$app web=$web e2e=$e2e context=$context deploy=$deploy installer=$installer shards=$shards publish=$publish"
 
       # These last two steps belong to the `changes` job, which every other job
       # waits for: a pull request whose commit messages fail the check stops the
@@ -283,12 +322,15 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/commits" --paginate --jq '.[].commit.message' > "$RUNNER_TEMP/commit-messages.txt"
           PROVENANCE_MESSAGES_FILE="$RUNNER_TEMP/commit-messages.txt" go test ./internal/provenance -run TestTheCommitRangeIsClean
 
-  # The Go suite, split by package across runners. Three packages are most of
-  # it (on the fleet the controller has taken 45 minutes, the API 29 and the
-  # store 22, single-threaded under the race detector), so the controller and
-  # the API are two shards each, the store is one, and everything else shares
-  # the last, `rest`, along with the checks that read the whole tree. The
-  # wall-clock is now the slowest shard, and a shard can be tuned on its own.
+  # The Go suite, split by package across runners: the three biggest packages
+  # are a shard each and everything else shares the last, `rest`, along with the
+  # checks that read the whole tree. The wall-clock is the slowest shard, and a
+  # shard can be tuned on its own.
+  #
+  # The controller and the API were each cut in two by test name while most of a
+  # shard's time went on pointer checks inside SQLite. RACE_FLAGS in the
+  # Makefile turns those off, and halves that short cost more in setup, compiling
+  # the package twice and waiting for a second slot than they saved.
   #
   # Coverage is measured on main and on a manual dispatch, not on a pull
   # request: -coverpkg=./... with atomic counters is the most expensive
@@ -301,10 +343,8 @@ jobs:
     if: github.event.action != 'closed' && needs.changes.outputs.shards != '[]'
     permissions:
       contents: read
-    # On the fleet the controller shard takes 45 to 50 minutes when the runner
-    # has a host to itself, more with coverage on main, and a busy evening's
-    # backlog stretches it. The limit is here to catch a hang, not a slow
-    # machine, so it sits well above the slowest shard seen.
+    # The limit is here to catch a hang, not a slow machine: before RACE_FLAGS a
+    # healthy shard took 50 minutes on a busy evening, so it sits well above that.
     timeout-minutes: 120
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     strategy:
@@ -348,8 +388,8 @@ jobs:
         run: |
           set -eu
           case "$SHARD" in
-            controller-[12]) pkgs=./internal/controller/ ;;
-            api-[12]) pkgs=./internal/api/ ;;
+            controller) pkgs=./internal/controller/ ;;
+            api) pkgs=./internal/api/ ;;
             store) pkgs=./internal/store/ ;;
             rest) pkgs=$(go list ./... | grep -vE '/internal/(controller|api|store)$' | tr '\n' ' ') ;;
             # Only a change to prose, the workflows or the UI's source: the two
@@ -359,25 +399,6 @@ jobs:
             *) echo "::error::unknown shard $SHARD"; exit 1 ;;
           esac
           echo "list=$pkgs" >> "$GITHUB_OUTPUT"
-
-          # A package that is a shard on its own is still the slowest thing
-          # gating the merge, so the biggest two are cut in half by test name.
-          # Round-robin over the sorted names, so neighbouring tests (which
-          # share fixtures and cost) land in different halves, and both halves
-          # come from the one list, so no test is dropped or run twice.
-          run=
-          case "$SHARD" in
-            *-[12])
-              part=${SHARD##*-}
-              names=$(go test -list '.' $pkgs | grep -vE '^(ok|FAIL|\?)[[:space:]]' | sort)
-              run=$(printf '%s\n' "$names" | awk -v p="$part" 'NR % 2 == p % 2 { printf "%s%s", sep, $0; sep = "|" }')
-              if [ -z "$run" ]; then
-                echo "::error::no tests listed for $SHARD"; exit 1
-              fi
-              run="^($run)\$"
-              ;;
-          esac
-          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       # The rest shard is the one cold build of the whole tree: it compiles
       # every package outside the three big ones under race, and its docs test
@@ -402,11 +423,11 @@ jobs:
         # and exceed Go's default ten-minute budget many times over on the
         # fleet runner; the Makefile carries the bounded budget so local
         # make test shares it.
-        run: make test TEST_PKGS="${{ steps.pkgs.outputs.list }}" TEST_RUN='${{ steps.pkgs.outputs.run }}'
+        run: make test TEST_PKGS="${{ steps.pkgs.outputs.list }}"
 
       - name: Test with coverage
         if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
-        run: make cover-shard TEST_PKGS="${{ steps.pkgs.outputs.list }}" TEST_RUN='${{ steps.pkgs.outputs.run }}' COVERDIR="$RUNNER_TEMP/covdata"
+        run: make cover-shard TEST_PKGS="${{ steps.pkgs.outputs.list }}" COVERDIR="$RUNNER_TEMP/covdata"
 
       - name: Preserve the shard's coverage
         if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
@@ -474,14 +495,14 @@ jobs:
           go mod tidy
           git diff --exit-code go.mod go.sum
 
-  # One coverage number from four shards. Each shard instrumented every
-  # package, so their counters are merged rather than concatenated -- see
-  # cover-merge in the Makefile -- and the merged profile is what Codecov and
-  # the job summary see.
+  # A test outside the repository's own suite: it runs the generator against a real
+  # Repomix. internal/aicontext imports no other package here, so on a pull
+  # request it runs only when that folder changes; main runs it for any Go
+  # change, which is what notices that a managed action has a new release.
   ai-context-workflow:
     name: AI Context generator and publication contract
     needs: changes
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: github.event.action != 'closed' && needs.changes.outputs.context == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 10
     permissions:
@@ -600,6 +621,10 @@ jobs:
           print("the managed workflow's action versions are the current ones")
           PY
 
+  # One coverage number from four shards. Each shard instrumented every
+  # package, so their counters are merged rather than concatenated -- see
+  # cover-merge in the Makefile -- and the merged profile is what Codecov and
+  # the job summary see.
   coverage:
     name: Coverage
     needs: [changes, go]
@@ -648,7 +673,7 @@ jobs:
   drill:
     name: Drill
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: github.event.action != 'closed' && needs.changes.outputs.app == 'true'
     # The drill uses two local processes and no Docker daemon. Keep it off the
     # project runner pool so a lost runner cannot discard its evidence or block
     # this independent integration check.
@@ -753,11 +778,9 @@ jobs:
     name: Windows
     runs-on: windows-latest
     needs: [changes]
-    # A UI change reaches this leg as well: the bundle it builds is embedded in
-    # the binary that is built and vetted on Windows, and the images rebuild for
-    # web/package.json and web/package-lock.json, so the platform the binary is
-    # also shipped for is tested against the same tree.
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.installer == 'true')
+    # A UI change does not reach this leg: it builds against the stub below, so
+    # nothing under web/ is in what it compiles or tests.
+    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.installer == 'true')
     timeout-minutes: 60
     defaults:
       run:
@@ -816,7 +839,7 @@ jobs:
   upgrade:
     name: Upgrade
     needs: [changes]
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.installer == 'true')
+    if: github.event.action != 'closed' && (needs.changes.outputs.app == 'true' || needs.changes.outputs.installer == 'true')
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 45 # the longest successful run seen was 16 minutes
     steps:
@@ -914,9 +937,11 @@ jobs:
   ui:
     name: UI
     needs: [changes]
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true')
+    # Go changes nothing these checks read, except through api/openapi.yaml,
+    # which the filter counts as both.
+    if: github.event.action != 'closed' && needs.changes.outputs.web == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
-    timeout-minutes: 25 # the longest successful run seen was 3 minutes before it built the binary
+    timeout-minutes: 25 # the longest successful run seen was 12 minutes, with the build ui-build does now
     env:
       # svelte-check on the whole UI needs more than a gigabyte of heap. Node
       # sizes its own limit from the memory the container is given, which on a
@@ -928,7 +953,6 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=2048
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-go
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -954,39 +978,59 @@ jobs:
       # job ran them, so a change could break every one and merge green.
       - run: npm run test:unit
         working-directory: web
+
+  # The binary the Playwright legs drive. It was the end of the UI job, so every
+  # leg waited 8 minutes on the fleet for lint, type checks and unit tests that
+  # it needed nothing from.
+  ui-build:
+    name: UI build
+    needs: [changes]
+    if: github.event.action != 'closed' && needs.changes.outputs.e2e == 'true'
+    runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
+    timeout-minutes: 15 # its steps took 2 minutes inside the UI job
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-go
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
       # The build fails on its own if the gzipped shell exceeds the 200 KB
       # budget documented in docs/ui-guidelines.md.
       - run: npm run build
         working-directory: web
-      # The binary the Playwright legs drive, built once here and not in each
-      # of them. It has to follow the UI build, because it embeds webdist, and
-      # the legs already wait on this job, so this costs them no time: they
-      # start their suites instead of compiling the same binary three times.
+      # Built once here and not in each of the legs. It has to follow the UI
+      # build, because it embeds webdist.
       - name: Build the binary the Playwright legs drive
         run: go build -o zoomies ./cmd/zoomies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: webdist
-          path: internal/api/webdist
-          retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zoomies
           path: zoomies
           retention-days: 3
 
-  # The suite runs the whole UI twice (desktop, then a phone) and then six
-  # small projects on five controllers of their own (the two updates projects
-  # share one), one after the other on one runner: 23 minutes at the median on
-  # the fleet. The projects share no state -- each boots its own database -- so
-  # they are a matrix, and the wall-clock is the longest of them rather than the
-  # sum.
+  # The suite runs the whole UI twice (desktop, then a phone) and then the small
+  # projects on controllers of their own. The projects share no state, so they
+  # are a matrix, and the wall-clock is the longest leg rather than the sum.
+  #
+  # The two big ones are cut in three again by Playwright's own --shard, which
+  # keeps each spec file whole. They were 45 to 70 minutes a leg on the fleet and
+  # the last thing every pull request waited for. A leg is ready to test within
+  # two minutes, and it spends about half its time waiting on pages rather than
+  # computing, so three legs cost little more runner time than one. Workers
+  # inside a leg would not do: its specs share one controller and change it.
   playwright:
-    name: Playwright (${{ matrix.projects }})
+    name: Playwright (${{ matrix.projects }} ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        projects: [chromium, mobile, other]
+        projects: [chromium, mobile]
+        shard: [1/3, 2/3, 3/3]
+        include:
+          - { projects: other, shard: 1/1 }
     # Not gated on sudo the way the runner image's passwordless entry
     # promises (see deploy/Dockerfile.runner): a pool running the process
     # backend gives its agent's systemd unit NoNewPrivileges=yes, which
@@ -996,51 +1040,33 @@ jobs:
     # below unpacks them into a private prefix instead of installing them
     # system-wide when sudo is not available.
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
-    # The phone leg was cancelled at the old 90 minute limit twice running on one
-    # pull request, still passing tests and with none failing, and the desktop
-    # leg took 65 minutes beside it on a busy fleet. A limit that a healthy run
-    # can reach turns a slow runner into a red gate, so it now sits well above
-    # the slowest leg seen and not at it.
-    timeout-minutes: 150 # the longest successful run seen was 65 minutes
-    # The suite drives the real binary, which `ui` builds and uploads, so a Go
-    # change can break it as surely as a web one. Only the binary is shared: the
-    # toolchain stays here because the connect project boots its fake GitHub with
-    # `go run ./test/fakegithub` (web/tests/support/serve-connect.mjs). What went
-    # is the 4 to 5 minute `go build` of the same binary in each of the three
-    # legs, about 13 runner minutes a run.
-    needs: [changes, ui]
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true')
+    # A whole project was cancelled at 90 minutes twice running on a busy fleet,
+    # still passing tests. A third of one gets the same 90, so that a slow runner
+    # is not a red gate.
+    timeout-minutes: 90 # the longest whole project seen was 70 minutes
+    # The suite drives the real binary, which `ui-build` builds and uploads, so a
+    # Go change can break it as surely as a web one.
+    needs: [changes, ui-build]
+    if: github.event.action != 'closed' && needs.changes.outputs.e2e == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Only the connect project needs Go: it boots its fake GitHub with
+      # `go run ./test/fakegithub` (web/tests/support/serve-connect.mjs).
       - uses: ./.github/actions/setup-go
+        if: matrix.projects == 'other'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Download webdist artifact
-        id: download-webdist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with:
-          name: webdist
-          path: internal/api/webdist
-      # See the coverage job's comment above: this is the same transient
+      # See the coverage job's comment above: the retry is for the same transient
       # intermediary 403, not a broken artifact.
-      - name: Retry webdist download
-        if: steps.download-webdist.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: webdist
-          path: internal/api/webdist
       - name: Download the binary
         id: download-zoomies
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: zoomies
-      # The same transient 403 again: only one leg of an otherwise identical
-      # matrix meets it, which is what says it is the request and not the file.
       - name: Retry the binary download
         if: steps.download-zoomies.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1050,12 +1076,12 @@ jobs:
       # bit, which would fail as "permission denied" inside the first boot.
       - name: Make the binary executable
         run: chmod +x zoomies
-      # The connect fixture uses go run even in the mobile and chromium
-      # groups. A cold module/build cache can spend its entire one-minute
-      # server startup window compiling the fake before it opens a port.
-      # Keep that build outside Playwright's readiness timer; go run still
-      # checks that the fixture matches the source on every start.
+      # A cold module and build cache can spend the fixture's entire server
+      # startup window compiling the fake before it opens a port. Keep that build
+      # outside Playwright's readiness timer; go run still checks that the fixture
+      # matches the source on every start.
       - name: Warm the connect fixture's Go build cache
+        if: matrix.projects == 'other'
         run: go build -o /dev/null ./test/fakegithub
       - run: npm ci --no-audit --no-fund
         working-directory: web
@@ -1097,6 +1123,7 @@ jobs:
       - name: Run the suite
         env:
           PROJECTS: ${{ matrix.projects }}
+          SHARD: ${{ matrix.shard }}
         run: |
           set -eu
           case "$PROJECTS" in
@@ -1114,12 +1141,12 @@ jobs:
             other) flags="--project=first-run --project=diagnostics --project=status --project=connect --project=updates --project=updates-mobile --project=gallery --project=transfer --project=transfer-mobile" ;;
             *) echo "::error::unknown Playwright group $PROJECTS"; exit 1 ;;
           esac
-          npm run test:e2e -- $flags
+          npm run test:e2e -- $flags --shard="$SHARD"
         working-directory: web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-report-${{ matrix.projects }}
+          name: playwright-report-${{ matrix.projects }}-${{ strategy.job-index }} # a shard's name has a slash, which an artifact's cannot
           path: web/playwright-report
           retention-days: 7
 
@@ -1127,48 +1154,23 @@ jobs:
     name: Cross-compile
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 25 # the longest successful run seen was 8 minutes
-    needs: [changes, ui]
+    # One job and not one for each platform: a leg was 90 seconds of work behind
+    # as much as half an hour of waiting for a slot, five times over. It builds
+    # against the placeholder UI, because what it asks is whether the Go compiles.
+    needs: [changes]
     # On a main push that publishes, dev-binaries runs `make dist`, which builds
     # these same five GOOS/GOARCH pairs with the same CGO_ENABLED=0 and
     # -trimpath, and then checks that each file landed in dist/. Building them
     # twice cost about 25 runner minutes a publishing push, on 3 of the 5 main
     # pushes measured in a day. A pull request, and a dispatch on a ref that
     # does not publish, still cross-compiles here, because dev-binaries does not
-    # run for them. TestTheDevChannelPublishesEveryBinaryDistBuilds holds this
-    # matrix and the Makefile's list to each other.
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true' && needs.changes.outputs.publish != 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { goos: linux,  goarch: amd64 }
-          - { goos: linux,  goarch: arm64 }
-          - { goos: darwin, goarch: amd64 }
-          - { goos: darwin, goarch: arm64 }
-          - { goos: windows, goarch: amd64 }
+    # run for them.
+    # `make cross` and `make dist` build from the one list in the Makefile.
+    if: github.event.action != 'closed' && needs.changes.outputs.app == 'true' && needs.changes.outputs.publish != 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-go
-      - name: Download webdist artifact
-        id: download-webdist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with:
-          name: webdist
-          path: internal/api/webdist
-      # See the coverage job's comment above: this is the same transient
-      # intermediary 403, not a broken artifact.
-      - name: Retry webdist download
-        if: steps.download-webdist.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: webdist
-          path: internal/api/webdist
-      - env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: "0"
-        run: go build -trimpath -o /tmp/zoomies ./cmd/zoomies
+      - run: make cross
 
   # The dev channel is installable, not just pullable. The image and binary
   # carry the same main-sha-* stamp, and the rolling prerelease gives
@@ -1188,7 +1190,7 @@ jobs:
     # is not a failed one, so the condition says "none failed" rather than
     # leaving GitHub to skip this one because a job it waits on did not run.
     if: ${{ !cancelled() && github.event.action != 'closed' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
-    needs: [changes, go, ui, installer, images, runner-images, runner-manifests]
+    needs: [changes, go, ui, ui-build, installer, images, runner-images, runner-manifests]
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 60 # the longest successful run seen was 21 minutes
     permissions:
@@ -2139,6 +2141,7 @@ jobs:
       - upgrade
       - staticcheck
       - ui
+      - ui-build
       - playwright
       - build-matrix
       - dev-binaries

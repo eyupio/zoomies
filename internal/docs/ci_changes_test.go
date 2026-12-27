@@ -85,7 +85,7 @@ func TestCIRunsOnlyWhatAChangeCanAffect(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh to run the filter with")
 	}
-	all := `["controller-1","controller-2","api-1","api-2","store","rest"]`
+	all := `["controller","api","store","rest"]`
 	for _, tc := range []struct {
 		name  string
 		event string
@@ -131,6 +131,26 @@ func TestCIRunsOnlyWhatAChangeCanAffect(t *testing.T) {
 			map[string]string{"go": "true", "installer": "true", "shards": all, "publish": "true"}},
 		{"the demo organisation's workflow templates are prose to this repository", "push", []string{"deploy/demo-org/build.yml"},
 			map[string]string{"go": "false", "deploy": "false", "installer": "false", "shards": `["docs"]`, "publish": "false"}},
+		{"Go runs everything that drives the binary, and none of the UI's own checks", "pull_request", []string{"internal/store/queries.go"},
+			map[string]string{"go": "true", "app": "true", "e2e": "true", "web": "false", "context": "false", "shards": all}},
+		{"a Go test is in no binary, so a pull request drives none", "pull_request", []string{"internal/store/queries_test.go", "internal/kennel/offline/testdata/README.md"},
+			map[string]string{"go": "true", "app": "false", "e2e": "false", "web": "false", "shards": all}},
+		{"a test-only push to main still publishes, since it may be the fix a red run was waiting for", "push", []string{"internal/store/queries_test.go"},
+			map[string]string{"go": "true", "app": "true", "publish": "true"}},
+		{"a UI unit test needs no browser", "pull_request", []string{"web/unit/activity.test.ts"},
+			map[string]string{"web": "true", "e2e": "false", "go": "false", "shards": `["docs"]`}},
+		{"a browser test needs the suite it is in", "pull_request", []string{"web/tests/jobs.spec.ts"},
+			map[string]string{"web": "true", "e2e": "true", "go": "false", "app": "false"}},
+		{"the UI's source is checked and driven", "pull_request", []string{"web/src/lib/units.ts"},
+			map[string]string{"web": "true", "e2e": "true", "go": "false", "app": "false"}},
+		{"the drill's own tests are run by the drill", "pull_request", []string{"test/drill/drill_test.go"},
+			map[string]string{"go": "true", "app": "true"}},
+		{"the runner entrypoint is read by the UI's unit tests", "pull_request", []string{"deploy/runner-entrypoint.sh"},
+			map[string]string{"deploy": "true", "installer": "true", "web": "true", "e2e": "false", "shards": `["rest"]`}},
+		{"the AI Context generator is run for real when it changes", "pull_request", []string{"internal/aicontext/workflow.go"},
+			map[string]string{"go": "true", "app": "true", "context": "true"}},
+		{"the Go every job installs is a change to every job", "pull_request", []string{".github/actions/setup-go/action.yml"},
+			map[string]string{"go": "true", "app": "true", "web": "true", "e2e": "true", "deploy": "true", "installer": "true", "shards": all}},
 		{"a pull request never publishes", "pull_request", []string{"internal/store/queries.go"},
 			map[string]string{"go": "true", "publish": "false"}},
 		{"a change to CI itself runs everything", "pull_request", []string{".github/workflows/ci.yml"},
@@ -456,7 +476,7 @@ func TestTheRunThatReplacesCancelledOnesStillSeesTheirFiles(t *testing.T) {
 		"42aeebd": {"docs/ephemeral-runners.md", "internal/controller/controller.go", "docs/privacy.md", "hooks/seo.py"},
 		"bc456e2": {"docs/privacy.md", "hooks/seo.py"},
 	}
-	all := `["controller-1","controller-2","api-1","api-2","store","rest"]`
+	all := `["controller","api","store","rest"]`
 
 	base, _ := baseOfPush(t, 3725, runs, false)
 	got := decidePush(t, base, diffs)

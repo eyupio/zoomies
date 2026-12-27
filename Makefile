@@ -33,6 +33,18 @@ NPM      ?= npm
 # a package that hits this limit is hung, not slow.
 GO_TEST_TIMEOUT ?= 120m
 
+# The race detector switches on checkptr, which checks every unsafe pointer
+# conversion. SQLite here is C translated into Go and is little else, so those
+# checks were most of the suite's time: ten store tests took 45 seconds with them
+# and 20 without. Only they go, and only in those modules. The race
+# instrumentation stays everywhere: compiling a package with -race=false is
+# faster still, and reports races that are not there, because what it allocates
+# is no longer announced to the detector.
+RACE_FLAGS := -race -gcflags='modernc.org/...=-d=checkptr=0'
+
+# Every platform a release ships a binary for.
+PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
+
 # The packages a test target runs. CI splits the suite by package across
 # runners -- the controller, API and store packages are each a large share of
 # the whole -- and this is how a shard says which share it is. Local runs
@@ -105,7 +117,7 @@ ui-dev: | $(UI_DIR)/node_modules ## Run the Vite dev server against a controller
 .PHONY: dist
 dist: ui wsl-launcher ## Cross-compile release binaries into dist/
 	@mkdir -p $(DIST)
-	@for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
+	@for platform in $(PLATFORMS); do \
 		os=$${platform%/*}; arch=$${platform#*/}; \
 		case $$os in windows) ext=.exe ;; *) ext= ;; esac; \
 		echo "  building $$os/$$arch"; \
@@ -115,11 +127,18 @@ dist: ui wsl-launcher ## Cross-compile release binaries into dist/
 	cd $(DIST) && sha256sum $(BIN)_* > checksums.txt
 	@echo "  wrote $(DIST)/checksums.txt"
 
+.PHONY: cross
+cross: | $(UI_OUT)/.placeholder ## Check that every release platform compiles, and keep nothing
+	@for platform in $(PLATFORMS); do \
+		echo "  compiling $$platform"; \
+		CGO_ENABLED=0 GOOS=$${platform%/*} GOARCH=$${platform#*/} $(GO) build -trimpath -o /dev/null ./cmd/zoomies; \
+	done
+
 ##@ Test
 
 .PHONY: test
 test: | $(UI_OUT)/.placeholder ## Run Go unit and integration tests
-	$(GO) test -race -count=1 -timeout $(GO_TEST_TIMEOUT) $(if $(TEST_RUN),-run '$(TEST_RUN)') $(TEST_PKGS)
+	$(GO) test $(RACE_FLAGS) -count=1 -timeout $(GO_TEST_TIMEOUT) $(if $(TEST_RUN),-run '$(TEST_RUN)') $(TEST_PKGS)
 
 .PHONY: test-short
 test-short: | $(UI_OUT)/.placeholder ## Run only fast tests
@@ -137,7 +156,7 @@ cover: | $(UI_OUT)/.placeholder ## Run tests with a coverage report
 	# entirely by internal/api's handler tests -- reports zero and sends
 	# whoever reads the dashboard to write tests for the best-covered file in
 	# the tree.
-	$(GO) test -race -count=1 -timeout $(GO_TEST_TIMEOUT) -coverpkg=./... -coverprofile=coverage.out -covermode=atomic $(TEST_PKGS)
+	$(GO) test $(RACE_FLAGS) -count=1 -timeout $(GO_TEST_TIMEOUT) -coverpkg=./... -coverprofile=coverage.out -covermode=atomic $(TEST_PKGS)
 	$(GO) tool cover -func=coverage.out | tail -1
 
 # One shard of the coverage run, in the binary format `go tool covdata` merges.
@@ -149,7 +168,7 @@ cover: | $(UI_OUT)/.placeholder ## Run tests with a coverage report
 cover-shard: | $(UI_OUT)/.placeholder ## Run one shard of the coverage run into COVERDIR (see cover-merge)
 	@test -n "$(COVERDIR)" || { echo "cover-shard needs COVERDIR=<directory>"; exit 2; }
 	@mkdir -p $(COVERDIR)
-	$(GO) test -race -count=1 -timeout $(GO_TEST_TIMEOUT) -cover -coverpkg=./... -covermode=atomic $(if $(TEST_RUN),-run '$(TEST_RUN)') $(TEST_PKGS) -args -test.gocoverdir=$(abspath $(COVERDIR))
+	$(GO) test $(RACE_FLAGS) -count=1 -timeout $(GO_TEST_TIMEOUT) -cover -coverpkg=./... -covermode=atomic $(if $(TEST_RUN),-run '$(TEST_RUN)') $(TEST_PKGS) -args -test.gocoverdir=$(abspath $(COVERDIR))
 
 .PHONY: cover-merge
 cover-merge: ## Merge every cover-shard directory under COVERDIRS into coverage.out
