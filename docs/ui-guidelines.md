@@ -185,8 +185,8 @@ One glyph also means one thing wherever it appears:
 | `CircleMinus`                       | gone                                  | removed runner; job removed from the queue                     |
 | `Clock`                             | queued                                | queued or waiting job; a Ready queue row                       |
 | `ChevronsUp`                        | prioritised                           | a job somebody pressed Run now on                              |
-| `OctagonPause`                      | held by an operator                   | a paused job                                                   |
-| `CircleSlash`                       | stopped taking work                   | cancelling job or run; cordoned host; disabled pool            |
+| `OctagonPause`                      | held by an operator                   | a paused job; a paused pool                                    |
+| `CircleSlash`                       | stopped taking work                   | cancelling job or run; cordoned host; pool out of use          |
 | `TimerOff`                          | ran out of time                       | timed-out job                                                  |
 | `IterationCcw`                      | another attempt asked for             | a re-run requested on a job's timeline                         |
 | `Zap`, `TrendingUp`, `TrendingDown` | CPU lent at maximum, lent, taken back | elastic CPU on a busy or idle runner                           |
@@ -541,7 +541,7 @@ Borders come in three weights and the choice between them is meaning, not
 taste. `--z-border-width` (1px) is the hairline that separates things belonging
 to the same list. `--z-border-width-thick` (2px) marks the one that is selected,
 focused or wrong. `--z-border-width-rail` (3px) is the flag down the left edge
-of a problem, a disabled pool or a failed step, thicker because it is a signal
+of a problem, a paused pool or a failed step, thicker because it is a signal
 rather than a boundary.
 
 Below the 4px spacing grid there are three optical nudges, `--z-nudge-1` to
@@ -1111,7 +1111,8 @@ disclosure, as the Overview folds its History, and a wide column the mock
 leaves out (Age and CPU on Runners, Labels on Jobs and Queue, the Backend,
 Platform, Idle timeout, Lifetime and Docker settings on Pools) is hidden by default and
 a click away in Columns, with a saved layout winning as it always has. The
-Pools chips are Enabled and Disabled, counted from the pools the search left, one in
+Pools chips are Enabled and Paused, counted from the pools the search left, with Out of
+use beside them when an automatic pool has lost its hosts, one in
 force at a time as the `status` parameter always was; the size-class panel
 stays above the card, because it opens by itself when a change waits on an
 operator and a fold under the list would hide that. The Audit chips are the

@@ -400,8 +400,8 @@ pass; the runners already on it stay where they are.
 
 ## Adding a pool
 
-![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Disabled as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
-![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Disabled as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
+![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
+![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
 
 One pool is enough until the fleet has to answer two different questions. Add a
 second when a job needs something the first cannot give it:
@@ -528,9 +528,10 @@ zoomies pools prewarm pool_k3f9qz2m
 That pulls the pool's image on every host the pool could be placed on, and
 reports what each one did.
 
-**Disable rather than delete** a pool you may want back: a disabled pool drains
-to zero and creates nothing, while its settings and history survive. Deleting
-drains its runners first unless you pass `--force`.
+**Pause rather than delete** a pool you may want back, with **Pause** on its page
+or `zoomies pools disable`: a paused pool drains to zero and creates nothing,
+while its settings and history survive. Deleting drains its runners first unless
+you pass `--force`.
 
 ### How big a runner is, and how many there are
 

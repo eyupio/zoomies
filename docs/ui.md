@@ -275,8 +275,8 @@ how queue pressure compares with configured headroom is behind a disclosure,
 **How pool demand compares with headroom**, as the Runners page keeps its
 lifecycle.
 
-![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Disabled as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
-![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Disabled as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
+![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
+![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
 
 The page that creates one is the pool editor. It is six sections (**Name and
 labels**, **Hosts**, **Runner**, **Size**, **Scaling** and **Speed-ups**) and
@@ -306,7 +306,10 @@ its runners keep failing to start. The pool's page opens with the whole of it, *
 is stopping this pool**, and what to change. A pool with a runner idle or starting is
 not blocked, and neither is one waiting on something that lifts by itself, such as a
 full fleet, a busy host starting runners one at a time or GitHub's rate limit; the
-Queue gives that as the reason its jobs wait.
+Queue gives that as the reason its jobs wait. A pool you hold with **Pause** says
+**Paused** until **Resume**: its runners finish and no new ones are made. The CLI and
+the API call the same thing `disable` and `enable`. An automatic pool none of whose
+hosts counts any more is **Out of use** instead, and comes back by itself.
 
 A pool's own page shows its runners and recent jobs, the exact `runs-on:` line
 a workflow writes to land here, and its configuration with the warnings, if

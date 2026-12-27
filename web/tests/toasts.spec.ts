@@ -20,7 +20,7 @@ const errorToasts = (page: Page) => page.locator('.toast[data-tone="error"]');
 const successToasts = (page: Page) => page.locator('.toast[data-tone="success"]');
 
 /** Tick one pool and press one of the bulk buttons. */
-async function bulkAction(page: Page, label: 'Enable' | 'Disable'): Promise<void> {
+async function bulkAction(page: Page, label: 'Resume' | 'Pause'): Promise<void> {
   const row = dataRows(grid(page, 'Pools')).filter({ hasText: FIXTURE.linuxPool });
   const checkbox = row.getByRole('checkbox', { name: `Select ${FIXTURE.linuxPool}` });
   await checkbox.check();
@@ -64,19 +64,19 @@ test('a refusal is not pushed off the screen by the successes that follow it', a
       body: JSON.stringify({ code: 'internal', message: 'The pool could not be reached.' }),
     }),
   );
-  await bulkAction(page, 'Disable');
+  await bulkAction(page, 'Pause');
   await expect(errorToasts(page)).toHaveCount(1);
   await page.unroute('**/api/v1/pools/*/disable');
 
   // Four things that went fine. The queue shows four at a time, so under the
   // old rule -- evict the oldest, whatever it is -- the fourth success pushed
   // the refusal off the screen before anybody had read it.
-  for (const label of ['Disable', 'Enable', 'Disable', 'Enable'] as const) {
+  for (const label of ['Pause', 'Resume', 'Pause', 'Resume'] as const) {
     await bulkAction(page, label);
   }
   await expect(successToasts(page).first()).toBeVisible();
   await expect(errorToasts(page)).toHaveCount(1);
-  await expect(errorToasts(page)).toContainText('could not be disabled');
+  await expect(errorToasts(page)).toContainText('could not be paused');
 
   // And it goes when it is dismissed, not before.
   await errorToasts(page).getByRole('button', { name: 'Dismiss' }).click();

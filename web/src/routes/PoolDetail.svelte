@@ -11,7 +11,7 @@
   import RunnerInsights from '$lib/insights/RunnerInsights.svelte';
   import AskEli from '$lib/assistant/AskEli.svelte';
   import { poolContext } from '$lib/assistant/contexts';
-  import { Download, Gauge, Pencil, Power, PowerOff, Trash2 } from '@lucide/svelte';
+  import { Download, Gauge, Pause, Pencil, Play, Trash2 } from '@lucide/svelte';
   import {
     deletePool,
     disablePool,
@@ -267,13 +267,7 @@
       poolId,
       patch,
       () => (enabled ? enablePool(poolId) : disablePool(poolId)),
-      automatic
-        ? enabled
-          ? 'That pool was not resumed'
-          : 'That pool was not paused'
-        : enabled
-          ? 'That pool was not enabled'
-          : 'That pool was not disabled',
+      enabled ? 'That pool was not resumed' : 'That pool was not paused',
     );
   }
 
@@ -360,16 +354,10 @@
       <Button icon={Gauge} onclick={() => (limitsOpen = true)}>Runner limits</Button>
     {/if}
     <Button icon={Download} onclick={prewarm}>Prewarm image</Button>
-    {#if automatic}
-      {#if pool.auto?.paused}
-        <Button icon={Power} onclick={() => setEnabled(true)}>Resume</Button>
-      {:else}
-        <Button icon={PowerOff} onclick={() => setEnabled(false)}>Pause</Button>
-      {/if}
-    {:else if pool.enabled === false}
-      <Button icon={Power} onclick={() => setEnabled(true)}>Enable</Button>
+    {#if automatic ? pool.auto?.paused : pool.enabled === false}
+      <Button icon={Play} onclick={() => setEnabled(true)}>Resume</Button>
     {:else}
-      <Button icon={PowerOff} onclick={() => setEnabled(false)}>Disable</Button>
+      <Button icon={Pause} onclick={() => setEnabled(false)}>Pause</Button>
     {/if}
     <Button variant="primary" icon={Pencil} onclick={startEditing}>
       {automatic ? 'Settings' : 'Edit'}

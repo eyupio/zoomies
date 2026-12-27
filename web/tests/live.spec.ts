@@ -245,7 +245,7 @@ test('a dropped stream says so, and the page catches up by itself when it return
 test('an optimistic change that the controller refuses is put back', async ({ page }) => {
   // Optimism is what makes the grid feel immediate, and a refusal that left the
   // wrong answer on screen would be worse than no optimism at all: the operator
-  // would believe the pool was disabled and walk away.
+  // would believe the pool was paused and walk away.
   await goto(page, '/pools', 'Pools');
   const rows = dataRows(grid(page, 'Pools'));
   const linux = rows.filter({ hasText: FIXTURE.linuxPool });
@@ -262,7 +262,7 @@ test('an optimistic change that the controller refuses is put back', async ({ pa
   );
 
   await linux.getByRole('button', { name: new RegExp(`Actions for ${FIXTURE.linuxPool}`) }).click();
-  await page.getByRole('menuitem', { name: 'Disable' }).click();
+  await page.getByRole('menuitem', { name: 'Pause' }).click();
 
   // The refusal is reported, and the row is what the controller says it is
   // rather than what the click hoped for.

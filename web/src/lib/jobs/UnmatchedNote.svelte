@@ -94,8 +94,8 @@
         {/if}
         nothing in this fleet will start {one ? 'it' : 'them'}. If {one ? 'it is' : 'they are'} meant
         for this fleet, that is the fault: a typo in <span class="mono">runs-on</span>, or a pool
-        that is disabled or was never created. If another runner provider serves those labels, this
-        is expected and the job starts there. Jobs on GitHub's own runners are not counted here.
+        that is paused or was never created. If another runner provider serves those labels, this is
+        expected and the job starts there. Jobs on GitHub's own runners are not counted here.
       </p>
       {#if action}
         <Button size="sm" variant="secondary" href="/pools">Check the pools and their labels</Button

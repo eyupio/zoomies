@@ -175,8 +175,8 @@
   {#if !editing}
     <Checkbox
       bind:checked={draft.enabled}
-      label="Enable this pool as soon as it is created"
-      description="A disabled pool makes no runners. Leave it off if you want to look it over first."
+      label="Start using this pool as soon as it is created"
+      description="Off, it is created paused and makes no runners until you resume it, so you can look it over first."
     />
   {/if}
 

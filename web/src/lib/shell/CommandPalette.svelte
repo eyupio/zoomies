@@ -47,7 +47,7 @@
   import { toasts } from '../state/toasts.svelte';
   import { cordon } from '../hosts/actions';
   import { slotsOf } from '../hosts/slots';
-  import { runnerStatus } from '../status';
+  import { poolStatus, runnerStatus } from '../status';
   import EmptyState from '../components/EmptyState.svelte';
   import Logo from '../components/Logo.svelte';
   import { hiddenFromVisitors } from './sections';
@@ -328,7 +328,10 @@
         group: 'Pool',
         label: pool.name ?? id,
         keywords: `${id} ${(pool.labels ?? []).join(' ')}`,
-        detail: pool.enabled === false ? 'disabled' : `${pool.counts?.live ?? 0} live`,
+        detail:
+          pool.enabled === false
+            ? poolStatus(pool).label.toLowerCase()
+            : `${pool.counts?.live ?? 0} live`,
         icon: Boxes,
         run: () => router.navigate(`/pools/${id}`),
       });

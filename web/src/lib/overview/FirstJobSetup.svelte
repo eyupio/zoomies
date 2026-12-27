@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Installation, Pool } from '$lib/api/types';
   import { fleet } from '$lib/state/fleet.svelte';
+  import { isOutOfUse } from '$lib/pools/auto';
   import { hostMatchesSelector } from '$lib/pools/hostSelector';
   import TestJob from '$lib/pools/TestJob.svelte';
   import Select from '$lib/components/Select.svelte';
@@ -26,17 +27,19 @@
   const warning = $derived(
     !pool
       ? 'Choose a pool that still exists.'
-      : pool.enabled === false
-        ? 'This pool is paused. Resume it on the Pools page before running the test.'
-        : (pool.max_runners ?? 0) < 1
-          ? 'This pool has no runner capacity. Increase its maximum on the Pools page.'
-          : !installation
-            ? 'The pool’s GitHub installation is unavailable. Review GitHub connections.'
-            : installation.healthy === false
-              ? 'The GitHub connection needs attention. Verify it on GitHub connections.'
-              : !hosts.some((host) => host.healthy !== false && !host.cordoned)
-                ? 'No available host matches this pool. Review its host selector and host health. Rented capacity may still arrive; check the queue if the job waits.'
-                : '',
+      : isOutOfUse(pool)
+        ? 'This pool is out of use: none of its hosts counts now. Review its hosts before running the test.'
+        : pool.enabled === false
+          ? 'This pool is paused. Resume it on the Pools page before running the test.'
+          : (pool.max_runners ?? 0) < 1
+            ? 'This pool has no runner capacity. Increase its maximum on the Pools page.'
+            : !installation
+              ? 'The pool’s GitHub installation is unavailable. Review GitHub connections.'
+              : installation.healthy === false
+                ? 'The GitHub connection needs attention. Verify it on GitHub connections.'
+                : !hosts.some((host) => host.healthy !== false && !host.cordoned)
+                  ? 'No available host matches this pool. Review its host selector and host health. Rented capacity may still arrive; check the queue if the job waits.'
+                  : '',
   );
 </script>
 

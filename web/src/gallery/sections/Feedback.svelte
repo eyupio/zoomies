@@ -57,6 +57,21 @@
   const otherStates = [
     poolStatus({ enabled: true }),
     poolStatus({ enabled: false }),
+    poolStatus({
+      enabled: false,
+      auto: {
+        key: 'medium-amd64',
+        arch: 'amd64',
+        class: 'medium',
+        slots: 0,
+        warm: 0,
+        cap: 0,
+        paused: false,
+        kept: true,
+        hosts: [],
+        summary: '',
+      },
+    }),
     hostStatus({ healthy: true, cordoned: false }),
     hostStatus({ healthy: false, cordoned: false }),
     hostStatus({ healthy: true, cordoned: true }),

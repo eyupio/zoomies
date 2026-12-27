@@ -56,6 +56,7 @@ import {
 } from '@lucide/svelte';
 import type { LucideIcon } from '@lucide/svelte';
 import DogSitting from './icons/DogSitting.svelte';
+import { isOutOfUse } from './pools/auto';
 import { stateLabel as repairStateLabel } from './repairs/history';
 import type {
   APIToken,
@@ -885,15 +886,25 @@ export const POOL_BLOCKED: StatusMeta = meta(
  * `blocked` is the caller's to decide, from the fleet's problems: a pool that is
  * switched on and stuck is not well, and "Enabled" in the colour of well said it was.
  */
-export function poolStatus(pool: Pick<Pool, 'enabled'>, blocked = false): StatusMeta {
+export function poolStatus(pool: Pick<Pool, 'enabled' | 'auto'>, blocked = false): StatusMeta {
   if (blocked && pool.enabled !== false) return POOL_BLOCKED;
+  if (isOutOfUse(pool)) {
+    return meta(
+      'unused',
+      'Out of use',
+      'draining',
+      'slash',
+      CircleSlash,
+      'The controller keeps this pool and none of its hosts counts now. It comes back by itself when one does.',
+    );
+  }
   return pool.enabled === false
     ? meta(
-        'disabled',
-        'Disabled',
+        'paused',
+        'Paused',
         'draining',
         'slash',
-        CircleSlash,
+        OctagonPause,
         'Existing runners drain; no new ones are made.',
       )
     : meta('enabled', 'Enabled', 'idle', 'hollow', Circle);

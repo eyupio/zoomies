@@ -17,11 +17,11 @@
     FileDown,
     FileUp,
     Gauge,
+    Pause,
     Pencil,
+    Play,
     Plug,
     Plus,
-    Power,
-    PowerOff,
     Search,
     Trash2,
     Boxes,
@@ -44,7 +44,14 @@
   import { isBlocked, poolBlock } from '$lib/pools/block';
   import FilterChips from '$lib/components/FilterChips.svelte';
   import Panel from '$lib/components/Panel.svelte';
-  import { parseStatus, pickStatus, poolStatusChips, poolsEyebrow } from '$lib/pools/status-chips';
+  import {
+    POOL_STATUS_LABELS,
+    parseStatus,
+    pickStatus,
+    poolStatusChips,
+    poolStatusValue,
+    poolsEyebrow,
+  } from '$lib/pools/status-chips';
   import type { PoolStatusFilter } from '$lib/pools/status-chips';
   import { fleet } from '$lib/state/fleet.svelte';
   import { session } from '$lib/state/session.svelte';
@@ -187,15 +194,14 @@
       active.push({
         id: 'status',
         label: 'Status',
-        value: status === 'enabled' ? 'Enabled' : 'Disabled',
+        value: POOL_STATUS_LABELS[status],
         onremove: () => router.setQuery({ status: null }),
       });
     return active;
   });
 
   function matches(pool: Pool): boolean {
-    if (status === 'enabled' && pool.enabled === false) return false;
-    if (status === 'disabled' && pool.enabled !== false) return false;
+    if (status && poolStatusValue(pool) !== status) return false;
     return matchesSearch(pool);
   }
 
@@ -286,7 +292,7 @@
       pool.id,
       { enabled },
       () => (enabled ? enablePool(pool.id ?? '') : disablePool(pool.id ?? '')),
-      enabled ? 'That pool was not enabled' : 'That pool was not disabled',
+      enabled ? 'That pool was not resumed' : 'That pool was not paused',
     );
   }
 
@@ -295,7 +301,7 @@
       ids.map((id) => (enabled ? enablePool(id) : disablePool(id))),
     );
     const failed = results.filter((result) => result.status === 'rejected').length;
-    const verb = enabled ? 'enabled' : 'disabled';
+    const verb = enabled ? 'resumed' : 'paused';
     if (failed === 0) {
       toasts.success(`${pluralise(ids.length, 'pool')} ${verb}`);
     } else {
@@ -311,21 +317,21 @@
     canOperate
       ? [
           {
-            id: 'enable',
-            label: 'Enable',
-            icon: Power,
+            id: 'resume',
+            label: 'Resume',
+            icon: Play,
             run: (ids) => bulkSetEnabled(ids, true),
           },
           {
-            id: 'disable',
-            label: 'Disable',
-            icon: PowerOff,
+            id: 'pause',
+            label: 'Pause',
+            icon: Pause,
             run: (ids) => bulkSetEnabled(ids, false),
           },
           {
             // Editing is the third thing an operator wants from a ticked row,
             // and it was only on the row's own menu -- so having ticked a pool
-            // to disable it, changing its image meant untick, find the row
+            // to pause it, changing its image meant untick, find the row
             // again, open the menu. One at a time, because there is nothing
             // sensible to show for five pools at once.
             id: 'edit',
@@ -352,13 +358,13 @@
           ? {
               id: 'resume',
               label: 'Resume',
-              icon: Power,
+              icon: Play,
               onSelect: () => setPaused(pool, false),
             }
           : {
               id: 'pause',
               label: 'Pause',
-              icon: PowerOff,
+              icon: Pause,
               onSelect: () => setPaused(pool, true),
             },
         {
@@ -387,15 +393,15 @@
     return [
       enabled
         ? {
-            id: 'disable',
-            label: 'Disable',
-            icon: PowerOff,
+            id: 'pause',
+            label: 'Pause',
+            icon: Pause,
             onSelect: () => setEnabled(pool, false),
           }
         : {
-            id: 'enable',
-            label: 'Enable',
-            icon: Power,
+            id: 'resume',
+            label: 'Resume',
+            icon: Play,
             onSelect: () => setEnabled(pool, true),
           },
       {
@@ -729,7 +735,7 @@
 
 <!--
   The list card: the pools' tile, the count over the title, the search
-  opposite it, and Enabled and Disabled as chips where the status menu was.
+  opposite it, and Enabled and Paused as chips where the status menu was.
   The size-class panel stays above the card: it opens by itself when a change
   waits on an operator, which a fold under the list would hide.
 -->

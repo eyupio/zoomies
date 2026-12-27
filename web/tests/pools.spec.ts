@@ -1748,7 +1748,7 @@ test('the Providers section says how a provider comes to rent for the pool, and 
 /*
  * The list card. The Pools page is band, the size-class panel, the card and
  * one fold under it: the card has the pools' tile, a count over its title,
- * the search opposite, Enabled and Disabled as chips in place of the status
+ * the search opposite, Enabled and Paused as chips in place of the status
  * menu, and the grid bare inside. The chips read and write the `status`
  * parameter the menu did, one value at a time.
  */
@@ -1776,7 +1776,7 @@ test('the eyebrow counts the pools and how many are enabled, as the API lists th
   ).toHaveText(String(enabled));
 });
 
-test('a status chip is one value: Disabled narrows the rows, Enabled replaces it, and again clears it', async ({
+test('a status chip is one value: Paused narrows the rows, Enabled replaces it, and again clears it', async ({
   page,
 }) => {
   await goto(page, '/pools', 'Pools');
@@ -1784,20 +1784,18 @@ test('a status chip is one value: Disabled narrows the rows, Enabled replaces it
   const chips = statusChips(page);
   await expect(chips.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
 
-  await chips.getByRole('button', { name: /^Disabled/ }).click();
+  await chips.getByRole('button', { name: /^Paused/ }).click();
   await expect(page).toHaveURL(/[?&]status=disabled(?:&|#|$)/);
-  await expect(chips.getByRole('button', { name: /^Disabled/ })).toHaveAttribute(
+  await expect(chips.getByRole('button', { name: /^Paused/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await expect(
-    page.getByRole('button', { name: 'Remove the Status filter Disabled' }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove the Status filter Paused' })).toBeVisible();
 
   // The parameter holds one value, so the second chip replaces the first.
   await chips.getByRole('button', { name: /^Enabled/ }).click();
   await expect(page).toHaveURL(/[?&]status=enabled(?:&|#|$)/);
-  await expect(chips.getByRole('button', { name: /^Disabled/ })).toHaveAttribute(
+  await expect(chips.getByRole('button', { name: /^Paused/ })).toHaveAttribute(
     'aria-pressed',
     'false',
   );
