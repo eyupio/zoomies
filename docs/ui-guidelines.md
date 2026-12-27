@@ -1257,10 +1257,8 @@ seconds, and only `reconnecting` and `offline` say the controller has gone.
 `resync` is how the stream says a tab has missed something. Whoever follows the
 stream reads again on it, and a read that fails then leaves what is on the page.
 
-A log lets go too, but only where connections are scarce (not on HTTP/2),
-because a runner can finish and be cleared away while nobody is listening. When
-a log's stream reopens, the replay is joined to what is on screen: only new
-lines are added, and a line marks the seam where the two do not meet.
+A log does not let go yet: its stream has no place to resume from, so it would
+show the same lines again on every return.
 
 A grid that fetches its rows from the server refetches on the cache's _shape_
 (a runner appearing, changing state, pool, host or job) not on every frame,

@@ -69,27 +69,6 @@ test('a tab picks up its streams again when it is looked at, and raises no alarm
   expect(said).not.toMatch(/interrupted|Reconnecting|Offline/);
 });
 
-test('a log let go in the background is attached again, once', async ({ page }) => {
-  const open = openStreams(page);
-  const logs: string[] = [];
-  page.on('request', (r) => {
-    if (r.url().includes('/logs?')) logs.push(r.url());
-  });
-  await goto(page, RUNNER, FIXTURE.busyRunner);
-  await expect.poll(() => [...open].sort()).toEqual(STREAMS);
-  await see(page, 'hidden');
-  await expect.poll(() => [...open], letGo).toEqual([]);
-
-  await see(page, 'visible');
-  await expect.poll(() => [...open].sort()).toEqual(STREAMS);
-  await see(page, 'visible');
-  await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
-  // The same request both times: one that asked for more on the way back would be
-  // sent lines from before anything on screen, and show them all again.
-  expect(logs).toHaveLength(2);
-  expect(logs[1]).toBe(logs[0]);
-});
-
 test('a tab opened in the background and looked at later reads its lists again', async ({
   page,
 }) => {

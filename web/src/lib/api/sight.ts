@@ -30,9 +30,3 @@ export function onSight(away: () => void, back: () => void): () => void {
     document.removeEventListener('visibilitychange', check);
   };
 }
-
-/** HTTP/2 and later carry every stream on one connection, so none is scarce. */
-export function connectionsAreShared(): boolean {
-  const [page] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-  return /^h[23]/.test(page?.nextHopProtocol ?? '');
-}
