@@ -11,8 +11,9 @@ import (
 )
 
 // DiskBlock is a host that cannot place a runner of one or more enabled pools
-// because of disk, with slots to spare or with its disk down to the reserve. It uses the same ledger as Decide,
-// including the working room live runners have already been promised.
+// because of disk, with slots to spare or with its disk down to the reserve. It
+// uses the same ledger as Decide, including the working room live runners have
+// already been promised.
 type DiskBlock struct {
 	HostID      string
 	HostName    string
@@ -34,7 +35,8 @@ type DiskPoolBlock struct {
 // DiskBlocks judges the disk gate even when another host can serve the pool.
 // A full host has lost no spare slot, so it is left out until its disk is down
 // to its reserve: by then the jobs it is running are what will run out. A host
-// that could never serve a pool must not be told to reclaim disk for it. Unknown disk is no verdict.
+// that could never serve a pool must not be told to reclaim disk for it. Unknown
+// disk is no verdict.
 func DiskBlocks(hosts []*store.Host, pools []*store.Pool, runners map[string][]*store.Runner, now time.Time) []DiskBlock {
 	hs := newHostSet(hosts, pools, runners, now)
 	var out []DiskBlock

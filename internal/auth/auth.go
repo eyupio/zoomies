@@ -1144,8 +1144,8 @@ func (s *Service) ChangePassword(ctx context.Context, userID, oldPassword, newPa
 	if u.PasswordHash == "" && !u.MustChangePassword {
 		return ErrSSOOnly
 	}
-	// Held across both hashes below, the old password's check and the new
-	// one's, since a forced change hashes the new one and nothing else.
+	// Held across both hashes below: a check against the password in place, then
+	// the new one's own.
 	release, err := s.takePasswordCheck(ctx, "a password change", ip)
 	if err != nil {
 		return err
