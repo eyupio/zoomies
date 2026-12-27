@@ -425,3 +425,24 @@ test('re-running a job from its run names the job and asks first', async ({ page
   await expect(page.getByText('Re-run requested')).toBeVisible();
   expect(asked).toBe(1);
 });
+
+/*
+ * Jobs and Workflows read one address, and both draw the same chips from it. A
+ * chip for a filter the request leaves out says the list is narrower than it is.
+ */
+test('an address that asks what ran on a host at a time asks it of the runs too', async ({
+  page,
+}) => {
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/workflow-runs');
+  await goto(
+    page,
+    '/workflows?host_id=host_demoa&running_since=2026-01-01T00:00&running_until=2026-01-01T01:00',
+    'Workflows',
+  );
+  const sent = new URL((await asked).url()).searchParams;
+  expect(sent.get('host_id')).toBe('host_demoa');
+  expect(sent.has('running_since') && sent.has('running_until')).toBe(true);
+  const chips = page.getByRole('group', { name: 'Filters in effect' });
+  await expect(chips).toContainText('demo-builder-1');
+  await expect(chips).toContainText(/Running.* to /);
+});

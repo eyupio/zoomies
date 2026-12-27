@@ -129,6 +129,7 @@
   import { failureSummary } from '$lib/jobs/why';
   import UnmatchedNote from '$lib/jobs/UnmatchedNote.svelte';
   import { jobFilterState } from '$lib/jobs/filter-state.svelte';
+  import { runningBound } from '$lib/jobs/running-window';
   import LevelSwitch from '$lib/workflows/LevelSwitch.svelte';
 
   /* -- filter state, held in the URL ---------------------------------------
@@ -422,6 +423,8 @@
         until: endOfMoment(filters.until),
         completed_since: startOfMoment(filters.completed_since),
         completed_until: endOfMoment(filters.completed_until),
+        running_since: runningBound(filters.running_since),
+        running_until: runningBound(filters.running_until),
         unmatched: filters.unmatched ? true : undefined,
         hosted: filters.hosted === 'false' ? false : undefined,
         failed: filters.failed ? true : undefined,
@@ -452,6 +455,8 @@
       !filters.until &&
       !filters.completed_since &&
       !filters.completed_until &&
+      !filters.running_since &&
+      !filters.running_until &&
       !filters.unmatched &&
       filters.hosted === '' &&
       !filters.all &&

@@ -35,6 +35,8 @@ const FILTER_KEYS = [
   'until',
   'completed_since',
   'completed_until',
+  'running_since',
+  'running_until',
   'unmatched',
   'hosted',
   'failed',
@@ -142,6 +144,8 @@ export function jobFilterState(): JobFilterHandle {
     until: router.param('until'),
     completed_since: router.param('completed_since'),
     completed_until: router.param('completed_until'),
+    running_since: router.param('running_since'),
+    running_until: router.param('running_until'),
     unmatched: router.param('unmatched') === 'true',
     // Anything but `false` is no filter: the API refuses it with a 400, and a typo in an
     // address is not worth an error page.

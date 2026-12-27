@@ -65,6 +65,7 @@
   import { diskProblemFor } from '$lib/hosts/disk';
   import { remember, remembered } from '$lib/state/prefs.svelte';
   import { session } from '$lib/state/session.svelte';
+  import { hostJobsHref } from '$lib/jobs/running-window';
   import { hostStatus } from '$lib/status';
   import CapacityPlot from './CapacityPlot.svelte';
   import {
@@ -278,6 +279,11 @@
   const activeIndex = $derived(Math.min(count - 1, hover ?? selected ?? count - 1));
   /** The last slot of the active point, which is the moment its label names. */
   const activeAt = $derived(slots.end - (count - 1 - activeIndex) * bucketMs);
+  /** All the active point covers, to the end of that last slot. */
+  const activeSpan = $derived.by(() => {
+    const to = activeAt + slots.grain * 1000;
+    return { from: to - bucketMs, to };
+  });
 
   const fine = $derived(chosen.bucket < 60);
   const time = (at: number) =>
@@ -517,6 +523,10 @@
       {#if onmanage}<button type="button" class="text" onclick={() => onmanage?.(host)}
           >Manage</button
         >{/if}
+      <a
+        href={hostJobsHref(id, reading ? activeSpan : null)}
+        aria-label={`Jobs on ${host.name ?? id} ${moment}`}>Jobs</a
+      >
       <a href={`/usage?group_by=host&entity=${encodeURIComponent(id)}`}>History ↗</a>
     </span>
   </div>
@@ -750,6 +760,7 @@
     flex-direction: column;
     gap: var(--z-space-4);
     min-width: 0;
+    container-type: inline-size;
   }
   .toolbar {
     display: flex;
@@ -1168,13 +1179,17 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
   }
-  @media (max-width: 768px) {
+  /* Asked of the map and not the window: beside the navigation a tablet's map is
+     too narrow for the row's three columns, whose controls ran off its right. */
+  @container (max-width: 43rem) {
     .host {
       grid-template-columns: 1fr;
     }
     .meters {
       justify-content: flex-start;
     }
+  }
+  @media (max-width: 768px) {
     .reading {
       max-width: none;
     }

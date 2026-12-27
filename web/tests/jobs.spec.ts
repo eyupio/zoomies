@@ -938,6 +938,7 @@ test("anything that narrows the rows takes the counts off the chips, since the f
     'unmatched=true',
     'since=2026-01-01',
     'completed_since=2026-01-01T00:00&completed_until=2026-01-01T01:00',
+    'running_since=2026-01-01T00:00&running_until=2026-01-01T01:00',
     'state=queued&provisioning=deleted',
   ];
   for (const query of narrowing) {

@@ -55,6 +55,7 @@
   import { viewport } from '$lib/state/viewport.svelte';
   import { endOfDay, endOfMoment, startOfDay, startOfMoment } from '$lib/jobs/DateRange.svelte';
   import { jobFilterState } from '$lib/jobs/filter-state.svelte';
+  import { runningBound } from '$lib/jobs/running-window';
   import GitHubLink from '$lib/jobs/GitHubLink.svelte';
   import JobDrawer from '$lib/jobs/JobDrawer.svelte';
   import JobFilters from '$lib/jobs/JobFilters.svelte';
@@ -188,6 +189,7 @@
         workflow: filters.workflow,
         branch: filters.branch,
         pool_id: filters.pool_id,
+        host_id: filters.host_id,
         label: filters.label,
         conclusion: filters.conclusion,
         state: filters.state,
@@ -197,6 +199,8 @@
         until: endOfDay(filters.until),
         completed_since: startOfMoment(filters.completed_since),
         completed_until: endOfMoment(filters.completed_until),
+        running_since: runningBound(filters.running_since),
+        running_until: runningBound(filters.running_until),
         unmatched: filters.unmatched ? true : undefined,
         failed: filters.failed ? true : undefined,
         faulted: filters.faulted ? true : undefined,
@@ -697,6 +701,7 @@
     value={filters}
     {facets}
     pools={fleet.pools}
+    hosts={fleet.hosts}
     {labelOptions}
     onchange={patch}
     onclear={clearFilters}

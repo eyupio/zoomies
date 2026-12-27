@@ -557,7 +557,10 @@ Overview's figures count in, so a link from one lists the jobs it counted.
 A date range takes a time of day as well (`since=2026-10-02T05:12`, on the
 operator's own clock), which is how a link from a figure that counts a moving
 window, such as the last seven days, opens exactly the jobs it counted; a bare
-date still means the whole of that day. A queued job
+date still means the whole of that day. `running_since` and `running_until` keep the
+jobs a runner was working on at some point between two instants, whatever became of
+them, and one chip says both ends (**Running 3:24 to 3:39 PM**) and takes both off;
+the capacity map on **Hosts** links here with them. A queued job
 that no enabled pool claims is one filter away, *Unmatched only*, and the
 problems drawer links straight to it: on an organisation that also rents
 runners elsewhere, most such jobs are somebody else's rather than a fault.
@@ -817,7 +820,11 @@ for the thresholds and the limits of these measurements.
 
 The page opens on its band, a row of filters and the cards, and the capacity map
 is folded behind a **Host capacity map** button above them: the cards are what
-somebody came to act on, and the browser remembers whether the map was open. A
+somebody came to act on, and the browser remembers whether the map was open. Each
+host's row under the chart has a **Jobs** link: with a moment chosen on the chart it
+opens the jobs that were running on that host during the whole of that point (a
+15-minute point covers its 15 minutes), and with none chosen, the ones running there
+now. A
 host's status pill reads **Connected** while its agent is sending heartbeats and
 **Unreachable** when it stops. The pill beside it is the host's own OS report,
 and "healthy" is kept for that. That pill is a link, 24 pixels high and ending in
