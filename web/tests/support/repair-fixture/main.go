@@ -15,6 +15,18 @@ import (
 	"github.com/eyupio/zoomies/internal/store"
 )
 
+const rejectedReply = `{
+  "read": ["web/tests/usage.spec.ts"],
+  "summary": "Show the retention window beside the period",
+  "edits": [
+    {
+      "path": "web/src/routes/Usage.svelte",
+      "before": "<h2>Usage</h2>",
+      "after": "<h2>Usage, kept for {retentionDays} days</h2>"
+    }
+  ]
+}`
+
 func main() {
 	if err := seed(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -90,6 +102,16 @@ func seed() error {
 				{InputTokens: 21400, OutputTokens: 1800, UsageReported: true, RequestBytes: 80312, ElapsedMS: 41000},
 				{RequestBytes: 91234, ElapsedMS: 9000},
 			}
+		}
+		// The failed one keeps its replies as a repair does: the first asks for source and
+		// changes it in one answer, which Eli refuses and has the model correct
+		// (checkReplyActions in internal/prrepair), and the second gives up.
+		if sample.state == "failed" {
+			first, second := &r.Details.Steps[0], &r.Details.Steps[1]
+			first.ResponseRecorded, second.ResponseRecorded = true, true
+			first.Response = rejectedReply
+			first.ValidationError = "model did not return a valid repair plan: do not combine source requests with changes; request source first, then propose a fix in a later reply"
+			second.Response = `{"cannot_fix":"The source supplied does not show why the retention line is missing."}`
 		}
 		if _, err := st.EnqueueEliRepair(ctx, r); err != nil {
 			return err

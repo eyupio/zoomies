@@ -1920,9 +1920,11 @@ a controller with the demo fleet (`ZOOMIES_SEED_DEMO`) and authentication on,
 signs in as a freshly bootstrapped administrator, and photographs every page in
 both themes at 1440×900 on a 2× display, plus the sign-in page from a browser
 that was never given the session, and the Overview and the command centre on a
-phone. The
-files are lossless WebP. The script is `web/tests/support/screenshots.mjs`,
-and it needs Pillow (`pip install pillow`) to encode them.
+phone. A few shots are one card rather than a page, for prose about that card,
+and a state the demo fleet cannot be in is made by stubbing the controller's own
+answer for it. The files are lossless WebP. The script is
+`web/tests/support/screenshots.mjs`, and it needs Pillow (`pip install pillow`)
+to encode them.
 
 Refresh them when a page changes in a way a reader would notice, and commit
 the whole set: a gallery in which one page has the new navigation and the rest

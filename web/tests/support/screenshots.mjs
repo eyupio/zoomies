@@ -80,7 +80,8 @@ const FIXTURE = {
  * after everything else, once it has (see `turnOnKennelClub`);
  * `path` may be a function of the signed-in request context, for a page whose
  * address is only known once the fleet has been read; `clip` names a region to
- * photograph instead of the whole page; `device`
+ * photograph instead of the whole page, or finds the element when it is not a
+ * named region; `device`
  * gives the shot a browser context of its own -- a phone, or a desktop whose
  * `prepare` changes a per-operator preference that must not follow the shots
  * captured after it; `signedOut` keeps the session cookie out of that
@@ -583,6 +584,135 @@ const SHOTS = [
         });
       await page.mouse.move(0, 0);
     },
+  },
+  {
+    // The hand-off from the Overview: a pull request Eli can take, with its
+    // button, above a push it cannot. Both are stubbed, because the demo's jobs
+    // record no trigger and its GitHub App can confirm no pull request.
+    name: 'eli-mobile-overview',
+    path: '/',
+    heading: 'Overview',
+    // Taller than a phone, so the bar along its foot stays clear of the card.
+    device: {
+      viewport: { width: 375, height: 1400 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: SCALE,
+    },
+    stub: async (page) => {
+      const job = (id, run, branch, run_event, job_name) => ({
+        id,
+        repo: 'acme/widgets',
+        github_run_id: run,
+        run_number: run,
+        workflow: 'CI',
+        job_name,
+        head_branch: branch,
+        run_event,
+        state: 'completed',
+        conclusion: 'failure',
+        fault_domain: 'workflow',
+        completed_at: new Date(Date.now() - (run === 482 ? 14 : 52) * 60_000).toISOString(),
+      });
+      const items = [
+        job('job_pr_test', 482, 'fix/registry-retry', 'pull_request', 'Go (api-2)'),
+        job('job_pr_lint', 482, 'fix/registry-retry', 'pull_request', 'Lint'),
+        job('job_push', 479, 'main', 'push', 'package'),
+      ];
+      await page.route('**/api/v1/jobs?*attention=true*', (route) =>
+        route.fulfill({ json: { items, total: items.length } }),
+      );
+      await page.route('**/api/v1/assistant/repairs/readiness?*', (route) =>
+        route.fulfill({
+          json: { ready: true, repo: 'acme/widgets', pull_number: 17, blockers: [], checks: [] },
+        }),
+      );
+    },
+    async prepare(page) {
+      await page.locator('#failures > summary').click();
+      await page.getByRole('link', { name: 'Review with Eli' }).waitFor();
+    },
+    clip: (page) => page.locator('#failures'),
+  },
+  {
+    // A failure whose pull request has gone since it was listed. Only GitHub can
+    // say so, and the demo has none, so readiness is stubbed with the
+    // controller's own words for it (internal/github/eli_repairs.go).
+    name: 'eli-stale-failure',
+    path: '/repairs/new?repo=acme/widgets&run=482',
+    heading: 'Repair a failed check',
+    // Taller than a phone for the same bar.
+    device: {
+      viewport: { width: 375, height: 1400 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: SCALE,
+    },
+    stub: async (page) => {
+      const closed = {
+        code: 'closed',
+        message:
+          'PR #17 is closed or merged. This failure no longer needs a PR repair. You can still inspect the original run on GitHub.',
+      };
+      await page.route('**/api/v1/assistant/repairs/readiness?*', (route) =>
+        route.fulfill({
+          json: {
+            ready: false,
+            repo: 'acme/widgets',
+            pull_number: 17,
+            pull: {
+              number: 17,
+              title: 'Retry transient 502s',
+              author: 'dana',
+              branch: 'fix/registry-retry',
+              base: 'main',
+              url: 'https://github.com/acme/widgets/pull/17',
+              open: false,
+            },
+            blockers: [closed],
+            checks: [{ ...closed, code: 'pull', status: 'blocked', blocker: 'closed' }],
+          },
+        }),
+      );
+    },
+    async prepare(page) {
+      await page.getByRole('link', { name: /View the original run on GitHub/ }).waitFor();
+    },
+    clip: (page) => page.getByRole('complementary', { name: 'Next step' }),
+  },
+  {
+    // What an administrator is offered on the page of a failure Eli is not set up
+    // for. This is the seeded fleet as it is: nobody has linked a GitHub account,
+    // so the one save links it too. The name is typed and nothing is saved.
+    name: 'eli-failure-setup',
+    // The run of demoTimedOutJobID in internal/controller/seed.go.
+    path: '/repairs/new?repo=acme/widgets&run=40045',
+    heading: 'Repair a failed check',
+    // Narrower than a laptop, so the form is not mostly empty field.
+    device: { viewport: { width: 1024, height: 1400 }, deviceScaleFactor: SCALE },
+    async prepare(page) {
+      const username = page.getByRole('textbox', { name: 'Your GitHub username' });
+      await username.fill(ADMIN.username);
+      await username.blur();
+    },
+    clip: 'Set up repairs for this failure',
+  },
+  {
+    // The model calls behind a repair that failed, with the reply Eli refused and
+    // why, which the page keeps folded until somebody asks.
+    name: 'eli-repair-response',
+    path: (api) => repairAttemptPath(api, 44),
+    heading: 'Show the retention window on the Usage page',
+    repairs: true,
+    device: { viewport: { width: 1024, height: 1500 }, deviceScaleFactor: SCALE },
+    async prepare(page) {
+      await page.getByRole('heading', { name: 'Technical details' }).click();
+      await page.getByText('Model response 1', { exact: true }).click();
+      await page.getByRole('button', { name: 'Copy model response 1' }).waitFor();
+      await page.mouse.move(0, 0);
+    },
+    clip: (page) =>
+      page.locator('details', { has: page.getByRole('heading', { name: 'Technical details' }) }),
   },
   // The pool editor and the provider wizard. The docs discuss both at length
   // and photographed neither, so the only way to know what "the labels preview
@@ -1205,7 +1335,12 @@ async function capture(browser, scheme, pngDir, shots, { updates = false, repair
       }
       // A shot may be one panel rather than the page, for the docs that
       // discuss that panel on its own.
-      const target = shot.clip ? page.getByRole('region', { name: shot.clip, exact: true }) : page;
+      const target =
+        typeof shot.clip === 'function'
+          ? shot.clip(page)
+          : shot.clip
+            ? page.getByRole('region', { name: shot.clip, exact: true })
+            : page;
       const png = await target.screenshot({ animations: 'disabled', caret: 'hide' });
       writeFileSync(join(pngDir, `${shot.name}-${scheme}.png`), png);
       await page.close();

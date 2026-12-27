@@ -646,7 +646,8 @@ for investigation. Opening the repair page checks readiness again without
 calling a model. Expand the failed jobs or **Pull request details** to inspect
 the failure before deciding whether to start a repair.
 
-![Recent failures on mobile](screenshots/eli-mobile-overview.png)
+![Recent failures on a phone: pull request 17 with two failed jobs and a Review with Eli button, above a push to main that has View details and no Eli button](screenshots/eli-mobile-overview-dark.webp#only-dark){ .zoomies-shot .zoomies-phone }
+![Recent failures on a phone: pull request 17 with two failed jobs and a Review with Eli button, above a push to main that has View details and no Eli button](screenshots/eli-mobile-overview-light.webp#only-light){ .zoomies-shot .zoomies-phone }
 
 A run this fleet did not run, so it has nothing
 recorded of, is named as GitHub reports it: `Fix with Eli` works for a job that
@@ -677,11 +678,14 @@ Pending checks ask the reader to wait; unavailable GitHub checks offer a retry.
 Starting a repair checks again before using an attempt. If the target changed
 since review, the page replaces the stale offer with the current explanation.
 
-![A closed PR failure explains that a repair is no longer needed and offers the original GitHub run, the overview and a status recheck](screenshots/eli-stale-failure-mobile.png){ .zoomies-shot }
+![This PR is closed, on a phone: why the failure no longer needs a repair, Check again, View the original run on GitHub, and a line saying that no repair was started](screenshots/eli-stale-failure-dark.webp#only-dark){ .zoomies-shot .zoomies-phone }
+![This PR is closed, on a phone: why the failure no longer needs a repair, Check again, View the original run on GitHub, and a line saying that no repair was started](screenshots/eli-stale-failure-light.webp#only-light){ .zoomies-shot .zoomies-phone }
 
-The wizard below uses a sample failure; no real PR was changed.
+The setup form below is for a sample failure; nothing was saved and no real PR was
+changed. The preview checkbox is optional, and repairs do not need it.
 
-![Eli repair setup for a sample failed run, with the repository's installation preselected and a single save action](screenshots/eli-failure-setup-dark.png){ .zoomies-shot }
+![Set up repairs for acme/widgets: a GitHub username filled in, the acme installation already chosen, an optional workflow preview checkbox left clear, and one button, Save and check this failure](screenshots/eli-failure-setup-dark.webp#only-dark){ .zoomies-shot }
+![Set up repairs for acme/widgets: a GitHub username filled in, the acme installation already chosen, an optional workflow preview checkbox left clear, and one button, Save and check this failure](screenshots/eli-failure-setup-light.webp#only-light){ .zoomies-shot }
 
 For repository automation:
 
@@ -1019,8 +1023,8 @@ rules; the input prompt and hidden model reasoning are not retained.
 
 An example of a rejected reply, with its validation reason and copy controls:
 
-![A model response with its validation error and copy buttons](screenshots/eli-repair-response-dark.webp#only-dark){ .zoomies-shot }
-![A model response with its validation error and copy buttons](screenshots/eli-repair-response-light.webp#only-light){ .zoomies-shot }
+![Technical details of a failed repair: its facts and two model calls, the first response open with its validation error, the rejected JSON and a copy button, the second closed, and Copy investigation details](screenshots/eli-repair-response-dark.webp#only-dark){ .zoomies-shot }
+![Technical details of a failed repair: its facts and two model calls, the first response open with its validation error, the rejected JSON and a copy button, the second closed, and Copy investigation details](screenshots/eli-repair-response-light.webp#only-light){ .zoomies-shot }
 
 A repair keeps what it was about. When it starts it records the run whose failure
 you were looking at, and a short summary of the failure: the pull request's
