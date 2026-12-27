@@ -18,6 +18,7 @@
   import {
     ApiError,
     actEliOpportunity,
+    bulkEliRepairAction,
     getEliAutomaticRepairs,
     getEliRepairSettings,
     listEliOpportunities,
@@ -38,7 +39,7 @@
   import { toasts } from '$lib/state/toasts.svelte';
   import type { StopChoice } from '$lib/repairs/automatic';
   import type { CaseView } from '$lib/repairs/case';
-  import type { RepairHistorySummary } from '$lib/repairs/history';
+  import { clearConsequences, type RepairHistorySummary } from '$lib/repairs/history';
   import { RUNNING_LIMIT, offerCases, setupSummary } from '$lib/repairs/hub';
   import { stopAutomatic } from '$lib/repairs/stop';
   import {
@@ -368,6 +369,30 @@
     confirmOpen = true;
   }
 
+  /** The clear History does behind Select, for the one repair a person is reading. */
+  function askToClear(repair: Schemas['EliRepair']): void {
+    const [consequence = '', inFlight = ''] = clearConsequences(1);
+    confirmControl(
+      {
+        title: 'Clear this repair',
+        description: `${repair.repo} #${repair.pull_number || '?'}: ${consequence}`,
+        inFlight,
+        confirm: 'Clear',
+      },
+      async () => {
+        try {
+          const { results } = await bulkEliRepairAction({ action: 'clear', ids: [repair.id] });
+          const refused = results.find((result) => !result.ok);
+          if (refused) return `The repair was not cleared: ${refused.error || 'not cleared'}.`;
+        } catch (cause) {
+          return cause instanceof ApiError ? cause.message : 'Could not clear that repair.';
+        }
+        await history?.reload();
+        return '';
+      },
+    );
+  }
+
   /** The confirmation closes on success and stays, with its reason, on a failure. */
   async function runConfirmed(): Promise<boolean> {
     if (!confirming || confirmBusy) return false;
@@ -474,6 +499,7 @@
             selected={false}
             waiting={attentionFailed}
             onselect={() => {}}
+            onclear={() => askToClear(repair)}
           />
         {/each}
         {#if attentionTotal > attention.length}

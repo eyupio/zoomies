@@ -1054,7 +1054,9 @@ behind **More**.
   head. Each says which pull request it is about (its title and number, the
   repository and the branch), when it failed, and which jobs stopped at which
   step, so the decision to look can be made from the list. **Review fix** opens
-  the repair page for that failure, and **Dismiss** hides it for that commit.
+  the repair page for that failure, and **Dismiss** hides it for that commit. It
+  also lists the repairs that ended needing somebody, and **Clear from history**
+  removes one of those after asking, as Select does in History.
 * **In progress** appears while a repair is running, with the step it is on and
   how long it has been going. **Follow** opens it. You can leave: the result
   appears here and in History.
@@ -1131,10 +1133,10 @@ Eli did on its own.
 A repair has a page of its own, at `/repairs/<id>`, that follows it from the
 moment it is queued. While Eli works it says one line: the current step, how
 long it has been going, and that nobody has to watch. The full five-step track
-is always shown beneath it and stays after the repair ends, with each step's
-final status; a step that stopped the repair says **Stopped at this step** and
-the steps after it were never started. The page asks again every few seconds
-for as long as the tab is open and the repair has not finished. When it has
+is always shown beneath it and stays after the repair ends, below how it ended
+and what to do next, with each step's final status; a step that stopped the
+repair says **Stopped at this step** and the steps after it were never started.
+The page asks again every few seconds for as long as the tab is open and the repair has not finished. When it has
 finished it says how it ended in the controller's own words and what to try
 next. **What Eli was asked to fix** is a closed summary that opens the pull
 request, the run and the failed jobs as they were when the repair began, so the
@@ -1163,8 +1165,10 @@ it says that stopping now also stops this repair.
 ![An automatic repair that did not fix its failure: Started automatically, the outcome and next steps, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-light.webp#only-light){ .zoomies-shot }
 
 **Repair settings** has its own **On this page** navigation for the account, the
-repositories and the people. It is where administrators choose the repositories
-and **When should Eli help?**, and link each requester's GitHub account to their
+repositories and the people. The repositories already set up come first; the form
+that adds more is shut below them until **Add repository repairs** or **Edit**
+opens it, and is open to begin with when there are none. It is where
+administrators choose the repositories and **When should Eli help?**, and link each requester's GitHub account to their
 Zoomies user; the requester then confirms that their own provider pays for the
 repairs they ask for. Start with **Ask me first** to review fixes before spending
 tokens. Workflow edits sit behind **Advanced** and stay off until somebody changes them. When a repair page is blocked

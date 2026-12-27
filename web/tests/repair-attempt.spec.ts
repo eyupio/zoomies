@@ -432,6 +432,42 @@ test('a failed job’s error output is read when the job is opened and not befor
   await expect(failed.getByText('Workflow failure')).toHaveCount(0);
 });
 
+test('the only failed job waits to be opened too, because the section around it is closed', async ({
+  page,
+}) => {
+  // It used to open itself behind a closed heading, and the page asked GitHub
+  // for a log nobody could see.
+  const [one] = keptCase().jobs ?? [];
+  const { calls } = await mockRepairApi(page, {
+    attempts: {
+      'rep-failed': repairRow({ id: 'rep-failed', details: { case: keptCase({ jobs: [one!] }) } }),
+    },
+    errorOutput: { '9001': { lines: ['client_test.go:88: got 1, want 3'] } },
+  });
+  await page.goto('/repairs/rep-failed');
+  const asked = page.getByRole('region', { name: 'What Eli was asked to fix' });
+  await asked.locator('summary').first().click();
+  await expect(asked.locator('details.job')).toHaveCount(1);
+  expect(calls.errorOutput).toHaveLength(0);
+  await asked.locator('details.job summary').first().click();
+  await expect(asked.getByText('client_test.go:88: got 1, want 3')).toBeVisible();
+  expect(calls.errorOutput).toHaveLength(1);
+});
+
+test('a repair that ended says how before it lists the steps it took', async ({ page }) => {
+  // Every step of a repair whose checks still fail is a green tick, because the
+  // worker did finish them all, so ticks read first look like a success.
+  await mockRepairApi(page, {
+    attempts: { 'rep-red': repairRow({ id: 'rep-red', state: 'checks_failed' }) },
+  });
+  await page.goto('/repairs/rep-red');
+  const outcome = page.locator('#summary .outcome');
+  const track = page.locator('#summary .track');
+  await expect(outcome).toBeVisible();
+  const [above, below] = [await outcome.boundingBox(), await track.boundingBox()];
+  expect(above!.y).toBeLessThan(below!.y);
+});
+
 test('everything a workflow or a pull request wrote is text, and none of it is a link', async ({
   page,
 }) => {

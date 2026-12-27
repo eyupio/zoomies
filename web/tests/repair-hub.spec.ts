@@ -91,6 +91,49 @@ test('a failed automatic repair is visible in Needs you without opening history'
   await expect(page.getByText('No repair offers or stopped repairs need review.')).toHaveCount(0);
 });
 
+test('a repair in Needs you is cleared where it is read, after one question', async ({ page }) => {
+  // Clearing used to be reached only through History, Select and a tick box,
+  // so a repair somebody had dealt with stayed in the inbox.
+  const { state } = await mockRepairApi(page, { repairs: [failed()] });
+  const sent: unknown[] = [];
+  let refuse = true;
+  await page.route('**/api/v1/assistant/repairs/bulk', (route) => {
+    sent.push(route.request().postDataJSON());
+    if (refuse) {
+      return route.fulfill({
+        json: { results: [{ id: 'rep-failed', ok: false, error: 'still running' }] },
+      });
+    }
+    state.repairs = [];
+    return route.fulfill({ json: { results: [{ id: 'rep-failed', ok: true }] } });
+  });
+  await page.goto('/repairs');
+  const needs = page.getByRole('region', { name: 'Needs you' });
+  await needs
+    .getByRole('button', { name: 'Clear from history: acme/widgets #12', exact: true })
+    .click();
+
+  const dialog = page.getByRole('dialog', { name: 'Clear this repair' });
+  await expect(dialog).toContainText('acme/widgets #12');
+  await expect(dialog).toContainText('this cannot be undone from this page');
+  await expect(dialog).toContainText('Eli will not repair its own commits from them again.');
+  expect(sent).toEqual([]);
+
+  // A refusal is said in the dialog, and the same press is another try.
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('still running');
+  refuse = false;
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent).toEqual([
+    { action: 'clear', ids: ['rep-failed'] },
+    { action: 'clear', ids: ['rep-failed'] },
+  ]);
+  await expect(page.getByText('No repair offers or stopped repairs need review.')).toBeVisible();
+  // The history on the same page was read again too.
+  await expect((await openHistory(page)).getByRole('article')).toHaveCount(0);
+});
+
 test('a failed attention read never shows an all-clear', async ({ page }) => {
   await mockRepairApi(page);
   await page.route('**/api/v1/assistant/repairs?*', (route) => {

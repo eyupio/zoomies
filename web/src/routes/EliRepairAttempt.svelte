@@ -298,11 +298,13 @@
             shortly.
           </p>
         {/if}
-        <ProgressTrack {repair} {now} />
+        <!-- First once it has ended: Eli can finish every step and the checks still fail,
+             and five ticks above that sentence read as a success. -->
         {#if !active}
           <OutcomeBanner {repair} />
           <NextSteps {repair} {view} />
         {/if}
+        <ProgressTrack {repair} {now} />
       </div>
       {#if repair.details?.summary || repair.details?.changed_files?.length}
         <Panel title="What Eli changed" description={repair.details?.summary}>

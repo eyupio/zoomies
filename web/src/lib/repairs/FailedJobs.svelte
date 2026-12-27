@@ -4,7 +4,7 @@
   GitHub when the disclosure is opened.
 
   The job a person came from is open to begin with, and so is the only job there
-  is. When the fleet was the cause the card says a repair is unlikely to help,
+  is, unless the list sits inside a section that starts closed. When the fleet was the cause the card says a repair is unlikely to help,
   because an attempt spent on a runner that ran out of memory is an attempt
   spent on something code cannot fix.
 
@@ -51,12 +51,14 @@
   const failed = jobStatus('completed', 'failure');
 
   // A disclosure is open when the person has opened it, and otherwise when it is
-  // the job they came from or the only one there is.
+  // the job they came from or the only one there is. Never in a `bare` list: it is
+  // inside a closed section, and an open job there asks GitHub for a log nobody sees.
   let opened = $state<Record<string, boolean>>({});
   // The error output is asked for once a disclosure has been opened, and kept
   // while it is closed, so closing and opening again is not a second download.
   let seen = $state<Record<string, boolean>>({});
-  const isOpen = (job: CaseJob): boolean => opened[job.key] ?? (job.opened || jobs.length === 1);
+  const isOpen = (job: CaseJob): boolean =>
+    opened[job.key] ?? (!bare && (job.opened || jobs.length === 1));
   const wasOpened = (job: CaseJob): boolean => seen[job.key] || isOpen(job);
 
   // The steps are the fallback for the error output: open until there are error
