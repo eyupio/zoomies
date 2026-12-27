@@ -57,7 +57,7 @@
     padding: var(--z-space-4);
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
   }
   .text {
     flex: 1;

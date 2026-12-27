@@ -351,7 +351,7 @@
   }
   .settings {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .setting {
@@ -464,7 +464,7 @@
      the pages disagree, which is the honest reading. */
   .all-row {
     padding-block: var(--z-space-3);
-    border-radius: var(--z-radius-md) var(--z-radius-md) 0 0;
+    border-radius: var(--z-radius-xl) var(--z-radius-xl) 0 0;
     background: var(--z-surface-sunken);
   }
   .band-head {

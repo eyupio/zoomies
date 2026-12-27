@@ -895,7 +895,7 @@
     padding: var(--z-space-4);
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-control-touch) + var(--z-space-3));
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   /* The held-link card is the move press's frame: it sits beside the fields

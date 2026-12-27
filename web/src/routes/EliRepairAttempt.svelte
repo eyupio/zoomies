@@ -408,6 +408,10 @@
   }
   .summary,
   .details,
+  /* Inside the disclosure's card here, where on the way in it stands alone. */
+  .case :global(.case) {
+    border-radius: var(--z-radius-md);
+  }
   .case {
     display: grid;
     gap: var(--z-space-5);
@@ -421,7 +425,7 @@
   .timeline-fold > summary {
     padding: var(--z-space-3) var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     color: var(--z-text-muted);
     font-size: var(--z-text-sm);

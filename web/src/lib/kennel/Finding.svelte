@@ -107,7 +107,7 @@
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
     border-left-width: var(--z-border-width-rail);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .finding[data-severity='error'] {

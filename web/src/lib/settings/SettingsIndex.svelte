@@ -79,7 +79,7 @@
     margin-bottom: var(--z-space-5);
     padding: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     color: var(--z-text);
     text-decoration: none;
@@ -125,7 +125,7 @@
     padding: 0;
     list-style: none;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     overflow: hidden;
   }

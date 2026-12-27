@@ -331,7 +331,7 @@
     min-width: 0;
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     padding: var(--z-space-5);
     overflow-wrap: anywhere;
   }

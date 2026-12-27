@@ -73,7 +73,7 @@
 <style>
   .warnings:not(.bare) {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     padding: var(--z-space-5);
   }

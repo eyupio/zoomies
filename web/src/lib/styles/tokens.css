@@ -210,7 +210,7 @@
   --z-radius-sm: 4px;
   --z-radius-md: 8px;
   --z-radius-lg: 12px;
-  /* The stage: the dark panel the dog stands on, on the pages before sign-in. */
+  /* The outermost card on a page, and the stage. */
   --z-radius-xl: 14px;
   --z-radius-full: 9999px;
 

@@ -532,10 +532,15 @@ Page gutters are `--z-space-6`, card padding `--z-space-5`, table cell padding
 ### 1.4 Radii, borders and geometry
 
 `--z-radius-sm` 4 (checkboxes, radio boxes, status badges and chips) ·
-`--z-radius-md` 8 (buttons, icon controls, text fields, selects, textareas and
-boxes inside a card) · `--z-radius-lg` 12 (dialogs, panels, the terminal and the
-facts panel) · `--z-radius-xl` 14 (the stage on the pages before sign in, and
-the card beside it) · `--z-radius-full` 9999 (dots and circular indicators).
+`--z-radius-md` 8 (buttons, icon controls, text fields, selects, textareas,
+boxes inside a card and the row cards a phone makes of a table) ·
+`--z-radius-lg` 12 (dialogs, drawers, the terminal and the facts panel) ·
+`--z-radius-xl` 14 (the outermost card on a page, metric tiles, page bands and
+the stage) · `--z-radius-full` 9999 (dots and circular indicators).
+
+One corner says one thing: whatever sits straight on the page takes
+`--z-radius-xl`, and a box inside it takes `--z-radius-md`, so two cards side by
+side never have different corners. `web/unit/card-corners.test.ts` lists them.
 
 Borders come in three weights and the choice between them is meaning, not
 taste. `--z-border-width` (1px) is the hairline that separates things belonging

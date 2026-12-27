@@ -819,7 +819,7 @@
     padding: var(--z-space-4);
     background: var(--z-surface);
     border: 1px solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     font-size: var(--z-text-sm);
   }
   .policy :global(svg) {
@@ -866,7 +866,7 @@
     padding: var(--z-space-3) var(--z-space-4);
     background: var(--z-surface);
     border: 1px solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     font-size: var(--z-text-sm);
   }
   /*

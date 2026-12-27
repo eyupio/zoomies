@@ -960,7 +960,7 @@
     flex-direction: column;
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     min-width: 0;
     /* The space the page's row gap would give, which the page leaves at zero:

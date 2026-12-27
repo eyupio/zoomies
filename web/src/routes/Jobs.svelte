@@ -1290,7 +1290,7 @@
     color: var(--z-accent);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .fleet-context[open] > summary {
@@ -1306,7 +1306,7 @@
     font-size: var(--z-text-sm);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .activity-history[open] summary {

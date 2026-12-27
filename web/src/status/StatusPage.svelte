@@ -226,7 +226,7 @@
     gap: var(--z-space-4);
     align-items: flex-start;
     padding: var(--z-space-5);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     border: var(--z-border-width) solid;
   }
   .state p {
@@ -281,7 +281,7 @@
   .facts div {
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     padding: var(--z-space-3);
   }
   .facts dt {
@@ -305,7 +305,7 @@
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
     border-left-width: var(--z-border-width-rail);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     padding: var(--z-space-3);
   }
   .sev-error {

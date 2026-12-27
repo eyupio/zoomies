@@ -106,7 +106,7 @@
   .section {
     min-width: 0;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     /* Clear of the sticky top bar when a jump scrolls here. */
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));

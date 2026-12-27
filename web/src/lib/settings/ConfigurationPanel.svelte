@@ -729,7 +729,7 @@
 <style>
   .panel {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .pad {
@@ -752,7 +752,7 @@
     margin-bottom: var(--z-space-4);
     padding: var(--z-space-3) var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     box-shadow: var(--z-shadow-sm);
   }
@@ -809,7 +809,7 @@
   .notes {
     margin-bottom: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .notes.attention {
@@ -827,7 +827,7 @@
     min-height: var(--z-control-touch);
     padding: var(--z-space-2) var(--z-space-4);
     border: 0;
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -949,7 +949,7 @@
   .group {
     min-width: 0;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     overflow: hidden;
   }

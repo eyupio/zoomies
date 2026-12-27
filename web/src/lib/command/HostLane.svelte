@@ -69,7 +69,7 @@
     min-width: 0;
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     transition: border-color var(--z-motion-fast) var(--z-ease);
   }

@@ -114,7 +114,7 @@
     overflow-y: auto;
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .rail-title {

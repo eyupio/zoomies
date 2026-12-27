@@ -808,6 +808,9 @@
       min-width: 0;
     }
   }
+  .preview :global(.finding) {
+    border-radius: var(--z-radius-md);
+  }
   .preview {
     display: flex;
     flex-direction: column;

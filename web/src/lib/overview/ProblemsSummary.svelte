@@ -107,7 +107,7 @@
     padding: var(--z-space-2) var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
     border-left-width: var(--z-border-width-rail);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   /* Nothing wrong is not a card: it is a line of text where the card was. */
