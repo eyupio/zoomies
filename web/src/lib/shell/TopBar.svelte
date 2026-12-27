@@ -417,6 +417,8 @@
       margin-inline-end: calc(var(--z-space-2) * -1);
     }
     .crumb::before {
+      /* First for a browser that knows no words for a reader, and would draw nothing. */
+      content: '‹';
       content: '‹' / '';
     }
     .crumb span {

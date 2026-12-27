@@ -816,7 +816,8 @@ fixed, because muscle memory is the point:
    Comparisons (`/comparisons`) and the workflow previews (`/optimisations/…`)
    belong to this section too: the entry is lit on them, and the top bar's trail
    leads back here. On a phone too narrow for both names the way back is an
-   arrow, never a word cut short.
+   arrow, never a word cut short; at 380px and under the page's name has the bar
+   to itself.
 7. **Usage**: runner-hours and job activity by pool, repository or workflow
 8. **Hosts**: where runners can go
 9. **Providers**: the infrastructure that machines are rented from. A
