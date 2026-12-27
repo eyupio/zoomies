@@ -137,6 +137,9 @@ type Controller struct {
 	// sso is what the API last said about single sign-on, for the problems
 	// list; see sso.go.
 	sso ssoBox
+	// certificateEnds is when the certificate the API serves expires, nil without
+	// TLS; see certificate.go.
+	certificateEnds atomic.Pointer[time.Time]
 
 	// problemsFlight shares one computation of the problems list between
 	// callers that overlap; see problems_flight.go.

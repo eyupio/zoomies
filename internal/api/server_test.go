@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eyupio/zoomies/internal/config"
+	"github.com/eyupio/zoomies/internal/controller"
 )
 
 // TestWriteTimeoutStaysZero is a regression test for the setting that would
@@ -77,6 +78,43 @@ func TestListenAndServeStartsAndStops(t *testing.T) {
 
 	if _, err := http.Get(base + "/healthz"); err == nil {
 		t.Fatal("the listener is still accepting connections after shutdown")
+	}
+}
+
+// The listener is the only thing that reads the certificate, so it is what has to
+// say when that ends.
+func TestServingACertificateNearItsEndIsAProblem(t *testing.T) {
+	dir := t.TempDir()
+	certFile, keyFile := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	certPEM, keyPEM, err := generateSelfSigned([]string{"zoomies.test"}, time.Now().Add(5*24*time.Hour-selfSignedValidity))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, pem := range map[string][]byte{certFile: certPEM, keyFile: keyPEM} {
+		if err := os.WriteFile(path, pem, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := newHarness(t, func(c *config.Config) {
+		c.Server.Bind = "127.0.0.1:0"
+		c.Server.TLS = config.TLS{Mode: config.TLSFiles, CertFile: certFile, KeyFile: keyFile}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- h.api.ListenAndServe(ctx) }()
+	waitForAddr(t, h.api, done)
+
+	problems, err := h.ctrl.Problems(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(problems, func(p controller.Problem) bool { return p.Code == "tls.certificate_expiring" }) {
+		t.Error("a certificate with five days left is served and nothing says so")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("ListenAndServe: %v", err)
 	}
 }
 

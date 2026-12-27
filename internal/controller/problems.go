@@ -175,6 +175,8 @@ var problemAudience = map[string]Audience{
 	// Restarting the controller is for whoever runs it, and the note names
 	// settings the fleet is not shown.
 	"settings.restart_pending": AudiencePlatform,
+	// The listener and its files are the process's, as the tls.* findings are.
+	"tls.certificate_expiring": AudiencePlatform,
 	// The credential-minting limit is scheduler.registration_concurrency,
 	// which only the platform can change. A fleet told its runners are being
 	// held back at a number it cannot reach would go looking for hosts, which
@@ -500,6 +502,7 @@ func (c *Controller) Problems(ctx context.Context) ([]Problem, error) {
 	gather("host updates", c.hostUpdateProblems)
 	out = append(out, c.fenceProblems()...)
 	out = append(out, c.ssoProblems()...)
+	out = append(out, c.certificateProblems()...)
 	out = append(out, c.bootstrapProblems()...)
 	gather("webhook deliveries", c.webhookProblems)
 	gather("jobs", c.jobProblems)

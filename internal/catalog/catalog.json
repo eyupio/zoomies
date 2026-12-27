@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_from": "b357b5a",
+  "generated_from": "da81ab2",
   "entries": [
     {
       "id": "agent.backend_missing",
@@ -4072,6 +4072,19 @@
       "detects": "The controller's private-connection listener has no Tailcat relay it can reach, so hosts enrolled with a [private connection](private-hosts.md) cannot heartbeat or take work; direct hosts are unaffected. The entry carries the last attempt's reason. It is the platform's, because the fix is the controller's own outbound access. Nothing needs restarting: the controller retries every twenty seconds, tries the relay its identity was sealed with first and another only while that one does not answer, and the entry clears once one does. A listener that cannot start no longer stops the controller starting.",
       "fix": "The controller's private-connection listener has no Tailcat relay it can reach, so hosts enrolled with a [private connection](private-hosts.md) cannot heartbeat or take work; direct hosts are unaffected. The entry carries the last attempt's reason. It is the platform's, because the fix is the controller's own outbound access. Nothing needs restarting: the controller retries every twenty seconds, tries the relay its identity was sealed with first and another only while that one does not answer, and the entry clears once one does. A listener that cannot start no longer stops the controller starting.",
       "verify": null,
+      "docs_html": "https://zoomies.sh/problem-codes/#runtime-hosts-and-installations",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#runtime-hosts-and-installations"
+    },
+    {
+      "id": "tls.certificate_expiring",
+      "kind": "problem",
+      "title": "tls.certificate_expiring",
+      "category": "reliability",
+      "severity": "error once expired, warning in its last 14 days",
+      "detection": "runtime",
+      "detects": "The certificate the controller serves is about to end, or has. From then on browsers, agents and GitHub's webhooks refuse to connect. Renew the files at `server.tls.cert_file` and `server.tls.key_file` if that has not happened, then restart the controller: it reads them only when it starts, so a certificate renewed on disk is not served until then. A self-signed certificate is remade by a restart in its last day, and agents that pinned the old one with `agent.ca_file` need the new one. It is the platform's, as the listener is.",
+      "fix": "The certificate the controller serves is about to end, or has. From then on browsers, agents and GitHub's webhooks refuse to connect. Renew the files at `server.tls.cert_file` and `server.tls.key_file` if that has not happened, then restart the controller: it reads them only when it starts, so a certificate renewed on disk is not served until then. A self-signed certificate is remade by a restart in its last day, and agents that pinned the old one with `agent.ca_file` need the new one. It is the platform's, as the listener is.",
+      "verify": "The entry leaves the list once the controller has started with a certificate that has more than 14 days left.",
       "docs_html": "https://zoomies.sh/problem-codes/#runtime-hosts-and-installations",
       "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#runtime-hosts-and-installations"
     },
