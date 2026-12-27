@@ -363,3 +363,27 @@ test('repositories already set up come first, and the form waits until it is ask
   await edit.click();
   await expect(page.getByRole('button', { name: 'Save in 1 repository' })).toBeVisible();
 });
+
+// A link from an offer or a panel names one repository. Its form is under the
+// list now, so opening it out of sight read as a link that did nothing.
+test('a link about a set-up repository brings its form on screen', async ({ page }) => {
+  await repositorySetup(page, {
+    policies: Array.from({ length: 15 }, (_, i) => ({
+      repo: `acme/repo-${i}`,
+      installation_id: 'inst-1',
+      provider_id: 'provider-1',
+      enabled: true,
+      automatic: true,
+      ask_first: false,
+      allow_workflows: false,
+    })),
+  });
+  for (const [repo, heading] of [
+    ['acme/repo-9', 'Editing acme/repo-9'],
+    ['acme/site', 'Add repository repairs'],
+  ] as const) {
+    await page.goto(`/repairs/setup?repo=${encodeURIComponent(repo)}`);
+    await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
+    await expect(page.getByRole('heading', { name: heading })).toBeFocused();
+  }
+});

@@ -116,7 +116,7 @@ test('a repair in Needs you is cleared where it is read, after one question', as
   const dialog = page.getByRole('dialog', { name: 'Clear this repair' });
   await expect(dialog).toContainText('acme/widgets #12');
   await expect(dialog).toContainText('this cannot be undone from this page');
-  await expect(dialog).toContainText('Eli will not repair its own commits from them again.');
+  await expect(dialog).toContainText('Eli will not repair its own commits from it again.');
   expect(sent).toEqual([]);
 
   // A refusal is said in the dialog, and the same press is another try.

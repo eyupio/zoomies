@@ -215,6 +215,8 @@
         );
       installation = match?.id ?? '';
     }
+    // The form is under the list, so opening it is not enough to show it.
+    if (policies.length) void focusPolicyForm();
     linkRepos = [repo];
     linkInstallation = installation;
     user = session.identity?.id ?? '';

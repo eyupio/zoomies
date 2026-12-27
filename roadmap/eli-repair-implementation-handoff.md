@@ -2528,6 +2528,8 @@ Scope:
 - Repair settings lists the configured repositories first. The form that adds or
   edits them is a `<details>` below, open when there are no policies, when a
   repository is handed in, and on **Edit**. Closing it keeps what was typed.
+  A repository handed in by a link is scrolled to and focused, as **Edit** does,
+  because its form is under the list.
 - The settings page no longer says that nothing is being watched when it means that
   no pull request is followed from start to finish, because automatic repairs go on
   without a watch.

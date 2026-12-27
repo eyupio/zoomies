@@ -4,9 +4,10 @@
   GitHub when the disclosure is opened.
 
   The job a person came from is open to begin with, and so is the only job there
-  is, unless the list sits inside a section that starts closed. When the fleet was the cause the card says a repair is unlikely to help,
-  because an attempt spent on a runner that ran out of memory is an attempt
-  spent on something code cannot fix.
+  is, unless the list sits inside a section that starts closed. When the fleet was
+  the cause the card says a repair is unlikely to help, because an attempt spent
+  on a runner that ran out of memory is an attempt spent on something code cannot
+  fix.
 
   Every name, step and line here was written by whoever can edit a workflow. They
   are text nodes, they wrap, and an address is only ever a link if it is a web one.
