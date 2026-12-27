@@ -7458,6 +7458,8 @@ export interface components {
             median_wait_minutes: number;
             /** @description The 95th-percentile queue wait over the last hour */
             p95_wait_minutes: number;
+            /** @description How long the fleet's oldest queued job has been waiting so far, rounded to the minute; 0 when none waits. */
+            oldest_wait_minutes: number;
             /** @description The fleet's current problems, one per code, worst first. */
             reasons: components["schemas"]["FleetStatusReason"][];
             /** @description The public sentence for each code in reasons, from docs/problem-codes.md. */

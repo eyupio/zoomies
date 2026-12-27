@@ -64,6 +64,10 @@ type FleetStatus struct {
 	// The queue wait over the last hour, rounded to the minute.
 	MedianWaitMinutes int `json:"median_wait_minutes"`
 	P95WaitMinutes    int `json:"p95_wait_minutes"`
+	// OldestWaitMinutes is how long the job that has waited longest has waited so
+	// far. The two above count only jobs that got a runner, so without it a queue
+	// nothing is moving in reads as no wait at all.
+	OldestWaitMinutes int `json:"oldest_wait_minutes"`
 	// Reasons are the fleet's current problems, one per code, worst first.
 	Reasons []StatusReason `json:"reasons"`
 	// Explanations is the public sentence for each code in Reasons. It is
@@ -249,6 +253,9 @@ func (c *Controller) Status(ctx context.Context) (*FleetStatus, error) {
 	}
 	out := ProjectStatus(problems, stats)
 	out.Version = version.Version
+	if !stats.oldestQueuedAt.IsZero() {
+		out.OldestWaitMinutes = wholeMinutes(c.Now().Sub(stats.oldestQueuedAt).Milliseconds())
+	}
 
 	c.statusMu.Lock()
 	if c.statusSince.IsZero() || c.statusState != out.State {

@@ -1387,8 +1387,8 @@ only a person confirming it does.
 account on it. GitHub tells a developer whose job has queued for twenty
 minutes only "queued"; this page says whether the fleet is **healthy**,
 **degraded** or **blocked**, since when, roughly how many jobs are waiting and
-running, how long the typical and the longest waits have been, and one plain
-sentence for each problem the fleet has; no room on any machine, labels
+running, how long the longest wait right now has lasted, how long the typical and
+the longest waits of the last hour were, and one plain sentence for each problem the fleet has; no room on any machine, labels
 nothing here offers, a permission the fleet has lost on GitHub, notifications
 that stopped verifying. It names no pool, host, repository, runner or job, and
 it never shows a problem with the controller itself.

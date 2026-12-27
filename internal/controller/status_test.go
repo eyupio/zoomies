@@ -332,6 +332,31 @@ func TestTheStatusNamesNothingAndTellsTheFourWaitsApart(t *testing.T) {
 	}
 }
 
+// The percentiles count only jobs that got a runner, so a page with a job
+// twenty minutes into its wait said the longest was under a minute.
+func TestTheStatusSaysHowLongTheOldestWaitingJobHasWaited(t *testing.T) {
+	h := newHarness(t)
+	_, p := h.namedFleet()
+	wait := func() int {
+		t.Helper()
+		st, err := h.c.Status(h.ctx)
+		if err != nil {
+			t.Fatalf("Status: %v", err)
+		}
+		return st.OldestWaitMinutes
+	}
+	// Somebody else's runners are somebody else's queue.
+	h.queueNamedJob(1, []string{"ubuntu-latest"}, h.c.Now().Add(-time.Hour))
+	if got := wait(); got != 0 {
+		t.Errorf("oldest wait = %d minutes with only a job for GitHub's own runners, want 0", got)
+	}
+	h.queueNamedJob(2, p.Labels, h.c.Now().Add(-20*time.Minute))
+	h.queueNamedJob(3, p.Labels, h.c.Now().Add(-5*time.Minute))
+	if got := wait(); got != 20 {
+		t.Errorf("oldest wait = %d minutes, want 20", got)
+	}
+}
+
 // Since is when the state last changed, not when somebody asked: a page that
 // refreshes every thirty seconds would otherwise always say "just now".
 func TestSinceHoldsUntilTheStateChanges(t *testing.T) {

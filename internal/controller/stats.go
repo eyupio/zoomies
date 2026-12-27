@@ -73,6 +73,10 @@ type Stats struct {
 	Runners RunnerStats `json:"runners"`
 	Hosts   HostStats   `json:"hosts"`
 	Pools   []PoolStats `json:"pools"`
+
+	// oldestQueuedAt is when the fleet's longest-waiting job was queued, zero with
+	// none. Unexported so the event stream's frame stays as it is.
+	oldestQueuedAt time.Time
 }
 
 // ScopedJobStats is the job half of Stats over one scope.
@@ -203,6 +207,10 @@ func (c *Controller) Stats(ctx context.Context, window time.Duration) (*Stats, e
 	queuedByPool := map[string]int{}
 	for _, j := range queued {
 		queuedByPool[j.PoolID]++
+		// Oldest first, so the first of the fleet's own is the oldest.
+		if out.oldestQueuedAt.IsZero() && (j.Matched || j.PoolID != "" || !hostedJob(j.Labels)) {
+			out.oldestQueuedAt = j.QueuedAt
+		}
 	}
 	// The samples come from a query over the window rather than a page of
 	// runner rows: the page was capped at 500, so the percentiles described

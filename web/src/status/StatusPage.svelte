@@ -125,12 +125,18 @@
               <dt>Jobs running</dt>
               <dd>{bandWords(status.running)}</dd>
             </div>
+            {#if status.queued !== 'none'}
+              <div>
+                <dt>Longest wait right now</dt>
+                <dd>{waitWords(status.oldest_wait_minutes)}</dd>
+              </div>
+            {/if}
             <div>
               <dt>Typical wait</dt>
               <dd>{waitWords(status.median_wait_minutes)}</dd>
             </div>
             <div>
-              <dt>Longest waits</dt>
+              <dt>Longest waits, last hour</dt>
               <dd>{waitWords(status.p95_wait_minutes)}</dd>
             </div>
           </dl>
