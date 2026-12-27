@@ -76,13 +76,12 @@
       checked={paused}
       disabled={!canOperate}
       label="Pause new machines"
-      description={!canOperate
-        ? needsRole('operator')
-        : paused
-          ? `Nothing new is being bought. ${carryOn}`
-          : partly
-            ? 'One provider is already paused. Switching this on pauses the rest.'
-            : `Stops anything new being bought. ${carryOn}`}
+      description={(paused
+        ? `Nothing new is being bought. ${carryOn}`
+        : partly
+          ? 'One provider is already paused. Switching this on pauses the rest.'
+          : `Stops anything new being bought. ${carryOn}`) +
+        (canOperate ? '' : ` ${needsRole('operator')}`)}
       onchange={(next) => onpause(next)}
     />
   </header>

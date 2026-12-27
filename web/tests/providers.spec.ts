@@ -22,6 +22,7 @@ import {
   plantMarker,
   readThrough,
   reload,
+  signedInAs,
   waitForRows,
 } from './support/fixtures';
 
@@ -834,6 +835,32 @@ test('the Hosts page shows the machines on their way, and marks the host a provi
   await expect(
     page.getByRole('article', { name: 'demo-builder-1', exact: true }),
   ).not.toContainText('proxmox');
+});
+
+test('a viewer is told which role the controls need, and still what is happening', async ({
+  page,
+}) => {
+  await signedInAs(page, 'viewer');
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  await page.route(/\/api\/v1\/providers(\?.*)?$/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const items = read.body.items.map((p: object) => ({ ...p, paused: true }));
+    await route.fulfill({ response: read.response, json: { ...read.body, items } });
+  });
+  const needs = 'Needs the operator role. An administrator can grant it under Settings.';
+  await goto(page, '/hosts', 'Hosts');
+  const pause = page.getByRole('switch', { name: 'Pause new machines' });
+  await expect(pause).toBeDisabled();
+  // The role is said as well as the state, which a viewer has every use for.
+  await expect(pause).toHaveAccessibleDescription(/^Nothing new is being bought\./);
+  await expect(pause).toHaveAccessibleDescription(new RegExp(`${needs}$`));
+
+  await goto(page, `/machines/${FIXTURE.readyMachineId}`, FIXTURE.readyMachine);
+  const drain = page.getByRole('button', { name: 'Drain' });
+  await drain.focus();
+  await expect(drain).toBeFocused();
+  await expect(drain).toHaveAccessibleDescription(needs);
 });
 
 test('with no machine in the flow the band leaves out seven zeros and keeps the switch', async ({

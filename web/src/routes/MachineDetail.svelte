@@ -25,6 +25,7 @@
   import type { Machine } from '$lib/api/types';
   import { NO_VALUE, pluralise } from '$lib/format';
   import { router } from '$lib/router';
+  import { needsRole } from '$lib/roles';
   import { machineStatus } from '$lib/status';
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
@@ -192,7 +193,13 @@
       </p>
     {/snippet}
     {#if m.state === 'ready'}
-      <Button icon={CircleSlash} disabled={!canOperate} onclick={() => void drain()}>Drain</Button>
+      <Button
+        icon={CircleSlash}
+        disabled={!canOperate}
+        reason={canOperate ? undefined : needsRole('operator')}
+        lock
+        onclick={() => void drain()}>Drain</Button
+      >
     {/if}
     {#if canAdmin && m.state === 'quarantined'}
       <!-- Nothing can delete a quarantined machine: its resource may belong to
