@@ -615,6 +615,14 @@ func parseJobFilter(w http.ResponseWriter, r *http.Request) (store.JobFilter, bo
 		badRequestField(w, "completed_until", err.Error())
 		return filter, false
 	}
+	if filter.RunningSince, err = queryTime(r, "running_since"); err != nil {
+		badRequestField(w, "running_since", err.Error())
+		return filter, false
+	}
+	if filter.RunningUntil, err = queryTime(r, "running_until"); err != nil {
+		badRequestField(w, "running_until", err.Error())
+		return filter, false
+	}
 	if unmatched := queryBoolPtr(r, "unmatched"); unmatched != nil {
 		filter.UnmatchedOnly = *unmatched
 	}
@@ -675,6 +683,10 @@ func parseJobFilter(w http.ResponseWriter, r *http.Request) (store.JobFilter, bo
 	}
 	if filter.CompletedSince != nil && filter.CompletedUntil != nil && filter.CompletedSince.After(*filter.CompletedUntil) {
 		badRequestField(w, "completed_since", "start must be before end")
+		return filter, false
+	}
+	if filter.RunningSince != nil && filter.RunningUntil != nil && filter.RunningSince.After(*filter.RunningUntil) {
+		badRequestField(w, "running_since", "start must be before end")
 		return filter, false
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/v1/provisioning") {

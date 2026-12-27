@@ -621,6 +621,11 @@ type JobFilter struct {
 	// missing from the list behind it.
 	CompletedSince *time.Time
 	CompletedUntil *time.Time
+	// RunningSince and RunningUntil keep the jobs a runner was working on at some
+	// point between the two: started before the end, and not finished before the
+	// start. A job still running counts, and one that never started does not.
+	RunningSince *time.Time
+	RunningUntil *time.Time
 	// ControllerVersions keeps the jobs stamped with one of these controller
 	// versions. UnknownVersion matches the jobs that were never stamped.
 	ControllerVersions []string
@@ -972,6 +977,19 @@ func jobWhere(f JobFilter, now time.Time) (string, []any) {
 	if f.CompletedUntil != nil {
 		cond = append(cond, `completed_at < ?`)
 		args = append(args, ms(*f.CompletedUntil))
+	}
+	if f.RunningSince != nil || f.RunningUntil != nil {
+		// The runner as well as the start, for the reason queueWaits gives: GitHub
+		// stamps started_at on a job that never reached one.
+		cond = append(cond, `started_at IS NOT NULL AND (runner_name != '' OR runner_id != '')`)
+	}
+	if f.RunningSince != nil {
+		cond = append(cond, `(completed_at IS NULL OR completed_at >= ?)`)
+		args = append(args, ms(*f.RunningSince))
+	}
+	if f.RunningUntil != nil {
+		cond = append(cond, `started_at < ?`)
+		args = append(args, ms(*f.RunningUntil))
 	}
 	if f.UnmatchedOnly {
 		cond = append(cond, `matched = 0 AND state = ? AND NOT `+hostedJobSQL("jobs"))
