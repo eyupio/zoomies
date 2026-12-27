@@ -13,8 +13,8 @@
 -->
 <script lang="ts">
   import AskEli from '$lib/assistant/AskEli.svelte';
-  import RunnerInsights from '$lib/insights/RunnerInsights.svelte';
   import { CircleSlash, ExternalLink, TriangleAlert, Trash2, Unplug } from '@lucide/svelte';
+  import { formatAbsolute } from '$lib/format';
   import { ApiError, getRunner, getRunnerTimeline } from '$lib/api/client';
   import { events } from '$lib/api/sse';
   import type { Job, Runner, RunnerDetail, TimelineEntry } from '$lib/api/types';
@@ -431,7 +431,7 @@
         {/if}
         {#if runner.resource_sample?.sampled_at}
           <p class="text-sm text-muted-foreground">
-            Last successful sample: {new Date(runner.resource_sample.sampled_at).toLocaleString()}.
+            Last successful sample: {formatAbsolute(runner.resource_sample.sampled_at)}.
             Values may be retained if sampling fails.
           </p>
         {:else}
@@ -547,7 +547,6 @@
       </details>
     {/if}
   </div>
-  <RunnerInsights poolId={runner.pool_id ?? ''} />
 {/if}
 
 <RunnerConfirm
