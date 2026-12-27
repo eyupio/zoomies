@@ -29,7 +29,7 @@ export function poolsLine(p: {
     return {
       headline: 'No pools yet.',
       accent: '',
-      lede: 'A pool decides what labels your runners answer to.',
+      lede: 'A pool decides what labels its runners answer to.',
     };
   }
   return {

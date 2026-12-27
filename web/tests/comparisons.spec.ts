@@ -385,7 +385,7 @@ test('public visitors make no history request', async ({ page }) => {
     '/comparisons?id=cmp_fixture&installation_id=ins_fixture&repo=acme%2Frepo',
     'Comparisons',
   );
-  await expect(page.getByText('Sign in to read comparisons', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sign in to open this page.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open report' })).toHaveCount(0);
   expect(reads).toBe(0);
 });

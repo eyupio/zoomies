@@ -1452,7 +1452,7 @@ explicitly. Irreversible actions require typing the resource name.
 Never a blank table. Each says what the thing is and what to do next, with the
 action inline:
 
-- Pools: _"No pools yet. A pool decides what labels your runners answer to and
+- Pools: _"No pools yet. A pool decides what labels its runners answer to and
   how many of them exist."_ + **Create a pool**
 - Runners: _"No runners right now. That is normal when nothing is queued,
   runners are created on demand."_

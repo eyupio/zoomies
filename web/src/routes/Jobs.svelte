@@ -363,7 +363,7 @@
       : filters.unmatched
         ? 'No unmatched jobs'
         : filters.attention
-          ? 'No failure is waiting on you'
+          ? `No failure is waiting ${session.visitor ? 'to be looked at' : 'on you'}`
           : filters.faulted
             ? 'This fleet has broken nothing'
             : filters.failed

@@ -78,7 +78,7 @@ export const SECTIONS: readonly NavItem[] = [
     label: 'Pools',
     icon: Boxes,
     key: 'p',
-    hint: 'What labels your runners answer to, and how many exist.',
+    hint: 'What labels runners answer to, and how many exist.',
     primary: true,
     group: 'Fleet',
   },
@@ -161,7 +161,7 @@ export const SECTIONS: readonly NavItem[] = [
     label: 'Kennel Club',
     icon: Trophy,
     key: 'k',
-    hint: 'How your repositories measure up against what affects CI.',
+    hint: 'How repositories measure up against what affects CI.',
     group: 'GitHub',
   },
   {

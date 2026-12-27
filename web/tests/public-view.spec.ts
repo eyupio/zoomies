@@ -3,7 +3,7 @@
  * fleet and its problems; none of it is theirs to answer for or to put away.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { asVisitor, goto, pageHeading, withoutTheStream } from './support/fixtures';
+import { asVisitor, goto, pageHeading, readThrough, withoutTheStream } from './support/fixtures';
 
 const PROBLEM = {
   code: 'controller.odd',
@@ -40,16 +40,61 @@ test('a visitor reads the problems, and is neither asked for anything nor offere
   await expect(putAway).toHaveCount(0);
 });
 
-test('a visitor who types a settings address is asked to sign in, not told of a role', async ({
+// Each of these pages is about the people who run the fleet, and the server refuses a
+// visitor what is on it.
+test('a visitor who types the address of a page for the people who run it is asked to sign in', async ({
   page,
 }) => {
   await visit(page);
-  for (const path of ['/settings', '/settings/users']) {
-    await goto(page, path, 'Settings');
-    await expect(page.getByText('Sign in to open the settings.')).toBeVisible();
-    await expect(page.locator('main')).not.toContainText(/signed in (as|with)/);
+  for (const [path, title] of [
+    ['/settings', 'Settings'],
+    ['/settings/users', 'Settings'],
+    ['/settings/github/setup?code=x', 'Connecting GitHub'],
+    ['/repairs', 'Eli repairs'],
+  ] as const) {
+    await goto(page, path, title);
+    await expect(page.getByText('Sign in to open this page.')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/signed in (as|with)|needs you/i);
     await expect(page.getByRole('navigation', { name: 'Settings' })).toHaveCount(0);
   }
+});
+
+test('nothing on the fleet pages is called theirs, or said to wait on them', async ({ page }) => {
+  await visit(page);
+  await page.route(/\/api\/v1\/(jobs|workflow-runs|workflows)(\/runs)?\?/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  for (const [path, title, says] of [
+    ['/', 'Overview', 'No failure is waiting to be looked at'],
+    ['/jobs?attention=true', 'Jobs', 'No failure is waiting to be looked at'],
+    ['/workflows?attention=true', 'Workflows', 'No run is waiting to be looked at'],
+    ['/pools', 'Pools', 'what labels its runners answer to'],
+    ['/usage', 'Usage', 'does not know what the machines cost'],
+    ['/kennel', 'Kennel Club', 'the repositories this fleet has run jobs for'],
+  ] as const) {
+    await goto(page, path, title);
+    await expect(page.locator('main')).toContainText(says);
+    // The sidebar's own words too, which are there to be heard.
+    await expect(page.locator('body')).not.toContainText(/\byours?\b|waiting on you/i);
+  }
+});
+
+test('a visitor to a fleet with no job yet is not walked through setting it up', async ({
+  page,
+}) => {
+  await visit(page);
+  await page.route(/\/api\/v1\/stats(\?|$)/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    Object.assign(read.body.fleet as object, { running_jobs: 0, completed: 0 });
+    await route.fulfill({ response: read.response, json: read.body });
+  });
+  await page.route(/\/api\/v1\/jobs\?/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await goto(page, '/', 'Overview');
+  await expect(page.locator('main')).toContainText('1 problem is open.');
+  await expect(page.locator('main')).not.toContainText(/steps|signed in as|your/i);
 });
 
 test('signing in from a page of a public view comes back to that page', async ({ page }) => {

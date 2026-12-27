@@ -692,7 +692,7 @@
 
 <PageHeader
   title="Pools"
-  subtitle="A pool decides what labels your runners answer to, and how many of them exist."
+  subtitle="A pool decides what labels its runners answer to, and how many of them exist."
   onrefresh={() => fleet.reconcile()}
 >
   <DropdownMenu
@@ -786,8 +786,8 @@
       emptyDescription={filtering
         ? 'Every pool is hidden by the search or the status filter currently applied.'
         : noInstallation
-          ? 'A pool decides what labels your runners answer to and how many of them exist. It registers those runners with a GitHub App installation, so that comes first.'
-          : 'A pool decides what labels your runners answer to and how many of them exist.'}
+          ? 'A pool decides what labels its runners answer to and how many of them exist. It registers those runners with a GitHub App installation, so that comes first.'
+          : 'A pool decides what labels its runners answer to and how many of them exist.'}
     >
       {#snippet emptyAction()}
         {#if filtering}

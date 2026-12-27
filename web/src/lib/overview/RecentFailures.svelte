@@ -206,7 +206,7 @@
   <section id="failures" class={['clear', className]} aria-label="Recent failures">
     <CircleCheck size={16} aria-hidden="true" />
     <p>
-      No failure is waiting on you.
+      No failure is waiting {session.visitor ? 'to be looked at' : 'on you'}.
       <a href={failedHref}>Failed view</a>
       keeps the history.
     </p>

@@ -144,7 +144,7 @@
       icon={Boxes}
       compact
       title="No pools yet"
-      description="A pool decides what labels your runners answer to and how many of them exist."
+      description="A pool decides what labels its runners answer to and how many of them exist."
     >
       {#if canCreate}
         <!-- The checklist above owns the first-run path, and offers this step

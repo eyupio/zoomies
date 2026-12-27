@@ -356,7 +356,10 @@
     <FleetStatus bind:this={status} {setupPending} onpick={pick} />
     <div class="stack">
       <section id="now" tabindex="-1" aria-label="Fleet now" class="now">
-        <FirstRun onpending={(pending) => (setupPending = pending)} />
+        <!-- Setting it up is for the people who run it: a visitor has the page without. -->
+        {#if !session.visitor}
+          <FirstRun onpending={(pending) => (setupPending = pending)} />
+        {/if}
       </section>
       <!--
         One grid, drawn from the list: a full panel spans both columns, and a

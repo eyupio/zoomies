@@ -445,7 +445,7 @@
 <p class="note">
   Counts are additive, so adjacent reports sum: a job is counted in the interval it was queued,
   started or completed in. Costs are estimates from rates an administrator assigned to a pool.
-  Zoomies does not know what your machines cost.
+  Zoomies does not know what the machines cost.
 </p>
 
 {#if !attributable}

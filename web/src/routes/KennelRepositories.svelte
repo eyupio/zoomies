@@ -756,7 +756,7 @@
             ? `${hidden} without a job in the last 30 days ${hidden === 1 ? 'is' : 'are'} not shown.`
             : anyFilter
               ? 'Try a wider search, or clear a filter.'
-              : 'Kennel Club looks at repositories your fleet has run jobs for. None yet.'}
+              : 'Kennel Club looks at repositories this fleet has run jobs for. None yet.'}
         >
           {#snippet emptyAction()}
             {#if hidden}

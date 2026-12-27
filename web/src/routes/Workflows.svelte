@@ -140,7 +140,7 @@
       : filters.unmatched
         ? 'No run is stuck'
         : filters.attention
-          ? 'No run is waiting on you'
+          ? `No run is waiting ${session.visitor ? 'to be looked at' : 'on you'}`
           : filters.faulted
             ? 'This fleet has broken nothing'
             : filters.failed

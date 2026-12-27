@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { Lock } from '@lucide/svelte';
   import { onUnauthorized } from '$lib/api/client';
   import { isHidden } from '$lib/api/sight';
   import { installShortcuts, focusSearch } from '$lib/keys';
@@ -16,7 +17,10 @@
   import { notifications } from '$lib/state/notifications.svelte';
   import { refresh } from '$lib/state/refresh.svelte';
   import { session } from '$lib/state/session.svelte';
+  import Button from '$lib/components/Button.svelte';
+  import EmptyState from '$lib/components/EmptyState.svelte';
   import ErrorState from '$lib/components/ErrorState.svelte';
+  import PageHeader from '$lib/components/PageHeader.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Toaster from '$lib/components/Toaster.svelte';
   import Logo from '$lib/components/Logo.svelte';
@@ -28,6 +32,7 @@
   import { eli } from '$lib/assistant/eli.svelte';
   import ProblemsDrawer from '$lib/problems/ProblemsDrawer.svelte';
   import ShortcutSheet from '$lib/shell/ShortcutSheet.svelte';
+  import { signIn } from '$lib/shell/signout';
   import TopBar from '$lib/shell/TopBar.svelte';
   import VisitorNotice from '$lib/shell/VisitorNotice.svelte';
   import Bootstrap from './routes/Bootstrap.svelte';
@@ -364,7 +369,20 @@
         </p>
       {/if}
       <main id="main" tabindex="-1">
-        {#if router.error}
+        {#if session.visitor && hiddenFromVisitors(router.pathname)}
+          <!-- No link leads here, but an address can be typed or kept, and the
+               page would speak to a visitor as one of the people who run it. -->
+          <div class="page">
+            <PageHeader title={router.route.title} />
+            <EmptyState
+              icon={Lock}
+              title="This is a public, read-only view"
+              description="Sign in to open this page."
+            >
+              <Button onclick={signIn}>Sign in</Button>
+            </EmptyState>
+          </div>
+        {:else if router.error}
           <div class="page">
             <ErrorState
               error={router.error}

@@ -371,7 +371,7 @@
           <Panel title="Kennel Club is off">
             <div class="explain">
               <p>
-                Kennel Club looks at the repositories your fleet has run jobs for and says which of
+                Kennel Club looks at the repositories this fleet has run jobs for and says which of
                 them put the fleet at risk, or make it work harder than it should: a public
                 repository whose pull requests run on a machine that keeps state between jobs, or a
                 label no pool serves.
@@ -431,7 +431,7 @@
             <EmptyState
               icon={Trophy}
               title="Nothing to look at yet"
-              description="Kennel Club looks at repositories your fleet has run jobs for. None yet."
+              description="Kennel Club looks at repositories this fleet has run jobs for. None yet."
             />
           {/if}
           <Panel title="What it checks" flush>
