@@ -445,7 +445,7 @@
       id: 'repo',
       header: 'Repository',
       sortable: true,
-      width: '7rem',
+      width: '8rem',
       value: (run) => run.repo ?? '',
       cell: repoCell,
     },
