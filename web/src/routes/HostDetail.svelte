@@ -5,10 +5,11 @@
     ApiError,
     checkHostHealth,
     getHost,
+    getMachine,
     revokeHostCheck,
   } from '$lib/api/client';
   import { events } from '$lib/api/sse';
-  import type { Host, HostPressureFinding } from '$lib/api/types';
+  import type { Host, HostPressureFinding, Machine } from '$lib/api/types';
   import AnalysisCard from '$lib/insights/AnalysisCard.svelte';
   import {
     analysisWindow,
@@ -22,7 +23,9 @@
   import { href, router } from '$lib/router';
   import { fleet } from '$lib/state/fleet.svelte';
   import { diskProblemFor } from '$lib/hosts/disk';
-  import HostCacheStorage from '$lib/hosts/HostCacheStorage.svelte';
+  import BackendList from '$lib/hosts/BackendList.svelte';
+  import { backendTrouble } from '$lib/hosts/backends';
+  import HostNow from '$lib/hosts/HostNow.svelte';
   import HostImageHousekeeping from '$lib/hosts/HostImageHousekeeping.svelte';
   import { freshness } from '$lib/hosts/freshness';
   import { session } from '$lib/state/session.svelte';
@@ -55,7 +58,7 @@
   import AcceptDialog from '$lib/hosts/AcceptDialog.svelte';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
-  import type { StatusTone } from '$lib/status';
+  import { hostStatus, type StatusTone } from '$lib/status';
   import { tick, untrack } from 'svelte';
   import { RefreshCw, ServerCog, Stethoscope } from '@lucide/svelte';
   import Badge from '$lib/components/Badge.svelte';
@@ -78,6 +81,22 @@
   $effect(() => onClockTick((t) => (now = t)));
   const host = $derived(fleet.hosts.find((h) => h.id === id) ?? fetched);
   const diskProblem = $derived(host ? diskProblemFor(host, fleet.problems) : undefined);
+  const status = $derived(host ? hostStatus(host, Boolean(diskProblem)) : null);
+  // A machine on its way out cordons its host, and only the machine says which
+  // of the two it is. Asked for when there is a cordon to explain.
+  let machine = $state<Machine | null>(null);
+  const machineId = $derived(host?.cordoned ? host.machine_id : undefined);
+  $effect(() => {
+    machine = null;
+    if (!machineId) return;
+    const controller = new AbortController();
+    // Without it the page says the host is cordoned, which is true as well.
+    getMachine(machineId, controller.signal).then(
+      (found) => (machine = found),
+      () => undefined,
+    );
+    return () => controller.abort();
+  });
   const report = $derived(host?.doctor);
   // Whether this report can be acted on at all: a Mac, an unsupported distribution
   // and a container can be read but not tuned, and the page must not say otherwise.
@@ -558,9 +577,7 @@
       >
     </span>
   {/if}
-  {#if diskProblem}
-    <Badge label="Disk blocked" tone="danger" help={diskProblem.detail} />
-  {/if}
+  {#if status}<Badge {status} help={diskProblem?.detail ?? status.hint} />{/if}
   <Badge label={summary.label} tone={summary.tone} help={summary.hint} />
   {#snippet meta()}
     {#if fresh && report}
@@ -609,7 +626,20 @@
     />
   {/if}
 </PageHeader>
-{#if host}<HostCacheStorage {host} />{/if}
+{#if host}
+  <!-- First, because an alert about this host lands here: whether it is taking
+       work, before what its operating system could do better. -->
+  <div class="taking-work">
+    <Panel title="Taking work">
+      <HostNow {host} {machine}>
+        {#if backendTrouble(host)}<BackendList
+            backends={host.backend_info}
+            kinds={host.backends}
+          />{/if}
+      </HostNow>
+    </Panel>
+  </div>
+{/if}
 {#if canAdmin && host?.features?.includes('image-housekeeping')}
   {#key host.id}
     <HostImageHousekeeping {host} />
@@ -617,7 +647,7 @@
 {/if}
 {#if diskProblem}
   <section id="disk-admission" aria-label="Disk admission" class="disk-admission">
-    <Panel title="Disk prevents placement" description={diskProblem.detail}>
+    <Panel title="Disk prevents placement">
       <p>{diskProblem.fix}</p>
     </Panel>
   </section>
@@ -1033,6 +1063,7 @@
 {/snippet}
 
 <style>
+  .taking-work,
   .disk-admission {
     margin-block-end: var(--z-space-4);
   }

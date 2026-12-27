@@ -10,6 +10,7 @@
  * it always was.
  */
 import type { Host } from '../api/types';
+import { throttled } from '../status';
 
 export function slotsOf(host: Pick<Host, 'slots' | 'capacity'>): number {
   return host.slots ?? host.capacity ?? 0;
@@ -17,7 +18,14 @@ export function slotsOf(host: Pick<Host, 'slots' | 'capacity'>): number {
 
 type Placing = Pick<
   Host,
-  'slots' | 'capacity' | 'effective_capacity' | 'healthy' | 'cordoned' | 'incompatible' | 'retired'
+  | 'slots'
+  | 'capacity'
+  | 'effective_capacity'
+  | 'throttle'
+  | 'healthy'
+  | 'cordoned'
+  | 'incompatible'
+  | 'retired'
 >;
 
 /**
@@ -26,7 +34,8 @@ type Placing = Pick<
  */
 export function usableSlots(host: Placing): number {
   if (host.healthy === false || host.cordoned || host.incompatible || host.retired) return 0;
-  return host.effective_capacity ?? slotsOf(host);
+  const slots = slotsOf(host);
+  return throttled(host.throttle) ? (host.effective_capacity ?? slots) : slots;
 }
 
 /**

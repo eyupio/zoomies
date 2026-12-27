@@ -203,7 +203,9 @@ stage: **Runners**, **Pools**, **Queue**, **Jobs**, **Workflows**, **Hosts** and
 **Providers**. Every page uses the one component, so they cannot drift apart. Each
 says one thing about its page in a sentence, from figures the page already holds
 ("3 hosts are connected. 9 of 12 slots in use."), and the list or grid under it is
-the evidence. A band is Zoomies Black in both themes and uses only neutral white and
+the evidence. Where a band draws the slots, an empty square is one a runner could
+have now and a bar is one that is closed, because its host is cordoned, throttled or
+not answering. A band is Zoomies Black in both themes and uses only neutral white and
 the brand's blue.
 
 A band comes in four sizes, from **Slim** (the shortest)
@@ -813,7 +815,11 @@ throttle by hand once the cause is fixed. The adjust dialog's note about the
 floors under a reserve names the CPU floor too: half a core, or a twentieth of
 the machine, held back for the daemon whatever the operator sets.
 
-A host's own page carries a **Whether its failures came under pressure** card:
+A host's own page opens on **Taking work**: the reason the host is holding back, if
+it is, its slots, and its CPU, memory and disk, in the same words as its card, so an
+alert that leads there explains itself.
+
+It also carries a **Whether its failures came under pressure** card:
 whether the failures, OOM kills and slow startups of the jobs it ran over the
 last day came in the minutes it was busy, and the line that separates them when
 one does. It is the answer

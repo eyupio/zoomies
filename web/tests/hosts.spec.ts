@@ -23,35 +23,6 @@ import {
 } from './support/fixtures';
 
 /**
- * What one runner in this fleet asks for, by the rule the Adjust dialog uses:
- * the largest ask across the enabled pools, and twice over for a pool that
- * gives its jobs a daemon of their own, because the backend gives the sidecar
- * the same limits as the runner.
- *
- * Read from the fleet rather than written down here, so a change to the demo
- * data -- or another spec editing a pool on this shared server -- moves the
- * expectation with it instead of breaking it.
- */
-async function runnerAsk(page: Page): Promise<{ cpus: number; memoryMb: number }> {
-  const pools = (await page.request.get('/api/v1/pools').then((r) => r.json())) as {
-    items?: {
-      enabled?: boolean;
-      docker_mode?: string;
-      resources?: { cpus?: number; memory_mb?: number };
-    }[];
-  };
-  let cpus = 0;
-  let memoryMb = 0;
-  for (const pool of pools.items ?? []) {
-    if (pool.enabled !== true) continue;
-    const containers = pool.docker_mode === 'dind' ? 2 : 1;
-    cpus = Math.max(cpus, (pool.resources?.cpus ?? 0) * containers);
-    memoryMb = Math.max(memoryMb, (pool.resources?.memory_mb ?? 0) * containers);
-  }
-  return { cpus: cpus > 0 ? cpus : 2, memoryMb: memoryMb > 0 ? memoryMb : 4096 };
-}
-
-/**
  * The install command. A <pre> carries no role of its own, so it is reached
  * inside the named hand-off panel by the installer it invokes. The credential
  * is shell-quoted, and should stay that way even when this test reads it back.
@@ -618,22 +589,20 @@ test('the adjust dialog recommends, warns past the recommendation and can set it
   page,
 }) => {
   await goto(page, '/hosts', 'Hosts');
-  // demo-builder-1: 16 cores, 32 GB. What fits follows from what a runner that
-  // can run here asks for, which is the dialog's own rule and is read here the
-  // same way rather than copied as a number that goes stale. It does not follow
-  // the reserve the host has now: the sentence and the button say one number.
+  // demo-builder-1: 16 cores, 32 GB. The number is the one the controller would
+  // set this host to, read from it rather than worked out again here: another
+  // spec can leave a pool on this shared server that asks for more and can never
+  // run on this host, and the dialog used to be sized by that one.
   const builder = await page.request
     .get('/api/v1/hosts')
     .then((r) => r.json() as Promise<{ items: Record<string, number | string>[] }>)
     .then((page) => page.items.find((h) => h.name === 'demo-builder-1'));
   if (!builder) throw new Error('demo-builder-1 is not in the fixture');
-  const ask = await runnerAsk(page);
-  // With the recommended core and 3 GB held back, which is where the button
-  // below puts them.
-  const recommended = Math.max(
-    1,
-    Math.min(Math.floor((16 - 1) / ask.cpus), Math.floor((32768 - 3072) / ask.memoryMb)),
-  );
+  const { capacity: recommended, ask_cpus: askCpus } = await page.request
+    .get(`/api/v1/hosts/${builder.id}/recommendation`)
+    .then((r) => r.json() as Promise<{ capacity: number; ask_cpus: number }>);
+  // With the recommended core held back, which is where the button below puts it.
+  expect(recommended).toBeLessThanOrEqual(Math.floor((16 - 1) / askCpus));
   const card = page.getByRole('article', { name: 'demo-builder-1', exact: true });
   await card.getByRole('button', { name: 'Adjust', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Adjust demo-builder-1' });
@@ -647,7 +616,7 @@ test('the adjust dialog recommends, warns past the recommendation and can set it
   // Past the recommendation on slots: the callout says by how much.
   await dialog.getByRole('spinbutton', { name: 'Maximum runners on this host' }).fill('12');
   const warning = dialog.getByRole('status').filter({ hasText: 'Above the recommendation' });
-  await expect(warning).toContainText(`12 runners would ask for ${12 * ask.cpus} cores`);
+  await expect(warning).toContainText(`12 runners would ask for ${12 * askCpus} cores`);
 
   // Too much held back: a different sentence, on the reserve. End is the
   // last notch, all but one core.
@@ -1328,9 +1297,13 @@ test('the host capacity map is folded away until it is asked for, and the choice
 test('a health filter that matches nothing says so, and offers every host back', async ({
   page,
 }) => {
-  // Every host without an OS report, so nothing can need attention and the
-  // page has to say why that is not good news. The list response is rewritten
-  // rather than the fleet changed, because the demo fleet is shared.
+  // Every host without an OS report and nothing in the problems list, so no host
+  // can need attention and the page has to say why that is not good news. The
+  // responses are rewritten rather than the fleet changed, because the demo
+  // fleet is shared.
+  await page.route(/\/api\/v1\/problems(?:\?.*)?$/, (route) =>
+    route.fulfill({ json: { ok: true, items: [] } }),
+  );
   await page.route(/\/api\/v1\/hosts(?:\?.*)?$/, async (route) => {
     const read = await readThrough(route);
     if (!read) return;
