@@ -420,7 +420,8 @@ Every change is checked on top of what is already stored, waiting or not. So
 settings that need each other, such as the ones for single sign-on, can be saved
 one at a time in the order they depend on, and two changes that would stop the
 next start are refused at the second one. A change that applies at once is also
-checked against what is running now: it cannot rely on one that is still waiting.
+checked against what is running now: it cannot rely on one that is still
+waiting, or on one saved with it that has to wait.
 
 ### `agent`
 

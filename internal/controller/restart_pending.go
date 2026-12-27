@@ -48,9 +48,9 @@ func (c *Controller) RestartHint() string {
 	host := c.helperHostFacts()
 	switch {
 	case host.InContainer:
-		return "On the controller's host, run `sudo zoomies deployment restart`, or `docker compose restart zoomies` in the folder that has its compose file."
+		return "On the controller's host, run `sudo zoomies deployment restart`, or `docker compose restart zoomies` in the folder that has its compose file. If a platform such as Coolify or Railway runs it, restart or redeploy it from there."
 	case host.Systemd:
-		return "On the controller's host, run `sudo systemctl restart zoomies`."
+		return "On the controller's host, run `sudo systemctl restart zoomies`. If it does not run as that service, restart it the way it was started."
 	default:
 		return "On the controller's host, stop it and start it again the way it was started."
 	}

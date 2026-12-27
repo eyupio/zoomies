@@ -1606,7 +1606,11 @@ A settings row is edited from the keyboard as a small form is: **Change** puts
 the cursor in the field, Enter saves, Escape cancels, and focus returns to
 **Change**. A figure written another way is read back first, "2 weeks" as `14d`,
 and the next Enter saves it, so nothing is stored that nobody has seen. A list
-keeps Enter for adding what was typed.
+keeps Enter for adding what was typed and a menu keeps it for choosing. On a
+switch Enter saves and the space bar turns it. A credential's field opens empty,
+because its value is never sent to the page, and saving it empty changes nothing:
+**Reset** is what clears one. A save that finishes after somebody has moved on
+leaves focus where it is.
 
 ### Tables use the space they need
 

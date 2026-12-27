@@ -159,7 +159,7 @@ func TestALiveChangeCannotLeanOnOneThatIsStillWaiting(t *testing.T) {
 	saveSettings(t, h, cookie, map[string]any{"server.tls.mode": "self-signed"}).mustStatus(t, http.StatusOK, "TLS, which waits")
 	resp := saveSettings(t, h, cookie, map[string]any{"status.mode": "public"})
 	resp.mustStatus(t, http.StatusUnprocessableEntity, "a public status page before the restart")
-	if msg := fieldRefusal(t, resp.body, "status.mode"); !strings.Contains(msg, "Restart Zoomies first") {
+	if msg := fieldRefusal(t, resp.body, "status.mode"); !strings.Contains(msg, "restart Zoomies") {
 		t.Errorf("the refusal does not say the restart is what is missing: %q\n%s", msg, resp.body)
 	}
 	if got := h.ctrl.Config().Status.Mode; got == config.StatusPublic {
@@ -227,5 +227,97 @@ func TestAnImportIsPlannedOnWhatIsStored(t *testing.T) {
 	resp.into(t, &out)
 	if len(out.Changes) != 1 || out.Changes[0].Action != importUnchangedAction {
 		t.Errorf("changes = %+v, want the waiting 48h to be unchanged", out.Changes)
+	}
+}
+
+// Saved in one request or in two, the certificate is not there until the
+// restart and the page is public at once.
+func TestALiveChangeCannotLeanOnOneSentWithIt(t *testing.T) {
+	h := newHarness(t, func(c *config.Config) {
+		c.Server.Bind = "0.0.0.0:8080"
+		c.Server.TLS.Mode = config.TLSOff
+		c.Security.DisableAuth = false
+	})
+	admin, _ := h.user("admin", store.RolePlatform)
+	resp := saveSettings(t, h, h.session(admin), map[string]any{"server.tls.mode": "self-signed", "status.mode": "public"})
+	resp.mustStatus(t, http.StatusUnprocessableEntity, "TLS and a public page together")
+	if msg := fieldRefusal(t, resp.body, "status.mode"); !strings.Contains(msg, "restart Zoomies") {
+		t.Errorf("the refusal does not say a restart is needed between them: %q", msg)
+	}
+	if got := h.ctrl.Config().Status.Mode; got == config.StatusPublic {
+		t.Error("the status page went public without TLS")
+	}
+}
+
+// Clearing asks for the file's value back, whatever it is. The file is written
+// by whoever runs the process, so its values are not held to what the page
+// accepts from somebody typing.
+func TestClearingASettingAlwaysReachesTheFile(t *testing.T) {
+	for _, tc := range []struct {
+		key    string
+		stored string
+		file   func(*config.Config)
+		want   any
+	}{
+		{"security.cookie_secure", "false", func(c *config.Config) { on := true; c.Security.CookieSecure = &on }, true},
+		{"security.mcp_oauth", "true", func(c *config.Config) { off := false; c.Security.MCPOAuth = &off }, false},
+		{"scheduler.interval", "30s", func(c *config.Config) { c.Scheduler.Interval = 500 * time.Millisecond }, "500ms"},
+		{"github.api_base_url", "https://ghe.example.com/api/v3",
+			func(c *config.Config) { c.GitHub.APIBaseURL = "https://10.0.0.5/api/v3" }, "https://10.0.0.5/api/v3"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			h := newHarness(t, func(c *config.Config) {
+				tc.file(c)
+				c.Note(tc.key, config.SourceFile)
+				startedWith(t, c, store.InstanceSetting{Key: tc.key, Value: tc.stored})
+			})
+			admin, _ := h.user("admin", store.RolePlatform)
+			resp := saveSettings(t, h, h.session(admin), map[string]any{tc.key: nil})
+			resp.mustStatus(t, http.StatusOK, "clear it")
+			if row := settingRow(t, resp, tc.key); row.Stored {
+				t.Error("the row is still marked as stored, so the page still offers to clear it")
+			}
+			next := nextStart(t, h)
+			got, err := next.Value(tc.key)
+			if err != nil || got != tc.want || next.Source(tc.key) != config.SourceFile {
+				t.Errorf("the next start has %v from %s (%v), want the file's %v", got, next.Source(tc.key), err, tc.want)
+			}
+		})
+	}
+}
+
+// An optional switch nobody set in the file goes back to being worked out,
+// not to what it was worked out as before the database was read.
+func TestClearingAnOptionalSwitchNobodySetGoesBackToWorkingItOut(t *testing.T) {
+	rows := []store.InstanceSetting{
+		{Key: "security.cookie_secure", Value: "false"},
+		{Key: "server.external_url", Value: "https://zoomies.example.com"},
+	}
+	h := newHarness(t, func(c *config.Config) {
+		c.Server.ExternalURL = ""
+		startedWith(t, c, rows...)
+	})
+	if err := h.st.ApplyInstanceSettings(h.ctx, "ada", rows, nil); err != nil {
+		t.Fatalf("ApplyInstanceSettings: %v", err)
+	}
+	admin, _ := h.user("admin", store.RolePlatform)
+	saveSettings(t, h, h.session(admin), map[string]any{"security.cookie_secure": nil}).mustStatus(t, http.StatusOK, "clear it")
+	if next := nextStart(t, h); !next.CookieSecureValue() {
+		t.Error("the cookies of a controller served over https are not marked Secure")
+	}
+}
+
+// The export is what an import is compared with, so a value waiting for its
+// restart has to be in it: without it, importing an instance's own export put
+// the old value back.
+func TestAnExportCarriesWhatIsStoredAndWaiting(t *testing.T) {
+	h := newHarness(t)
+	admin, _ := h.user("admin", store.RolePlatform)
+	cookie := h.session(admin)
+	saveSettings(t, h, cookie, map[string]any{"security.session_ttl": "48h"}).mustStatus(t, http.StatusOK, "save")
+	resp := h.do(request{method: http.MethodGet, path: "/api/v1/settings/export?format=yaml", cookie: cookie})
+	resp.mustStatus(t, http.StatusOK, "export")
+	if !strings.Contains(string(resp.body), "session_ttl: 48h") {
+		t.Errorf("the export does not have the waiting 48h:\n%s", resp.body)
 	}
 }

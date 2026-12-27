@@ -37,6 +37,7 @@
   import QuantityField from '$lib/components/QuantityField.svelte';
   import { CPU_NOTCHES, withValue } from '$lib/pools/sizing';
   import { describeSource, displayValue, isUnset, settingQuantity, waitingValue } from './settings';
+  import { focusIsUnclaimed } from '$lib/keys';
   import { goDuration, parseQuantity, type Quantity } from '$lib/units';
 
   const SECOND = 1000;
@@ -144,7 +145,8 @@
        setting gives -- the build cache target's "leave the daemon alone", a
        lifetime of 0s that means none. A count starts at it anyway. */
     const zero =
-      quantity === 'count' || [setting.default, setting.value].some((v) => v === 0 || v === '0s');
+      quantity === 'count' ||
+      [setting.default, setting.value, setting.pending_value].some((v) => v === 0 || v === '0s');
     return withValue(zero ? [0, ...base] : [...base], amount ?? 0);
   });
 
@@ -185,11 +187,13 @@
   }
 
   /* The button that opened the editor comes back in its place, so the keyboard
-     carries on from there rather than from the top of the page. */
+     carries on from there rather than from the top of the page. A save takes a
+     moment, and somebody who has moved to another row by then stays there. */
   async function close(): Promise<void> {
     editing = false;
     await tick();
-    root?.querySelector<HTMLElement>('.actions button')?.focus();
+    if (root && focusIsUnclaimed<Element>(document.activeElement, document.body, root))
+      root.querySelector<HTMLElement>('.actions button')?.focus();
   }
 
   function cancel(): void {
@@ -200,8 +204,9 @@
   /**
    * Enter saves and Escape cancels, as in any small form.
    *
-   * A list keeps Enter for adding what was typed, and a figure being typed
-   * keeps the first Escape for putting itself back. A figure written another way
+   * A list keeps Enter for adding what was typed and a menu keeps it for
+   * choosing, while a switch gives it up: the space bar turns that. A figure
+   * being typed keeps the first Escape for putting itself back. A figure written another way
    * is read back first, "2 weeks" as 14d, and the next Enter saves what is
    * shown: nothing is stored that nobody has seen.
    */
@@ -212,12 +217,12 @@
       cancel();
     } else if (
       event.key === 'Enter' &&
-      event.target instanceof HTMLInputElement &&
+      setting.kind !== 'enum' &&
       setting.kind !== 'strings' &&
       setting.kind !== 'labels'
     ) {
       event.preventDefault();
-      const field = event.target;
+      const field = event.target as HTMLInputElement;
       const typed = field.value;
       await tick();
       if (field.value === typed) await commit();
@@ -258,6 +263,9 @@
     // The field has already said what it could not read; saving now would
     // send the last value it could, which is not what was typed.
     if (unreadable) return;
+    // A credential's field opens empty because its value is never sent here, so
+    // saving it untouched would wipe one nobody meant to change. Reset does that.
+    if (setting.secret && text.trim() === '') return cancel();
     await send(draft());
   }
 
@@ -358,11 +366,23 @@
             type={setting.kind === 'int' || setting.kind === 'float' ? 'number' : 'text'}
             step={setting.kind === 'float' ? 0.5 : undefined}
             ariaLabel="New value for {setting.key}"
-            placeholder={setting.kind === 'duration' ? 'e.g. 30s, 5m, 168h' : undefined}
+            placeholder={setting.secret
+              ? 'The new value'
+              : setting.kind === 'duration'
+                ? 'e.g. 30s, 5m, 168h'
+                : undefined}
           />
         {/if}
       </div>
-      <div class="actions">
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape, from the buttons inside) -->
+      <div
+        class="actions"
+        role="group"
+        aria-label="Save or cancel {setting.label}"
+        onkeydown={(event) => {
+          if (event.key === 'Escape') void onEditorKey(event);
+        }}
+      >
         <Button
           size="sm"
           variant="primary"

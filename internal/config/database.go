@@ -174,9 +174,8 @@ func (c *Config) Rebuild(rows []store.InstanceSetting, key *cryptox.Key) (Findin
 		if from != SourceDatabase {
 			continue
 		}
-		value, source := c.Beneath(k)
-		if _, err := c.SetValue(k, value); err == nil {
-			c.note(k, source)
+		if _, err := c.ClearValue(k); err != nil {
+			return nil, err
 		}
 	}
 	if c.beneath == nil {
@@ -222,19 +221,38 @@ func Effective(file string, rows []store.InstanceSetting, key *cryptox.Key, env 
 	return cfg, findings, nil
 }
 
-// Beneath is what a setting is when the database says nothing about it, and the
-// layer that says so: the configuration file, or the built-in default. A
-// configuration that was never laid over a database has only the default to give.
-func (c *Config) Beneath(key string) (any, Source) {
+// ClearValue puts a setting back to what it is when the database says nothing
+// about it, the configuration file's value or the built-in default, and returns
+// what it was. A configuration that was never laid over a database has only the
+// default to go back to.
+//
+// The field is copied rather than set through SetValue, which holds a value to
+// what somebody may type on the settings page. A file may hold a shorter
+// duration than that and the controller starts with it, so clearing a setting
+// has to be able to go back to it.
+func (c *Config) ClearValue(key string) (before any, err error) {
+	s, ok := LookupSetting(key)
+	if !ok {
+		return nil, &SettingError{key, "is not a setting this build knows about"}
+	}
 	under := c.beneath
 	if under == nil {
 		under = Default()
 	}
-	value, err := under.Value(key)
-	if err != nil {
-		return nil, SourceDefault
+	source := under.Source(key)
+	if s.Kind == KindOptionalBool && source == SourceDefault {
+		// Nobody chose it, so what is there was worked out from the file alone.
+		under = Default()
 	}
-	return value, under.Source(key)
+	into, ok := fieldFor(c, key)
+	from, found := fieldFor(under, key)
+	if !ok || !found {
+		return nil, &SettingError{key, "is registered but names no field; this is a bug in Zoomies"}
+	}
+	before = encode(s, into)
+	into.Set(from)
+	c.note(key, source)
+	return before, nil
 }
 
 // NextStart is the configuration this controller would come up with if it were

@@ -415,3 +415,47 @@ func TestAValueWorkedOutFromAWaitingSettingIsNotItselfWaiting(t *testing.T) {
 		t.Errorf("Waiting = %v, want just server.external_url", got)
 	}
 }
+
+// Working out the next start reads the environment again, and the raw values
+// it lays down must not reach the remotes the controller is uploading with: a
+// key with its trailing newline back is one the bucket refuses.
+func TestWorkingOutTheNextStartLeavesTheRunningBackupRemotesAlone(t *testing.T) {
+	isolateEnvironment(t)
+	key := testKey(t)
+	t.Setenv("ZOOMIES_BACKUP_REMOTE_NAME", "Offsite-B2")
+	t.Setenv("ZOOMIES_BACKUP_REMOTE_ENDPOINT", "https://s3.example.com/")
+	t.Setenv("ZOOMIES_BACKUP_REMOTE_SECRET_ACCESS_KEY", "key\n")
+	running := Default()
+	running.Backup.Remotes = []BackupRemote{{Name: "offsite-b2"}}
+	if _, err := running.Rebuild(nil, key); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	PendingRestart(running, nil, key)
+	got := running.Backup.Remotes[0]
+	if got.Name != "offsite-b2" || got.Endpoint != "https://s3.example.com" || got.SecretAccessKey != "key" {
+		t.Errorf("the running remote became %q at %q with key %q", got.Name, got.Endpoint, got.SecretAccessKey)
+	}
+}
+
+// A file may hold a duration shorter than the settings page would accept, and
+// the controller starts with it, so a cleared row has to go back to it.
+func TestAClearedSettingGoesBackToAFileValueThePageWouldRefuse(t *testing.T) {
+	isolateEnvironment(t)
+	key := testKey(t)
+	running := Default()
+	running.Provider.Interval = 500 * time.Millisecond
+	running.Note("provider.interval", SourceFile)
+	if _, err := running.Rebuild([]store.InstanceSetting{{Key: "provider.interval", Value: "30s"}}, key); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	next, err := NextStart(running, nil, key)
+	if err != nil {
+		t.Fatalf("NextStart: %v", err)
+	}
+	if next.Provider.Interval != 500*time.Millisecond || next.Source("provider.interval") != SourceFile {
+		t.Errorf("the next start has %s from %s, want the file's 500ms", next.Provider.Interval, next.Source("provider.interval"))
+	}
+	if got := Waiting(running, next); len(got) != 1 || got[0] != "provider.interval" {
+		t.Errorf("Waiting = %v, want just provider.interval", got)
+	}
+}

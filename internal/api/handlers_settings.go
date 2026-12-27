@@ -501,12 +501,21 @@ type change struct {
 	// about it".
 	unset bool
 	value any
-	// source is the layer the setting is read from once this is in place: the
-	// database, or whatever is underneath it when the row is cleared.
-	source config.Source
 	// before is what the setting was, for the audit trail: the stored value
 	// where one is waiting for a restart, and the running one otherwise.
 	before any
+}
+
+// applyTo makes the change to a configuration and returns what was there.
+func (ch change) applyTo(c *config.Config) (before any, err error) {
+	if ch.unset {
+		return c.ClearValue(ch.setting.Key)
+	}
+	before, err = c.SetValue(ch.setting.Key, ch.value)
+	if err == nil {
+		c.Note(ch.setting.Key, config.SourceDatabase)
+	}
+	return before, err
 }
 
 // handleUpdateSettings changes the fleet's settings.
@@ -591,13 +600,9 @@ func (s *Server) planSettings(next *config.Config, flat map[string]any, who stor
 			continue
 		}
 
-		ch := change{setting: st, source: config.SourceDatabase}
-		if value == nil && st.Kind != config.KindOptionalBool {
-			ch.unset = true
-			// Clearing a key means the layers underneath decide.
-			value, ch.source = next.Beneath(key)
-		}
-		before, err := candidate.SetValue(key, value)
+		// Clearing a key means the layers underneath decide.
+		ch := change{setting: st, unset: value == nil, value: value}
+		before, err := ch.applyTo(&candidate)
 		if err != nil {
 			var se *config.SettingError
 			if errors.As(err, &se) {
@@ -635,15 +640,18 @@ func (s *Server) planSettings(next *config.Config, flat map[string]any, who stor
 //
 // A live change is asked a second question, because it is in force before any
 // restart: whether it is also sound beside the running configuration. A public
-// status page may be fine once the TLS saved before it is on, and until then it
-// is a public page without TLS.
+// status page may be fine once the TLS saved before it, or with it, is on, and
+// until then it is a public page without TLS.
 func validatePlan(current, next, candidate *config.Config, staged []change) []fieldError {
 	candidate.Normalize()
-	changed := map[string]bool{}
+	changed, set := map[string]bool{}, map[string]bool{}
 	for _, ch := range staged {
 		changed[ch.setting.Key] = true
+		// An address a cleared setting goes back to came from whoever runs the
+		// process, not from this request.
+		set[ch.setting.Key] = !ch.unset
 	}
-	fields := egressRefusals(candidate, changed)
+	fields := egressRefusals(candidate, set)
 	refuse := func(f config.Finding, also string) {
 		field := f.Setting
 		if !changed[field] {
@@ -662,24 +670,21 @@ func validatePlan(current, next, candidate *config.Config, staged []change) []fi
 		return fields
 	}
 
-	// The rest of the request is laid down first, so that only what the live
-	// changes bring is refused, and two keys sent together are judged together.
-	waiting := withChanges(current, staged, false)
-	for _, f := range newErrors(waiting, withChanges(waiting, staged, true)) {
-		refuse(f, " This takes effect at once, and what it needs is saved but waiting. Restart Zoomies first.")
+	for _, f := range newErrors(current, withLiveChanges(current, staged)) {
+		refuse(f, " This takes effect at once, and what it needs does not: save that, restart Zoomies, then change this.")
 	}
 	return fields
 }
 
-// withChanges is a copy of c with the live half of a plan in it, or the half
-// that waits for a restart.
-func withChanges(c *config.Config, staged []change, live bool) *config.Config {
+// withLiveChanges is a copy of c with the half of a plan in it that does not
+// wait for a restart.
+func withLiveChanges(c *config.Config, staged []change) *config.Config {
 	out := *c
 	out.SetSources(c.Sources())
 	for _, ch := range staged {
-		if ch.setting.Live == live {
+		if ch.setting.Live {
 			// Already parsed against the candidate; cannot fail here.
-			_, _ = out.SetValue(ch.setting.Key, ch.value)
+			_, _ = ch.applyTo(&out)
 		}
 	}
 	out.Normalize()
@@ -741,10 +746,8 @@ func (s *Server) applyPlan(ctx context.Context, id *auth.Identity, staged []chan
 		// the same snapshot and no reader sees one without the other.
 		s.ctrl.UpdateConfig(func(c *config.Config) {
 			for _, ch := range live {
-				if _, err := c.SetValue(ch.setting.Key, ch.value); err != nil {
-					continue // Already parsed against the candidate; cannot fail here.
-				}
-				c.Note(ch.setting.Key, ch.source)
+				// Already parsed against the candidate; cannot fail here.
+				_, _ = ch.applyTo(c)
 			}
 			c.Normalize()
 		})

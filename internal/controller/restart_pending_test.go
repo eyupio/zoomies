@@ -55,7 +55,9 @@ func TestTheRestartHintFitsHowTheControllerIsRun(t *testing.T) {
 		want string
 	}{
 		{"a container", updates.HelperHost{GOOS: "linux", InContainer: true}, "sudo zoomies deployment restart"},
+		{"a container a platform runs", updates.HelperHost{GOOS: "linux", InContainer: true}, "restart or redeploy it from there"},
 		{"a systemd service", updates.HelperHost{GOOS: "linux", Systemd: true}, "sudo systemctl restart zoomies"},
+		{"a host with systemd, but another unit", updates.HelperHost{GOOS: "linux", Systemd: true}, "restart it the way it was started"},
 		{"started by hand", updates.HelperHost{GOOS: "darwin"}, "stop it and start it again"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

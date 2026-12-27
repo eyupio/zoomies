@@ -379,3 +379,69 @@ test('a setting keeps room for its name at every desktop width', async ({ page }
     expect(name?.width, `the name's column at ${width}px`).toBeGreaterThan(240);
   }
 });
+
+/*
+ * A credential's value is never sent to the page, so its field opens empty.
+ * Saving that used to replace the credential with nothing, and single sign-on
+ * then failed at the next restart for a reason no page had mentioned.
+ */
+test('saving a credential untouched does not wipe it', async ({ page }) => {
+  let sent = 0;
+  await page.route('**/api/v1/settings', async (route) => {
+    if (route.request().method() === 'PATCH') sent += 1;
+    return route.fallback();
+  });
+  await openConfiguration(page);
+  const target = row(page, 'Client secret');
+  await target.getByRole('button', { name: 'Change' }).press('Enter');
+  await target.getByRole('textbox').press('Enter');
+  await expect(target.getByRole('button', { name: 'Change' })).toBeFocused();
+  expect(sent, 'nothing was typed, so nothing is sent').toBe(0);
+});
+
+test('a save that finishes late leaves the keyboard where it has gone', async ({ page }) => {
+  await openConfiguration(page);
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/settings', async (route) => {
+    if (route.request().method() === 'PATCH') await held;
+    return route.fallback();
+  });
+  const target = row(page, 'Keep webhook deliveries for');
+  await target.getByRole('button', { name: 'Change' }).click();
+  await target.getByRole('textbox').fill('96h');
+  await target.getByRole('button', { name: /^Save / }).click();
+  const search = page.getByRole('textbox', { name: 'Search settings' });
+  await search.focus();
+  release();
+  await expect(target.getByText('Saved here')).toBeVisible();
+  await expect(target.getByRole('textbox')).toBeHidden();
+  await expect(search).toBeFocused();
+  await target.getByRole('button', { name: 'Reset' }).click();
+  await expect(target.getByText('Saved here')).toBeHidden();
+});
+
+test('a switch is turned with the space bar and saved with Enter, and Escape works from the buttons', async ({
+  page,
+}) => {
+  await openConfiguration(page);
+  const target = row(page, 'Allow search engine indexing');
+  const open = target.getByRole('button', { name: 'Change' });
+  await open.press('Enter');
+  const flip = target.getByRole('switch');
+  await expect(flip).toBeFocused();
+  const before = await flip.getAttribute('aria-checked');
+  await flip.press('Space');
+  await expect(flip).not.toHaveAttribute('aria-checked', before ?? '');
+  await target.getByRole('button', { name: /^Save / }).press('Escape');
+  await expect(flip).toBeHidden();
+  await expect(open).toBeFocused();
+
+  await open.press('Enter');
+  await flip.press('Space');
+  await flip.press('Enter');
+  await expect(target.getByRole('button', { name: 'Reset' })).toBeVisible();
+  await expect(target).toContainText(before === 'true' ? 'off' : 'on');
+  await target.getByRole('button', { name: 'Reset' }).click();
+  await expect(target.getByRole('button', { name: 'Reset' })).toBeHidden();
+});

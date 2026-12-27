@@ -57,7 +57,12 @@ func (s *Server) handleExportSettings(w http.ResponseWriter, r *http.Request) {
 		badRequestField(w, "format", "the export is written as json or yaml")
 		return
 	}
-	doc := s.exportSettings(callerRole(r))
+	next, err := s.nextStart(r.Context(), s.cfg())
+	if err != nil {
+		s.internal(w, r, "reading the stored settings", err)
+		return
+	}
+	doc := s.exportSettings(next, callerRole(r))
 	s.auth.Auditor().Act(r.Context(), Identity(r.Context()), "settings.export", "settings", "settings", map[string]any{
 		"format": format, "keys": countKeys(doc.Settings),
 	})
@@ -102,12 +107,15 @@ func (s *Server) handleExportSettings(w http.ResponseWriter, r *http.Request) {
 // instance has. Rendering the lot would have made the audience split on
 // GET /settings decorative: an administrator who could not read backup.directory
 // on the page could read it out of the export one click away.
-func (s *Server) exportSettings(who store.Role) settingsExport {
-	c := s.cfg()
+//
+// c is the next start rather than the running configuration, so that a value
+// saved and waiting is in the file. An import is compared with what is stored,
+// and an export without it would put the old value back.
+func (s *Server) exportSettings(c *config.Config, who store.Role) settingsExport {
 	doc := settingsExport{
 		ExportVersion:     exportVersion,
 		ExportedAt:        s.ctrl.Now(),
-		ExportedFrom:      c.Server.ExternalURL,
+		ExportedFrom:      s.cfg().Server.ExternalURL,
 		Version:           version.Short(),
 		Settings:          map[string]any{},
 		SecretsConfigured: []string{},
@@ -176,7 +184,8 @@ type importChange struct {
 	Key     string `json:"key"`
 	Label   string `json:"label,omitempty"`
 	Section string `json:"section,omitempty"`
-	// Current is the running value and Incoming the document's, both as the
+	// Current is what is stored now, waiting for a restart or not, and Incoming
+	// the document's, both as the
 	// settings page renders them; a secret's are never here.
 	Current  any `json:"current"`
 	Incoming any `json:"incoming"`

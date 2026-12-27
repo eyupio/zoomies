@@ -5791,7 +5791,7 @@ export interface paths {
         };
         /**
          * Every setting somebody has set, as a file
-         * @description Stored here, set in the configuration file, or pinned by the environment; never a default, because those are computed on the host that reads them, and never a secret's value. `format=json` wraps the tree with when it was taken, where from, and which secrets were configured but not exported; `format=yaml` is the tree alone, in the shape zoomies.yaml takes, so the download can be started from. Audited.
+         * @description Stored here, set in the configuration file, or pinned by the environment, with a value waiting for a restart given as it will be after it; never a default, because those are computed on the host that reads them, and never a secret's value. `format=json` wraps the tree with when it was taken, where from, and which secrets were configured but not exported; `format=yaml` is the tree alone, in the shape zoomies.yaml takes, so the download can be started from. Audited.
          */
         get: operations["exportSettings"];
         put?: never;
@@ -13224,7 +13224,7 @@ export interface components {
             key: string;
             label?: string;
             section?: string;
-            /** @description The running value */
+            /** @description What is stored now */
             current: unknown;
             /** @description The document's value */
             incoming: unknown;

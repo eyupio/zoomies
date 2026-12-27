@@ -45,6 +45,7 @@
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Segmented from '$lib/components/Segmented.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
+  import RemedyText from '$lib/components/RemedyText.svelte';
   import SettingRow from './SettingRow.svelte';
   import {
     SECTION_BLURB,
@@ -487,8 +488,10 @@
           <p>
             Stored, and in force the next time Zoomies starts. It cannot apply them to itself:
             rebinding a listener or rebuilding the container backends under running jobs is how a
-            reload becomes an outage. {settings.restart_hint ??
-              'Ask whoever runs this controller to restart it.'}
+            reload becomes an outage.
+            <RemedyText
+              text={settings.restart_hint ?? 'Ask whoever runs this controller to restart it.'}
+            />
           </p>
           <ul class="keys">
             {#each pending as key (key)}
