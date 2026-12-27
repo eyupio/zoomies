@@ -46,6 +46,17 @@
   const id = $derived(router.params.id ?? '');
   const canOperate = $derived(session.can('operator'));
 
+  /**
+   * The output is what a phone opens this page for, so it comes first there. Moved
+   * in the page rather than in CSS, so that Tab goes the same way, and it is the
+   * facts that move: the log goes on being the one that is open and part read.
+   */
+  function outputFirstOnPhone(body: HTMLElement): void {
+    const facts = body.querySelector(':scope > .layout')!;
+    if (viewport.phone) body.append(facts);
+    else body.prepend(facts);
+  }
+
   let runner = $state<RunnerDetail | null>(null);
   let timeline = $state<TimelineEntry[]>([]);
   let loading = $state(true);
@@ -384,8 +395,6 @@
   </p>
 {/if}
 
-<!-- What a phone opens this page for, so it is drawn first there. Drawn in two places
-     rather than reordered in CSS, which would leave Tab in the order of the desk. -->
 {#snippet output()}
   {#if runner}
     <div class="output">
@@ -480,88 +489,88 @@
   {#if !viewport.phone}<div class="log-skeleton"><Skeleton height="24rem" /></div>{/if}
   <span class="sr-only">Loading this runner</span>
 {:else if runner}
-  {#if viewport.phone}{@render output()}{/if}
-  <div class="layout">
-    <div class="column">
-      <Panel
-        title="Current job"
-        description="What this runner is working on right now, and the run it belongs to."
-      >
-        <RunnerJob job={runner.current_job} idle={liveState === 'idle' || liveState === 'busy'} />
-      </Panel>
+  <div {@attach outputFirstOnPhone}>
+    {@render output()}
+    <div class="layout">
+      <div class="column">
+        <Panel
+          title="Current job"
+          description="What this runner is working on right now, and the run it belongs to."
+        >
+          <RunnerJob job={runner.current_job} idle={liveState === 'idle' || liveState === 'busy'} />
+        </Panel>
 
-      <Panel
-        title="Timeline"
-        description="How long it spent in each state. This is a summary of the runner's life rather than an audit trail: a runner that went idle, busy and idle again shows only the most recent of those."
-      >
-        <RunnerTimeline entries={timeline} {running} />
-      </Panel>
+        <Panel
+          title="Timeline"
+          description="How long it spent in each state. This is a summary of the runner's life rather than an audit trail: a runner that went idle, busy and idle again shows only the most recent of those."
+        >
+          <RunnerTimeline entries={timeline} {running} />
+        </Panel>
 
-      <Panel title="Resource usage" description="As the host's agent last reported it.">
-        {#if runner.cpu_resource}
-          <p class="text-sm text-muted-foreground">
-            CPU allocation: {runner.cpu_resource.current_cpus ?? 'Not reported'} current ·
-            {runner.cpu_resource.guaranteed_cpus ?? 'Not reported'} guaranteed ·
-            {runner.cpu_resource.ceiling_cpus ?? 'Not reported'} ceiling
-          </p>
-          {#if runner.cpu_resource.sized_for_cpus}
+        <Panel title="Resource usage" description="As the host's agent last reported it.">
+          {#if runner.cpu_resource}
             <p class="text-sm text-muted-foreground">
-              Builds sized for {runner.cpu_resource.sized_for_cpus} CPUs: Cargo, .NET and the JVM were
-              started with workers for the ceiling, so a boost that arrives mid-job can be used.
+              CPU allocation: {runner.cpu_resource.current_cpus ?? 'Not reported'} current ·
+              {runner.cpu_resource.guaranteed_cpus ?? 'Not reported'} guaranteed ·
+              {runner.cpu_resource.ceiling_cpus ?? 'Not reported'} ceiling
+            </p>
+            {#if runner.cpu_resource.sized_for_cpus}
+              <p class="text-sm text-muted-foreground">
+                Builds sized for {runner.cpu_resource.sized_for_cpus} CPUs: Cargo, .NET and the JVM were
+                started with workers for the ceiling, so a boost that arrives mid-job can be used.
+              </p>
+            {/if}
+          {/if}
+          {#if runner.resource_sample?.sampled_at}
+            <p class="text-sm text-muted-foreground">
+              Last successful sample: {formatAbsolute(runner.resource_sample.sampled_at)}. Values
+              may be retained if sampling fails.
+            </p>
+          {:else}
+            <p class="text-sm text-muted-foreground">Sample freshness is unknown.</p>
+          {/if}
+          {#if runner.resource_sample?.cpu_throttling}
+            <p class="text-sm text-muted-foreground">
+              CPU quota throttled {runner.resource_sample.cpu_throttling.throttled_periods ?? 0} of {runner
+                .resource_sample.cpu_throttling.periods ?? 0} periods, totalling {(
+                (runner.resource_sample.cpu_throttling.throttled_nanoseconds ?? 0) / 1e9
+              ).toFixed(2)} seconds since this workload started.
             </p>
           {/if}
-        {/if}
-        {#if runner.resource_sample?.sampled_at}
-          <p class="text-sm text-muted-foreground">
-            Last successful sample: {formatAbsolute(runner.resource_sample.sampled_at)}. Values may
-            be retained if sampling fails.
-          </p>
-        {:else}
-          <p class="text-sm text-muted-foreground">Sample freshness is unknown.</p>
-        {/if}
-        {#if runner.resource_sample?.cpu_throttling}
-          <p class="text-sm text-muted-foreground">
-            CPU quota throttled {runner.resource_sample.cpu_throttling.throttled_periods ?? 0} of {runner
-              .resource_sample.cpu_throttling.periods ?? 0} periods, totalling {(
-              (runner.resource_sample.cpu_throttling.throttled_nanoseconds ?? 0) / 1e9
-            ).toFixed(2)} seconds since this workload started.
-          </p>
-        {/if}
-        <RunnerResources
-          cpuPercent={runner.cpu_percent}
-          memoryBytes={runner.memory_bytes}
-          limits={runner.pool?.resources}
-          allocatedCpus={runner.allocated_cpus}
-          allocatedMemoryMb={runner.allocated_memory_mb}
-          allocationSource={runner.allocation_source}
-          hostThrottle={(fleet.host(runner.host_id) ?? runner.host)?.throttle}
-          backend={(runner.pool ?? fleet.pool(runner.pool_id))?.backend}
-          lentMemoryMb={runner.memory_resource?.lent_mb}
-        />
-      </Panel>
-    </div>
-
-    <div class="column">
-      <Panel title="Details">
-        <RunnerFacts {runner} />
-      </Panel>
-
-      {#if memoryCards.length > 0}
-        <Panel
-          title="Memory and folders"
-          description="What the memory valve has done for this runner, and which of its folders are kept in memory."
-        >
-          <div class="memory-cards" data-testid="memory-cards">
-            {#each memoryCards as badge (badge.key)}
-              <div class="memory-card"><MemoryBadgeCard {badge} /></div>
-            {/each}
-          </div>
+          <RunnerResources
+            cpuPercent={runner.cpu_percent}
+            memoryBytes={runner.memory_bytes}
+            limits={runner.pool?.resources}
+            allocatedCpus={runner.allocated_cpus}
+            allocatedMemoryMb={runner.allocated_memory_mb}
+            allocationSource={runner.allocation_source}
+            hostThrottle={(fleet.host(runner.host_id) ?? runner.host)?.throttle}
+            backend={(runner.pool ?? fleet.pool(runner.pool_id))?.backend}
+            lentMemoryMb={runner.memory_resource?.lent_mb}
+          />
         </Panel>
-      {/if}
+      </div>
+
+      <div class="column">
+        <Panel title="Details">
+          <RunnerFacts {runner} />
+        </Panel>
+
+        {#if memoryCards.length > 0}
+          <Panel
+            title="Memory and folders"
+            description="What the memory valve has done for this runner, and which of its folders are kept in memory."
+          >
+            <div class="memory-cards" data-testid="memory-cards">
+              {#each memoryCards as badge (badge.key)}
+                <div class="memory-card"><MemoryBadgeCard {badge} /></div>
+              {/each}
+            </div>
+          </Panel>
+        {/if}
+      </div>
     </div>
   </div>
-
-  {#if !viewport.phone}{@render output()}{/if}
 {/if}
 
 <RunnerConfirm
