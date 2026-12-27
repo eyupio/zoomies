@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goto, readThrough, useClassic, layoutChoice } from './support/fixtures';
+import { goto, readThrough, reload, useClassic, layoutChoice } from './support/fixtures';
 
 /** Whether the named layout is the one pressed, read where the choice lives: the grid's toolbar. */
 async function expectLayout(page: Page, name: 'Cards' | 'Rows'): Promise<void> {
@@ -162,11 +162,8 @@ test('saved column order and widths survive the Mission Control defaults and a s
   ).toBe(240);
 });
 
-test('Mission Control keeps first-run guidance first when this fleet has not run a job', async ({
-  page,
-}) => {
-  await mission(page);
-  await page.route('**/api/v1/events*', (route) => route.abort());
+/** The fixture's fleet as it was before its first job. */
+async function nothingHasRun(page: Page): Promise<void> {
   await page.route('**/api/v1/stats*', async (route) => {
     const read = await readThrough(route);
     if (!read) return;
@@ -182,6 +179,14 @@ test('Mission Control keeps first-run guidance first when this fleet has not run
       },
     });
   });
+}
+
+test('Mission Control keeps first-run guidance first when this fleet has not run a job', async ({
+  page,
+}) => {
+  await mission(page);
+  await page.route('**/api/v1/events*', (route) => route.abort());
+  await nothingHasRun(page);
   await goto(page, '/', 'Overview');
   const setup = page.getByRole('heading', { name: 'Finish setting up', exact: true });
   await expect(setup).toBeVisible();
@@ -191,6 +196,32 @@ test('Mission Control keeps first-run guidance first when this fleet has not run
   expect(await setup.evaluate((node) => node.getBoundingClientRect().top)).toBeLessThan(
     await pools.evaluate((node) => node.getBoundingClientRect().top),
   );
+});
+
+// The X was for good: a browser that had pressed it was never told again that the
+// fleet was not set up, nor how to finish.
+test('the setup steps can be hidden, and brought back', async ({ page }) => {
+  await page.route('**/api/v1/events*', (route) => route.abort());
+  await nothingHasRun(page);
+  await goto(page, '/', 'Overview');
+  const steps = page.getByRole('region', { name: 'Finish setting up' });
+  const hidden = page.getByRole('region', { name: 'Setup', exact: true });
+  await steps.getByRole('button', { name: 'Hide this checklist' }).press('Enter');
+  await expect(steps).toHaveCount(0);
+  await expect(hidden).toContainText('Setup is not finished.');
+  // The keyboard is not left on a button that has gone.
+  const show = hidden.getByRole('button', { name: 'Show the steps' });
+  await expect(show).toBeFocused();
+
+  await reload(page, 'Overview');
+  await expect(show).toBeVisible();
+  await expect(steps).toHaveCount(0);
+  await show.press('Enter');
+  await expect(steps).toBeVisible();
+  await expect(hidden).toHaveCount(0);
+  await expect(steps.getByRole('button', { name: 'Hide this checklist' })).toBeFocused();
+  await reload(page, 'Overview');
+  await expect(steps).toBeVisible();
 });
 
 test.describe('touch phone', () => {

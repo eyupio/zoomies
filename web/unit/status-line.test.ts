@@ -67,9 +67,23 @@ test('a single running job is "job is", not "jobs are"', () => {
   assert.equal(statusLine({ ...calm, running: 0 }).accent, '0 jobs are running.');
 });
 
-test('a fleet with nothing set up says so, and does not claim it is running', () => {
+// It stands until the first job has run, so it is read with GitHub, a host and a pool
+// all in place too: "your fleet is empty, three steps fill it" was wrong by then.
+test('a fleet that has not run a job says setup is not finished, whatever is left of it', () => {
   const line = statusLine({ ...calm, problems: [{ severity: 'error' }], setupPending: true });
-  assert.equal(line.headline, 'Your fleet is empty.');
+  assert.equal(line.headline, 'Setup is not finished.');
   assert.equal(line.needsYou, false);
-  assert.doesNotMatch(line.lede, /running/);
+  assert.doesNotMatch(Object.values(line).join(' '), /running|empty|\b(one|two|three)\b/i);
+});
+
+// "Everything is running" stood beside "0 of 0 usable slots". It is not a fault
+// either: a fleet that rents its machines has none while it is at rest.
+test('a fleet with no slot does not say that everything is running', () => {
+  const line = statusLine({ ...calm, running: 0, slotsUsed: 0, slots: 0 });
+  assert.equal(line.headline, 'No slots right now.');
+  assert.equal(line.lede, 'No connected host has a slot, so a new job waits for one.');
+  assert.equal(line.needsYou, false);
+  // What needs a person still comes first.
+  const wrong = statusLine({ ...calm, slots: 0, problems: [{ severity: 'error' }] });
+  assert.equal(wrong.headline, '1 thing needs you.');
 });

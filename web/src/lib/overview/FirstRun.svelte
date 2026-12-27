@@ -13,9 +13,11 @@
   than offering a button that leads to a refusal.
 
   It disappears for good once a job has run here, because at that point the
-  fleet works and a checklist on the dashboard is clutter. The dismissal is
-  per-browser: it is a nudge, not a setting, and it costs nothing to see again
-  on another machine.
+  fleet works and a checklist on the dashboard is clutter. Hiding it before then
+  leaves one quiet line that brings it back: the fleet is still not set up, and a
+  page that stopped saying so left nothing to finish from. Both are per-browser:
+  it is a nudge, not a setting, and it costs nothing to see again on another
+  machine.
 
   It does not vanish silently, though. The first job is the moment the whole
   checklist exists for, and a screen an operator has followed for five steps
@@ -35,7 +37,7 @@
     UserCheck,
     X,
   } from '@lucide/svelte';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { listInstallations, listJobs } from '$lib/api/client';
   import { events } from '$lib/api/sse';
   import type { Installation, Job } from '$lib/api/types';
@@ -48,16 +50,18 @@
   import FirstJobSetup from './FirstJobSetup.svelte';
 
   /**
-   * Told whenever this panel appears or goes away, so the Overview can quieten
+   * Told whether this fleet is still to be set up, so the Overview can quieten
    * the problems panel's "nothing needs your attention" line while the
    * checklist is the one saying what is missing.
    */
   let { onpending }: { onpending?: (pending: boolean) => void } = $props();
 
+  /** '1' once a job has run, 'hidden' while the steps are put away before one has. */
   const DISMISS_KEY = 'zoomies.firstrun.dismissed';
 
   let installations = $state<Installation[] | null>(null);
-  let dismissed = $state(storage.get(DISMISS_KEY) === '1');
+  let kept = $state(storage.get(DISMISS_KEY));
+  const dismissed = $derived(kept === '1');
 
   const canAdmin = $derived(session.can('admin'));
   const canOperate = $derived(session.can('operator'));
@@ -136,7 +140,10 @@
    * checklist counted as seen, and a fleet with a day of finished jobs was
    * then congratulated on its first one when the counters landed.
    */
-  const show = $derived(!dismissed && installations !== null && fleet.stats !== null && !hasJobs);
+  const pending = $derived(
+    !dismissed && installations !== null && fleet.stats !== null && !hasJobs,
+  );
+  const show = $derived(pending && kept !== 'hidden');
 
   const WORDS = ['No', 'One step', 'Two steps', 'Three steps', 'Four steps'];
   const remaining = $derived(
@@ -154,12 +161,17 @@
   const number = (id: string): number => steps.indexOf(id) + 1;
 
   $effect(() => {
-    onpending?.(show);
+    onpending?.(pending);
   });
 
-  function dismiss(): void {
-    dismissed = true;
-    storage.set(DISMISS_KEY, '1');
+  let section = $state<HTMLElement>();
+  /** Hide the steps or bring them back. The button pressed goes with what it was on. */
+  async function setHidden(hidden: boolean): Promise<void> {
+    kept = hidden ? 'hidden' : null;
+    if (hidden) storage.set(DISMISS_KEY, 'hidden');
+    else storage.remove(DISMISS_KEY);
+    await tick();
+    section?.querySelector('button')?.focus();
   }
 
   // Whether the checklist has been on screen in this tab. Only then is there
@@ -188,8 +200,10 @@
   // stats window later empties.
   $effect(() => {
     if (hasJobs && !dismissed) {
-      following = witnessed;
-      dismiss();
+      // Nor is it announced to somebody who had put the steps away.
+      following = witnessed && kept !== 'hidden';
+      kept = '1';
+      storage.set(DISMISS_KEY, '1');
     }
   });
 
@@ -238,13 +252,18 @@
 </script>
 
 {#if show}
-  <section class="firstrun" aria-labelledby="firstrun-heading">
+  <section class="firstrun" aria-labelledby="firstrun-heading" bind:this={section}>
     <header>
       <div>
         <h2 id="firstrun-heading">Finish setting up</h2>
         <p>{remaining} between here and a job running on your own runner.</p>
       </div>
-      <IconButton icon={X} label="Hide this checklist" size="sm" onclick={dismiss} />
+      <IconButton
+        icon={X}
+        label="Hide this checklist"
+        size="sm"
+        onclick={() => void setHidden(true)}
+      />
     </header>
 
     <ol>
@@ -391,6 +410,13 @@
       </li>
     </ol>
   </section>
+{:else if pending}
+  <section class="put-away" aria-label="Setup" bind:this={section}>
+    <p>Setup is not finished.</p>
+    <Button variant="secondary" size="sm" onclick={() => void setHidden(false)}>
+      Show the steps
+    </Button>
+  </section>
 {:else if following && !momentHidden}
   <section class="firstrun" aria-labelledby="firstjob-heading">
     <header>
@@ -421,6 +447,17 @@
     border: var(--z-border-width) solid var(--z-accent-border, var(--z-border-strong));
     border-radius: var(--z-radius-md);
     background: var(--z-accent-subtle);
+  }
+  .put-away {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--z-space-3);
+    font-size: var(--z-text-sm);
+    color: var(--z-text-muted);
+  }
+  .put-away p {
+    margin: 0;
   }
   header {
     display: flex;

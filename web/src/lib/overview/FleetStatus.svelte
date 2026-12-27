@@ -30,7 +30,7 @@
   import { statusLine } from './status-line';
 
   interface Props {
-    /** The first-run checklist is on screen: nothing is configured yet. */
+    /** This fleet has not run a job yet: the first-run checklist, or its line, is on screen. */
     setupPending?: boolean;
     /** An hour of the punch card was chosen: the page shows its detail in History. */
     onpick?: (at: Date) => void;
