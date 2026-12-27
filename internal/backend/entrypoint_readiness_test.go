@@ -61,7 +61,11 @@ func TestRunnerRequiresDockerReadinessBeforeStartingItsListener(t *testing.T) {
 			// "not bounded" on unrelated changes.
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, bash, filepath.Join(dir, "entrypoint.sh"))
+			// The entrypoint replaces itself with exec, which Windows does not have:
+			// Git's bash imitates it with a second process, and the first has been
+			// seen to end with 0 whatever that one answered. A bash that waits for
+			// both, and does not replace itself, reads the true code.
+			cmd := exec.CommandContext(ctx, bash, "-c", `"$BASH" "$0"; exit $?`, filepath.Join(dir, "entrypoint.sh"))
 			cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"TEST_RUNNER_HOME="+dir, "DOCKER_HOST=tcp://127.0.0.1:2375",
 				"ZOOMIES_DOCKER_WAIT="+tc.wait, "ZOOMIES_JITCONFIG=test-only")
