@@ -533,9 +533,11 @@ under the job, which GitHub records as an ordinary failure.
 In **Needs attention**, an operator can work down the list from the keyboard.
 `J` and `K` move between the rows, `M` marks the row in focus as known and moves
 to the next, and `Enter` opens it. `M` does what the tick at the end of the row
-does, with the same *Undo*; if the controller refuses, the row comes back with
-the focus on it. A line above the list names the keys, except on a phone, in the
-full-page view and for somebody whose role cannot mark a failure.
+does, with the same message, which names the job, and the same *Undo*. If the
+controller refuses, the row comes back with the focus on it, and of several refused
+together the first in the list has it. A line above the list names the keys, except
+on a phone, on a device with a touch screen and nothing else, in the full-page view
+and for somebody whose role cannot mark a failure.
 
 The rest of the filters (repository, workflow, branch, pool, host, label, outcome,
 dates) live in the URL alongside it, so a view can be pasted into a chat. *Host* is the

@@ -74,7 +74,7 @@ test('a refusal is not pushed off the screen by the successes that follow it', a
   for (const label of ['Pause', 'Resume', 'Pause', 'Resume'] as const) {
     await bulkAction(page, label);
   }
-  await expect(successToasts(page).first()).toBeVisible();
+  await expect(successToasts(page).last()).toBeVisible();
   await expect(errorToasts(page)).toHaveCount(1);
   await expect(errorToasts(page)).toContainText('could not be paused');
 

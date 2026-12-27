@@ -28,6 +28,7 @@
   } from '$lib/status';
   import type { Job } from '$lib/api/types';
   import { allocationWords } from '$lib/runners/allocation';
+  import { sayKnown } from './known';
   import { neverRan } from './never-ran';
   import { jobSize } from './size';
   import { session } from '$lib/state/session.svelte';
@@ -169,11 +170,7 @@
     acking = true;
     try {
       await acknowledgeJob(target.id);
-      toasts.success(
-        'Marked as known',
-        'Off the attention list for everybody. The failure stays in the failed view; a re-run that passes is what settles it.',
-        { label: 'Undo', run: () => void reopen(target) },
-      );
+      sayKnown(target, () => void reopen(target));
     } catch (cause) {
       toasts.fromError(cause, 'Could not mark the failure as known');
     } finally {

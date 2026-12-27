@@ -47,6 +47,7 @@
   import Tooltip from '$lib/components/Tooltip.svelte';
   import { Check, Workflow } from '@lucide/svelte';
   import { readableJobText } from '$lib/jobs/name';
+  import { sayKnown, subjectOf } from '$lib/jobs/known';
   import { visualStyle } from '$lib/state/ui-style.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
   import JobsInsights from '$lib/insights/JobsInsights.svelte';
@@ -611,6 +612,9 @@
     to.focus();
   }
 
+  /** The failure a refusal last gave the focus to. */
+  let returned = '';
+
   /** Put back a row that M took away and the controller would not. */
   function putBack(id: string): void {
     if (!marked.includes(id)) return;
@@ -619,12 +623,14 @@
     toRow(id, (row) => {
       // Not from somebody who has gone on to a field, a menu or a dialog.
       const at = document.activeElement;
-      if (layers.size === 0 && at?.matches('body, #jobs-list :is(tr, .empty)')) row.focus();
+      if (layers.size > 0 || !at?.matches('body, #jobs-list :is(tr, .empty)')) return;
+      // Of several refused together the first keeps it, to be worked down from again.
+      const held = listed.findIndex((job) => job.id === returned);
+      const here = listed.findIndex((job) => job.id === id);
+      if (held >= 0 && held < here && at.matches(`tr[data-row="${held}"]`)) return;
+      returned = id;
+      row.focus();
     });
-  }
-
-  function subjectOf(job: Job): string {
-    return `${job.repo ?? 'this repository'} / ${readableJobText(job.job_name) || 'this job'}`;
   }
 
   /**
@@ -659,11 +665,7 @@
     try {
       await acknowledgeJob(id);
       liveKey += 1;
-      toasts.success(
-        'Marked as known',
-        'Off the attention list for everybody. The failure stays in the failed view; a re-run that passes is what settles it.',
-        { label: 'Undo', run: () => void reopen(job) },
-      );
+      sayKnown(job, () => void reopen(job));
     } catch (cause) {
       toasts.fromError(cause, 'Could not mark the failure as known');
       putBack(id);
@@ -1418,6 +1420,12 @@
     margin: 0;
     color: var(--z-text-muted);
     font-size: var(--z-text-xs);
+  }
+  /* A finger has none of these keys. A mouse or a trackpad comes with a keyboard. */
+  @media (any-hover: none) and (any-pointer: coarse) {
+    .keys {
+      display: none;
+    }
   }
   .keys kbd {
     padding: 0 var(--z-space-1);

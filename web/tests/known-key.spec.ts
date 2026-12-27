@@ -93,7 +93,7 @@ test('M marks the focused failure as known and moves to the next, with the same 
   await page.keyboard.press('m');
   await expect(rows(page).filter({ hasText: 'cat' })).toBeFocused();
   await expect(rows(page).filter({ hasText: 'bee' })).toHaveCount(0);
-  await expect(page.getByText('Marked as known')).toBeVisible();
+  await expect(page.getByText('acme/widgets / bee stays in Failed')).toBeVisible();
   expect(list.writes).toEqual(['POST bee']);
 
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -106,7 +106,7 @@ test('M marks the focused failure as known and moves to the next, with the same 
     .getByRole('button', { name: /^Mark as known/ })
     .click();
   await expect(rows(page)).toHaveCount(2);
-  await expect(page.getByText('Marked as known').first()).toBeVisible();
+  await expect(page.getByText('acme/widgets / bee stays in Failed').first()).toBeVisible();
   expect(list.writes).toEqual(['POST bee', 'DELETE bee', 'POST bee']);
 });
 
@@ -197,6 +197,61 @@ test('a refusal puts the row back where it was, with the focus on it', async ({ 
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).nth(1)).toContainText('bee');
   await expect(rows(page).nth(1)).toBeFocused();
+});
+
+test('several refusals leave the focus on the first of them, in whatever order they come', async ({
+  page,
+}) => {
+  const list = await failures(page, ['ant', 'bee', 'cat', 'dog']);
+  const held = new Map<string, () => void>();
+  list.answer = async (route, name) => {
+    await new Promise<void>((resolve) => held.set(name, resolve));
+    await route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no' } } });
+  };
+  for (const order of [
+    ['ant', 'bee', 'cat'],
+    ['cat', 'ant', 'bee'],
+  ]) {
+    await openList(page, 'ant');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('m');
+    await expect.poll(() => held.size).toBe(3);
+    for (const [i, name] of order.entries()) {
+      held.get(name)!();
+      await expect(rows(page)).toHaveCount(2 + i);
+    }
+    await expect(rows(page).first()).toBeFocused();
+    await expect(rows(page).first()).toContainText('ant');
+    held.clear();
+  }
+});
+
+// Every Undo is on a message of its own, and a phone has little room for them.
+test('messages name their jobs, and take no more of a phone than one that named none', async ({
+  page,
+  isMobile,
+}) => {
+  const names = ['build', 'browser_tests_on_ubuntu_24_04_with_chromium_and_webkit_shard_3_of_8'];
+  const list = await failures(page, names);
+  accept(list);
+  await openList(page, 'build');
+  await page.keyboard.press('m');
+  await page.keyboard.press('m');
+  const messages = page.locator('.toast .message');
+  await expect(messages).toHaveCount(2);
+  await expect(messages.nth(1)).toContainText('shard_3_of_8');
+  await expect(messages.nth(1)).toBeVisible();
+  await expect(messages.nth(0)).toBeVisible({ visible: !isMobile });
+  const [named, before] = await messages.nth(1).evaluate((el) => {
+    const height = el.getBoundingClientRect().height;
+    el.textContent =
+      'The failure stays in the failed view; a re-run that passes is what settles it.';
+    return [height, el.getBoundingClientRect().height];
+  });
+  expect(named).toBeLessThanOrEqual(before!);
+  // The one before is under it, with its Undo.
+  await page.getByRole('button', { name: 'Dismiss' }).last().click();
+  await expect(messages).toHaveText(/build stays in Failed/);
+  await expect(messages).toBeVisible();
 });
 
 test('a refusal does not take the keyboard from somebody who has gone to the search', async ({
@@ -300,7 +355,13 @@ test('one line above the list names the keys, and a phone is spared it', async (
 }) => {
   const list = await failures(page, ['ant', 'bee']);
   await openList(page, 'ant');
-  if (isMobile) return expect(hint(page)).toHaveCount(0);
+  if (isMobile) {
+    await expect(hint(page)).toHaveCount(0);
+    // Held sideways it is as wide as a small window, and still has no keys.
+    await page.setViewportSize({ width: 915, height: 412 });
+    await expect(rows(page).first()).toBeVisible();
+    return expect(hint(page)).toBeHidden();
+  }
   await expect(hint(page)).toHaveText('J and K move, M marks as known, Enter opens');
   const line = (await hint(page).boundingBox())!;
   const table = (await grid(page, 'Jobs').boundingBox())!;
