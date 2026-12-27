@@ -76,6 +76,7 @@ test('a visitor who types the address of a page for the people who run it is ask
     ['/settings/users', 'Settings'],
     ['/settings/github/setup?code=x', 'Connecting GitHub'],
     ['/repairs', 'Eli repairs'],
+    ['/comparisons', 'Comparisons'],
   ] as const) {
     await goto(page, path, title);
     await expect(page.getByText('Sign in to open this page.')).toBeVisible();
