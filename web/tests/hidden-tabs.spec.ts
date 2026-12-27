@@ -9,7 +9,7 @@
  * A headless browser calls every tab visible, so these tests say which is not.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { FIXTURE, goto } from './support/fixtures';
+import { dataRows, FIXTURE, goto, grid } from './support/fixtures';
 
 async function see(page: Page, state: 'visible' | 'hidden'): Promise<void> {
   await page.evaluate((next) => {
@@ -92,4 +92,35 @@ test('a log let go in the background is attached again, once', async ({ page }) 
   await see(page, 'visible');
   await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
   expect(logs).toBe(1);
+});
+
+test('a tab opened in the background and looked at later reads its lists again', async ({
+  page,
+}) => {
+  // It heard nothing while it was hidden, so it has no event to resume from and
+  // the list it loaded may be hours old.
+  await page.addInitScript(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    });
+  });
+  let lists = 0;
+  let details = 0;
+  page.on('request', (r) => {
+    const { pathname } = new URL(r.url());
+    if (pathname === '/api/v1/jobs') lists += 1;
+    if (/^\/api\/v1\/jobs\/job_[^/]+$/.test(pathname)) details += 1;
+  });
+  const open = openStreams(page);
+  await goto(page, '/jobs', 'Jobs');
+  await dataRows(grid(page, 'Jobs')).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect([...open]).toEqual([]);
+  const before = lists;
+  expect(details).toBe(0);
+
+  await see(page, 'visible');
+  await expect.poll(() => lists).toBeGreaterThan(before);
+  await expect.poll(() => details).toBe(1);
 });

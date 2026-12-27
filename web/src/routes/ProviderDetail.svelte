@@ -190,6 +190,7 @@
       events.subscribe('machine.deleted', (payload) => {
         machines = machines.filter((m) => m.id !== payload.id);
       }),
+      events.subscribe('resync', () => (reload += 1)),
     ];
     return () => {
       for (const off of stop) off();

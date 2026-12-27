@@ -160,12 +160,17 @@ export const commandJobs = {
   start(): void {
     if (started) return;
     started = true;
-    stopFrames = events.subscribe('job.updated', (job) => {
+    const offResync = events.subscribe('resync', () => void load());
+    const offJobs = events.subscribe('job.updated', (job) => {
       if (pending) held.push(job);
       unlisted = unlistedAfter(unlisted, waiting, job, fetchedAt);
       waiting = mergeWaiting(waiting, job);
       finished = mergeFinished(finished, job, Date.now());
     });
+    stopFrames = () => {
+      offResync();
+      offJobs();
+    };
     // Pruned on the page's own clock, once a minute: the clock stops while
     // the stream is down, and so does the window, with everything else.
     let minute = -1;

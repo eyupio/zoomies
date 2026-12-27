@@ -68,6 +68,12 @@
   const SCROLLBACK = 100000;
   /** Lines of backlog to ask the relay for before it starts following. */
   const BACKLOG_LINES = 1000;
+  /**
+   * How far back to ask when the viewer reopens a stream it let go. More than it
+   * opens with, because the runner went on writing and what is asked for is only
+   * joined on, not shown again.
+   */
+  const REJOIN_LINES = 10_000;
   /** Resizing is noisy while a pane is dragged; let it settle before fitting. */
   const FIT_DEBOUNCE_MS = 120;
   /** Long enough that typing does not run a search on every keystroke. */
@@ -290,10 +296,10 @@
 
   /** The end of all that was received, as far back as a replay can reach. */
   function heard(): string {
-    const recent = mirror.slice(-BACKLOG_LINES).map((line) => `${line}\n`);
+    const recent = mirror.slice(-REJOIN_LINES).map((line) => `${line}\n`);
     return (erased + recent.join('') + partial)
       .split('\n')
-      .slice(-BACKLOG_LINES - 1)
+      .slice(-REJOIN_LINES - 1)
       .join('\n');
   }
 
@@ -421,7 +427,9 @@
     source = null;
     // Opened by `onSight` instead, once somebody is looking.
     if (isHidden() && !connectionsAreShared()) return;
-    const stream = new EventSource(runnerLogsUrl(runnerId, { tail: BACKLOG_LINES, follow: true }));
+    const stream = new EventSource(
+      runnerLogsUrl(runnerId, { tail: opens > 0 ? REJOIN_LINES : BACKLOG_LINES, follow: true }),
+    );
     source = stream;
 
     stream.addEventListener('open', () => {

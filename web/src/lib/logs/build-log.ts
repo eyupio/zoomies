@@ -26,8 +26,9 @@ export const RECONNECT_NOTICE = `\r\n${RECONNECT_LINE}\r\n`;
  */
 export class Rejoin {
   #kept: string;
-  /** Where in `#kept` the replay may have begun: the starts of lines still in step with it. */
+  /** Where in `#kept` the replay may have begun: line starts, the earliest first. */
   #starts: number[] = [];
+  #next = 0;
   #got = '';
   #joined: boolean;
 
@@ -36,6 +37,8 @@ export class Rejoin {
     this.#joined = kept === '';
     for (let at = 0; at >= 0 && at < kept.length; at = kept.indexOf('\n', at) + 1 || -1)
       this.#starts.push(at);
+    // A line or two in common, a blank one say, is a coincidence and not a join.
+    this.#starts = this.#starts.filter((_, i, all) => i === 0 || i < all.length - 2);
   }
 
   take(chunk: string): string {
@@ -43,10 +46,11 @@ export class Rejoin {
     this.#got += chunk;
     // What is kept has bare newlines, and a chunk can end between the two characters.
     const got = this.#got.replaceAll('\r\n', '\n').replace(/\r$/, '');
-    this.#starts = this.#starts.filter(
-      (at) => this.#kept.startsWith(got, at) || got.startsWith(this.#kept.slice(at)),
-    );
-    const at = this.#starts[0];
+    // Once out of step a start never comes back, so only the earliest is compared.
+    const inStep = (at: number) =>
+      this.#kept.startsWith(got, at) || got.startsWith(this.#kept.slice(at));
+    while (this.#next < this.#starts.length && !inStep(this.#starts[this.#next]!)) this.#next += 1;
+    const at = this.#starts[this.#next];
     // The longest overlap still possible; it is settled once the replay is past it.
     if (at !== undefined && got.length <= this.#kept.length - at) return '';
     this.#joined = true;

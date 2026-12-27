@@ -128,3 +128,36 @@ test('a connection that gets no answer stops being called connecting', () => {
   held()[0]?.open();
   assert.equal(events.status, 'live');
 });
+
+test('a tab that loses its connection just as it is hidden does not go on saying it is live', () => {
+  events.start();
+  held()[0]?.open();
+  held()[0]?.dispatchEvent(new MessageEvent('heartbeat', { data: '{}' }));
+  mock.timers.tick(68_000);
+  look('hidden');
+  // The watchdog finds the silence before the tab would have let go.
+  mock.timers.tick(3000);
+  assert.notEqual(events.status, 'live');
+  look('visible');
+  assert.equal(held().length, 1);
+});
+
+test('a tab that has no event to resume from is told it may have missed some', () => {
+  let missed = 0;
+  const off = events.subscribe('resync', () => (missed += 1));
+  doc.visibilityState = 'hidden';
+  events.start();
+  look('visible');
+  held()[0]?.open();
+  off();
+  assert.equal(missed, 1);
+});
+
+test('a first connection has missed nothing', () => {
+  let missed = 0;
+  const off = events.subscribe('resync', () => (missed += 1));
+  events.start();
+  held()[0]?.open();
+  off();
+  assert.equal(missed, 0);
+});

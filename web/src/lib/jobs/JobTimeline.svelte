@@ -70,6 +70,11 @@
       if (job.id === id) void load(id);
     });
   });
+  $effect(() =>
+    events.subscribe('resync', () => {
+      if (jobId) void load(jobId);
+    }),
+  );
 </script>
 
 {#if error}

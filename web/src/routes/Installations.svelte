@@ -92,7 +92,10 @@
   // An installation going unhealthy is news; the list reloads rather than
   // patching one row, because pool counts move with it.
   $effect(() =>
-    events.subscribe(['installation.updated', 'installation.deleted'], () => (reload += 1)),
+    events.subscribe(
+      ['installation.updated', 'installation.deleted', 'resync'],
+      () => (reload += 1),
+    ),
   );
 
   /**

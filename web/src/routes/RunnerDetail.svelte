@@ -117,6 +117,7 @@
         if (!runner || job.id !== runner.current_job_id) return;
         runner = { ...runner, current_job: job };
       }),
+      events.subscribe('resync', () => void refreshPage()),
     ];
     return () => {
       for (const off of stop) off();

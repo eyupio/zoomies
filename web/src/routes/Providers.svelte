@@ -119,6 +119,7 @@
       events.subscribe('provider.deleted', (payload) => {
         providers = providers.filter((p) => p.id !== payload.id);
       }),
+      events.subscribe('resync', () => (reload += 1)),
     ];
     return () => {
       for (const off of stop) off();

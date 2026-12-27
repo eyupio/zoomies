@@ -426,7 +426,7 @@
   <Ticker entries={feed.entries} clearAssistant={assistantShown} />
 </div>
 
-<JobDrawer bind:open={drawerOpen} job={openJob} onclose={() => (openJob = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={openJob} onclose={() => (openJob = null)} />
 
 <style>
   /*

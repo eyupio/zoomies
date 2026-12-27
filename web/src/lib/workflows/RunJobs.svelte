@@ -129,6 +129,7 @@
       jobs = index >= 0 ? jobs.map((known, i) => (i === index ? job : known)) : [...jobs, job];
     }),
   );
+  $effect(() => events.subscribe('resync', () => (attempt += 1)));
 
   /** The one phrase there is room for on a job that went wrong: see the Jobs page. */
   function failedAt(job: Job): string {

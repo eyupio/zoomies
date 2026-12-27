@@ -80,6 +80,7 @@
     });
     return () => stop();
   });
+  $effect(() => events.subscribe('resync', () => (reload += 1)));
 
   $effect(() => {
     if (machine?.name) router.setTitle(machine.name);

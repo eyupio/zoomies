@@ -502,6 +502,9 @@ export const runnerLogsDownloadUrl = (id: string) => `${BASE}/runners/${enc(id)}
 export const listJobs = (query?: Query<'listJobs'>, signal?: AbortSignal) =>
   api.get<Omit<Result<'listJobs'>, 'items'> & { items?: Job[] }>('/jobs', { query, signal });
 
+export const getJob = (id: string, signal?: AbortSignal) =>
+  api.get<Job>(`/jobs/${enc(id)}`, { signal });
+
 export const getJobStats = (query?: Query<'getJobStats'>, signal?: AbortSignal) =>
   api.get<Result<'getJobStats'>>('/jobs/stats', { query, signal });
 

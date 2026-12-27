@@ -531,3 +531,40 @@ func TestASecondViewerGetsTheTailItAskedFor(t *testing.T) {
 		t.Fatalf("the tail arrived after the live output: %q", got)
 	}
 }
+
+// A later viewer's history comes over a relay of its own, which starts only once
+// the agent has picked it up. Output written in that moment used to reach the
+// viewer first, and the history after it, so the log read out of order and a
+// viewer joining the history to what it already showed could not.
+func TestALaterViewerGetsTheHistoryBeforeOutputThatArrivedFirst(t *testing.T) {
+	merged, live, tail := make(chan []byte, 8), make(chan []byte, 8), make(chan []byte, 8)
+	go mergeLogRelays(merged, live, tail, make(chan struct{}), time.Minute)
+
+	live <- []byte("new\n")
+	select {
+	case got := <-merged:
+		t.Fatalf("the viewer was sent %q before the history it asked for", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+	tail <- []byte("old 1\n")
+	tail <- []byte("old 2\n")
+	close(tail)
+	close(live)
+
+	if got, want := string(drain(t, merged, 2*time.Second)), "old 1\nold 2\nnew\n"; got != want {
+		t.Fatalf("the later viewer received %q, want %q", got, want)
+	}
+}
+
+// An agent that never answers the request for history must not silence the
+// runner: the live output is what the viewer came for.
+func TestAHistoryThatNeverComesDoesNotHoldTheLiveOutput(t *testing.T) {
+	merged, live, tail := make(chan []byte, 8), make(chan []byte, 8), make(chan []byte)
+	go mergeLogRelays(merged, live, tail, make(chan struct{}), 20*time.Millisecond)
+
+	live <- []byte("new\n")
+	close(live)
+	if got := string(drain(t, merged, 2*time.Second)); got != "new\n" {
+		t.Fatalf("the viewer received %q, want the live output", got)
+	}
+}

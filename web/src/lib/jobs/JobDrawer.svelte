@@ -12,7 +12,8 @@
 <script lang="ts">
   import { readableJobText, unresolvedJobName } from '$lib/jobs/name';
   import { Check, CircleX, Undo2 } from '@lucide/svelte';
-  import { acknowledgeJob, cancelJobWorkflow, reopenJobAttention } from '$lib/api/client';
+  import { acknowledgeJob, cancelJobWorkflow, getJob, reopenJobAttention } from '$lib/api/client';
+  import { events } from '$lib/api/sse';
   import { NO_VALUE, formatDuration, formatMegabytes, formatNumber, shortId } from '$lib/format';
   import {
     HOSTED,
@@ -51,7 +52,22 @@
     onclose?: () => void;
   }
 
-  let { open = $bindable(false), job, onclose }: Props = $props();
+  let { open = $bindable(false), job = $bindable(), onclose }: Props = $props();
+
+  // The page replaces the job from the stream's frames; this is for the ones the
+  // stream says were missed. A read that fails leaves what is shown.
+  $effect(() =>
+    events.subscribe('resync', () => {
+      const id = job?.id;
+      if (!id) return;
+      void getJob(id).then(
+        (fresh) => {
+          if (job?.id === id) job = fresh;
+        },
+        () => undefined,
+      );
+    }),
+  );
 
   const status = $derived(job ? jobStatus(job.state, job.conclusion) : undefined);
   // What an operator has done to this job's demand, where they have done

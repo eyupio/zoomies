@@ -58,3 +58,15 @@ test('a replay that parts from what is on screen is shown whole from where it be
 test('with nothing on screen there is nothing to join and no notice', () => {
   assert.equal(new Rejoin('').take(lines(0, 3)), lines(0, 3));
 });
+
+test('one line in common is a coincidence, and the gap is still marked', () => {
+  const replay = `\n${lines(500, 503)}`;
+  assert.equal(new Rejoin(`${lines(0, 20)}\n`).take(replay), RECONNECT_NOTICE + replay);
+});
+
+test('a log of one repeated line joins without hanging the tab', () => {
+  const same = 'waiting\n'.repeat(10_000);
+  const from = performance.now();
+  new Rejoin(same).take(`${same}done\n`);
+  assert.ok(performance.now() - from < 3000);
+});

@@ -221,6 +221,7 @@
       scaling = [event, ...scaling].slice(0, SCALING_LIMIT);
     });
   });
+  $effect(() => events.subscribe('resync', () => void refreshPage()));
 
   /* -- actions ----------------------------------------------------------------- */
 

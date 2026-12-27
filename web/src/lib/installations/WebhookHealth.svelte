@@ -80,7 +80,7 @@
   });
 
   // A delivery arriving is exactly the news this panel exists to report.
-  $effect(() => events.subscribe('webhook.delivery', () => (reload += 1)));
+  $effect(() => events.subscribe(['webhook.delivery', 'resync'], () => (reload += 1)));
 
   async function runCheck(): Promise<void> {
     checking = true;

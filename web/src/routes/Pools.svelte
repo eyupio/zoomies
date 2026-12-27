@@ -148,7 +148,7 @@
     const stop = [
       events.subscribe(['pool.created', 'pool.updated', 'pool.deleted'], soon),
       events.subscribe(['host.updated', 'host.deleted'], soon),
-      events.subscribe('problems.updated', soon),
+      events.subscribe(['problems.updated', 'resync'], soon),
     ];
     return () => {
       clearTimeout(timer);

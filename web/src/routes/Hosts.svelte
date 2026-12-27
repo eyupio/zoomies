@@ -301,6 +301,7 @@
       events.subscribe('provider.updated', (row) => {
         providers = providers.map((p) => (p.id === row.id ? row : p));
       }),
+      events.subscribe('resync', () => (machinesReload += 1)),
     ];
     return () => {
       for (const off of stop) off();

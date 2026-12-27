@@ -156,6 +156,7 @@
       if (selectedJob?.id === job.id) selectedJob = job;
     }),
   );
+  $effect(() => events.subscribe('resync', () => (liveKey += 1)));
   $effect(() => {
     toQuery(query);
     snapshot = [];
@@ -708,7 +709,7 @@
   onconfirm={confirm}
   oncancel={cancel}
 />
-<JobDrawer bind:open={drawerOpen} job={selectedJob} onclose={() => (selectedJob = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={selectedJob} onclose={() => (selectedJob = null)} />
 <Dialog bind:open={saveOpen} title="Save queue view" size="sm">
   <form
     id="queue-view-form"

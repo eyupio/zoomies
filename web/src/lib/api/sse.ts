@@ -51,6 +51,8 @@ class EventStream {
   #heartbeats = false;
   #heardAt: number | null = null;
   #started = false;
+  /** The stream has been closed, or put off, since it was last open. */
+  #missed = false;
   #bound = false;
 
   readonly #listeners = new Map<EventKind, Set<AnyListener>>();
@@ -115,6 +117,8 @@ class EventStream {
     this.#started = false;
     this.#clearTimers();
     this.#close();
+    this.#lastEventId = null;
+    this.#missed = false;
     this.#setStatus('offline');
   }
 
@@ -186,7 +190,13 @@ class EventStream {
   }
 
   #open(): void {
-    if (typeof EventSource === 'undefined' || isHidden()) return;
+    if (typeof EventSource === 'undefined') return;
+    if (isHidden()) {
+      // Never `live` with nothing behind it: `wake` leaves a live stream alone.
+      this.#missed = true;
+      this.#setStatus('connecting');
+      return;
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.#setStatus('offline');
       return;
@@ -219,6 +229,10 @@ class EventStream {
       this.#attempt = 0;
       this.#setStatus('live');
       this.#armWatchdog();
+      // Without an id there was nothing to ask the server to replay from, so it
+      // cannot say what was missed either.
+      if (this.#missed && !this.#lastEventId) this.#emit('resync', undefined, undefined);
+      this.#missed = false;
     };
     source.onmessage = (e) => this.#dispatch('heartbeat', e);
     // The controller saying "stop": the credential this stream was opened with
@@ -275,9 +289,13 @@ class EventStream {
       // ever see as an exception. Drop it and keep the stream alive.
       return;
     }
-    for (const fn of listeners) {
+    this.#emit(kind, data, e.lastEventId || undefined);
+  }
+
+  #emit(kind: EventKind, data: unknown, id: string | undefined): void {
+    for (const fn of this.#listeners.get(kind) ?? []) {
       try {
-        fn(data, e.lastEventId || undefined);
+        fn(data, id);
       } catch {
         // A broken subscriber must not take the connection down with it.
       }
@@ -338,6 +356,7 @@ class EventStream {
       this.#source.onmessage = null;
       this.#source.close();
       this.#source = null;
+      this.#missed = true;
     }
   }
 

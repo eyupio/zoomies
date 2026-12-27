@@ -508,9 +508,11 @@
     const off = events.subscribe('host.updated', (h) => {
       if (h.id === hostId) fetched = h;
     });
+    const offResync = events.subscribe('resync', () => void refresh());
     return () => {
       controller.abort();
       off();
+      offResync();
     };
   });
 </script>

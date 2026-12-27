@@ -35,7 +35,7 @@ export function onRentingNews(read: () => void): () => void {
   const stop = [
     events.subscribe('provider.updated', soon),
     events.subscribe('machine.updated', soon),
-    events.subscribe('problems.updated', soon),
+    events.subscribe(['problems.updated', 'resync'], soon),
   ];
   return () => {
     clearTimeout(timer);

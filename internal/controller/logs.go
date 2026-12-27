@@ -28,6 +28,11 @@ const (
 	// covers the backlog a stream opened with --tail sends at once.
 	logStreamBytesPerSecond = 1 << 20
 	logStreamBurst          = 8 << 20
+	// logTailWait is how long a later viewer's live output waits for the
+	// history that comes before it: longer than an agent takes to pick the
+	// request up, and short enough that one which never does is not noticed
+	// as a silence.
+	logTailWait = 3 * time.Second
 )
 
 // ErrStreamUnknown is returned when an agent posts a log stream nobody is
@@ -221,7 +226,7 @@ func (lr *logRelay) subscribe(r *store.Runner, opts backend.LogOptions) (<-chan 
 	done := make(chan struct{})
 	go func() {
 		defer lr.c.recoverDetached("log-merge")
-		mergeLogRelays(merged, ch, tailCh, done)
+		mergeLogRelays(merged, ch, tailCh, done, logTailWait)
 	}()
 
 	var once sync.Once
@@ -242,16 +247,34 @@ func (lr *logRelay) subscribe(r *store.Runner, opts backend.LogOptions) (<-chan 
 //
 // The tail is a backlog that arrives once and the live output is what follows
 // it, so the tail goes first: a viewer that asked for the backlog must see the
-// history before the present, not interleaved with it. The live output is not
-// held back until the tail ends, though, because a tail that never ends would
-// then silence the runner's output for as long as it lasted.
+// history before the present, not interleaved with it. The live output waits for
+// it, because the tail is a relay of its own and starts only once the agent has
+// picked it up: a busy runner writes in that moment, and its lines used to
+// arrive ahead of their own history. It waits no longer than wait since the tail
+// last said anything, though, because a tail that never comes would then silence
+// the runner's output for as long as it lasted.
 //
 // The live stream is the one the viewer's page is attached to, so its end ends
 // the merged channel; a tail that ends first simply stops contributing. done is
 // closed by cancel, so a handler that goes away cannot leave this goroutine
 // blocked on a send nobody will receive.
-func mergeLogRelays(merged chan<- []byte, live, tail <-chan []byte, done <-chan struct{}) {
+func mergeLogRelays(merged chan<- []byte, live, tail <-chan []byte, done <-chan struct{}, wait time.Duration) {
 	defer close(merged)
+	for quiet := time.NewTimer(wait); tail != nil; quiet.Reset(wait) {
+		select {
+		case <-done:
+			return
+		case chunk, ok := <-tail:
+			if !ok {
+				tail = nil
+			} else if !forwardLogChunk(merged, chunk, done) {
+				return
+			}
+			continue
+		case <-quiet.C:
+		}
+		break
+	}
 	for {
 		// The viewer goes first, checked before anything else: a merge that
 		// keeps draining a tail nobody is reading is a goroutine that outlives
