@@ -1228,7 +1228,8 @@ source reader sees just the repositories shared with them.
 
 Every change made through this controller and who made it (users, API tokens
 and the system itself) with the target and the source address. Open an event
-to see exactly what changed. Secrets were redacted when the row was written,
+to see exactly what changed; a settings change names the first settings it
+touched in the list itself. Secrets were redacted when the row was written,
 so nothing here can leak one.
 
 ![The Audit page: one card with the event count over its title, the kinds of thing acted on as chips, and the grid of when, actor, action, target and source address for each change](screenshots/audit-dark.webp#only-dark){ .zoomies-shot }

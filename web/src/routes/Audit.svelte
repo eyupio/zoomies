@@ -189,9 +189,10 @@
   }
 
   /* -- the target of an event --------------------------------------------------
-   * A pool or a runner that is still in the live cache gets a link; one that has
-   * been deleted since gets its id and says so, rather than a link to a page
-   * that would only say "not found".
+   * A pool or a host that is still in the live cache gets a link; one that has
+   * been deleted since is struck through and says so. A runner is always a
+   * link, because its page outlives its place in the cache. A kind with no page
+   * here is plain text: having nowhere to go is not the same as being gone.
    * ------------------------------------------------------------------------ */
 
   function targetHref(event: AuditEvent): string | null {
@@ -201,7 +202,7 @@
       case 'pool':
         return fleet.pool(id) ? `/pools/${id}` : null;
       case 'runner':
-        return fleet.runner(id) ? `/runners/${id}` : null;
+        return `/runners/${id}`;
       case 'host':
         return fleet.host(id) ? '/hosts' : null;
       case 'installation':
@@ -217,6 +218,14 @@
       default:
         return null;
     }
+  }
+
+  function gone(event: AuditEvent): boolean {
+    const id = event.target_id;
+    if (!id || !fleet.loaded) return false;
+    // An export or import of every pool is recorded against "pools", which is no pool's id.
+    if (event.target_kind === 'pool') return id !== 'pools' && !fleet.pool(id);
+    return event.target_kind === 'host' && !fleet.host(id);
   }
 
   const ACTOR_TONE: Record<string, 'accent' | 'neutral' | 'busy'> = {
@@ -284,6 +293,15 @@
     return out;
   }
 
+  /** Every settings change has the target "settings", so the row names the keys instead. */
+  function targetName(event: AuditEvent): string {
+    const id = event.target_id ?? '';
+    if (event.action !== 'settings.update') return id;
+    const keys = changesFor(event).map((change) => change.path);
+    if (keys.length === 0) return id;
+    return keys.slice(0, 2).join(', ') + (keys.length > 2 ? ` and ${keys.length - 2} more` : '');
+  }
+
   let selected = $state<AuditEvent | null>(null);
   let drawerOpen = $state(false);
   const changes = $derived(changesFor(selected));
@@ -328,7 +346,7 @@
       value: (row) => row.action ?? '',
       cell: actionCell,
     },
-    { id: 'target', header: 'Target', value: (row) => row.target_id ?? '', cell: targetCell },
+    { id: 'target', header: 'Target', width: '18rem', value: targetName, cell: targetCell },
     {
       id: 'ip',
       header: 'From',
@@ -367,11 +385,13 @@
   <span class="target">
     {#if row.target_kind}<span class="kind">{row.target_kind}</span>{/if}
     {#if href}
-      <a class="mono" {href} onclick={(event) => event.stopPropagation()}>{row.target_id}</a>
-    {:else if row.target_id}
+      <a class="mono" {href} onclick={(event) => event.stopPropagation()}>{targetName(row)}</a>
+    {:else if gone(row)}
       <Tooltip bare text="This no longer exists, so there is nothing to open">
         <span class="mono gone">{row.target_id}</span>
       </Tooltip>
+    {:else if row.target_id}
+      <span class="mono">{row.target_id}</span>
     {:else}
       <span class="none">{NO_VALUE}</span>
     {/if}
@@ -538,6 +558,11 @@
           </p>
           {#if selected.before}<pre class="raw mono">{selected.before}</pre>{/if}
           {#if selected.after}<pre class="raw mono">{selected.after}</pre>{/if}
+        {:else if !selected.before && !selected.after}
+          <p class="note">
+            There are no before and after values to show. Either this action does not record them,
+            or your role may not read them.
+          </p>
         {:else if changes.length === 0}
           <p class="note">
             No field differs. The action was recorded, but it left the stored values as they were.
@@ -625,6 +650,7 @@
     min-width: 0;
   }
   .kind {
+    flex: none;
     padding: 0 var(--z-space-1);
     border: var(--z-border-width) solid var(--z-border);
     border-radius: var(--z-radius-sm);
