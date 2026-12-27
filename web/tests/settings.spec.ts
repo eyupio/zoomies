@@ -379,6 +379,8 @@ test('a scope breaks between its words and never inside one', async ({ page, isM
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await goto(page, '/settings/tokens', 'API tokens');
+    // The font is whichever the machine has, so there has to be room for a wider one.
+    await page.addStyleTag({ content: 'td.scopes { letter-spacing: 0.5px }' });
     const cells = page.locator('td.scopes');
     await expect(cells).toHaveCount(2);
     await expect(cells.first()).toHaveText('pools:read runners:drain hosts:cordon');
@@ -399,6 +401,14 @@ test('a scope breaks between its words and never inside one', async ({ page, isM
       }),
     );
     expect(broken, `at ${width}`).toEqual([]);
+    // Nor is the button at the end cut by the edge of the table.
+    const cut = await page
+      .getByRole('button', { name: 'Revoke ci' })
+      .evaluate(
+        (node) =>
+          node.getBoundingClientRect().right - node.closest('table')!.getBoundingClientRect().right,
+      );
+    expect(cut, `at ${width}`).toBeLessThanOrEqual(0.5);
   }
 });
 

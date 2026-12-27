@@ -556,6 +556,9 @@
     width: 10rem;
     content: '';
   }
+  .scopes::after {
+    width: 11rem;
+  }
   .second {
     display: block;
     font-size: var(--z-text-xs);
@@ -571,6 +574,12 @@
   }
   .actions {
     text-align: right;
+  }
+  /* The button has padding of its own, and this heading shows no name to keep clear of. */
+  @media (min-width: 769px) {
+    .actions {
+      padding-inline: 0;
+    }
   }
   .form {
     display: flex;
