@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Stats } from '../src/lib/api/types.ts';
-import { overviewMetrics, runningJobs } from '../src/lib/overview/metric-stats.ts';
+import { liveRunners, overviewMetrics, runningJobs } from '../src/lib/overview/metric-stats.ts';
 
 const now = Date.parse('2026-10-30T12:00:00Z');
 
@@ -62,12 +62,27 @@ test('each figure is a way into the records it counted', () => {
   assert.equal(figures[1]?.href, '/runners?state=busy#runners-list');
   assert.equal(
     figures[2]?.href,
-    '/runners?state=provisioning&state=registering&state=idle&state=busy#runners-list',
+    '/runners?state=provisioning&state=registering&state=idle&state=busy&state=draining#runners-list',
   );
   // The wait's evidence is the completed jobs in the window the figure covers,
   // and the window is read from the controller rather than guessed.
   const since = new Date(now - 60 * 60 * 1000).toISOString();
   assert.equal(figures[3]?.href, `/jobs?state=completed&since=${encodeURIComponent(since)}`);
+});
+
+test('the live figure opens a list of exactly the states it counted', () => {
+  const link = new URL(overviewMetrics({ stats, others: false, now })[2]!.href!, 'http://zoomies');
+  const listed = link.searchParams.getAll('state');
+  for (const state of [
+    'provisioning',
+    'registering',
+    'idle',
+    'busy',
+    'draining',
+    'failed',
+    'removed',
+  ])
+    assert.equal(liveRunners({ runners: { [state]: 1 } }) === 1, listed.includes(state), state);
 });
 
 test('a median with no job behind it is the no-value placeholder, not zero', () => {

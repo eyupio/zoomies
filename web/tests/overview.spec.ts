@@ -10,7 +10,14 @@
  * and pressing it changes nothing about what the page says.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { FIXTURE, goto, readThrough, reload, useClassic } from './support/fixtures';
+import {
+  FIXTURE,
+  goto,
+  readThrough,
+  reload,
+  useClassic,
+  withoutTheStream,
+} from './support/fixtures';
 
 test.beforeEach(async ({ page }) => {
   // These checks exercise the detailed panels. Default disclosure state and
@@ -62,13 +69,13 @@ test('the four metric tiles carry the numbers the fleet is judged on', async ({ 
   await expect(wait).toBeVisible();
   await expect(wait.getByText(DURATION)).toBeVisible();
 
-  // Each figure lands on the rows it counted. The live figure is the four live
+  // Each figure lands on the rows it counted. The live figure is the five live
   // states and not the removed history a bare /runners would include, and a
   // queue wait is only measured on a job that finished, so the wait figure asks
   // for the completed ones in the window the controller reported.
   await expect(page.getByRole('link', { name: /^Live runners/ })).toHaveAttribute(
     'href',
-    /^\/runners\?state=provisioning&state=registering&state=idle&state=busy#runners-list$/,
+    /^\/runners\?state=provisioning&state=registering&state=idle&state=busy&state=draining#runners-list$/,
   );
   await expect(wait).toHaveAttribute('href', /^\/jobs\?state=completed&since=/);
   // The p95 is the reason the median is worth showing: one of them moving
@@ -1817,4 +1824,22 @@ test('an address for the host capacity map opens the page on it', async ({ page 
   const capacity = page.locator('#capacity');
   await expect(capacity.getByRole('group').first()).toBeVisible();
   await expect.poll(async () => (await capacity.boundingBox())!.y).toBeLessThan(250);
+});
+
+// The card reads fifty and counted only those, so sixty running jobs were "50 running".
+test('the active jobs card says its count is a floor when it did not fetch them all', async ({
+  page,
+}) => {
+  await withoutTheStream(page);
+  await page.route('**/api/v1/jobs?*state=in_progress*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const job = read.body.items[0];
+    const items = Array.from({ length: 50 }, (_, i) => ({ ...job, id: `job_many${i}` }));
+    await route.fulfill({ response: read.response, json: { ...read.body, items, total: 60 } });
+  });
+  await reload(page, 'Overview');
+  const card = page.getByRole('region', { name: 'Active jobs' });
+  await expect(card.getByText('50+ running', { exact: true })).toBeVisible();
+  await expect(card.getByRole('link', { name: 'and 44+ more on the jobs page' })).toBeVisible();
 });

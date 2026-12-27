@@ -111,6 +111,23 @@ test('the largest host comes first, and ties keep the name order', () => {
   );
 });
 
+// On a wall that is watched, a lane that jumps when its host falters is one the
+// eye has to find again at the moment it matters.
+test('a host keeps its place when it stops taking work', () => {
+  const faltering: Partial<Host>[] = [
+    { healthy: false },
+    { cordoned: true },
+    { throttle: { level: 1 }, effective_capacity: 0 },
+    { admission_reason: 'disk is full' },
+  ];
+  for (const state of faltering)
+    assert.deepEqual(
+      lanes([host('a', 2), host('b', 6, state)], [], []).map((l) => l.host.id),
+      ['b', 'a'],
+      JSON.stringify(state),
+    );
+});
+
 // Wide is about the cells drawn, not the slots: an idle host of fourteen slots
 // is one cell and shares its row like any small host.
 test('a lane with a few cells is not wide, and one with more is', () => {

@@ -46,6 +46,8 @@
   const FETCH = 50;
 
   let jobs = $state.raw<Job[]>([]);
+  /** Whether more were running than were fetched, so every count here is a floor. */
+  let cut = $state(false);
   let loading = $state(true);
   let error = $state<unknown>(null);
 
@@ -96,6 +98,7 @@
         signal,
       );
       settled = true;
+      cut = (page.total ?? 0) > FETCH;
       jobs = order(
         layer.settle(
           mark,
@@ -158,7 +161,11 @@
 >
   {#snippet actions()}
     {#if !loading && jobs.length > 0}
-      <Badge tone="accent" label="{formatNumber(jobs.length)} running" dot={false} />
+      <Badge
+        tone="accent"
+        label="{formatNumber(jobs.length)}{cut ? '+' : ''} running"
+        dot={false}
+      />
     {/if}
     <a class="view-all" href={'/jobs?state=in_progress' + (others ? '&all=true' : '')}>View all</a>
   {/snippet}
@@ -237,7 +244,7 @@
     {#if overflow > 0}
       <p class="more">
         <a href={'/jobs?state=in_progress' + (others ? '&all=true' : '')}
-          >and {formatNumber(overflow)} more on the jobs page</a
+          >and {formatNumber(overflow)}{cut ? '+' : ''} more on the jobs page</a
         >
       </p>
     {/if}
