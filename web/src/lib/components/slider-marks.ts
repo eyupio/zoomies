@@ -10,6 +10,8 @@ export interface PlacedMark extends SliderMark {
   /** How far along the slider, as a percentage. */
   at: number;
   row: 0 | 1;
+  /** Which part of the words stands at the notch. */
+  anchor: 'start' | 'middle' | 'end';
   /** Whether the words are drawn. The notch always is. */
   text: boolean;
 }
@@ -42,9 +44,12 @@ export function placeMarks(
       if (i === -1) return [];
       const at = share(i, values.length);
       const words = mark.label.length * CHAR_PX;
-      const left = at === 0 ? 0 : at === 100 ? width - words : (at / 100) * width - words / 2;
+      const notch = (at / 100) * width;
+      // Centred words near an end would hang out of the control, over whatever holds it.
+      const anchor = notch < words / 2 ? 'start' : notch + words / 2 > width ? 'end' : 'middle';
+      const left = { start: notch, middle: notch - words / 2, end: notch - words }[anchor];
       const free = ends.findIndex((end) => end + GAP_PX <= left);
       if (free !== -1) ends[free] = left + words;
-      return [{ ...mark, at, row: free === 1 ? 1 : 0, text: free !== -1 }];
+      return [{ ...mark, at, anchor, row: free === 1 ? 1 : 0, text: free !== -1 }];
     });
 }

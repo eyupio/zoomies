@@ -98,8 +98,8 @@
           class:recommended={mark.recommended}
           class:reached={mark.value <= (values[index] ?? 0)}
           class:below={mark.row === 1}
-          class:first={mark.at === 0}
-          class:last={mark.at === 100}
+          class:first={mark.anchor === 'start'}
+          class:last={mark.anchor === 'end'}
           style:left="{mark.at}%"
         >
           <span class="notch"></span>
@@ -256,11 +256,11 @@
     border-left: var(--z-border-width) solid var(--z-border-strong);
   }
   .mark.below.first .text::before {
-    left: var(--z-nudge-2);
+    left: 0;
   }
   .mark.below.last .text::before {
     left: auto;
-    right: var(--z-nudge-2);
+    right: 0;
   }
   .notch {
     display: block;
@@ -271,6 +271,13 @@
   }
   .mark.reached .notch {
     background: var(--thumb);
+  }
+  /* The words start or end at the notch; the notch itself stays centred on it. */
+  .mark.first .notch {
+    transform: translateX(-50%);
+  }
+  .mark.last .notch {
+    transform: translateX(50%);
   }
   .mark.recommended .text {
     color: var(--z-text);

@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { placeMarks, type SliderMark } from '../src/lib/components/slider-marks.ts';
+import {
+  placeMarks,
+  type PlacedMark,
+  type SliderMark,
+} from '../src/lib/components/slider-marks.ts';
 
 const CH = 7;
 
 /** Where a mark's words start and end, as the stylesheet anchors them. */
-function span(mark: { at: number; label: string }, width: number): [number, number] {
+function span(mark: PlacedMark, width: number): [number, number] {
   const words = mark.label.length * CH;
-  const left =
-    mark.at === 0 ? 0 : mark.at === 100 ? width - words : (mark.at / 100) * width - words / 2;
+  const notch = (mark.at / 100) * width;
+  const left = { start: notch, middle: notch - words / 2, end: notch - words }[mark.anchor];
   return [left, left + words];
 }
 
@@ -56,6 +60,9 @@ for (const width of [148, 320]) {
         const spans = placed.filter((m) => m.text && m.row === row).map((m) => span(m, width));
         for (let i = 1; i < spans.length; i++) {
           assert.ok(spans[i]![0] >= spans[i - 1]![1], `row ${row}: ${JSON.stringify(spans)}`);
+        }
+        for (const [left, right] of spans) {
+          assert.ok(left >= 0 && right <= width, `past the control's edge: ${left} to ${right}`);
         }
       }
     });
