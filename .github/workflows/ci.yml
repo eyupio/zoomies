@@ -1024,20 +1024,27 @@ jobs:
   # projects on controllers of their own. The projects share no state, so they
   # are a matrix, and the wall-clock is the longest leg rather than the sum.
   #
-  # The two big ones are cut in three again by Playwright's own --shard, which
+  # The two big ones are cut in four again by Playwright's own --shard, which
   # keeps each spec file whole. They were 45 to 70 minutes a leg on the fleet and
   # the last thing every pull request waited for. A leg is ready to test within
   # two minutes, and it spends about half its time waiting on pages rather than
-  # computing, so three legs cost little more runner time than one. Workers
+  # computing, so four legs cost little more runner time than one. Workers
   # inside a leg would not do: its specs share one controller and change it.
+  # Four and not five: files stay whole, so a fifth leg takes a runner and
+  # shortens the longest one by a minute.
+  #
+  # The small projects are two legs, cut by project and never by --shard: the
+  # specs of first-run share an account that the first of them creates, and a
+  # shard could part them from it.
   playwright:
     name: Playwright (${{ matrix.projects }} ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
         projects: [chromium, mobile]
-        shard: [1/3, 2/3, 3/3]
+        shard: [1/4, 2/4, 3/4, 4/4]
         include:
+          - { projects: updates, shard: 1/1 }
           - { projects: other, shard: 1/1 }
     # Not gated on sudo the way the runner image's passwordless entry
     # promises (see deploy/Dockerfile.runner): a pool running the process
@@ -1049,7 +1056,7 @@ jobs:
     # system-wide when sudo is not available.
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     # A whole project was cancelled at 90 minutes twice running on a busy fleet,
-    # still passing tests. A third of one gets the same 90, so that a slow runner
+    # still passing tests. A quarter of one gets the same 90, so that a slow runner
     # is not a red gate.
     timeout-minutes: 90 # the longest whole project seen was 70 minutes
     # The suite drives the real binary, which `ui-build` builds and uploads, so a
@@ -1142,11 +1149,12 @@ jobs:
             # waits on the least, rather than taking a runner slot of its own.
             #
             # Every project in web/playwright.config.ts has to be named here or
-            # be one of the two groups above: the transfer projects were left
-            # out of this list, excluded from the two groups above by their own
+            # be in one of the other groups: the transfer projects were left
+            # out of this list, excluded from chromium and mobile by their own
             # config, and so ran in no job at all. A test in internal/docs
-            # compares the config with this list.
-            other) flags="--project=first-run --project=diagnostics --project=status --project=connect --project=updates --project=updates-mobile --project=gallery --project=transfer --project=transfer-mobile" ;;
+            # compares the config with these lists.
+            other) flags="--project=first-run --project=diagnostics --project=status --project=connect --project=gallery --project=transfer --project=transfer-mobile" ;;
+            updates) flags="--project=updates --project=updates-mobile" ;;
             *) echo "::error::unknown Playwright group $PROJECTS"; exit 1 ;;
           esac
           npm run test:e2e -- $flags --shard="$SHARD"
