@@ -10,9 +10,28 @@
   }
 
   let { toast }: Props = $props();
+
+  // A toast somebody is pointing at, or has the keyboard in, is being read or
+  // acted on, so its time starts again when they leave it.
+  let hovered = $state(false);
+  let focused = $state(false);
+  $effect(() => {
+    const { id, timeout } = toast;
+    if (timeout <= 0 || hovered || focused) return;
+    const timer = setTimeout(() => toasts.dismiss(id), timeout);
+    return () => clearTimeout(timer);
+  });
 </script>
 
-<div class="toast" data-tone={toast.tone}>
+<div
+  class="toast"
+  data-tone={toast.tone}
+  role="presentation"
+  onmouseenter={() => (hovered = true)}
+  onmouseleave={() => (hovered = false)}
+  onfocusin={() => (focused = true)}
+  onfocusout={() => (focused = false)}
+>
   <span class="icon" aria-hidden="true">
     {#if toast.tone === 'success'}<CircleCheck size={16} />
     {:else if toast.tone === 'error' || toast.tone === 'warning'}<TriangleAlert size={16} />
@@ -23,8 +42,14 @@
     {#if toast.message}<p class="message">{toast.message}</p>{/if}
     {#if toast.action}
       <div class="action">
-        <Button size="sm" variant="secondary" onclick={toast.action.run}
-          >{toast.action.label}</Button
+        <!-- Closed first, so an action that has been taken cannot be taken twice. -->
+        <Button
+          size="sm"
+          variant="secondary"
+          onclick={() => {
+            toasts.dismiss(toast.id);
+            toast.action?.run();
+          }}>{toast.action.label}</Button
         >
       </div>
     {/if}

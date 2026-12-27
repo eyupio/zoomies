@@ -1,8 +1,9 @@
 /**
  * The notification queue, and the one promise it makes.
  *
- * "Successes dismiss themselves, errors do not" is the whole contract: an
- * operator who looked away should still find out that something was refused.
+ * "Successes dismiss themselves, errors and warnings do not" is the whole
+ * contract: an operator who looked away should still find out that something was
+ * refused, and one that can be undone waits for whoever is reaching for it.
  * The queue is capped, though, so the interesting case is a refusal followed by
  * a run of successes -- which is exactly what a bad afternoon looks like.
  */
@@ -80,6 +81,62 @@ test('a refusal is not pushed off the screen by the successes that follow it', a
   // And it goes when it is dismissed, not before.
   await errorToasts(page).getByRole('button', { name: 'Dismiss' }).click();
   await expect(errorToasts(page)).toHaveCount(0);
+});
+
+/** Put the one problem this fleet has away, which raises a toast with an Undo and writes nothing. */
+async function raiseUndo(page: Page) {
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        items: [{ code: 'x.odd', severity: 'error', title: 'it is odd', audience: 'fleet' }],
+      },
+    }),
+  );
+  await page.clock.install();
+  await goto(page, '/runners', 'Runners');
+  await page.getByRole('button', { name: /^Problems\./ }).click();
+  await page
+    .getByRole('dialog', { name: 'Problems' })
+    .getByRole('button', { name: 'Dismiss all' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).click();
+  const toast = successToasts(page);
+  await expect(toast).toBeVisible();
+  return { toast, undo: toast.getByRole('button', { name: 'Undo' }) };
+}
+
+// Five seconds was gone before a hand reached the corner of the screen, and it went
+// with the pointer already on the button.
+test('a toast with an Undo waits for the pointer or the focus that is on it', async ({ page }) => {
+  const { toast, undo } = await raiseUndo(page);
+  await page.clock.fastForward(8_000);
+  await expect(toast).toBeVisible();
+
+  await toast.getByText('Dismissed 1 problem').hover();
+  await page.clock.fastForward(11_000);
+  await expect(toast).toBeVisible();
+
+  // Off it with the pointer and on it with the keyboard is still on it.
+  await undo.focus();
+  await page.mouse.move(5, 5);
+  await page.clock.fastForward(11_000);
+  await expect(toast).toBeVisible();
+
+  await undo.blur();
+  await page.clock.fastForward(8_000);
+  await expect(toast).toBeVisible();
+  await page.clock.fastForward(3_000);
+  await expect(toast).toHaveCount(0);
+});
+
+test('a used Undo takes its toast with it, so it cannot be pressed twice', async ({ page }) => {
+  const { toast, undo } = await raiseUndo(page);
+  await undo.click();
+  // Sooner than any toast leaves by itself.
+  await expect(toast).toHaveCount(0, { timeout: 2_000 });
+  await expect(page.getByRole('button', { name: /^Problems\. 1 error needs/ })).toBeVisible();
 });
 
 /**

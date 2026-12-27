@@ -548,6 +548,28 @@ test('everything listed can be snoozed at once from the drawer, and comes back o
   await expect(dismissed.getByText(/back in/i).first()).toBeVisible();
 });
 
+// Everything went at a press with nothing said, and the one way back brought back
+// what had been put away on purpose before it.
+test('putting everything away says what went, and Undo brings back only that', async ({ page }) => {
+  await withProblems(page, [ODD, SETTING_A, { ...SETTING_C, title: 'another setting is odd' }]);
+  const problems = await openProblems(page);
+  await problems.getByRole('button', { name: 'Dismiss or snooze: a setting is odd' }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).click();
+  await problems.getByRole('button', { name: 'Dismiss all' }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).click();
+  await expect(problems).toHaveCount(0);
+
+  const toast = page.locator('.toast');
+  await expect(toast).toContainText('Dismissed 2 problems');
+  // The error is named: it is the one that must not go unnoticed.
+  await expect(toast).toContainText('1 error: the controller is odd. Hidden only for you.');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+
+  await openProblems(page);
+  await expect(problems.getByRole('button', { name: /^Dismiss or snooze:/ })).toHaveCount(2);
+  await expect(problems.getByRole('button', { name: /Show 1 dismissed problem/ })).toBeVisible();
+});
+
 test('per-pool utilisation shows both pools and marks the one at its ceiling', async ({ page }) => {
   const pools = page.getByRole('region', { name: 'Pools' });
   await expect(pools).toBeVisible();
