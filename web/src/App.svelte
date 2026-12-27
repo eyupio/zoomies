@@ -101,7 +101,7 @@
     // runner they were looking at once they have signed in again. Navigating
     // to /login here threw that away and landed everyone on the Overview.
     onUnauthorized(() => {
-      session.clear();
+      session.expire();
       fleet.stop();
       feed.stop();
     });

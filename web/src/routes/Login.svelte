@@ -300,7 +300,11 @@
    * send the operator off to fix in entirely the wrong place.
    */
   const failureText = $derived.by(() => {
-    if (!failure) return ssoFailure ? sentence(ssoFailure) : '';
+    if (!failure) {
+      if (ssoFailure) return sentence(ssoFailure);
+      // Not "carry on where you were": single sign-on comes back to the Overview.
+      return session.expired ? 'Your session has ended. Sign in again to continue.' : '';
+    }
     if (failure.status === 429) {
       return 'Too many sign-in attempts from this address. Wait a minute, then try again.';
     }

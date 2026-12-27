@@ -17,6 +17,7 @@ import {
   goto,
   nav,
   navEntry,
+  openAccountMenu,
   openSection,
   pageHeading,
   readTheme,
@@ -25,6 +26,8 @@ import {
   sectionHeading,
   sectionLanding,
   SECTIONS,
+  signedInAs,
+  withoutTheStream,
   FIXTURE,
 } from './support/fixtures';
 
@@ -414,4 +417,36 @@ test('Eli repairs stays lit on the repair page, the setup page and an attempt', 
     await goto(page, path, heading);
     await expectCurrentSection(page, '/repairs');
   }
+});
+
+// The page went to a sign-in form with no reason given, which reads as a fault, or as
+// something the person did.
+test('a session that ends says so on the sign-in page, and signing out does not', async ({
+  page,
+}) => {
+  const ended = page.getByText('Your session has ended. Sign in again to continue.');
+  const admin = { kind: 'token', id: 'tok_pretend', name: 'a token', role: 'admin' };
+  await withoutTheStream(page);
+  await signedInAs(page, 'admin');
+  await page.route('**/api/v1/auth/login', (route) => route.fulfill({ json: admin }));
+  await page.route('**/api/v1/auth/logout', (route) => route.fulfill({ status: 204 }));
+  await goto(page, '/runners', 'Runners');
+
+  const refuse = (url: URL) => /^\/api\/v1\/(pools|hosts|runners|stats)$/.test(url.pathname);
+  await page.route(refuse, (route) =>
+    route.fulfill({ status: 401, json: { error: { code: 'unauthorized', message: 'sign in' } } }),
+  );
+  // The page may ask again by itself first, and a button would go with it.
+  await page.keyboard.press('r');
+  await expect(ended).toBeVisible();
+
+  await page.unroute(refuse);
+  await page.fill('input[name="username"]', 'ada');
+  await page.fill('input[name="password"]', 'correct horse battery');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(pageHeading(page, 'Runners')).toBeVisible();
+
+  await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in to Zoomies' })).toBeVisible();
+  await expect(ended).toHaveCount(0);
 });
