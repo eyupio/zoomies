@@ -1897,12 +1897,19 @@ A runner that dies under a job (the host rebooted, the container was killed
 for its memory limit, the daemon stopped answering) fails that job in a way
 that is, on GitHub, indistinguishable from a test failure. The job did not
 fail on its merits, and the ordinary remedy is to run it again. With
-`auto_rerun` on, Zoomies asks as soon as GitHub reports the job over.
+`auto_rerun` on, Zoomies asks as soon as GitHub reports the job failed.
 
 It is narrow on purpose:
 
 * **Only the fleet's own failures.** The same split the Jobs page shows: a job
   Zoomies has confessed to breaking. A test that failed is never re-run.
+* **Only when GitHub reports the job failed.** A host that drops off the
+  network and comes back can finish a job Zoomies had given up on, and one that
+  passed is left alone. So is one that was cancelled: re-running a pull
+  request's old run after a new push would cancel the new commit's. GitHub can
+  also call a job cancelled when its runner died before the first step, or when
+  it passes its `timeout-minutes`; the button on the job is still there for
+  those.
 * **Only while GitHub's attempt number is at or below `auto_rerun_limit`.**
   That is what bounds a fault the fleet causes every time (a host out of
   disk, an image that will not pull) rather than re-running the same job
