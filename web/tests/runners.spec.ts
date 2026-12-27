@@ -166,15 +166,23 @@ test('two chips are two states in the address, and All clears them', async ({ pa
 });
 
 test('a state the product does not have is ignored, with All pressed', async ({ page }) => {
+  // The questions are compared, not the rows: another spec's runner can leave between the two.
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/v1/runners') asked.push(url.search);
+  });
   await goto(page, '/runners', 'Runners');
-  const all = await (await runnerRows(page)).count();
+  await runnerRows(page);
+  const plain = asked[0];
+  asked.length = 0;
   await goto(page, '/runners?state=bogus', 'Runners');
   await runnerRows(page);
+  expect(asked[0]).toBe(plain);
   await expect(stateChips(page).getByRole('button', { name: /^All/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await expect(dataRows(runners(page))).toHaveCount(all);
 });
 
 test('the chips drop their counts while a pool filter is in force', async ({ page }) => {
