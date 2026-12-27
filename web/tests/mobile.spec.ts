@@ -1239,13 +1239,6 @@ test('the Settings default decides for every grid that has not chosen', async ({
   await expect(layout(page, 'Rows')).toHaveAttribute('aria-pressed', 'true');
 });
 
-/*
- * The capacity map read the chart by hover, and a finger cannot hover: the
- * reading appeared under the fingertip and was gone the moment it lifted.
- * On a phone a tap chooses the moment, the reading sits under the chart
- * rather than under the finger, and every control on the map is tall
- * enough to hit.
- */
 test("a runner's output is the first thing on its page", async ({ page }) => {
   // It is what somebody opens a runner on a phone for, and it was three screens down.
   await goto(page, `/runners/${FIXTURE.busyRunnerId}`, FIXTURE.busyRunner);
@@ -1263,6 +1256,13 @@ test("a runner's output is the first thing on its page", async ({ page }) => {
   ).toBe(true);
 });
 
+/*
+ * The capacity map read the chart by hover, and a finger cannot hover: the
+ * reading appeared under the fingertip and was gone the moment it lifted.
+ * On a phone a tap chooses the moment, the reading sits under the chart
+ * rather than under the finger, and every control on the map is tall
+ * enough to hit.
+ */
 test('the host capacity map is read by touch', async ({ page }) => {
   await goto(page, '/hosts', 'Hosts');
   const map = await openHostCapacityMap(page);
