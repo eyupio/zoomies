@@ -486,7 +486,11 @@
       <Disclosure
         id="needs"
         title="Needs you"
-        summary="{pluralise(offers.length + attentionTotal, 'item')} needs review"
+        summary={pluralise(
+          offers.length + attentionTotal,
+          'item needs review',
+          'items need review',
+        )}
         tone="danger"
         open
         flush

@@ -89,6 +89,14 @@ test('a failed automatic repair is visible in Needs you without opening history'
   await expect(needs.getByRole('article')).toHaveCount(1);
   await expect(needs).toContainText('The new lint check failed.');
   await expect(page.getByText('No repair offers or stopped repairs need review.')).toHaveCount(0);
+
+  await expect(page.locator('#needs > summary')).toContainText('1 item needs review');
+});
+
+test('two repairs in Needs you are counted as two that need review', async ({ page }) => {
+  await mockRepairApi(page, { repairs: [failed(), repairRow({ state: 'checks_failed' })] });
+  await page.goto('/repairs');
+  await expect(page.locator('#needs > summary')).toContainText('2 items need review');
 });
 
 test('a repair in Needs you is cleared where it is read, after one question', async ({ page }) => {

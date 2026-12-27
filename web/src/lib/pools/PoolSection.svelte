@@ -18,7 +18,7 @@
   below is the same arrangement the choice cards use.
 
   A closed section is not mounted. The draft is one object held by the editor,
-  so nothing typed is lost by closing one, and a page of six sections that all
+  so nothing typed is lost by closing one, and a page of seven sections that all
   carried a slider apiece would be paid for by every phone that never opened
   most of them.
 -->

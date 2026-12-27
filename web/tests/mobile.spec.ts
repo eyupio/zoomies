@@ -524,7 +524,7 @@ test('every text control is at least 16px, so tapping one does not zoom the page
 });
 
 /*
- * The pool editor is the widest form in the product -- six sections, two
+ * The pool editor is the widest form in the product -- seven sections, two
  * dozen sliders, selectors and paths -- and the one an operator is most likely
  * to use on a phone to change a single figure. It is checked section by
  * section, in the states that widen it, because a form that is fine as it opens
