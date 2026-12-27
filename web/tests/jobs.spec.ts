@@ -465,6 +465,7 @@ test('a job cancelled in the queue is shown as one that waited and never ran', a
   await expect(fact('Queue wait')).toHaveText('9m 00s');
   await expect(fact('Duration')).toHaveText('--');
   await expect(fact('Started')).toHaveText('Not started');
+  await expect(fact('Runner')).toHaveText('No runner took it');
 });
 
 test('a job that already ran is never called unmatched, whatever its labels say', async ({

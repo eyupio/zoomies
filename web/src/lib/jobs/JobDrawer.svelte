@@ -300,7 +300,11 @@
             <span class="mono">{job.runner_name}</span>
             <span class="muted"> (not managed by this fleet)</span>
           {:else}
-            <span class="muted">Not started on a runner yet</span>
+            <span class="muted"
+              >{job.state === 'completed'
+                ? 'No runner took it'
+                : 'Not started on a runner yet'}</span
+            >
           {/if}
         </dd>
 
