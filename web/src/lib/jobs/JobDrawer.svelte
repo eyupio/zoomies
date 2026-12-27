@@ -170,7 +170,7 @@
       await acknowledgeJob(target.id);
       toasts.success(
         'Marked as known',
-        'Off the list for everybody. The failure stays in the failed view; a re-run that passes is what settles it.',
+        'Off the attention list for everybody. The failure stays in the failed view; a re-run that passes is what settles it.',
         { label: 'Undo', run: () => void reopen(target) },
       );
     } catch (cause) {
@@ -486,7 +486,7 @@
           <Button
             variant="secondary"
             icon={Check}
-            help="Takes it off the list for everybody, without changing the failure."
+            help="Takes it off the attention list for everybody, without changing the failure."
             loading={acking}
             onclick={() => void acknowledge()}
           >

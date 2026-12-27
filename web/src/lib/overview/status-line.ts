@@ -74,7 +74,7 @@ export function statusLine(input: StatusInput): StatusLine {
     return {
       headline: 'No slots right now.',
       accent: jobs(input.running),
-      lede: 'No connected host has a slot, so a new job waits for one.',
+      lede: 'No host has a usable slot, so a new job waits for one.',
       needsYou: false,
     };
   }

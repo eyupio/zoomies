@@ -81,7 +81,7 @@ test('a fleet that has not run a job says setup is not finished, whatever is lef
 test('a fleet with no slot does not say that everything is running', () => {
   const line = statusLine({ ...calm, running: 0, slotsUsed: 0, slots: 0 });
   assert.equal(line.headline, 'No slots right now.');
-  assert.equal(line.lede, 'No connected host has a slot, so a new job waits for one.');
+  assert.equal(line.lede, 'No host has a usable slot, so a new job waits for one.');
   assert.equal(line.needsYou, false);
   // What needs a person still comes first.
   const wrong = statusLine({ ...calm, slots: 0, problems: [{ severity: 'error' }] });
