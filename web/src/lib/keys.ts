@@ -94,6 +94,39 @@ export function focusableWithin(root: HTMLElement): HTMLElement[] {
   );
 }
 
+const FIELD = [
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([readonly])',
+  'select',
+  'textarea:not([readonly])',
+].join(',');
+
+/** What else a dialog asks for: a choice, a file, or the button that stands for a hidden file input. */
+const CHOICE = [
+  '[type="checkbox"]',
+  // The one that is chosen: Space on another would change the answer.
+  '[type="radio"]:checked',
+  '[role="switch"]',
+  '[type="file"]:not([tabindex="-1"])',
+  '[type="file"] + * button',
+].join(',');
+
+/**
+ * Where a dialog with something to fill in starts: the first thing it asks. Its
+ * Close button comes first in the document, so typing the name somebody opened
+ * the dialog to type was lost, and Enter shut it. A choice that stands before
+ * the field is the first thing asked: starting past it hid it from a keyboard
+ * and scrolled it out of a short window.
+ *
+ * Not on a touch screen, where focusing a field raises a keyboard over the
+ * dialog before anybody has read it.
+ */
+export function firstAsk(node: HTMLElement): HTMLElement | undefined {
+  if (window.matchMedia('(pointer: coarse)').matches) return undefined;
+  const controls = focusableWithin(node);
+  if (!controls.some((el) => el.matches(FIELD))) return undefined;
+  return controls.find((el) => el.matches(FIELD) || el.matches(CHOICE));
+}
+
 /**
  * Whether focus is still the closing overlay's to give back.
  *
@@ -114,15 +147,19 @@ export function focusIsUnclaimed<T extends object>(
 /**
  * A Svelte action that traps Tab inside `node` and restores focus to whatever
  * was focused before, on teardown. Dialogs and drawers both use it; nothing
- * else should need to.
+ * else should need to. `initial` may be a function, for a target that is only
+ * there to be found once the panel has been laid out.
  */
-export function trapFocus(node: HTMLElement, initial?: HTMLElement | null) {
+export function trapFocus(
+  node: HTMLElement,
+  initial?: HTMLElement | null | ((node: HTMLElement) => HTMLElement | undefined),
+) {
   const restoreTo = document.activeElement as HTMLElement | null;
   traps.push(node);
 
   function focusFirst(): void {
     const target =
-      initial ??
+      (typeof initial === 'function' ? initial(node) : initial) ??
       node.querySelector<HTMLElement>('[data-autofocus]') ??
       focusableWithin(node)[0] ??
       node;

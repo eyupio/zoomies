@@ -8,8 +8,8 @@
   wrong before anything is opened and the pools stay on the first screen
   whatever the fleet is carrying; a reader who wants the fix opens it, and the
   choice is remembered like the other sections'. Everything past three is
-  still the drawer's, and the card says how many are there. With nothing wrong
-  there is no card at all, only the quiet line the summary has always been, so
+  still the drawer's, and the card says how many are there. With nothing wrong,
+  or only notes to read, there is no card at all, only the quiet line the summary has always been, so
   a working fleet is never announced with a banner.
 
   Each row carries the drawer's own dismiss menu (snooze for a while, snooze
@@ -21,7 +21,9 @@
   import type { Problem } from '$lib/api/types';
   import { formatNumber } from '$lib/format';
   import { severityStatus } from '$lib/status';
-  import { notifications, problemKey } from '$lib/state/notifications.svelte';
+  import { notifications } from '$lib/state/notifications.svelte';
+  import { needsSomeone } from '$lib/problems/attention';
+  import { rowKeys } from '$lib/problems/identity';
   import { dismissMenuItems } from '$lib/problems/dismiss-menu';
   import { problemTarget } from '$lib/problems/targets';
   import Badge from '$lib/components/Badge.svelte';
@@ -46,6 +48,7 @@
   // drawer shows and the one the cap cuts.
   const ordered = $derived(notifications.groups.flatMap((group) => group.items));
   const { shown, more } = $derived(cap(ordered, ATTENTION_SHOWN));
+  const keys = $derived(rowKeys(shown));
   const worst = $derived(notifications.worst ?? 'info');
   const summary = $derived(attentionSummary(notifications.groups));
 
@@ -60,7 +63,7 @@
   }
 </script>
 
-{#if loading || ordered.length === 0}
+{#if loading || !ordered.some(needsSomeone)}
   <ProblemsSummary {loading} {setupPending} class={className} />
 {:else}
   <!-- A phone draws no band and keeps the pools on its first screen, so it
@@ -98,7 +101,7 @@
       {/snippet}
       <section class="card" aria-label="Needs attention">
         <ul class="rows">
-          {#each shown as problem (problemKey(problem))}
+          {#each shown as problem, i (keys[i])}
             {@const target = problemTarget(problem)}
             <li class="row">
               <Badge status={severityStatus(problem.severity)} size="sm" />

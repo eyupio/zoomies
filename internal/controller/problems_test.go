@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/eyupio/zoomies/internal/aicontext"
 	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/cryptox"
 	"github.com/eyupio/zoomies/internal/naming"
@@ -863,6 +864,7 @@ func TestAStuckTieNamesTheRunnerWithNoContainer(t *testing.T) {
 func TestProblemsSurvivesASectionItCannotGather(t *testing.T) {
 	h := newHarness(t)
 	h.cfg.Security.DisableAuth = true
+	h.c.aiContextDiagnoses["repo_1"] = &aiContextDiagnosis{diagnosis: &aicontext.Diagnosis{}}
 
 	ctx, cancel := context.WithCancel(h.ctx)
 	cancel()
@@ -888,8 +890,10 @@ func TestProblemsSurvivesASectionItCannotGather(t *testing.T) {
 	if got[i].Severity != config.SeverityError {
 		t.Errorf("the incomplete-list entry is %q; a list that cannot be trusted is an error", got[i].Severity)
 	}
-	// Naming the sections is what makes it actionable rather than alarming.
-	for _, section := range []string{"hosts", "jobs", "runners"} {
+	// Naming the sections is what makes it actionable rather than alarming. The
+	// last two used to swallow the failure, so their problems read as solved and
+	// what an operator had dismissed among them came back as news.
+	for _, section := range []string{"hosts", "jobs", "runners", "backup destinations", "AI Context"} {
 		if !strings.Contains(got[i].Detail, section) {
 			t.Errorf("the detail does not name the %s section: %q", section, got[i].Detail)
 		}

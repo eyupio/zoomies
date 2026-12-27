@@ -40,6 +40,7 @@
   import MachineList from '$lib/providers/MachineList.svelte';
   import ProviderCard from '$lib/providers/ProviderCard.svelte';
   import RentingNotice from '$lib/providers/RentingNotice.svelte';
+  import { onRentingNews, rentingReader } from '$lib/providers/renting-news';
   import { machinesNeedingReview } from '$lib/providers/machines';
   import { MACHINE_STATES } from '$lib/api/types';
 
@@ -97,35 +98,8 @@
     return () => controller.abort();
   });
 
-  // The verdicts are the machine pass's, and no event carries them. These three
-  // kinds are what moves when a pass decides something new, so they prompt a
-  // fresh read; half a second gathers the burst one pass sends into one request.
-  // Only the newest answer is kept, so a slow one cannot overwrite a later one.
-  let rentingAsked = 0;
-  function refreshRenting(): void {
-    const ask = ++rentingAsked;
-    void getProviderRenting()
-      .then((view) => {
-        if (ask === rentingAsked) renting = view;
-      })
-      .catch(() => {});
-  }
-  $effect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => {
-      clearTimeout(timer);
-      timer = setTimeout(refreshRenting, 500);
-    };
-    const stop = [
-      events.subscribe('provider.updated', soon),
-      events.subscribe('machine.updated', soon),
-      events.subscribe('problems.updated', soon),
-    ];
-    return () => {
-      clearTimeout(timer);
-      for (const off of stop) off();
-    };
-  });
+  const refreshRenting = rentingReader((view) => (renting = view));
+  $effect(() => onRentingNews(() => void refreshRenting()));
 
   // Live, without a collection in the fleet cache: one frame in, one row
   // replaced. A machine the fleet has not seen before is appended, because the
@@ -145,6 +119,7 @@
       events.subscribe('provider.deleted', (payload) => {
         providers = providers.filter((p) => p.id !== payload.id);
       }),
+      events.subscribe('resync', () => (reload += 1)),
     ];
     return () => {
       for (const off of stop) off();

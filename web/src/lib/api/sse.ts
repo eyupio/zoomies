@@ -19,11 +19,20 @@
  * Either way, regaining focus or coming back online retries immediately rather
  * than waiting out the backoff -- an operator who has just opened the laptop
  * lid should not stare at "reconnecting" for fifteen seconds.
+ *
+ * A tab nobody can see holds no connection (`sight.ts` says why). It reads
+ * `connecting` meanwhile, not a fault: nothing was lost, and coming back resumes
+ * from the last event and fetches once, as any reconnect does.
  */
 import { api, apiBase } from './client';
+import { isHidden, onSight } from './sight';
 import type { EventKind, EventPayloads } from './types';
 
-export type SseStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
+/**
+ * `slow` is an attempt with no answer yet, neither taken nor refused: what is on
+ * screen may be old, but nothing says the controller has gone.
+ */
+export type SseStatus = 'connecting' | 'slow' | 'live' | 'reconnecting' | 'offline';
 
 type AnyListener = (data: unknown, id: string | undefined) => void;
 type StatusListener = (status: SseStatus) => void;
@@ -32,6 +41,8 @@ const BACKOFF_BASE = 500;
 const BACKOFF_CAP = 15_000;
 /** Server heartbeat is every 20s; three missed ones means something is wrong. */
 const WATCHDOG_MS = 70_000;
+/** How long an unanswered attempt is only `connecting`, before the page says so. */
+const SLOW_MS = 3000;
 
 class EventStream {
   #source: EventSource | null = null;
@@ -40,9 +51,12 @@ class EventStream {
   #attempt = 0;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
   #watchdog: ReturnType<typeof setTimeout> | null = null;
+  #slow: ReturnType<typeof setTimeout> | null = null;
   #heartbeats = false;
   #heardAt: number | null = null;
   #started = false;
+  /** The stream has been closed, or put off, since it was last open. */
+  #missed = false;
   #bound = false;
 
   readonly #listeners = new Map<EventKind, Set<AnyListener>>();
@@ -107,6 +121,8 @@ class EventStream {
     this.#started = false;
     this.#clearTimers();
     this.#close();
+    this.#lastEventId = null;
+    this.#missed = false;
     this.#setStatus('offline');
   }
 
@@ -165,18 +181,38 @@ class EventStream {
     window.addEventListener('offline', () => {
       if (this.#started) this.#setStatus('offline');
     });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') wake();
-    });
+    onSight(() => this.#rest(), wake);
+  }
+
+  /** Let the connection go while nobody is looking. `wake` opens the next one. */
+  #rest(): void {
+    if (!this.#started) return;
+    this.#clearTimers();
+    this.#close();
+    this.#attempt = 0;
+    this.#setStatus('connecting');
   }
 
   #open(): void {
     if (typeof EventSource === 'undefined') return;
+    if (isHidden()) {
+      // Never `live` with nothing behind it: `wake` leaves a live stream alone.
+      this.#missed = true;
+      this.#setStatus('connecting');
+      return;
+    }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.#setStatus('offline');
       return;
     }
-    this.#setStatus(this.#attempt === 0 ? 'connecting' : 'reconnecting');
+    // An outage goes on reading as one when a focus or a watchdog tries again.
+    const failing = this.#attempt > 0 || this.#status === 'reconnecting';
+    if (failing) this.#setStatus('reconnecting');
+    else if (this.#status !== 'slow') this.#setStatus('connecting');
+    if (this.#slow) clearTimeout(this.#slow);
+    this.#slow = setTimeout(() => {
+      if (this.#status === 'connecting') this.#setStatus('slow');
+    }, SLOW_MS);
 
     // A fresh EventSource cannot send the Last-Event-ID header, so the id
     // travels in the query string on a manual reconnect. Servers that only
@@ -198,6 +234,10 @@ class EventStream {
       this.#attempt = 0;
       this.#setStatus('live');
       this.#armWatchdog();
+      // Without an id there was nothing to ask the server to replay from, so it
+      // cannot say what was missed either.
+      if (this.#missed && !this.#lastEventId) this.#emit('resync', undefined, undefined);
+      this.#missed = false;
     };
     source.onmessage = (e) => this.#dispatch('heartbeat', e);
     // The controller saying "stop": the credential this stream was opened with
@@ -254,9 +294,13 @@ class EventStream {
       // ever see as an exception. Drop it and keep the stream alive.
       return;
     }
-    for (const fn of listeners) {
+    this.#emit(kind, data, e.lastEventId || undefined);
+  }
+
+  #emit(kind: EventKind, data: unknown, id: string | undefined): void {
+    for (const fn of this.#listeners.get(kind) ?? []) {
       try {
-        fn(data, e.lastEventId || undefined);
+        fn(data, id);
       } catch {
         // A broken subscriber must not take the connection down with it.
       }
@@ -317,14 +361,17 @@ class EventStream {
       this.#source.onmessage = null;
       this.#source.close();
       this.#source = null;
+      this.#missed = true;
     }
   }
 
   #clearTimers(): void {
     if (this.#retryTimer) clearTimeout(this.#retryTimer);
     if (this.#watchdog) clearTimeout(this.#watchdog);
+    if (this.#slow) clearTimeout(this.#slow);
     this.#retryTimer = null;
     this.#watchdog = null;
+    this.#slow = null;
   }
 
   #setStatus(next: SseStatus): void {

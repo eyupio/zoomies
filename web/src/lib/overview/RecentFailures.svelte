@@ -308,7 +308,7 @@
   {/if}
 {/snippet}
 
-<JobDrawer bind:open={drawerOpen} job={selected} onclose={() => (selected = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={selected} onclose={() => (selected = null)} />
 
 <style>
   .failure-attention :global(details#failures) {

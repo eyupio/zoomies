@@ -14,7 +14,13 @@
 -->
 <script lang="ts">
   import { CircleSlash, Trash2, Unplug } from '@lucide/svelte';
-  import { deleteMachine, drainMachine, getMachine, releaseMachine } from '$lib/api/client';
+  import {
+    ApiError,
+    deleteMachine,
+    drainMachine,
+    getMachine,
+    releaseMachine,
+  } from '$lib/api/client';
   import { events } from '$lib/api/sse';
   import type { Machine } from '$lib/api/types';
   import { NO_VALUE, pluralise } from '$lib/format';
@@ -45,6 +51,8 @@
   let error = $state<unknown>(null);
   let reload = $state(0);
   let showing = '';
+  /** What the stream said while a read was in flight, which is newer than its answer. */
+  let frame: Machine | null = null;
   let deleteOpen = $state(false);
   let releaseOpen = $state(false);
   let releasing = $state(false);
@@ -59,9 +67,10 @@
     void reload;
     const controller = new AbortController();
     loading = true;
+    frame = null;
     void getMachine(machineId, controller.signal)
       .then((row) => {
-        machine = row;
+        machine = frame ?? row;
         error = null;
       })
       .catch((cause: unknown) => {
@@ -76,10 +85,11 @@
     const machineId = id;
     if (machineId === '') return;
     const stop = events.subscribe('machine.updated', (row) => {
-      if (row.id === machineId) machine = row;
+      if (row.id === machineId) machine = frame = row;
     });
     return () => stop();
   });
+  $effect(() => events.subscribe('resync', () => (reload += 1)));
 
   $effect(() => {
     if (machine?.name) router.setTitle(machine.name);
@@ -154,7 +164,7 @@
 {#if loading && !machine}
   <PageHeader title="Machine" breadcrumb={[{ label: 'Providers', href: '/providers' }]} />
   <Skeleton lines={6} />
-{:else if error || !machine}
+{:else if !machine || (error instanceof ApiError && error.isNotFound)}
   <PageHeader title="Machine" breadcrumb={[{ label: 'Providers', href: '/providers' }]} />
   <ErrorState {error} title="That machine could not be read" onretry={() => (reload += 1)} />
 {:else}

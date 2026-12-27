@@ -21,7 +21,7 @@ func runJobs(ctx context.Context, e *env, args []string) error {
 		{"why", "<job>", "Why this job failed, stalled or is waiting", runWhy},
 		{"pr-delay", "<job-id>", "Observed required-check delay for this job's PR head", jobsPRDelay},
 		{"advice", "", "What a workflow's runs-on could say better, from what its jobs used", jobsAdvice},
-		{"rerun", "<job-id>", "Ask GitHub to run this run's failed jobs again", jobsRerun},
+		{"rerun", "<job-id>", "Ask GitHub to run a failed job again", jobsRerun},
 		{"acknowledge", "<job-id>", "Mark a failed job as known, so the attention list stops asking", jobsAcknowledge},
 		{"reopen", "<job-id>", "Put an acknowledged failure back in front of whoever looks next", jobsReopen},
 	}, args)
@@ -408,10 +408,10 @@ func attempt(n int) string {
 // jobsRerun is the remedy for a job the fleet broke, at the terminal.
 func jobsRerun(ctx context.Context, e *env, args []string) error {
 	fs := newFlagSet(e, "zoomies jobs rerun <job-id>",
-		"Ask GitHub to run the failed jobs of this job's workflow run again.\n\n"+
-			"GitHub has no job-level rerun, so this re-runs every failed job in the run,\n"+
-			"not only this one. Nothing local changes: the rerun arrives as a new run\n"+
-			"attempt through the ordinary webhook path.")
+		"Ask GitHub to run this failed job again, together with any job that needs it.\n\n"+
+			"A job recorded without a GitHub job ID re-runs every failed job in its run\n"+
+			"instead. Nothing local changes: the rerun arrives as a new run attempt\n"+
+			"through the ordinary webhook path.")
 	cf := registerClientFlags(fs, true)
 	fs.example("zoomies jobs rerun job_2fq8xk3m")
 	if err := fs.parse(args); err != nil {
@@ -437,7 +437,7 @@ func jobsRerun(ctx context.Context, e *env, args []string) error {
 	if p.structured() {
 		return p.emit(raw)
 	}
-	p.note(fmt.Sprintf("GitHub accepted the request; run %d will re-run its failed jobs.", out.RunID))
+	p.note(fmt.Sprintf("GitHub accepted the request; it arrives as a new attempt of run %d.", out.RunID))
 	if out.FaultDomain == "fleet" {
 		p.note("This job's failure was the fleet's rather than the workflow's.")
 	}

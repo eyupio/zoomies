@@ -167,7 +167,10 @@ test('queue views preserve combined filters and cancel leaves demand unchanged',
  * action in its footer, so an operator who has used one knows how to leave and
  * how to submit this one. Enter still saves, because the field is a form's.
  */
-test('the save-view dialog has a Cancel and still saves on Enter', async ({ page }) => {
+test('the save-view dialog has a Cancel, starts in its field and saves on Enter', async ({
+  page,
+  isMobile,
+}) => {
   await goto(page, '/queue?repo=acme%2Fapi', 'Queue');
   await page.getByRole('button', { name: 'Save view', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Save queue view' });
@@ -177,8 +180,17 @@ test('the save-view dialog has a Cancel and still saves on Enter', async ({ page
   await expect(dialog).toBeHidden();
 
   await page.getByRole('button', { name: 'Save view', exact: true }).click();
-  await page.getByRole('textbox', { name: 'View name' }).fill('Enter saves');
-  await page.getByRole('textbox', { name: 'View name' }).press('Enter');
+  if (isMobile) {
+    // On a touch screen the field waits to be tapped, or its keyboard would
+    // cover the dialog before anybody had read it.
+    await expect(page.getByRole('textbox', { name: 'View name' })).not.toBeFocused();
+    await page.getByRole('textbox', { name: 'View name' }).tap();
+  }
+  // Typed at the page, not filled into the field: the dialog has to have put the
+  // cursor there. It used to start on Close, so Enter shut it and saved nothing.
+  await expect(page.getByRole('textbox', { name: 'View name' })).toBeFocused();
+  await page.keyboard.type('Enter saves');
+  await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
   await expect(
     page.getByRole('combobox', { name: 'Saved queue views' }).locator('option', {
@@ -387,4 +399,23 @@ test('Labels is hidden by default and a click away in Columns', async ({ page })
     .check();
   await page.keyboard.press('Escape');
   await expect(queueGrid(page).getByRole('columnheader', { name: /\bLabels\b/ })).toBeVisible();
+});
+
+test('a confirmation for several items names them', async ({ page }) => {
+  // "2 provisioning items" cannot be checked against what somebody meant to tick.
+  await goto(page, '/queue?provisioning=ready', 'Queue');
+  const boxes = queueGrid(page).getByRole('checkbox', { name: 'Select this row' });
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await page
+    .getByRole('group', { name: /Actions for the selected/ })
+    .getByRole('button', { name: 'Pause', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('2 provisioning items');
+  await expect(dialog.getByRole('listitem').first()).toContainText(
+    // The run too: two runs of one job are otherwise the same words twice.
+    /\S+\/\S+ \/ .+ #\d+ and \S+\/\S+ \/ .+ #\d+/,
+  );
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
 });

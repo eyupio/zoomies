@@ -589,6 +589,7 @@
    * refuses to build the manifest, so nothing is offered.
    */
   let acceptPolling = $state(false);
+  const pollerOff = $derived(session.meta?.poller_enabled === false);
   const blocked = $derived(notReachable && !(localExternal && acceptPolling));
 
   const targetError = $derived(targetShapeError(targetType, target));
@@ -990,7 +991,7 @@
                     {/if}
                     Set <code>server.external_url</code> to the address GitHub can reach and restart
                     the controller.
-                    {#if localExternal}
+                    {#if localExternal && !pollerOff}
                       Or create the App anyway and let Zoomies poll GitHub for queued jobs, which
                       reacts in tens of seconds rather than at once.
                     {/if}
@@ -1011,7 +1012,9 @@
                     <Checkbox
                       bind:checked={acceptPolling}
                       label="Create the App anyway"
-                      description="Scaling will rely on polling until the App's webhook URL is an address GitHub can reach."
+                      description={pollerOff
+                        ? "Polling is switched off too (github.poll_fallback), so no queued job is noticed until the App's webhook URL is an address GitHub can reach."
+                        : "Scaling will rely on polling until the App's webhook URL is an address GitHub can reach."}
                     />
                   {/if}
                 </div>

@@ -158,7 +158,7 @@ const RUNNER: Record<RunnerState, StatusMeta> = {
     'draining',
     'slash',
     Hourglass,
-    'Finishing its current job, then exiting. No new work is sent to it.',
+    'No new work is sent to it. It exits when its job ends, or when the drain grace runs out.',
   ),
   failed: meta(
     'failed',
@@ -629,7 +629,7 @@ const JOB_EVENTS: Record<JobEventKind, StatusMeta> = {
     'pending',
     'dashed',
     IterationCcw,
-    "Zoomies asked GitHub to run this run's failed jobs again. They arrive as a new run attempt, so GitHub remains authoritative about what happens next.",
+    'Zoomies asked GitHub to run this again. It arrives as a new run attempt, so GitHub remains authoritative about what happens next.',
   ),
   oom_killed: OOM_KILLED,
   // The controller's own sizing of a waiting job. Neutral because it is a

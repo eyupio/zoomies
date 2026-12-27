@@ -1,5 +1,5 @@
 <!--
-  The rail's Needs attention section: the open problems, most severe first,
+  The rail's Needs attention section: the open errors and warnings, worst first,
   each with its title, a line of detail and the page that fixes it.
 
   The route leaves this out altogether when nothing is open. An empty "Needs
@@ -10,7 +10,7 @@
   import type { Problem } from '$lib/api/types';
   import Tooltip from '$lib/components/Tooltip.svelte';
   import { fleet } from '$lib/state/fleet.svelte';
-  import { problemKey } from '$lib/problems/identity';
+  import { rowKeys } from '$lib/problems/identity';
   import { notifications } from '$lib/state/notifications.svelte';
   import { severityStatus } from '$lib/status';
   import { PROBLEMS_SHOWN } from './jobs-merge';
@@ -24,6 +24,7 @@
   let { problems }: Props = $props();
 
   const shown = $derived(problems.slice(0, PROBLEMS_SHOWN));
+  const keys = $derived(rowKeys(shown));
   const more = $derived(problems.length - shown.length);
 
   /** The name of what a problem is about, where the page holds it. */
@@ -40,7 +41,7 @@
 
 <RailSection id="command-attention" title="Needs attention" count={problems.length} nameLines={2}>
   <ul>
-    {#each shown as problem (problemKey(problem))}
+    {#each shown as problem, i (keys[i])}
       {@const href = problemHref(problem)}
       <li>
         {#snippet body()}

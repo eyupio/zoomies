@@ -1155,7 +1155,7 @@ func poolsDelete(ctx context.Context, e *env, args []string) error {
 	fs := newFlagSet(e, "zoomies pools delete <pool-id> [--force]",
 		"Delete a pool. Its runners drain first unless you force it.")
 	cf := registerClientFlags(fs, false)
-	drain := fs.Bool("drain", true, "let running jobs finish first")
+	drain := fs.Bool("drain", true, "give running jobs scheduler.drain_grace to finish first")
 	force := fs.Bool("force", false, "destroy the runners now, interrupting any job they are running")
 	if err := fs.parse(args); err != nil {
 		return err

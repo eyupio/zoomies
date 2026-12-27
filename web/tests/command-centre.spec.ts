@@ -17,6 +17,7 @@ import {
   openSection,
   pageHeading,
   readThrough,
+  withoutTheStream,
 } from './support/fixtures';
 import { busyFleet } from './support/command';
 
@@ -153,6 +154,9 @@ test('Refresh in the bar fetches the fleet, both lists and the chart again, and 
   // A wall display is the page most likely to have been left open through a
   // laptop lid or a controller restart, so it owes an operator the same way to
   // settle whether it is current as every other page, in the same words.
+  // The stream coming up after the first load fetches the fleet once more, and a
+  // refresh pressed during that fetch joins it and asks for nothing of its own.
+  await withoutTheStream(page);
   const loaded = firstLoad(page);
   await goto(page, '/command', 'Command centre');
   await expect(page.getByTestId('command-lane').first()).toBeVisible();
@@ -177,6 +181,9 @@ test('Refresh in the bar fetches the fleet, both lists and the chart again, and 
 });
 
 test('R refreshes the page as the button does', async ({ page }) => {
+  // The stream coming up after the first load fetches the fleet once more, and a
+  // refresh pressed during that fetch joins it and asks for nothing of its own.
+  await withoutTheStream(page);
   const loaded = firstLoad(page);
   await goto(page, '/command', 'Command centre');
   await expect(page.getByTestId('command-lane').first()).toBeVisible();
@@ -252,7 +259,7 @@ test('the verdict is a heading of its own, with its sentence beside it', async (
   await goto(page, '/command', 'Command centre');
   const verdict = page.getByRole('heading', {
     level: 2,
-    name: /^(Not live|No hosts yet|Needs a look|Busy, with a queue|Busy and healthy|Quiet)\.$/,
+    name: /^(Not live|No hosts yet|Needs a look|Busy, with a queue|Busy and healthy|Busy|Quiet)\.$/,
   });
   await expect(verdict).toBeVisible();
 });

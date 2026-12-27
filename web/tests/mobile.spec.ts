@@ -68,7 +68,9 @@ test('the Overview is readable without scrolling sideways', async ({ page }) => 
   }
   // The problems summary is a line, not a panel, and the count that opens the
   // full list is in the top bar where it is on every other page too.
-  await expect(page.getByText(/needs? your attention\.$/).first()).toBeVisible();
+  await expect(
+    page.getByText(/needs? your attention(, plus \d+ notes?)?\.$/).first(),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: /^Problems\./ })).toBeVisible();
 
   await expectNoSidewaysScroll(page, 'the Overview');

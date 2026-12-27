@@ -31,7 +31,7 @@
     Workflow,
   } from '@lucide/svelte';
   import type { LucideIcon } from '@lucide/svelte';
-  import { cordonHost, drainRunner } from '../api/client';
+  import { drainRunner } from '../api/client';
   import { eli } from '../assistant/eli.svelte';
   import { layers, trapFocus } from '../keys';
   import { router } from '../router';
@@ -42,7 +42,7 @@
   import { session } from '../state/session.svelte';
   import { theme } from '../state/theme.svelte';
   import { toasts } from '../state/toasts.svelte';
-  import { pluralise } from '../format';
+  import { cordon } from '../hosts/actions';
   import { slotsOf } from '../hosts/slots';
   import { runnerStatus } from '../status';
   import EmptyState from '../components/EmptyState.svelte';
@@ -65,6 +65,12 @@
     keywords?: string;
     /** Shown on the right: a state, a pool name. */
     detail?: string;
+    /**
+     * Set when the first word holds the word for doing the opposite, and so has
+     * to be typed from its start. "cordon web-3" is inside "uncordon web-3", and
+     * Enter put back a host somebody meant to keep out.
+     */
+    exactVerb?: boolean;
     run: () => void;
   }
 
@@ -203,10 +209,7 @@
         id: 'problems',
         group: 'Action',
         label: 'Show problems',
-        detail:
-          notifications.active.length === 0
-            ? 'nothing needs your attention'
-            : pluralise(notifications.active.length, 'problem'),
+        detail: notifications.sentence,
         icon: TriangleAlert,
         run: () => (notifications.open = true),
       },
@@ -332,21 +335,21 @@
         icon: HardDrive,
         run: () => router.navigate('/hosts'),
       });
-      if (canOperate && !host.cordoned) {
+      if (canOperate) {
+        // One command per host, whichever way round it is: a host cordoned from
+        // here could not be found here to be put back.
+        const verb = host.cordoned ? 'Uncordon' : 'Cordon';
         out.push({
           id: `cordon-${id}`,
           group: 'Action',
-          label: `Cordon ${host.name ?? id}`,
-          keywords: `cordon ${id}`,
-          detail: 'keeps its runners, accepts no new ones',
+          label: `${verb} ${host.name ?? id}`,
+          keywords: id,
+          detail: host.cordoned
+            ? 'lets it take new runners again'
+            : 'keeps its runners, accepts no new ones',
+          exactVerb: Boolean(host.cordoned),
           icon: CircleSlash,
-          run: () =>
-            void fleet.optimistic(
-              id,
-              { cordoned: true },
-              () => cordonHost(id, { cordoned: true }),
-              `Could not cordon ${host.name ?? id}`,
-            ),
+          run: () => void cordon(host, !host.cordoned),
         });
       }
     }
@@ -367,6 +370,12 @@
   function score(command: Command, needle: string): number {
     const haystack = `${command.label} ${command.keywords ?? ''}`.toLowerCase();
     const label = command.label.toLowerCase();
+    if (command.exactVerb) {
+      const verb = label.split(' ', 1)[0] ?? '';
+      const rest = haystack.slice(verb.length);
+      const typed = needle.split(/\s+/);
+      if (!typed.every((word) => verb.startsWith(word) || rest.includes(word))) return -1;
+    }
     if (label.startsWith(needle)) return 1000 - label.length;
     const index = haystack.indexOf(needle);
     if (index >= 0) return 500 - index;

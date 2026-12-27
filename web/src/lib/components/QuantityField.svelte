@@ -106,6 +106,12 @@
 
   function commit(): void {
     editing = false;
+    // Passing through is not an edit: reading "1.33 cores" back would round a
+    // figure that was set to more places through the API.
+    if (text === spell(value)) {
+      error = '';
+      return;
+    }
     const parsed = parseQuantity(text, quantity);
     if (!parsed.ok) {
       error = parsed.error;

@@ -1136,11 +1136,15 @@ func (s *Server) probeWebhookURL(ctx context.Context, url string) (bool, string,
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		until := "Until then Zoomies polls GitHub for queued jobs, and finds one within " +
+			s.cfg().GitHub.PollInterval.String() + " rather than instantly."
+		if !s.cfg().GitHub.PollFallback {
+			until = "Until then no queued job will be noticed, because github.poll_fallback is off: " +
+				"turn it on in Settings and restart the controller."
+		}
 		return false,
 			"nothing answered at " + url + ": " + err.Error(),
-			"open the port on this host's firewall, put a reverse proxy in front of it, or use a tunnel. " +
-				"Until then leave github.poll_fallback on: Zoomies will discover queued jobs by polling instead, within " +
-				s.ctrl.Config().GitHub.PollInterval.String() + " rather than instantly."
+			"open the port on this host's firewall, put a reverse proxy in front of it, or use a tunnel. " + until
 	}
 	defer resp.Body.Close()
 

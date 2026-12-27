@@ -222,3 +222,29 @@ test('with renting off the pause switch does not promise that drains and deletes
   await expect(band).toContainText('Drains and deletes resume once renting is switched on.');
   await expect(band).not.toContainText('carry on');
 });
+
+test('the Hosts page does not promise it either', async ({ page }) => {
+  // The same strip, on the page an operator with too few hosts is looking at.
+  await serveRenting(page, () => offView([]));
+  await goto(page, '/hosts', 'Hosts');
+  const band = page.getByRole('region', { name: 'Machines' }).first();
+  await expect(band).toContainText('Drains and deletes resume once renting is switched on.');
+  await expect(band).not.toContainText('carry on');
+
+  // A read that fails is not an answer: it used to bring the promise back.
+  let asked = 0;
+  await page.route('**/api/v1/providers/renting', (route) => {
+    asked += 1;
+    return route.fulfill({
+      status: 503,
+      json: { error: { code: 'internal', message: 'down' } },
+    });
+  });
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Refresh/ })
+    .first()
+    .click();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(band).not.toContainText('carry on');
+});

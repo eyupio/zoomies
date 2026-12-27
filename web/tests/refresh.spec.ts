@@ -201,3 +201,19 @@ test('Refresh on a host page says so when the fleet could not be re-read', async
     await page.request.delete(`/api/v1/hosts/${hostId}`);
   }
 });
+
+test('Refresh says so when the controller did not answer', async ({ page }) => {
+  // The page only marks its list to be read again, and the list reports its own
+  // failure without throwing, so the button said "Refreshed just now" over a
+  // controller that was not there.
+  await goto(page, '/audit', 'Audit');
+  const refresh = refreshButton(page);
+  await expect(refresh).toBeEnabled();
+  await page.route('**/api/v1/**', (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'internal', message: 'down' } } }),
+  );
+  await refresh.click();
+  await expect(page.getByText('This page could not be refreshed')).toBeVisible();
+  await expect(refresh).not.toHaveAttribute('aria-busy', 'true');
+  await expect(refresh).not.toHaveAccessibleDescription(/^Refreshed /);
+});

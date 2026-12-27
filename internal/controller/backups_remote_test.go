@@ -106,7 +106,7 @@ func TestARemoteThatWasDownIsCaughtUpWithEveryBackupItMissed(t *testing.T) {
 		t.Error("a remote that is refusing every request reports no error")
 	}
 	codes := []string{}
-	for _, p := range h.c.remoteProblems(h.ctx) {
+	for _, p := range h.remoteProblems(t) {
 		codes = append(codes, p.Code)
 	}
 	if len(codes) != 1 || codes[0] != "backup.remote_failed" {
@@ -166,7 +166,7 @@ func TestAFleetWithNoRemoteShipsNothingAndSaysSo(t *testing.T) {
 	// the validator's info finding, which the drawer drops on purpose, and
 	// the Backups page says it in its own words beside the button that fixes
 	// it.
-	if problems := h.c.remoteProblems(h.ctx); len(problems) != 0 {
+	if problems := h.remoteProblems(t); len(problems) != 0 {
 		t.Errorf("a fleet with no remotes raised %+v", problems)
 	}
 }
@@ -262,7 +262,7 @@ func TestAStoredDestinationThisKeyCannotOpenIsReportedRatherThanTried(t *testing
 		t.Fatalf("the page shows %+v; it should carry the reason", statuses)
 	}
 	codes := []string{}
-	for _, p := range h.c.remoteProblems(h.ctx) {
+	for _, p := range h.remoteProblems(t) {
 		codes = append(codes, p.Code)
 	}
 	if !slices.Contains(codes, "backup.remote_unreadable") {
@@ -324,7 +324,7 @@ func TestAStoredDestinationIsWarnedAboutLikeAFileOne(t *testing.T) {
 	}
 
 	codes := map[string]bool{}
-	for _, p := range h.c.remoteProblems(h.ctx) {
+	for _, p := range h.remoteProblems(t) {
 		codes[p.Code] = true
 	}
 	if !codes["backup.remote_plaintext"] {
@@ -340,7 +340,7 @@ func TestAStoredDestinationIsWarnedAboutLikeAFileOne(t *testing.T) {
 	if err := h.st.UpdateBackupRemote(h.ctx, row); err != nil {
 		t.Fatalf("UpdateBackupRemote: %v", err)
 	}
-	for _, p := range h.c.remoteProblems(h.ctx) {
+	for _, p := range h.remoteProblems(t) {
 		if p.Code == "backup.remote_insecure" {
 			t.Error("a destination on loopback was warned about as if it crossed a network")
 		}
@@ -866,4 +866,13 @@ func TestTheScheduleShipsToADestinationAddedOnThePage(t *testing.T) {
 	if status := h.c.BackupRemotes(h.ctx); len(status) != 1 || status[0].LastUploadID != entries[0].ID {
 		t.Errorf("the page reports %+v after the schedule copied a backup offsite", status)
 	}
+}
+
+func (h *harness) remoteProblems(t *testing.T) []Problem {
+	t.Helper()
+	var out []Problem
+	if err := h.c.remoteProblems(h.ctx, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

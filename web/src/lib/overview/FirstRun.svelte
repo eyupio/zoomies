@@ -78,7 +78,10 @@
     void count();
   });
   $effect(() =>
-    events.subscribe(['installation.updated', 'installation.deleted'], () => void count()),
+    events.subscribe(
+      ['installation.updated', 'installation.deleted', 'resync'],
+      () => void count(),
+    ),
   );
 
   const hasInstallation = $derived((installations?.length ?? 0) > 0);

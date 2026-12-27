@@ -2413,9 +2413,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask GitHub to run this run's failed jobs again
+         * Ask GitHub to run this job again
          * @description The remedy for a job the fleet broke. A job whose runner died did not fail on its merits, and running it again is the ordinary fix; this saves finding the run on GitHub to press the button there.
-         *     GitHub has no job-level rerun, so this re-runs **every failed job in the run**, not only this one. The request is asynchronous and nothing local is changed: the rerun arrives as new deliveries with a higher `run_attempt`, through the same webhook path as everything else.
+         *     GitHub runs this job and any job that names it in `needs`. A job recorded without a GitHub job ID falls back to the run-level call, which re-runs **every failed job in the run**. The request is asynchronous and nothing local is changed: the rerun arrives as new deliveries with a higher `run_attempt`, through the same webhook path as everything else.
          *     It refuses a job that has not finished and a job that did not fail, and it does not check whose fault the failure was -- an operator who has looked at one and decided to run it again is entitled to. The `fault_domain` on the job is what decides where the action is offered, not whether it is allowed. Needs the GitHub App's Actions write permission.
          */
         post: operations["rerunJobWorkflow"];
@@ -7493,7 +7493,7 @@ export interface components {
             password_login_hidden?: boolean;
             external_url?: string;
             webhook_url?: string;
-            /** @description True when no webhook has ever been received and the poller is doing the work. */
+            /** @description True when no webhook has ever been accepted. What is doing the work then depends on `poller_enabled`. */
             polling_only?: boolean;
             /** @description True when the fallback poller is running. It is off only by configuration */
             poller_enabled?: boolean;
@@ -17922,7 +17922,7 @@ export interface operations {
     deletePool: {
         parameters: {
             query?: {
-                /** @description Let running jobs finish first. The default, and the only safe choice while work is in flight. */
+                /** @description Give running jobs `scheduler.drain_grace` to finish first, five minutes unless changed. The default; a job that takes longer is stopped. */
                 drain?: boolean;
                 /** @description Destroy runners immediately, interrupting any job they are running. Deletes the pool in one call, because nothing is left to wait for. */
                 force?: boolean;

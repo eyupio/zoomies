@@ -19,6 +19,8 @@
  * rather than starting another; a page that fans out to five requests must not
  * be able to send fifteen because somebody pressed the button three times.
  */
+import { tick } from 'svelte';
+import { watchReads } from '../api/reads';
 import { sleep } from '../sleep';
 import { toasts } from './toasts.svelte';
 
@@ -93,25 +95,36 @@ class Refresh {
 
   async #cycle(handler: RefreshHandler): Promise<void> {
     const started = Date.now();
-    let landed = true;
+    const reads = watchReads();
+    let failure: unknown;
     try {
       await handler();
+      // A handler that asks a list to load again only marks it; the read
+      // itself starts when the page next updates.
+      await tick();
     } catch (cause) {
-      // Most handlers report their own failures -- a grid renders its error,
-      // the fleet cache keeps the last truth on screen. This is for the ones
-      // that throw anyway, so a press is never silently swallowed.
-      landed = false;
-      toasts.fromError(cause, 'This page could not be refreshed');
-    } finally {
-      const spent = Date.now() - started;
-      if (spent < MIN_SPIN_MS) await sleep(MIN_SPIN_MS - spent);
-      // A refresh that failed did not land, so the control does not say it
-      // did: the time it gives is still the last one that did, and nothing is
-      // announced over the toast that says what went wrong.
-      if (landed) {
-        this.#at = Date.now();
-        this.#count += 1;
-      }
+      failure = cause;
+    }
+    const { finished, failures } = await reads();
+    const part = failure === undefined && failures.length > 0 && failures.length < finished;
+    failure ??= failures[0];
+    // A press is never silently swallowed. Not every list says it could not be
+    // read, so a page that only partly loaded says so here. Neither this nor the
+    // refresh itself lands on the next page, for somebody who moved on.
+    if (failure !== undefined && this.#handler === handler) {
+      toasts.fromError(
+        failure,
+        `${part ? 'Part of this page' : 'This page'} could not be refreshed`,
+      );
+    }
+    const spent = Date.now() - started;
+    if (spent < MIN_SPIN_MS) await sleep(MIN_SPIN_MS - spent);
+    // A refresh that failed did not land, so the control does not say it
+    // did: the time it gives is still the last one that did, and nothing is
+    // announced over the toast that says what went wrong.
+    if (failure === undefined && this.#handler === handler) {
+      this.#at = Date.now();
+      this.#count += 1;
     }
   }
 }

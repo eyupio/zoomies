@@ -100,8 +100,11 @@ func printStatus(p *printer, base string, meta metaResponse, stats statsResponse
 	})
 
 	if meta.PollingOnly {
-		fmt.Fprintf(p.out, "\n%s\n", p.paint(colourYellow,
-			"No webhook has ever arrived: this fleet is scaling on the fallback poller, which is slower."))
+		line := "No webhook has ever been accepted: this fleet is scaling on the fallback poller, which is slower."
+		if meta.PollerEnabled != nil && !*meta.PollerEnabled {
+			line = "No webhook has ever been accepted and github.poll_fallback is off: no queued job will be noticed."
+		}
+		fmt.Fprintf(p.out, "\n%s\n", p.paint(colourYellow, line))
 	}
 
 	if len(stats.Pools) > 0 {

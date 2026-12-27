@@ -311,6 +311,11 @@ func TestAPanickingLoopIsRestartedAndReported(t *testing.T) {
 	if found.Severity != config.SeverityError || !strings.Contains(found.Title, "flaky") || !strings.Contains(found.Title, "2 times") {
 		t.Fatalf("problem = %+v, want an error naming the loop and the count", found)
 	}
+	// The title carries the count, which moves. Without a target, two loops that
+	// panicked had one identity between them and the drawer could not list both.
+	if found.TargetKind != "loop" || found.TargetID != "flaky" {
+		t.Fatalf("target = %s/%s, want the loop that panicked", found.TargetKind, found.TargetID)
+	}
 
 	cancel()
 	done := make(chan struct{})

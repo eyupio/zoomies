@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -244,10 +245,12 @@ func (c *Controller) aiContextProblems(ctx context.Context, out *[]Problem) erro
 	c.aiContextRunsMu.Unlock()
 	for _, id := range ids {
 		r, err := c.st.GetAIContextRepository(ctx, id)
-		if err != nil {
-			// A repository that has gone has no problem; one that could not be
-			// read is a database fault the other sections will report.
+		if errors.Is(err, store.ErrNotFound) {
+			// A repository that has gone has no problem.
 			continue
+		}
+		if err != nil {
+			return fmt.Errorf("reading an AI Context repository: %w", err)
 		}
 		d := c.AIContextDiagnosis(r)
 		if d == nil {

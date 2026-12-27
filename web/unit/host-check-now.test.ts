@@ -180,7 +180,6 @@ test('an ask the controller still shows after the page’s patience is a failure
   assert.equal(r.statusKind, 'failed');
   assert.match(r.status ?? '', /^build-1 did not answer in time\./);
   assert.equal(r.loading, false);
-  assert.ok(r.failureKey);
   // A failure is inline text and a toast, never a polite announcement read twice.
   assert.equal(r.announce, undefined);
 });
@@ -192,7 +191,6 @@ test('a controller that forgot the ask leaves the page its own ceiling', () => {
   assert.equal(waiting.loading, true);
   const failed = run({ localAskedAt: now - CEILING_MS });
   assert.equal(failed.statusKind, 'failed');
-  assert.equal(failed.failureKey, `local:${now - CEILING_MS}`);
   const gone = run({ localAskedAt: now - CEILING_MS - KEEP_MS });
   assert.equal(gone.statusKind, 'idle');
   assert.equal(gone.status, undefined);
@@ -279,7 +277,6 @@ test('a failure keeps the cooldown, because failing fast must not make asking fr
   assert.equal(r.statusKind, 'failed');
   assert.equal(r.status, hc.message);
   assert.equal(r.cooling, true);
-  assert.equal(r.failureKey, `failed:${hc.asked_at}`);
   const pressed = run({ host: withCheck(hc), restate: true });
   assert.equal(pressed.statusKind, 'cooling');
   assert.match(

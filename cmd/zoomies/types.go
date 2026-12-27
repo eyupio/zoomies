@@ -895,6 +895,7 @@ type metaResponse struct {
 	ExternalURL       string `json:"external_url"`
 	WebhookURL        string `json:"webhook_url"`
 	PollingOnly       bool   `json:"polling_only"`
+	PollerEnabled     *bool  `json:"poller_enabled"`
 }
 
 // bundleResponse is GET /diagnostics/bundle, decoded only as far as the

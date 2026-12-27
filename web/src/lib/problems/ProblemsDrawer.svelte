@@ -17,7 +17,7 @@
 <script lang="ts">
   import { pluralise } from '$lib/format';
   import { severityStatus } from '$lib/status';
-  import { problemKey } from './identity';
+  import { rowKeys } from './identity';
   import { notifications, SEVERITY_NOUN } from '$lib/state/notifications.svelte';
   import Button from '$lib/components/Button.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
@@ -32,9 +32,7 @@
   const dismissedGroups = $derived(notifications.group(dismissed));
 
   const description = $derived(
-    active.length === 0
-      ? 'Nothing needs your attention.'
-      : 'Worst first, with the fix the controller suggests.',
+    active.length === 0 ? undefined : 'Worst first, with the fix the controller suggests.',
   );
 </script>
 
@@ -53,13 +51,14 @@
   {/if}
 
   {#each groups as group (group.severity)}
+    {@const keys = rowKeys(group.items)}
     {@const status = severityStatus(group.severity)}
     <h3 class="group" data-severity={group.severity}>
       <StatusDot {status} size="sm" />
       {pluralise(group.items.length, SEVERITY_NOUN[group.severity])}
     </h3>
     <ul class="items">
-      {#each group.items as problem (problemKey(problem))}
+      {#each group.items as problem, i (keys[i])}
         <ProblemItem
           {problem}
           onask={() => (notifications.open = false)}
@@ -76,14 +75,7 @@
       An empty drawer is a result, not a blank: an operator who opened this
       deliberately is owed the same sentence the Overview gives them.
     -->
-    <p class="clear">
-      {#if dismissed.length > 0}
-        Nothing needs your attention. {pluralise(dismissed.length, 'problem')}
-        {dismissed.length === 1 ? 'is' : 'are'} dismissed.
-      {:else}
-        Nothing needs your attention.
-      {/if}
-    </p>
+    <p class="clear">{notifications.sentence}</p>
   {/if}
 
   {#if dismissed.length > 0}
@@ -99,13 +91,14 @@
       </button>
       {#if notifications.showDismissed}
         <p class="note">
-          A dismissal is forgotten as soon as the controller stops reporting the problem, so the
-          same fault happening again is news again. A snoozed one also comes back on its own once
-          its time is up.
+          A dismissal is forgotten once a complete check no longer finds the problem, so the same
+          fault happening again is news again. A snoozed one also comes back on its own once its
+          time is up.
         </p>
         {#each dismissedGroups as group (group.severity)}
+          {@const keys = rowKeys(group.items)}
           <ul class="items">
-            {#each group.items as problem (problemKey(problem))}
+            {#each group.items as problem, i (keys[i])}
               <ProblemItem
                 {problem}
                 onask={() => (notifications.open = false)}

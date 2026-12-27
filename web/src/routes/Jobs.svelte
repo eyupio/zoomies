@@ -180,6 +180,7 @@
       if (selected && job.id === selected.id) selected = job;
     }),
   );
+  $effect(() => events.subscribe('resync', () => (liveKey += 1)));
 
   /**
    * Refreshing fetches both halves: the grid follows `liveKey`, and the facet
@@ -1141,7 +1142,7 @@
   </details>
   <SizeAdvice refresh={adviceKey} />
 {/snippet}
-<JobDrawer bind:open={drawerOpen} job={selected} onclose={() => (selected = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={selected} onclose={() => (selected = null)} />
 
 <style>
   .jump-target {

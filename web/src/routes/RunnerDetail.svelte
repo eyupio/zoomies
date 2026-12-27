@@ -6,10 +6,10 @@
   then the job's build output. Runner diagnostics have their own view, because
   worker debug messages do not explain a workflow's progress.
 
-  Nothing here polls. The detail arrives once, and after that the runner's own
-  SSE updates are merged into it, so the badge, the job and the resource figures
-  move on their own. The timeline is refetched when, and only when, the state
-  actually changes.
+  Nothing here polls. The detail arrives once, and again if the stream says some
+  updates were missed; after that the runner's own SSE updates are merged into
+  it, so the badge, the job and the resource figures move on their own. The
+  timeline is refetched when, and only when, the state actually changes.
 -->
 <script lang="ts">
   import AskEli from '$lib/assistant/AskEli.svelte';
@@ -17,7 +17,7 @@
   import { CircleSlash, ExternalLink, TriangleAlert, Trash2, Unplug } from '@lucide/svelte';
   import { ApiError, getRunner, getRunnerTimeline } from '$lib/api/client';
   import { events } from '$lib/api/sse';
-  import type { RunnerDetail, TimelineEntry } from '$lib/api/types';
+  import type { Job, Runner, RunnerDetail, TimelineEntry } from '$lib/api/types';
   import { faultLabel } from '$lib/faults';
   import { router } from '$lib/router';
   import { fleet } from '$lib/state/fleet.svelte';
@@ -31,6 +31,7 @@
   import LogViewer from '$lib/logs/LogViewer.svelte';
   import JobSteps from '$lib/jobs/JobSteps.svelte';
   import RunnerConfirm from '$lib/runners/RunnerConfirm.svelte';
+  import { AFTER_GRACE } from '$lib/runners/grace';
   import RunnerFacts from '$lib/runners/RunnerFacts.svelte';
   import MemoryBadgeCard from '$lib/runners/MemoryBadgeCard.svelte';
   import RunnerMemoryBadges from '$lib/runners/RunnerMemoryBadges.svelte';
@@ -50,25 +51,53 @@
   let error = $state<unknown>(null);
   let gone = $state(false);
   let diagnosticsOpen = $state(false);
+  /**
+   * The log that has been put on the page. It stays until the page is left, or
+   * the diagnostics are closed, whatever the controller says next: by then it
+   * may be the only copy.
+   */
+  let shownLog = $state<'' | 'build' | 'diagnostics'>('');
   /** Which runner and state the timeline on screen belongs to. */
   let timelineFor = '';
   /** Which runner the page is showing, so moving to another one starts clean. */
   let showing = '';
+  /** Ends every read for a runner once the page has moved on to another. */
+  let page = new AbortController();
 
   /* -- loading --------------------------------------------------------------- */
 
+  /** What the stream said while a read was in flight, which is newer than its answer. */
+  let since: { row?: Runner; job?: Job } = {};
+
+  /** A frame is the runner's whole view, and a view leaves out what a runner has
+      none of: spreading it over the page's copy would keep a loan, or a list of
+      folders, that the runner no longer has -- the card for a valve that was
+      switched off would stay until the page was reloaded. */
+  function overlay(detail: RunnerDetail, row: Runner): RunnerDetail {
+    const { memory_resource: _memory, scratch: _scratch, ...kept } = detail;
+    return { ...kept, ...row };
+  }
+
   async function load(runnerId: string, signal: AbortSignal): Promise<void> {
     loading = true;
+    since = {};
     try {
-      const detail = await getRunner(runnerId, signal);
+      let detail = await getRunner(runnerId, signal);
       if (signal.aborted) return;
+      // From the answer and not the frame laid over it: the timeline is as old
+      // as the answer, and is read again if the state has moved on.
+      timelineFor = `${runnerId}:${detail.state ?? ''}`;
+      if (since.row) detail = overlay(detail, since.row);
+      if (since.job && since.job.id === detail.current_job_id) detail.current_job = since.job;
       runner = detail;
       timeline = detail.timeline ?? [];
-      timelineFor = `${runnerId}:${detail.state ?? ''}`;
       error = null;
     } catch (cause) {
-      if (cause instanceof DOMException && cause.name === 'AbortError') return;
-      error = cause;
+      if (signal.aborted) return;
+      // What is on the page may be the last copy of a finished runner's log, so
+      // a later read that fails never takes the page away.
+      if (!runner) error = cause;
+      else if (cause instanceof ApiError && cause.isNotFound) gone = true;
     } finally {
       if (!signal.aborted) loading = false;
     }
@@ -84,8 +113,10 @@
       runner = null;
       timeline = [];
       diagnosticsOpen = false;
+      shownLog = '';
     }
     const controller = new AbortController();
+    page = controller;
     gone = false;
     void load(runnerId, controller.signal);
     return () => controller.abort();
@@ -100,12 +131,8 @@
     const stop = [
       events.subscribe(['runner.created', 'runner.updated'], (row) => {
         if (row.id !== runnerId || !runner) return;
-        // A frame is the runner's whole view, and a view leaves out what a runner
-        // has none of: spreading it over the page's copy would keep a loan, or a
-        // list of folders, that the runner no longer has -- the card for a valve
-        // that was switched off would stay until the page was reloaded.
-        const { memory_resource: _memory, scratch: _scratch, ...kept } = runner;
-        runner = { ...kept, ...row };
+        since.row = row;
+        runner = overlay(runner, row);
       }),
       events.subscribe('runner.deleted', (payload) => {
         if (payload.id === runnerId) gone = true;
@@ -114,8 +141,10 @@
       // through the job's own events.
       events.subscribe('job.updated', (job) => {
         if (!runner || job.id !== runner.current_job_id) return;
+        since.job = job;
         runner = { ...runner, current_job: job };
       }),
+      events.subscribe('resync', () => void refreshPage()),
     ];
     return () => {
       for (const off of stop) off();
@@ -156,6 +185,13 @@
   const terminal = $derived(liveState === 'removed' || liveState === 'failed');
   const hasBuild = $derived(Boolean(runner?.current_job) || liveState === 'busy');
   const running = $derived(!runner?.finished_at);
+  $effect(() => {
+    const readable = runner !== null && runner.logs_available !== false;
+    if (shownLog === 'build') return;
+    if (hasBuild && readable) shownLog = 'build';
+    else if (!diagnosticsOpen) shownLog = '';
+    else if (readable) shownLog = 'diagnostics';
+  });
   const failureMessage = $derived(liveState === 'failed' ? (runner?.message ?? '') : '');
   // What the memory valve has done and which folders are in memory, as the same
   // cards the badges open, so the page says what the tooltip says.
@@ -214,12 +250,12 @@
   /**
    * Fetch this runner again. The detail response carries the host, the pool and
    * the timeline with it, so one request answers for the whole page -- and for
-   * a runner that has gone since, the 404 is the honest answer to "is it still
-   * there?", which is usually why somebody pressed it.
+   * a runner that has gone since, the page says it has been removed, which is
+   * usually what somebody pressed it to find out.
    */
   function refreshPage(): Promise<void> {
     if (id === '') return Promise.resolve();
-    return load(id, new AbortController().signal);
+    return load(id, page.signal);
   }
 </script>
 
@@ -255,11 +291,11 @@
       variant="secondary"
       icon={CircleSlash}
       disabled={terminal || liveState === 'draining'}
-      help="Finish the current job, then exit. Nothing is interrupted."
+      help="Take no new work and exit. A job it is running has the drain grace to finish first."
       reason={terminal
         ? 'This runner has already finished, so there is nothing to drain.'
         : liveState === 'draining'
-          ? 'This runner is already draining. It leaves when its job ends.'
+          ? `This runner is already draining. ${AFTER_GRACE}`
           : undefined}
       onclick={() => ask('drain')}
     >
@@ -341,14 +377,7 @@
 {/if}
 
 {#if error}
-  <ErrorState
-    {error}
-    title="That runner could not be loaded"
-    onretry={() => {
-      const controller = new AbortController();
-      void load(id, controller.signal);
-    }}
-  />
+  <ErrorState {error} title="That runner could not be loaded" onretry={() => void refreshPage()} />
 {:else if loading && !runner}
   <div class="layout" aria-busy="true">
     <div class="column">
@@ -473,8 +502,8 @@
           <p>{noJobDescription}</p>
           {#if terminal}<div><Button href="/workflows">View workflows</Button></div>{/if}
         {/if}
-        {#if hasBuild}
-          {#if runner.logs_available === false}
+        {#if hasBuild || shownLog === 'build'}
+          {#if runner.logs_available === false && shownLog !== 'build'}
             <EmptyState icon={Unplug} title="Live output is unavailable" description={logsReason} />
           {:else}
             {#key id}<div class="log-frame">
@@ -484,14 +513,14 @@
         {/if}
       </div>
     </Panel>
-    {#if !hasBuild}
+    {#if !hasBuild && shownLog !== 'build'}
       <details class="diagnostics" bind:open={diagnosticsOpen}>
         <summary>Runner diagnostics</summary>
         <p class="diagnostics-note">
           Raw startup, registration and worker messages for troubleshooting this runner. Workflow
           step output is available on GitHub.
         </p>
-        {#if diagnosticsOpen && runner.logs_available === false}
+        {#if diagnosticsOpen && runner.logs_available === false && shownLog !== 'diagnostics'}
           <div class="unavailable">
             <EmptyState
               icon={Unplug}

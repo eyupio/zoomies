@@ -5,6 +5,7 @@
     listReadableAIContext,
     listContextInstallations,
   } from '$lib/api/client';
+  import { laterRead } from '$lib/api/reads';
   import { router } from '$lib/router';
   import { session } from '$lib/state/session.svelte';
   import { AI_CONTEXT_URL, REPOMIX_URL } from '$lib/links';
@@ -79,6 +80,8 @@
         }),
   );
 
+  /** Tells a refresh that asked for this list to wait for it. */
+  const later = laterRead();
   $effect(() => {
     if (!installationsLoaded) return;
     const admin = canConfigure,
@@ -88,7 +91,7 @@
     void reload;
     const controller = new AbortController();
     loading = true;
-    const timer = setTimeout(() => {
+    const read = (): void => {
       const request = admin
         ? listAIContextRepositories(page, q, installation, controller.signal)
         : listReadableAIContext(page, q, controller.signal);
@@ -105,10 +108,13 @@
         .finally(() => {
           if (!controller.signal.aborted) loading = false;
         });
-    }, 150);
+    };
+    later.ask();
+    const timer = setTimeout(() => later.send(read), 150);
     return () => {
       clearTimeout(timer);
       controller.abort();
+      later.send();
     };
   });
   $effect(() => {

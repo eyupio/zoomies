@@ -397,6 +397,8 @@
 
   /* Z-index. Named so that "what is on top of what" is answerable. -------- */
   --z-layer-sticky: 10;
+  /* Above what sticks inside the page, which scrolls under the bar and not over it. */
+  --z-layer-topbar: 15;
   --z-layer-nav: 20;
   --z-layer-dropdown: 40;
   --z-layer-drawer: 50;

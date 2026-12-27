@@ -42,6 +42,7 @@
   import { jobStatus } from '$lib/status';
   import { feed } from '$lib/state/feed.svelte';
   import { notifications } from '$lib/state/notifications.svelte';
+  import { countErrors, needsSomeone } from '$lib/problems/attention';
   import { session } from '$lib/state/session.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
   import { Tour } from '$lib/tour/tour.svelte';
@@ -50,6 +51,9 @@
   onMount(() => onClockTick((at) => (now = at)));
 
   const live = $derived(fleet.connection === 'live');
+  // Coming back to the tab reopens the stream, which takes a moment and is not a
+  // fault: the figures stay up for it, with the clock still held.
+  const resuming = $derived(fleet.connection === 'connecting' && fleet.loaded);
 
   /*
     A wall display that has quietly stopped updating is the one failure this
@@ -148,6 +152,9 @@
 
   const waitingNow = $derived(waitingSummary(commandJobs.waiting, fleet.runners, free, clock.now));
 
+  // A wall is for what needs somebody. A note does not, and waits in the drawer.
+  const problems = $derived(notifications.active.filter(needsSomeone));
+
   const verdictInput = $derived.by((): VerdictInput => {
     // The same count the Waiting heading shows once the list has answered, so
     // the two never disagree; the stats figure stands in only until then.
@@ -155,9 +162,8 @@
     const waiting = listed
       ? commandJobs.waitingCount
       : (fleet.stats?.fleet?.queued_jobs ?? fleet.stats?.queued_jobs ?? 0);
-    const problems = notifications.active;
     return {
-      live,
+      live: live || resuming,
       lastHeardAt,
       // The page's own clock is frozen while the stream is down, so how long
       // ago the page last heard is counted on the ten-second one.
@@ -171,6 +177,8 @@
       longestWaitMs: waitingNow.longestWaitMs,
       waitingPool: waitingNow.pool,
       problems: problems.length,
+      errors: notifications.worst === 'error',
+      dismissedErrors: countErrors(notifications.dismissed),
       firstProblemTarget: targetName(problems[0]),
     };
   });
@@ -271,7 +279,7 @@
       <span class="live-dot" aria-hidden="true"
         ><StatusDot status={live ? LIVE : RECONNECTING} size="sm" tip={false} /></span
       >
-      {live ? 'Live' : 'Reconnecting'}
+      {live ? 'Live' : resuming ? 'Connecting' : 'Reconnecting'}
     </p>
     <!-- The shell's visitor notice is chrome this page does without, but what
          it says is not: a visitor is told the view is public and only reads,
@@ -352,9 +360,9 @@
             onretry={() => void commandJobs.retry()}
           />
         </div>
-        {#if notifications.active.length > 0}
+        {#if problems.length > 0}
           <div class="rail attention">
-            <AttentionList problems={notifications.active} />
+            <AttentionList {problems} />
           </div>
         {/if}
         {#if !fleet.loaded}
@@ -418,7 +426,7 @@
   <Ticker entries={feed.entries} clearAssistant={assistantShown} />
 </div>
 
-<JobDrawer bind:open={drawerOpen} job={openJob} onclose={() => (openJob = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={openJob} onclose={() => (openJob = null)} />
 
 <style>
   /*

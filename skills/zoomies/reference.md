@@ -421,7 +421,7 @@ Usage:
 
 Flags:
   --ca-file                  PEM file holding the controller's certificate
-  --drain=true               let running jobs finish first
+  --drain=true               give running jobs scheduler.drain_grace to finish first
   --force                    destroy the runners now, interrupting any job they are running
   --insecure                 do not verify the controller's certificate
   --timeout=30s              how long to wait for one request
@@ -760,7 +760,7 @@ Subcommands:
   why <job>                          Why this job failed, stalled or is waiting
   pr-delay <job-id>                  Observed required-check delay for this job's PR head
   advice                             What a workflow's runs-on could say better, from what its jobs used
-  rerun <job-id>                     Ask GitHub to run this run's failed jobs again
+  rerun <job-id>                     Ask GitHub to run a failed job again
   acknowledge <job-id>               Mark a failed job as known, so the attention list stops asking
   reopen <job-id>                    Put an acknowledged failure back in front of whoever looks next
 
@@ -962,14 +962,14 @@ Examples:
 
 #### zoomies jobs rerun
 
-Ask GitHub to run this run's failed jobs again
+Ask GitHub to run a failed job again
 
 ```text
-Ask GitHub to run the failed jobs of this job's workflow run again.
+Ask GitHub to run this failed job again, together with any job that needs it.
 
-GitHub has no job-level rerun, so this re-runs every failed job in the run,
-not only this one. Nothing local changes: the rerun arrives as a new run
-attempt through the ordinary webhook path.
+A job recorded without a GitHub job ID re-runs every failed job in its run
+instead. Nothing local changes: the rerun arrives as a new run attempt
+through the ordinary webhook path.
 
 Usage:
   zoomies jobs rerun <job-id>

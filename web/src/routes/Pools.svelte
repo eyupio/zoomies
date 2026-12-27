@@ -75,6 +75,7 @@
   import { backendLabel, dockerModeLabel, platformLabelOrAny } from '$lib/pools/vocabulary';
   import { isAutomatic } from '$lib/pools/auto';
   import { deletionConsequences } from '$lib/pools/consequences';
+  import { FORCE_HELP } from '$lib/runners/grace';
   import Badge from '$lib/components/Badge.svelte';
 
   const canOperate = $derived(session.can('operator'));
@@ -147,7 +148,7 @@
     const stop = [
       events.subscribe(['pool.created', 'pool.updated', 'pool.deleted'], soon),
       events.subscribe(['host.updated', 'host.deleted'], soon),
-      events.subscribe('problems.updated', soon),
+      events.subscribe(['problems.updated', 'resync'], soon),
     ];
     return () => {
       clearTimeout(timer);
@@ -813,7 +814,7 @@
   <Checkbox
     bind:checked={forceDelete}
     label="Destroy its runners immediately"
-    description="Without this, runners finish the job they are on and then exit. With it, work in progress is interrupted."
+    description={FORCE_HELP}
   />
 </ConfirmDialog>
 

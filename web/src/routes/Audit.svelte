@@ -151,7 +151,7 @@
   /* -- rows -------------------------------------------------------------------- */
 
   let liveKey = $state(0);
-  $effect(() => events.subscribe('audit', () => (liveKey += 1)));
+  $effect(() => events.subscribe(['audit', 'resync'], () => (liveKey += 1)));
   // How many events the filters leave, from the page the grid last fetched,
   // for the card's eyebrow. Absent until the first page has said.
   let total = $state<number | undefined>();

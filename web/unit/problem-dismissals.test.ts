@@ -4,6 +4,7 @@ import {
   carriedOver,
   covers,
   fromServer,
+  reportedKeys,
   spentKeys,
   type Dismissals,
 } from '../src/lib/problems/dismissals.ts';
@@ -56,6 +57,24 @@ test('a plain dismissal is still forgotten once the problem stops being reported
     b: { severity: 'info', at: iso(0) },
   };
   assert.deepEqual(spentKeys(held, new Set(['a']), NOW), ['b']);
+});
+
+// One failed query on the controller shortens the list for a pass. Reading that
+// as "resolved" once cost an account 14 of its 17 dismissals.
+test('a list the controller could not finish forgets nothing but an expired snooze', () => {
+  const held: Dismissals = {
+    a: { severity: 'info', at: iso(0) },
+    b: { severity: 'info', at: iso(0), until: iso(HOUR) },
+  };
+  assert.deepEqual(spentKeys(held, null, NOW), []);
+  assert.deepEqual(spentKeys(held, null, NOW + HOUR), ['b']);
+});
+
+test('a list the controller says is incomplete reports no keys to sweep by', () => {
+  const whole = reportedKeys([problem()]);
+  assert.ok(whole?.has('pool.no_capacity|pool|pool_x64||'));
+  assert.ok(whole?.has('type:pool.no_capacity'));
+  assert.equal(reportedKeys([problem(), problem({ code: 'controller.problems_partial' })]), null);
 });
 
 test('a dismissal does not cover a problem that has become worse', () => {

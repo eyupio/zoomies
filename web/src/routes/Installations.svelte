@@ -21,6 +21,7 @@
     listInstallations,
     verifyInstallation,
   } from '$lib/api/client';
+  import { unwatched } from '$lib/api/reads';
   import { events } from '$lib/api/sse';
   import type { Installation, InstallationHealth } from '$lib/api/types';
   import { formatNumber, pluralise } from '$lib/format';
@@ -91,7 +92,10 @@
   // An installation going unhealthy is news; the list reloads rather than
   // patching one row, because pool counts move with it.
   $effect(() =>
-    events.subscribe(['installation.updated', 'installation.deleted'], () => (reload += 1)),
+    events.subscribe(
+      ['installation.updated', 'installation.deleted', 'resync'],
+      () => (reload += 1),
+    ),
   );
 
   /**
@@ -104,7 +108,7 @@
     const results = await Promise.allSettled(
       rows.map(async (row) => ({
         id: row.id ?? '',
-        rate: await getRateLimit(row.id ?? '', signal),
+        rate: await unwatched(() => getRateLimit(row.id ?? '', signal)),
       })),
     );
     if (signal.aborted) return;
