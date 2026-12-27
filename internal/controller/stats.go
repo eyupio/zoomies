@@ -97,6 +97,8 @@ type ScopedJobStats struct {
 	Unknown      int   `json:"unknown"`
 	MedianWaitMS int64 `json:"median_wait_ms"`
 	P95WaitMS    int64 `json:"p95_wait_ms"`
+	// waitsMeasured is for the status page, which has to tell a wait of 0 from none.
+	waitsMeasured bool
 }
 
 // RunnerStats counts the fleet by runner state.
@@ -160,6 +162,8 @@ func (c *Controller) Stats(ctx context.Context, window time.Duration) (*Stats, e
 			Unknown:      fleet.Unknown,
 			MedianWaitMS: fleet.MedianWaitMS,
 			P95WaitMS:    fleet.P95WaitMS,
+
+			waitsMeasured: fleet.WaitsMeasured,
 		},
 		Window:       window.String(),
 		QueuedJobs:   js.Queued,

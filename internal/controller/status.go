@@ -64,6 +64,9 @@ type FleetStatus struct {
 	// The queue wait over the last hour, rounded to the minute.
 	MedianWaitMinutes int `json:"median_wait_minutes"`
 	P95WaitMinutes    int `json:"p95_wait_minutes"`
+	// WaitsMeasured is whether those two have a job behind them. Without one they
+	// are 0, which is also a wait too short to round up to a minute.
+	WaitsMeasured bool `json:"waits_measured"`
 	// OldestWaitMinutes is how long the job that has waited longest has waited so
 	// far. The two above count only jobs that got a runner, so without it a queue
 	// nothing is moving in reads as no wait at all.
@@ -161,6 +164,7 @@ func ProjectStatus(problems []Problem, stats *Stats) FleetStatus {
 		out.Running = countBand(stats.Fleet.RunningJobs)
 		out.MedianWaitMinutes = wholeMinutes(stats.Fleet.MedianWaitMS)
 		out.P95WaitMinutes = wholeMinutes(stats.Fleet.P95WaitMS)
+		out.WaitsMeasured = stats.Fleet.waitsMeasured
 	}
 	return out
 }

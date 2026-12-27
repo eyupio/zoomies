@@ -11661,7 +11661,7 @@ components:
         has slots for.
     FleetStatus:
       type: object
-      required: [state, since, version, queued, running, median_wait_minutes, p95_wait_minutes, oldest_wait_minutes, reasons, explanations]
+      required: [state, since, version, queued, running, median_wait_minutes, p95_wait_minutes, waits_measured, oldest_wait_minutes, reasons, explanations]
       properties:
         state:
           type: string
@@ -11676,8 +11676,15 @@ components:
         version: { type: string }
         queued: { $ref: "#/components/schemas/CountBand" }
         running: { $ref: "#/components/schemas/CountBand" }
-        median_wait_minutes: { type: integer, description: The median queue wait over the last hour, rounded to the minute. }
-        p95_wait_minutes: { type: integer, description: The 95th-percentile queue wait over the last hour, rounded to the minute. }
+        median_wait_minutes: { type: integer, description: "The median queue wait over the last hour, rounded to the minute; 0 when `waits_measured` is false." }
+        p95_wait_minutes: { type: integer, description: "The 95th-percentile queue wait over the last hour, rounded to the minute; 0 when `waits_measured` is false." }
+        waits_measured:
+          type: boolean
+          description: >-
+            Whether any job queued in the last hour has reached a runner. When
+            false there is no figure to give, and the median and the 95th
+            percentile are 0 because nothing was measured, not because the wait
+            was short.
         oldest_wait_minutes: { type: integer, description: "How long the fleet's oldest queued job has been waiting so far, rounded to the minute; 0 when none waits." }
         reasons:
           type: array

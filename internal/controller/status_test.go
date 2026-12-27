@@ -169,6 +169,34 @@ func TestCountsAreBandsAndWaitsAreWholeMinutes(t *testing.T) {
 	}
 }
 
+// A median of nothing is 0, which a reader takes for no wait at all: the page said
+// "under a minute" of an hour in which no job had started.
+func TestTheStatusSaysWhetherAnyWaitWasMeasured(t *testing.T) {
+	h := newHarness(t)
+	st, err := h.c.Status(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.WaitsMeasured {
+		t.Error("waits are measured on a fleet that has run no job")
+	}
+
+	now := h.c.Now()
+	_, pool := h.namedFleet()
+	if _, err := h.st.UpsertJob(h.ctx, &store.Job{
+		GitHubJobID: 9001, Repo: fixtureRepo, JobName: fixtureJob, State: store.JobInProgress,
+		PoolID: pool.ID, Matched: true, RunnerName: "runner-1", QueuedAt: now.Add(-time.Minute), StartedAt: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = h.c.Status(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !st.WaitsMeasured || st.MedianWaitMinutes != 1 {
+		t.Errorf("measured %v, median %d minutes; want true and 1", st.WaitsMeasured, st.MedianWaitMinutes)
+	}
+}
+
 // The fixture names every test below searches for. Distinctive on purpose: a
 // name that is also an ordinary word would pass the search by accident the
 // day a sentence used the word.

@@ -131,14 +131,17 @@
                 <dd>{waitWords(status.oldest_wait_minutes)}</dd>
               </div>
             {/if}
-            <div>
-              <dt>Typical wait</dt>
-              <dd>{waitWords(status.median_wait_minutes)}</dd>
-            </div>
-            <div>
-              <dt>Longest waits, last hour</dt>
-              <dd>{waitWords(status.p95_wait_minutes)}</dd>
-            </div>
+            <!-- With nothing measured both are 0, which would read as no wait at all. -->
+            {#if status.waits_measured}
+              <div>
+                <dt>Typical wait</dt>
+                <dd>{waitWords(status.median_wait_minutes)}</dd>
+              </div>
+              <div>
+                <dt>Longest waits, last hour</dt>
+                <dd>{waitWords(status.p95_wait_minutes)}</dd>
+              </div>
+            {/if}
           </dl>
         </section>
 
@@ -269,7 +272,7 @@
   }
   .facts {
     display: grid;
-    /* One row however many there are: the longest wait shows only while jobs wait. */
+    /* One row however many there are: some show only when there is a figure for them. */
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     gap: var(--z-space-3);

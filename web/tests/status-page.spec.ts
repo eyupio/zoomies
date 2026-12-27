@@ -107,6 +107,7 @@ test.describe('accessibility', () => {
 // page also says how long the oldest has, and leaves no box on a row of its own.
 test('the longest wait right now is shown only while jobs wait', async ({ page }) => {
   let queued = 'few';
+  let measured = true;
   await page.route('**/api/v1/status', (route) =>
     route.fulfill({
       json: {
@@ -117,6 +118,7 @@ test('the longest wait right now is shown only while jobs wait', async ({ page }
         running: 'few',
         median_wait_minutes: 0,
         p95_wait_minutes: 0,
+        waits_measured: measured,
         oldest_wait_minutes: queued === 'none' ? 0 : 20,
         reasons: [],
         explanations: {},
@@ -135,6 +137,12 @@ test('the longest wait right now is shown only while jobs wait', async ({ page }
   await openStatus(page);
   await expect(facts).toHaveCount(4);
   await expect(page.getByText('Longest wait right now')).toHaveCount(0);
+
+  // With no job to measure the figures are 0, which read as "under a minute".
+  measured = false;
+  await openStatus(page);
+  await expect(facts).toHaveCount(2);
+  await expect(page.getByText('under a minute')).toHaveCount(0);
 });
 
 /** What the page is dressed in right now: the attribute, and the scheme it resolves to. */
