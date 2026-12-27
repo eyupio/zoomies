@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eyupio/zoomies/internal/store"
@@ -45,6 +46,31 @@ func TestADockerInDockerPoolAsksForBothContainersOnlyWhenItSizedThem(t *testing.
 	}
 	if r, _ := RecommendHost(host, AskOf([]*store.Pool{pool("d", 0, 0, store.DockerDinD)}, 0, 0)); r.Capacity != 5 {
 		t.Fatalf("the same pool sized by its host holds five: %+v", r)
+	}
+}
+
+// A host was sized for the largest pool in the fleet whether or not that pool
+// could ever place a runner on it, so one ARM pool with a big ask took slots off
+// every x86 machine and nothing said why.
+func TestAHostIsSizedOnlyByThePoolsThatCanRunOnIt(t *testing.T) {
+	host := &store.Host{CPUs: 16, MemoryMB: 65536, OS: "linux", Arch: "amd64", Labels: store.StringMap{"zone": "eu"}}
+	small := pool("small", 2, 4096, "")
+	bySelector, byLabel, byPlatform := pool("arm", 8, 32768, ""), pool("us", 8, 32768, ""), pool("arm-image", 8, 32768, "")
+	bySelector.HostSelector = store.StringMap{"arch": "arm64"}
+	byLabel.HostSelector = store.StringMap{"zone": "us"}
+	byPlatform.Platform = store.Platform{Arch: "arm64"}
+	for _, elsewhere := range []*store.Pool{bySelector, byLabel, byPlatform} {
+		if got := AskOn(host, []*store.Pool{small, elsewhere}, 0, 0); got.Pool != "small" || got.CPUs != 2 || got.MemoryMB != 4096 {
+			t.Errorf("pool %s cannot run here and still sized the host: %+v", elsewhere.Name, got)
+		}
+	}
+	here := pool("here", 4, 8192, "")
+	here.HostSelector = store.StringMap{"arch": "amd64", "zone": "eu"}
+	if got := AskOn(host, []*store.Pool{small, here}, 0, 0); got.Pool != "here" || got.CPUs != 4 {
+		t.Errorf("a pool whose selector this host answers is counted: %+v", got)
+	}
+	if got := AskOn(host, []*store.Pool{bySelector}, 3, 6144); got.Pool != "" || got.CPUs != 3 || got.MemoryMB != 6144 {
+		t.Errorf("with no pool for this host the fleet's default answers: %+v", got)
 	}
 }
 
@@ -97,8 +123,9 @@ func TestASmallDiskLimitsHowManyRunnersAHostIsToldToTake(t *testing.T) {
 	if want := int((h.DiskTotalMB - r.ReserveDiskMB) / RunnerDiskMB); r.Capacity != want || r.Capacity >= 16 {
 		t.Fatalf("capacity %d, want %d (disk-bound)", r.Capacity, want)
 	}
-	if r.Reason() == "" {
-		t.Fatal("a recommendation must say why")
+	// The sentence is shown as it is, in the dialog and in the audit log.
+	if got := r.Reason(); !strings.HasPrefix(got, "3 runners fit after the reserve (3 CPUs, ") {
+		t.Fatalf("a recommendation must say why, and say each number once: %s", got)
 	}
 }
 

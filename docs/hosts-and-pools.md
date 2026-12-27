@@ -1204,8 +1204,8 @@ fallback.
 
 The same figures size a machine from the other side. The recommended capacity
 on a host's **Adjust** dialog is the machine, less its reserve, divided by what
-a runner in this fleet asks for (the largest ask across the enabled pools, or
-the fleet's default where no pool has said) so the two screens describe one
+a runner there asks for (the largest ask across the enabled pools that can run on
+it, or the fleet's default where no pool has said) so the two screens describe one
 fleet rather than two.
 
 ### Leaving out the default labels
@@ -1504,8 +1504,9 @@ The recommendation is the smallest of three counts of runners:
 | Memory | the memory left after the reserve, over what one runner asks for |
 | Disk | the work filesystem less its reserve, at 10 GB of working room per runner |
 
-A runner asks for the largest size an enabled pool sets, or the fleet's default size
-where none does. The reserve is a core on anything up to sixteen, a tenth of the
+A runner asks for the largest size set by an enabled pool that can run on the host, or
+the fleet's default size where none sets one. A pool whose host selector or platform
+rules the host out is not counted, so a large ARM pool does not shrink an x86 machine. The reserve is a core on anything up to sixteen, a tenth of the
 memory (1 to 8 GB) and a tenth of the disk (2 to 64 GB). The page names the limit that
 set the count, so a machine with many cores and a small disk says that the disk did.
 

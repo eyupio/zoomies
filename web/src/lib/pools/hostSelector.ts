@@ -9,6 +9,7 @@ export function hostSelectorValue(host: Host, key: string): string {
   if (key in labels) return labels[key] ?? '';
   if (key === 'os') return host.os ?? '';
   if (key === 'arch') return host.arch ?? '';
+  if (key === 'size') return host.size_class?.class ?? '';
   return '';
 }
 

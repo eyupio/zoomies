@@ -678,9 +678,11 @@ Each of the two settings a host has is reached from the thing it describes.
 *Adjust*, beside the slot bar, owns the resources: how many runners the host may
 hold, and the reserve; the cores, memory and disk the scheduler leaves alone
 for the machine's own sake. Each sits on a slider with the recommendation marked
-on it, worked out from the machine's size and the largest ask across your enabled
-pools, and *Set to recommendations* puts all four back in one press; a setting
-past its mark warns rather than refuses. *Edit*, beside the tags, sets the
+on it, worked out from the machine's size and the largest ask across the enabled
+pools that can run there, and *Set to recommendations* puts all four back in one
+press; a setting past its mark warns rather than refuses. Whether Zoomies keeps the
+host at its recommendation is the first choice in the dialog, and while it does, a
+number that differs says beside it that it will be put back. *Edit*, beside the tags, sets the
 tags and nothing else. A cordoned host keeps its runners and takes no new
 ones. *Add a host* mints a join token and prints the one line to paste on the
 new machine.

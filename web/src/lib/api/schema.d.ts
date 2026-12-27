@@ -11580,8 +11580,12 @@ export interface components {
             ask_cpus?: number;
             /** Format: int64 */
             ask_memory_mb?: number;
-            /** @description The pool whose runner size set the ask. Absent when the fleet default did. */
+            /** @description The pool that can run here whose runner size set the ask. Absent when the fleet default did. */
             ask_pool?: string;
+            /** @description Whether the ask is both containers of a docker-in-docker slot. */
+            ask_pair?: boolean;
+            /** @description Whether the fleet keeps hosts that have not chosen for themselves at their recommendation. */
+            fleet_auto_adjust?: boolean;
             /** @description The recommendation as one sentence. */
             reason?: string;
         };

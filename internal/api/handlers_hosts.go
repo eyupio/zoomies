@@ -1074,7 +1074,12 @@ type HostRecommendationView struct {
 	AskCPUs         float64 `json:"ask_cpus,omitempty"`
 	AskMemoryMB     int64   `json:"ask_memory_mb,omitempty"`
 	AskPool         string  `json:"ask_pool,omitempty"`
-	Reason          string  `json:"reason,omitempty"`
+	AskPair         bool    `json:"ask_pair,omitempty"`
+	// FleetAutoAdjust is what a host with no answer of its own follows. The
+	// host's own view only says what it follows now, which is not the same
+	// thing for a host about to be put back to following the fleet.
+	FleetAutoAdjust bool   `json:"fleet_auto_adjust"`
+	Reason          string `json:"reason,omitempty"`
 }
 
 // handleGetHostRecommendation answers with the numbers the controller itself
@@ -1088,12 +1093,12 @@ func (s *Server) handleGetHostRecommendation(w http.ResponseWriter, r *http.Requ
 	}
 	rec, ok := s.ctrl.HostRecommendation(r.Context(), h)
 	if !ok {
-		writeJSON(w, http.StatusOK, HostRecommendationView{})
+		writeJSON(w, http.StatusOK, HostRecommendationView{FleetAutoAdjust: s.cfg().Scheduler.HostAutoAdjust})
 		return
 	}
 	writeJSON(w, http.StatusOK, HostRecommendationView{
 		Available: true, Capacity: rec.Capacity, ReserveCPUs: rec.ReserveCPUs, ReserveMemoryMB: rec.ReserveMemoryMB,
 		ReserveDiskMB: rec.ReserveDiskMB, LimitedBy: rec.LimitedBy, AskCPUs: rec.Ask.CPUs, AskMemoryMB: rec.Ask.MemoryMB,
-		AskPool: rec.Ask.Pool, Reason: rec.Reason(),
+		AskPool: rec.Ask.Pool, AskPair: rec.Ask.Pair, FleetAutoAdjust: s.cfg().Scheduler.HostAutoAdjust, Reason: rec.Reason(),
 	})
 }

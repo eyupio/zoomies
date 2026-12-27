@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Host } from '../src/lib/api/types.ts';
 import {
   DEFAULT_ASK,
   capacityCeiling,
@@ -70,6 +71,34 @@ test('a docker-in-docker pool asks for both of its containers when it sized them
     ),
     5,
   );
+});
+
+// The same cases as the controller's: a figure typed for the pair is split
+// between the two containers, so doubling it charged the host twice.
+test('a docker-in-docker pool whose size is already the pair is counted once', () => {
+  assert.deepEqual(
+    runnerAsk([
+      {
+        enabled: true,
+        docker_mode: 'dind',
+        resources: { cpus: 4, memory_mb: 8192, pair_size: true },
+      },
+    ]),
+    { cpus: 4, memoryMb: 8192, source: 'pools', pair: false },
+  );
+});
+
+test('a host is sized only by the pools that can run on it', () => {
+  const host = { os: 'linux', arch: 'amd64', size_class: { class: 'small' } } as Host;
+  const small = { name: 'small', enabled: true, resources: { cpus: 2, memory_mb: 4096 } };
+  const big = { enabled: true, resources: { cpus: 8, memory_mb: 32768 } };
+  const arm = { ...big, name: 'arm', host_selector: { arch: 'arm64' } };
+  assert.equal(runnerAsk([small, arm], null, host).pool, 'small');
+  assert.equal(runnerAsk([small, arm], null, host).cpus, 2);
+  // The size class is an answer the controller matches on as well.
+  const sized = { ...big, name: 'sized', host_selector: { size: 'small' } };
+  assert.equal(runnerAsk([small, sized], null, host).pool, 'sized');
+  assert.equal(runnerAsk([arm], { cpus: 3, memory_mb: 6144 }, host).cpus, 3);
 });
 
 test('the reserve keeps a core and a tenth of memory, and never the whole machine', () => {

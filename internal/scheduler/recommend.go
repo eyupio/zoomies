@@ -97,6 +97,23 @@ func AskOf(pools []*store.Pool, fleetCPUs float64, fleetMemoryMB int64) RunnerAs
 	return ask
 }
 
+// AskOn is AskOf for one host: the largest ask of the pools that can place a
+// runner there. A pool whose selector or platform rules the host out is left
+// out, or one ARM pool with a big ask would take slots off every x86 machine.
+//
+// The backend is left out of the question on purpose. An agent stops offering
+// one while its runtime is down, and a host resized for an outage would be
+// resized again when it ended.
+func AskOn(h *store.Host, pools []*store.Pool, fleetCPUs float64, fleetMemoryMB int64) RunnerAsk {
+	var here []*store.Pool
+	for _, p := range pools {
+		if p != nil && HostIsPlatform(h, p) && HostSelects(h, p) {
+			here = append(here, p)
+		}
+	}
+	return AskOf(here, fleetCPUs, fleetMemoryMB)
+}
+
 // ReserveCPUsFor is the cores to hold back for the machine itself: one on
 // anything up to sixteen, then one more for every sixteen. Never the whole
 // machine.
@@ -189,8 +206,8 @@ func (r HostRecommendation) Reason() string {
 	if r.Ask.Pool != "" {
 		from = fmt.Sprintf("the runner size of pool %s", r.Ask.Pool)
 	}
-	return fmt.Sprintf("%d %s fit after the reserve (%s, %s memory, %s of disk): a runner asks for %s CPU and %s memory (%s), and %s is the tightest",
-		r.Capacity, plural(r.Capacity, "runner"), plural(r.ReserveCPUs, "CPU"), formatMB(r.ReserveMemoryMB), formatMB(r.ReserveDiskMB),
+	return fmt.Sprintf("%s fit after the reserve (%s, %s memory, %s of disk): a runner asks for %s CPU and %s memory (%s), and %s is the tightest",
+		plural(r.Capacity, "runner"), plural(r.ReserveCPUs, "CPU"), formatMB(r.ReserveMemoryMB), formatMB(r.ReserveDiskMB),
 		formatCPUs(r.Ask.CPUs), formatMB(r.Ask.MemoryMB), from, r.LimitedBy)
 }
 

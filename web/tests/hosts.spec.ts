@@ -618,26 +618,16 @@ test('the adjust dialog recommends, warns past the recommendation and can set it
   page,
 }) => {
   await goto(page, '/hosts', 'Hosts');
-  // demo-builder-1: 16 cores, 32 GB. What fits follows from two things the
-  // fixture owns rather than this test: whatever reserve the host has --
-  // another spec on this shared server may have set one -- and what a runner
-  // in this fleet asks for, which is the dialog's own rule and is read here
-  // the same way rather than copied as a number that goes stale.
+  // demo-builder-1: 16 cores, 32 GB. What fits follows from what a runner that
+  // can run here asks for, which is the dialog's own rule and is read here the
+  // same way rather than copied as a number that goes stale. It does not follow
+  // the reserve the host has now: the sentence and the button say one number.
   const builder = await page.request
     .get('/api/v1/hosts')
     .then((r) => r.json() as Promise<{ items: Record<string, number | string>[] }>)
     .then((page) => page.items.find((h) => h.name === 'demo-builder-1'));
   if (!builder) throw new Error('demo-builder-1 is not in the fixture');
   const ask = await runnerAsk(page);
-  const reservedCores = Number(builder.reserve_cpus ?? 0);
-  const reservedMb = Number(builder.reserve_memory_mb ?? 0);
-  const fits = Math.max(
-    1,
-    Math.min(
-      Math.floor((16 - reservedCores) / ask.cpus),
-      Math.floor((32768 - reservedMb) / ask.memoryMb),
-    ),
-  );
   // With the recommended core and 3 GB held back, which is where the button
   // below puts them.
   const recommended = Math.max(
@@ -647,7 +637,7 @@ test('the adjust dialog recommends, warns past the recommendation and can set it
   const card = page.getByRole('article', { name: 'demo-builder-1', exact: true });
   await card.getByRole('button', { name: 'Adjust', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Adjust demo-builder-1' });
-  await expect(dialog).toContainText(`room for ${fits} runner`);
+  await expect(dialog).toContainText(`room for ${recommended} runner`);
 
   const slots = dialog.getByRole('slider', { name: 'Runner slots' });
   const cores = dialog.getByRole('slider', { name: 'Cores held back' });
@@ -668,8 +658,7 @@ test('the adjust dialog recommends, warns past the recommendation and can set it
     dialog.getByRole('status').filter({ hasText: 'More cores held back than recommended' }),
   ).toBeVisible();
 
-  // One press: everything back on the mark, and the warnings gone. The
-  // reserve takes a core, so the capacity that fits can be one fewer.
+  // One press: everything back on the mark, and the warnings gone.
   await dialog.getByRole('button', { name: 'Set to recommendations' }).click();
   await expect(dialog).toContainText(`room for ${recommended} runner`);
   await expect(slots).toHaveAttribute(
