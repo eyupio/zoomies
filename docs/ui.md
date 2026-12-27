@@ -553,7 +553,8 @@ with its row in view when it is on the page. A job that is no longer kept says s
 rather than opening nothing.
 `hosted=false` in the address leaves out the jobs that ran on somebody else's hosted
 runners, GitHub's own or a vendor's, and says so in a chip; it is the scope the
-Overview's figures count in, so a link from one lists the jobs it counted.
+Overview's figures count in, so a link from one lists the jobs it counted. On
+**Workflows** it leaves out the runs whose every job ran there.
 A date range takes a time of day as well (`since=2026-10-02T05:12`, on the
 operator's own clock), which is how a link from a figure that counts a moving
 window, such as the last seven days, opens exactly the jobs it counted; a bare

@@ -167,6 +167,7 @@ func TestWorkflowRunsAreFilteredByTheirOwnStatusAndByAnyJob(t *testing.T) {
 		{"the fleet's own failures", JobFilter{FaultedOnly: true}, []int64{4}},
 		{"the workflows' own failures", JobFilter{WorkflowFailedOnly: true}, nil},
 		{"runs this fleet has a hand in", JobFilter{ManagedOnly: true}, []int64{1, 2, 4}},
+		{"runs with a job not on hosted runners", JobFilter{Hosted: &no}, []int64{1, 2, 4}},
 		{"a repository", JobFilter{Repos: []string{"acme/site"}}, []int64{3}},
 		{"a workflow", JobFilter{Workflows: []string{"Nightly"}}, []int64{4}},
 		{"a job on a pool keeps its whole run", JobFilter{PoolIDs: []string{"pool_b"}}, []int64{2}},

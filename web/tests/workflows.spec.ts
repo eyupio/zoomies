@@ -242,6 +242,24 @@ test('an opened run shows how long each job waited and ran, and what was not the
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
+test('leaving out hosted runners leaves the runs all on them out of the list, as its chip says', async ({
+  page,
+}) => {
+  const total = async (query: string): Promise<number> =>
+    (
+      (await page.request.get(`/api/v1/workflow-runs?limit=1&${query}`).then((r) => r.json())) as {
+        total: number;
+      }
+    ).total;
+  const left = await total('hosted=false');
+  expect(left, 'the seed has a run on hosted runners alone').toBeLessThan(await total(''));
+  await goto(page, '/workflows?all=true&hosted=false', 'Workflows');
+  await expect(rowCount(page)).toContainText(`of ${left} runs`);
+  await expect(page.getByRole('group', { name: 'Filters in effect' })).toContainText(
+    'jobs on hosted runners',
+  );
+});
+
 test('a run links to the same run on GitHub, and the filters travel to the Jobs page', async ({
   page,
 }) => {

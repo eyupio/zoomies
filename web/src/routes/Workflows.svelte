@@ -202,6 +202,7 @@
         running_since: runningBound(filters.running_since),
         running_until: runningBound(filters.running_until),
         unmatched: filters.unmatched ? true : undefined,
+        hosted: filters.hosted === 'false' ? false : undefined,
         failed: filters.failed ? true : undefined,
         faulted: filters.faulted ? true : undefined,
         attention: filters.attention ? true : undefined,
