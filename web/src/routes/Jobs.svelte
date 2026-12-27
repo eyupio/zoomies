@@ -493,6 +493,8 @@
   /** What the stream said of it while it was being read, which is newer than the read. */
   let heard: Job | null = null;
   let rowDue = false;
+  /** The job was closed before its list had come, so its row still waits for the keyboard. */
+  let landing = false;
 
   $effect(() => {
     const id = addressed;
@@ -547,13 +549,18 @@
     if (rowDue && toRow((row) => row.scrollIntoView({ block: 'center' }))) rowDue = false;
   }
 
+  function land(): void {
+    toRow((row) => {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'center' });
+    });
+  }
+
   function closed(): void {
     rowDue = false;
     if (selected?.id === arriving) {
-      toRow((row) => {
-        row.focus({ preventScroll: true });
-        row.scrollIntoView({ block: 'center' });
-      });
+      landing = pageRows.length === 0;
+      land();
     }
     selected = null;
     router.setQuery({ job: null });
@@ -625,6 +632,11 @@
   function takePage(rows: Job[]): void {
     pageRows = rows;
     showArriving();
+    if (landing && rows.length > 0) {
+      landing = false;
+      // Not from somebody who has gone on to something else while they waited.
+      if (document.activeElement?.matches('body, h1')) land();
+    }
   }
 
   function rowId(job: Job): string {

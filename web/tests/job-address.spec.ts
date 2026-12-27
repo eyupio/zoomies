@@ -85,6 +85,26 @@ test('Back from the runner a job ran on returns to that job and its row', async 
   await expect.poll(() => isFocused(row), 'the keyboard is back on the row').toBe(true);
 });
 
+test('a job closed before its list has come still gets its row back', async ({ page }) => {
+  const at = 16;
+  const target = (await finished(page))[at]!;
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route(/\/api\/v1\/jobs\?/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  await page.goto(`/jobs?state=completed&limit=50&job=${target.id}`);
+  await expect(drawer(page)).toContainText(target.id);
+  await page.keyboard.press('Escape');
+  await expect(drawer(page)).toBeHidden();
+
+  answer();
+  const row = jobs(page).locator(`tr[data-row="${at}"]`);
+  await expect(row).toBeInViewport();
+  await expect.poll(() => isFocused(row), 'the keyboard is on the row').toBe(true);
+});
+
 test('an address for a job that is gone says so and leaves the list usable', async ({ page }) => {
   await goto(page, '/jobs?state=completed&job=job_nothing', 'Jobs');
   await expect(page.getByText('That job is not here')).toBeVisible();
