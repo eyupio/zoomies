@@ -232,8 +232,8 @@
   <header class="section-head">
     <h2 id="bands-label">Page bands</h2>
     <p>
-      The band at the top of a page that says its answer in a sentence. Follows your account; a
-      phone never shows one
+      The band at the top of a page that says its answer in a sentence. Follows your account. A
+      phone draws it slim whatever size is set here, and on some pages not at all.
     </p>
   </header>
   <div class="settings bands" role="group" aria-labelledby="bands-label">

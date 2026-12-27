@@ -309,7 +309,7 @@
 
 <!--
   The figures on their own: always when the band is off or has no sentence yet, and on a
-  phone when it is on, since a phone never draws the stage. Nothing when there are none.
+  phone when it is on, since a phone's slim band has no room for them. Nothing when there are none.
 -->
 {#if placement !== 'none'}
   <div class="alone" class:phone-only={placement === 'phone-only'}>

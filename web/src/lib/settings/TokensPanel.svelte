@@ -19,6 +19,7 @@
     createToken,
     deleteToken,
     listTokens,
+    listUsers,
     purgeTokens,
     revokeToken,
   } from '$lib/api/client';
@@ -58,6 +59,8 @@
   const roleOptions = $derived(ROLE_OPTIONS.filter((option) => session.can(option.value)));
 
   let tokens = $state<APIToken[]>([]);
+  /** Usernames by account, for the Owner column. */
+  let owners = $state<Record<string, string>>({});
   let loading = $state(true);
   let error = $state<unknown>(null);
   let reload = $state(0);
@@ -76,6 +79,15 @@
         error = cause;
       })
       .finally(() => (loading = false));
+    if (everybodys) {
+      // Without the accounts the column falls back to their IDs; the tokens
+      // are what the page is for, so this failing is not the page's failure.
+      void listUsers(controller.signal)
+        .then((result) => {
+          owners = Object.fromEntries((result.items ?? []).map((u) => [u.id, u.username]));
+        })
+        .catch(() => {});
+    }
     return () => controller.abort();
   });
 
@@ -245,7 +257,16 @@
         role="table"
         use:tableLayout={{
           id: 'api-tokens',
-          columns: ['name', 'prefix', 'role', 'scopes', 'last-used', 'expires', 'actions'],
+          columns: [
+            'name',
+            ...(everybodys ? ['owner'] : []),
+            'prefix',
+            'role',
+            'scopes',
+            'last-used',
+            'expires',
+            'actions',
+          ],
         }}
       >
         <caption class="sr-only">API tokens</caption>
@@ -254,6 +275,7 @@
           <!-- svelte-ignore a11y_no_redundant_roles -->
           <tr role="row">
             <th role="columnheader" scope="col">Name</th>
+            {#if everybodys}<th role="columnheader" scope="col">Owner</th>{/if}
             <th role="columnheader" scope="col">Prefix</th>
             <th role="columnheader" scope="col">Role</th>
             <th role="columnheader" scope="col">Scopes</th>
@@ -268,6 +290,15 @@
             {@const state = apiTokenStatus(token)}
             <tr role="row" class:revoked={token.revoked}>
               <td role="cell" data-label="Name" class="name">{token.name}</td>
+              {#if everybodys}
+                <td role="cell" data-label="Owner">
+                  {#if token.user_id}
+                    {owners[token.user_id] ?? token.user_id}
+                  {:else}
+                    <span class="muted">No owner</span>
+                  {/if}
+                </td>
+              {/if}
               <td role="cell" data-label="Prefix" class="mono">{token.prefix ?? NO_VALUE}</td>
               <td role="cell" data-label="Role">{roleLabel(token.role)}</td>
               <td role="cell" data-label="Scopes" class="scopes mono">
@@ -383,7 +414,7 @@
 
       <Field
         label="Scopes"
-        hint="Optional. Space-separated, e.g. pools:read runners:write. Empty means everything the role allows."
+        hint="Optional. Space-separated, e.g. pools:read runners:drain. Empty means everything the role allows."
         error={errors.scopes}
       >
         {#snippet children({ id, describedBy, invalid })}

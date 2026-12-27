@@ -2336,7 +2336,7 @@ type APIToken struct {
 	OwnerRole Role   `json:"owner_role,omitempty"`
 	UserID    string `json:"user_id,omitempty"`
 	// Scopes optionally narrows a token further than its role, e.g.
-	// ["pools:read", "runners:write"].
+	// ["pools:read", "runners:drain"].
 	Scopes     StringSlice `json:"scopes"`
 	TokenHash  string      `json:"-"`
 	Prefix     string      `json:"prefix"` // first chars, shown in the UI to identify a token

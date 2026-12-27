@@ -720,8 +720,8 @@ stage as a hero, Zoomies Black in both themes: the dog, an eyebrow, a large head
 blue rule and one sentence that answers "is anything wrong" in counts by
 severity, never a problem's own words, and with no status colour in it. It costs
 the Overview some height, so the pools start within the first 1000px of a
-desktop window and no longer within 900px; the hero is left out on a phone,
-where the pools must still be on the first screen. The fleet pages (Runners,
+desktop window and no longer within 900px; a phone draws the hero slim, with its
+figures in a panel under it. The fleet pages (Runners,
 Pools, Queue, Jobs, Workflows, Usage, Hosts, Providers, Installations, Migrate
 and Kennel Club) open on the same stage, with one sentence from the page's own
 figures. While its figures load a band is its empty stage, at the height it had

@@ -240,8 +240,8 @@
   open={removing !== null}
   title="Remove provider"
   name={removing?.name}
-  description="The assistant will no longer be able to use it, and its key is gone with it."
-  requireName
+  description="The assistant will no longer be able to use {removing?.name ??
+    'it'}, and its key is gone with it."
   confirmLabel="Remove"
   onconfirm={remove}
   oncancel={() => (removing = null)}

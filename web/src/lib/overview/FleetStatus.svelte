@@ -12,8 +12,8 @@
   the week as a punch card says when the fleet is busy, in the same blue; an hour
   of it opens History with that hour selected.
 
-  A phone stacks everything and the pools must still be on its first screen, which
-  even a slim band costs, so the hero is for the screens that have room for both.
+  A phone stacks everything, so it draws the slim cut whatever size is set, with the
+  figures in a panel of their own under it.
   The stage itself is the shared PageBand, so this page's size, switch and dismiss
   behave as every other page's do; only its sentence, its four figures and its
   Review button are its own.

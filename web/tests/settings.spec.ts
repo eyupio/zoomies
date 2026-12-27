@@ -19,6 +19,7 @@ import {
   openEventsFeed,
   pageHeading,
   readThrough,
+  reload,
   useSystemTheme,
 } from './support/fixtures';
 
@@ -389,6 +390,85 @@ test('a token is shown once, in plain text, and says so', async ({ page }) => {
   await confirm.getByRole('button', { name: 'Revoke' }).click();
   await expect(confirm).toBeHidden();
   await expect(row.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
+});
+
+// A client ID is in the table for as long as the client is. Told it was shown
+// once, a person would revoke a working client to get a new one.
+test('a new MCP client says its secret is shown once, and never says it of the ID', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/mcp-clients', async (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { items: [] } });
+    const { name, confidential } = route.request().postDataJSON();
+    return route.fulfill({
+      status: 201,
+      json: {
+        id: 'oac_1',
+        client_id: 'oac_1',
+        kind: 'admin',
+        name,
+        redirect_uris: [],
+        confidential,
+        created_at: '2026-12-01T09:00:00Z',
+        connections: 0,
+        client_secret: confidential ? 'zoocs_not-a-real-secret' : undefined,
+      },
+    });
+  });
+  await goto(page, '/settings/mcp-clients', 'MCP clients');
+  for (const [name, confidential] of [
+    ['Public app', false],
+    ['Secret app', true],
+  ] as const) {
+    await page.getByRole('button', { name: 'Create a client' }).first().click();
+    const form = dialog(page, 'Create an MCP client');
+    await form.getByRole('textbox', { name: 'Name' }).fill(name);
+    await form.getByRole('switch').setChecked(confidential);
+    await form.getByRole('button', { name: 'Create client' }).click();
+
+    const made = dialog(page, name);
+    await expect(made.getByText('oac_1', { exact: true })).toBeVisible();
+    await expect(made.getByRole('button', { name: 'Copy the client ID' })).toBeVisible();
+    await expect(made.getByText(/is shown once/)).toHaveCount(confidential ? 1 : 0);
+    await made.getByRole('button', { name: 'Done' }).click();
+  }
+});
+
+// An administrator deciding whether to revoke a token needs to know whose work
+// stops, and the document has always carried the account it belongs to.
+test("everybody's tokens say whose each one is", async ({ page }) => {
+  const token = (id: string, user_id?: string) => ({
+    id,
+    name: `ci-${id}`,
+    role: 'operator',
+    scopes: [],
+    prefix: 'zmt_abcd',
+    revoked: false,
+    created_at: '2026-12-01T09:00:00Z',
+    expires_at: null,
+    last_used_at: null,
+    user_id,
+  });
+  await page.route('**/api/v1/tokens', (route) =>
+    route.fulfill({
+      json: { items: [token('one', 'usr_sam'), token('two'), token('three', 'usr_gone')] },
+    }),
+  );
+  await page.route('**/api/v1/users', (route) =>
+    route.fulfill({ json: { items: [{ id: 'usr_sam', username: 'sam', role: 'admin' }] } }),
+  );
+  const owner = (name: string) =>
+    page.getByRole('row', { name: new RegExp(name) }).locator('[data-label="Owner"]');
+
+  await goto(page, '/settings/tokens', 'API tokens');
+  await expect(owner('ci-one')).toHaveText('sam');
+  await expect(owner('ci-two')).toHaveText('No owner');
+  await expect(owner('ci-three')).toHaveText('usr_gone');
+
+  // The accounts not answering costs the names and not the tokens.
+  await page.route('**/api/v1/users', (route) => route.fulfill({ status: 500, json: {} }));
+  await reload(page, 'API tokens');
+  await expect(owner('ci-one')).toHaveText('usr_sam');
 });
 
 test('a revoked token is deleted from the list, and the bulk action takes only spent ones', async ({

@@ -7750,7 +7750,7 @@ paths:
                 role: { $ref: "#/components/schemas/Role" }
                 scopes:
                   type: array
-                  items: { type: string, examples: ["pools:read", "runners:write"] }
+                  items: { type: string, examples: ["pools:read", "runners:drain"] }
                   description: Optional narrowing within the role. Empty means whatever the role allows.
                 expires_in: { type: string, examples: ["2160h"], description: Omit for a token that never expires, which is worth avoiding. }
       responses:
