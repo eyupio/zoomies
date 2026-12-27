@@ -226,7 +226,9 @@ test('the Overview says what needs a person in three rows at most, and the rest 
   // the one-line summary with its way into the drawer; the card is for the
   // screens with room for it.
   if ((page.viewportSize()?.width ?? 0) < 769) {
-    await expect(page.getByText(/needs? your attention\.$/).first()).toBeVisible();
+    await expect(
+      page.getByText(/needs? your attention(, plus \d+ notes?)?\.$/).first(),
+    ).toBeVisible();
     await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toHaveCount(0);
     // The band's own Review and the summary line's both open the drawer.
     await page.getByRole('button', { name: 'Review' }).first().click();
