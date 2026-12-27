@@ -9,7 +9,7 @@
  * A headless browser calls every tab visible, so these tests say which is not.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { dataRows, FIXTURE, goto, grid, see } from './support/fixtures';
+import { dataRows, FIXTURE, goto, grid, readThrough, see } from './support/fixtures';
 
 /** The streams this page has open: asked for, and neither finished nor let go. */
 function openStreams(page: Page): Set<string> {
@@ -298,8 +298,9 @@ test('a host page gets over a failed read, and says when its host has gone', asy
 /** Show the demo fleet's hosts as `change` leaves them. */
 const hostsAs = (page: Page, change: (hosts: { id: string }[]) => { id: string }[]) =>
   page.route(/\/api\/v1\/hosts(\?|$)/, async (route) => {
-    const list = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...list, items: change(list.items) } });
+    const read = await readThrough(route);
+    if (!read) return;
+    await route.fulfill({ json: { ...read.body, items: change(read.body.items) } });
   });
 
 // The page kept its own last copy of the host, which still said Connected, with
