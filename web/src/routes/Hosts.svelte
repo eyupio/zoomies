@@ -18,7 +18,6 @@
   import type { BandStat } from '$lib/bands/stats';
   import PageBand from '$lib/bands/PageBand.svelte';
   import { hostsLine } from '$lib/bands/lines';
-  import Tooltip from '$lib/components/Tooltip.svelte';
   import HostCapacityMap from '$lib/insights/HostCapacityMap.svelte';
   import MetricGrid from '$lib/components/MetricGrid.svelte';
   import { tick } from 'svelte';
@@ -57,6 +56,8 @@
   import { rolloutIsOpen, rolloutOffer, rolloutWords, type RolloutOffer } from '$lib/updates/words';
   import Button from '$lib/components/Button.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import FilterChips from '$lib/components/FilterChips.svelte';
+  import { pickOne } from '$lib/components/chip-selection';
   import LoadingBoundary from '$lib/components/LoadingBoundary.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
@@ -151,12 +152,17 @@
     router.setQuery({ health: next === 'all' ? null : next });
   }
 
+  let chips = $state<HTMLElement>();
+  function focusChip(): void {
+    chips?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+  }
+
   // The button that was pressed unmounts with the empty state, and focus would
   // fall to the page; the All chip is where somebody pressing it wants to be.
   async function showAll(): Promise<void> {
     chooseFilter('all');
     await tick();
-    document.getElementById('hosts-health-all')?.focus();
+    focusChip();
   }
 
   /* -- the capacity map ---------------------------------------------------------
@@ -248,10 +254,9 @@
    * because afterwards the button is gone, and so is the proof that it held focus.
    */
   $effect.pre(() => {
-    const chip = `hosts-health-${filter}`;
     if (shownIds.length > 1) return;
     if (!document.activeElement?.classList.contains('expand-button')) return;
-    void tick().then(() => document.getElementById(chip)?.focus());
+    void tick().then(focusChip);
   });
 
   /* -- the machines behind the hosts -------------------------------------------
@@ -785,19 +790,19 @@
          line; on a wider screen it takes a line of its own, as it always did. -->
     <div class="toolbar jump-target" id="hosts-list" tabindex="-1">
       <h2 class="controls-heading">Host controls and configuration</h2>
-      <div class="filters" role="group" aria-label="Show hosts by OS health">
-        {#each HEALTH_FILTERS as option (option.value)}
-          <Tooltip bare text={option.title}>
-            <button
-              type="button"
-              class="filter"
-              id="hosts-health-{option.value}"
-              aria-pressed={filter === option.value}
-              onclick={() => chooseFilter(option.value)}
-              >{option.label} <span class="count">{counts[option.value]}</span></button
-            >
-          </Tooltip>
-        {/each}
+      <div class="filters" bind:this={chips}>
+        <FilterChips
+          label="Show hosts by OS health"
+          total={counts.all}
+          options={HEALTH_FILTERS.slice(1).map(({ value, label, title }) => ({
+            value,
+            label,
+            count: counts[value],
+            hint: title,
+          }))}
+          selected={filter === 'all' ? [] : [filter]}
+          onchange={(next) => chooseFilter(pickOne(filter, next) || 'all')}
+        />
       </div>
       <!-- Outside the group, which is a choice of what to show and not a control
            over the cards. One button for both ways, so a keyboard user who
@@ -961,11 +966,6 @@
     gap: var(--z-space-2) var(--z-space-3);
     margin-bottom: var(--z-space-3);
   }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--z-space-2);
-  }
   /* The hint and the button are one unit, at the end of the row whether it shares
      the row with the chips or has wrapped onto a line of its own, and they wrap
      apart from each other only when a narrow window leaves no room for both. */
@@ -981,44 +981,6 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
     text-align: end;
-  }
-  .filter {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--z-space-2);
-    min-height: var(--z-space-6);
-    padding: var(--z-space-1) var(--z-space-3);
-    border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
-    background: var(--z-surface);
-    color: var(--z-text-muted);
-    font: inherit;
-    font-size: var(--z-text-xs);
-    cursor: pointer;
-    transition:
-      background var(--z-motion-fast) var(--z-ease),
-      color var(--z-motion-fast) var(--z-ease),
-      border-color var(--z-motion-fast) var(--z-ease);
-  }
-  .filter:hover {
-    border-color: var(--z-border-strong);
-    color: var(--z-text);
-  }
-  .filter[aria-pressed='true'] {
-    /* The thick border is the contract's mark for the one that is selected
-       (docs/ui-guidelines.md), and it survives forced-colours mode where a
-       background does not. The padding gives back what the border takes, so
-       pressing a chip moves nothing. */
-    padding: calc(var(--z-space-1) - var(--z-border-width))
-      calc(var(--z-space-3) - var(--z-border-width));
-    border-width: var(--z-border-width-thick);
-    border-color: var(--z-accent);
-    background: var(--z-accent-subtle);
-    color: var(--z-text);
-    font-weight: var(--z-weight-medium);
-  }
-  .count {
-    font-variant-numeric: tabular-nums;
   }
   .filter-note {
     margin: 0 0 var(--z-space-3);
@@ -1108,9 +1070,6 @@
     color: var(--z-text-subtle);
   }
   @media (pointer: coarse) {
-    .filter {
-      min-height: var(--z-control-touch);
-    }
     /* A Button is 32px high at every width, and this one is opened with a
        thumb: it takes the touch height the chips beside it take. */
     .map-toggle :global(.map-button),
@@ -1135,8 +1094,7 @@
     .capacity-map {
       margin-bottom: var(--z-space-3);
     }
-    /* Two lines: the heading with Expand all at its end, then the four chips
-       sharing one row, a chip's name wrapping beside its count where it must. */
+    /* Two lines: the heading with Expand all at its end, then the chips. */
     .controls-heading {
       flex: 1 1 0;
       min-width: 0;
@@ -1152,20 +1110,7 @@
     .filters {
       order: 2;
       flex: 0 0 100%;
-      flex-wrap: nowrap;
-      gap: var(--z-space-1);
-    }
-    .filter {
-      flex: 1 1 auto;
-      justify-content: center;
       min-width: 0;
-      padding-inline: var(--z-space-2);
-      line-height: var(--z-leading-xs);
-      text-align: start;
-    }
-    /* As above: the padding gives back what the thick border takes. */
-    .filter[aria-pressed='true'] {
-      padding-inline: calc(var(--z-space-2) - var(--z-border-width));
     }
   }
 </style>

@@ -11,6 +11,8 @@
   import { AI_CONTEXT_URL, REPOMIX_URL } from '$lib/links';
   import Button from '$lib/components/Button.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import FilterChips from '$lib/components/FilterChips.svelte';
+  import { pickOne } from '$lib/components/chip-selection';
   import ErrorState from '$lib/components/ErrorState.svelte';
   import Field from '$lib/components/Field.svelte';
   import Input from '$lib/components/Input.svelte';
@@ -63,10 +65,9 @@
   });
 
   const views = $derived([
-    { id: 'all' as const, label: 'All', count: counts.total },
-    { id: 'setup' as const, label: 'In setup', count: counts.setup },
-    { id: 'ready' as const, label: 'Ready', count: counts.ready },
-    { id: 'attention' as const, label: 'Needs attention', count: counts.attention },
+    { value: 'setup' as const, label: 'In setup', count: counts.setup },
+    { value: 'ready' as const, label: 'Ready', count: counts.ready },
+    { value: 'attention' as const, label: 'Needs attention', count: counts.attention },
   ]);
 
   const shown = $derived(
@@ -156,20 +157,13 @@
         count twice; the buttons filter as well as count, which the list did
         not.
       -->
-      <div class="views" role="group" aria-label="AI Context views">
-        {#each views as entry (entry.id)}
-          <button
-            type="button"
-            class="view"
-            class:current={view === entry.id}
-            aria-pressed={view === entry.id}
-            onclick={() => (view = entry.id)}
-          >
-            {entry.label}
-            <span class="count">{entry.count}</span>
-          </button>
-        {/each}
-      </div>
+      <FilterChips
+        label="AI Context views"
+        total={counts.total}
+        options={views}
+        selected={view === 'all' ? [] : [view]}
+        onchange={(next) => (view = pickOne(view, next) || 'all')}
+      />
     </div>
   {/if}
 
@@ -372,43 +366,6 @@
     border-radius: var(--z-radius-md);
     background: var(--z-surface);
   }
-  .views {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--z-space-2);
-  }
-  .view {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--z-space-2);
-    min-height: var(--z-space-8);
-    padding: 0 var(--z-space-3);
-    border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
-    background: var(--z-surface);
-    color: var(--z-text-muted);
-    font-family: inherit;
-    font-size: var(--z-text-xs);
-    cursor: pointer;
-  }
-  .view:hover {
-    border-color: var(--z-accent-border);
-    color: var(--z-text);
-  }
-  .view.current {
-    border-color: var(--z-accent-border);
-    background: var(--z-accent-subtle);
-    color: var(--z-accent);
-    font-weight: var(--z-weight-medium);
-  }
-  .view .count {
-    color: var(--z-text-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-  .view.current .count {
-    color: var(--z-accent);
-  }
   .context-benefits {
     margin-top: var(--z-space-5);
     margin-bottom: var(--z-space-5);
@@ -498,11 +455,6 @@
   }
   /* Right-aligned buttons that wrap leave each row ragged on the left and
      the first one floating; on a phone they read as a list from the edge. */
-  @media (pointer: coarse) {
-    .view {
-      min-height: var(--z-control-touch);
-    }
-  }
   @media (max-width: 768px) {
     .actions {
       justify-content: flex-start;

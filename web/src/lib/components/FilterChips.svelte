@@ -10,8 +10,8 @@
   export interface FilterChipOption<V extends string = string> {
     value: V;
     label: string;
-    /** Shown muted after the label when known. */
-    count?: number;
+    /** Shown muted after the label when known: a number, or a word such as "Off" where a 0 would mislead. */
+    count?: number | string;
     /** One line an operator can act on, in the shared tooltip, for a chip whose word is not enough. */
     hint?: string;
   }
@@ -58,7 +58,7 @@
   <button type="button" class="chip" aria-pressed={allPressed} onclick={() => onchange([])}>
     {#if allPressed}<Check size={12} aria-hidden="true" />{/if}
     <span>{allLabel}</span>
-    {#if total !== undefined}<span class="count">{total}</span>{/if}
+    {#if total !== undefined}<span class="count">{total.toLocaleString()}</span>{/if}
   </button>
   {#each options as option (option.value)}
     {@const pressed = !none && selected.includes(option.value)}
@@ -75,7 +75,8 @@
       >
         {#if pressed}<Check size={12} aria-hidden="true" />{/if}
         <span>{option.label}</span>
-        {#if option.count !== undefined}<span class="count">{option.count}</span>{/if}
+        {#if option.count !== undefined}<span class="count">{option.count.toLocaleString()}</span
+          >{/if}
       </button>
     </Tooltip>
   {/each}

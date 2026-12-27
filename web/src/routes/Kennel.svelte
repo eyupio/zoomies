@@ -777,7 +777,7 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
   }
-  .quiet-checks {
+  .quiet-checks:not(:first-child) {
     border-top: var(--z-border-width) solid var(--z-border);
   }
   .quiet-checks summary {

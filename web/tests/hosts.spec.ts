@@ -1353,6 +1353,14 @@ test('a health filter that matches nothing says so, and offers every host back',
   );
   await expect(page.getByRole('article')).toHaveCount(total);
 
+  // A chip pressed again lets go, as on every other list.
+  const silent = chips.getByRole('button', { name: /^No report \d+$/ });
+  await silent.click();
+  await expect(silent).toHaveAttribute('aria-pressed', 'true');
+  await silent.click();
+  await expect(silent).toHaveAttribute('aria-pressed', 'false');
+  await expect(page).not.toHaveURL(/health=/);
+
   // An address that names no filter is every host, not an empty page.
   await goto(page, '/hosts?health=bogus', 'Hosts');
   await expect(page.getByRole('article')).toHaveCount(total);

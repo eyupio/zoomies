@@ -302,8 +302,11 @@
     <p class="standing">
       <Badge {status} size="sm" />
       {#if tracked}
-        <span>{openFindingsText(repo.counts)}</span>
-        <a href="/kennel/repositories/{encodeURIComponent(repo.id)}/ci">Open findings</a>
+        <!-- In plain words the badge already says there are none. -->
+        {#if openFindingsText(repo.counts) !== status.label}
+          <span>{openFindingsText(repo.counts)}</span>
+        {/if}
+        <a href="/kennel/repositories/{encodeURIComponent(repo.id)}/ci">Go to Findings</a>
       {:else}
         <span>{TRACKING_OVERVIEW.detail}</span>
       {/if}

@@ -28,6 +28,8 @@
   import Button from '$lib/components/Button.svelte';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import FilterChips from '$lib/components/FilterChips.svelte';
+  import { pickOne } from '$lib/components/chip-selection';
   import ErrorState from '$lib/components/ErrorState.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Tabs from '$lib/components/Tabs.svelte';
@@ -148,7 +150,8 @@
   }
 
   function openArea(next: AreaId): void {
-    if (next === 'all') router.navigate(base);
+    // Not the bare address: with nothing open that is the other tab.
+    if (next === 'all') router.navigate(`${base}/ci`);
     else if (next === 'protection') router.navigate(`${base}/protection`);
     else if (next === 'guidance') router.navigate(`${base}/agent-guidance`);
     else router.navigate(`${base}/workflow`);
@@ -314,15 +317,14 @@
   // An area whose checks are all off has looked at nothing, and a 0 would call it clean.
   const disabled = $derived(repo?.disabled ?? []);
   const areas = $derived([
-    { id: 'all' as const, label: 'All', count: areaCounts.all },
-    { id: 'workflow' as const, label: 'Workflow', count: areaCounts.workflow },
+    { value: 'workflow' as const, label: 'Workflow', count: areaCounts.workflow },
     {
-      id: 'protection' as const,
+      value: 'protection' as const,
       label: 'Protection',
       count: protectionChecksOn(disabled) ? areaCounts.protection : 'Off',
     },
     {
-      id: 'guidance' as const,
+      value: 'guidance' as const,
       label: 'Agent guidance',
       count: guidanceChecksOn(disabled) ? areaCounts.guidance : 'Off',
     },
@@ -431,19 +433,14 @@
             </div>
           {/if}
 
-          <div class="areas" role="group" aria-label="Finding area">
-            {#each areas as entry (entry.id)}
-              <button
-                type="button"
-                class="area"
-                class:current={area === entry.id}
-                aria-pressed={area === entry.id}
-                onclick={() => openArea(entry.id)}
-              >
-                {entry.label}
-                <span class="count">{entry.count}</span>
-              </button>
-            {/each}
+          <div class="areas">
+            <FilterChips
+              label="Finding area"
+              total={areaCounts.all}
+              options={areas}
+              selected={area === 'all' ? [] : [area]}
+              onchange={(next) => openArea(pickOne(area, next) || 'all')}
+            />
           </div>
 
           {#if area === 'protection'}
@@ -455,7 +452,9 @@
               <section class="findings" aria-labelledby="findings-heading">
                 <h2 id="findings-heading">
                   Open findings
-                  <span class="count">{openFindingsText(current.counts)}</span>
+                  {#if current.findings.length > 0}
+                    <span class="count">{openFindingsText(current.counts)}</span>
+                  {/if}
                 </h2>
                 {#if visibleFindings.length > 0}
                   {#each visibleFindings as finding (finding.code + '\u0000' + finding.subject)}
@@ -691,41 +690,7 @@
     white-space: pre-line;
   }
   .areas {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--z-space-2);
-  }
-  .area {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--z-space-2);
-    min-height: var(--z-space-8);
-    padding: 0 var(--z-space-3);
-    border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
-    background: var(--z-surface);
-    color: var(--z-text-muted);
-    font-family: inherit;
-    font-size: var(--z-text-xs);
-    cursor: pointer;
-  }
-  .area:hover {
-    border-color: var(--z-accent-border);
-    color: var(--z-text);
-  }
-  .area.current {
-    border-color: var(--z-accent-border);
-    background: var(--z-accent-subtle);
-    color: var(--z-accent);
-    font-weight: var(--z-weight-medium);
-  }
-  .area .count {
-    color: var(--z-text-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-  .area.current .count {
-    color: var(--z-accent);
+    margin-bottom: var(--z-space-4);
   }
   .findings-layout {
     display: grid;
@@ -856,11 +821,6 @@
     margin: 0;
     font-size: var(--z-text-xs);
     color: var(--z-text-subtle);
-  }
-  @media (pointer: coarse) {
-    .area {
-      min-height: var(--z-control-touch);
-    }
   }
   @media (max-width: 980px) {
     .findings-layout {
