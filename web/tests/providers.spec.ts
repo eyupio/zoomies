@@ -835,6 +835,20 @@ test('the Hosts page shows the machines on their way, and marks the host a provi
   ).not.toContainText('proxmox');
 });
 
+test('with no machine in the flow the band leaves out seven zeros and keeps the switch', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  await page.route('**/api/v1/machines*', (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await goto(page, '/hosts', 'Hosts');
+  const band = page.getByRole('region', { name: 'Machines' });
+  await expect(band).toContainText('0 machines rented from 1 provider');
+  await expect(band.getByRole('list')).toHaveCount(0);
+  await expect(band.getByRole('switch', { name: 'Pause new machines' })).toBeVisible();
+});
+
 test('the Providers page leads to the wizard, and a machine leads back to its provider', async ({
   page,
 }) => {

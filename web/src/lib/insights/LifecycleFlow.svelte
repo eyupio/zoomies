@@ -148,6 +148,10 @@
   [data-tone='neutral'] {
     --tone: var(--z-neutral);
   }
+  /* Nothing is in an empty step, so its rail has no state to colour. */
+  .step.empty {
+    --tone: var(--z-border);
+  }
   .head {
     display: inline-flex;
     min-width: 0;
