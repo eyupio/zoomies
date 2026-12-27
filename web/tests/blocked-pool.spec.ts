@@ -38,6 +38,15 @@ async function blockAPool(page: Page): Promise<{ id: string; name: string }> {
       json: { ...read.body, items: [planted, ...read.body.items] },
     });
   });
+  // Nor a runner to spare: a pool with one idle or starting is not stopped.
+  await page.route(/\/api\/v1\/stats(?:\?.*)?$/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const pools = (read.body.pools as { pool_id: string; busy: number }[]).map((row) =>
+      row.pool_id === pool.id ? { ...row, live: row.busy } : row,
+    );
+    return route.fulfill({ response: read.response, json: { ...read.body, pools } });
+  });
   return pool;
 }
 
