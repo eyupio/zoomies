@@ -401,6 +401,49 @@ test('a snooze can cover every problem of the same kind, not just the one', asyn
   await expectBackAmongTheActive(problems, entry);
 });
 
+// Its problem had cleared, so the snooze was on no list: nothing said it was still
+// keeping the next one off the bell, and nothing could lift it.
+test('a snooze whose problem has cleared is still listed, and can be ended', async ({ page }) => {
+  await withProblems(page, [ODD, SETTING_A]);
+  const problems = await openProblems(page);
+  await problems.getByRole('button', { name: 'Dismiss or snooze: the controller is odd' }).click();
+  await page.getByRole('menuitem', { name: 'Snooze all like this for 4 hours' }).click();
+  // While it hides something it is listed with what it hides.
+  await expect(problems.getByRole('button', { name: /Show 1 dismissed problem/ })).toBeVisible();
+  await expect(problems.getByRole('region', { name: /still running/ })).toHaveCount(0);
+
+  await withProblems(page, [SETTING_A]);
+  await openProblems(page);
+  const running = problems.getByRole('region', { name: '1 snooze still running' });
+  await expect(running.getByRole('listitem')).toContainText('Every controller.odd problem');
+  await expect(running.getByRole('listitem')).toContainText(/ends in/);
+  await running.getByRole('button', { name: 'End the snooze: controller.odd' }).click();
+  await expect(running).toHaveCount(0);
+
+  await withProblems(page, [ODD, SETTING_A]);
+  await openProblems(page);
+  await expect(problems).toContainText('the controller is odd');
+});
+
+// Nobody had a browser open when the fault cleared, so the list never lost it. The
+// controller did see it, and says that this is another time.
+test('a dismissed problem that cleared and came back is listed again', async ({ page }) => {
+  const first = { ...ODD, key: 'controller.odd||||', raised_at: '2026-01-01T10:00:00Z' };
+  await withProblems(page, [first, SETTING_A]);
+  const problems = await openProblems(page);
+  await problems.getByRole('button', { name: 'Dismiss or snooze: the controller is odd' }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).click();
+  await expect(problems).not.toContainText('the controller is odd');
+
+  await withProblems(page, [first, SETTING_A]);
+  await openProblems(page);
+  await expect(problems.getByRole('button', { name: /Show 1 dismissed problem/ })).toBeVisible();
+
+  await withProblems(page, [{ ...first, raised_at: '2026-01-08T10:00:00Z' }, SETTING_A]);
+  await openProblems(page);
+  await expect(problems).toContainText('the controller is odd');
+});
+
 test('dismissing the last problem closes the drawer', async ({ page }) => {
   const problems = await openProblems(page);
 
