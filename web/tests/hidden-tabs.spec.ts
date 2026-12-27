@@ -142,13 +142,19 @@ test('a runner deleted while the tab was away keeps its page, and says it has go
   await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
 });
 
-/** Answer the next stream with these frames, then none: as a tab hears them on its return. */
+let wakings = 0;
+
+/** Wake the tab, and answer the stream it opens for that with these frames, once. */
 async function hear(page: Page, frames: [kind: string, data: unknown][]): Promise<void> {
+  const mark = `woken=${++wakings}`;
   let said = false;
   // Laid over the rule it replaces, never after taking that one away: the page tries again
   // on its own, and in the gap it reached the real stream and was never told any of this.
+  // Only the stream the waking opened is answered. One of the page's own, answered a moment
+  // before, is closed by the waking with its frames unread. The mark is new each time, since
+  // the browser asks again for the last one.
   await page.route('**/api/v1/events*', (route) => {
-    if (said) return route.abort('connectionfailed');
+    if (said || !route.request().url().includes(mark)) return route.abort('connectionfailed');
     said = true;
     return route.fulfill({
       contentType: 'text/event-stream',
@@ -157,7 +163,20 @@ async function hear(page: Page, frames: [kind: string, data: unknown][]): Promis
         .join(''),
     });
   });
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // More than once only while nothing has asked: a stream still up is left alone.
+  await expect(async () => {
+    await page.evaluate((mark) => {
+      const Real = window.EventSource;
+      window.EventSource = class extends Real {
+        constructor(url: string) {
+          super(`${url}${url.includes('?') ? '&' : '?'}${mark}`);
+        }
+      };
+      window.dispatchEvent(new Event('focus'));
+      window.EventSource = Real;
+    }, mark);
+    await expect.poll(() => said, { timeout: 1_000 }).toBe(true);
+  }).toPass();
 }
 
 const silence = (page: Page) =>
