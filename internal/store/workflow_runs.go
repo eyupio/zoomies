@@ -110,10 +110,14 @@ func (c RunJobCounts) Controllable() int {
 	return c.Queued - c.Removed
 }
 
-// QueueWait is how long the run waited before any of its jobs was picked up.
+// QueueWait is how long the run waited before any of its jobs was picked up, or
+// before it was cancelled if none was.
 func (r *WorkflowRun) QueueWait() time.Duration {
 	if r.StartedAt == nil {
-		return 0
+		if r.CompletedAt == nil {
+			return 0
+		}
+		return r.CompletedAt.Sub(r.QueuedAt)
 	}
 	return r.StartedAt.Sub(r.QueuedAt)
 }
@@ -157,8 +161,8 @@ var workflowRunSortCols = map[string]string{
 	"run_number":   "run_number",
 	"state":        "run_state",
 	"jobs":         "total",
-	"duration":     "(COALESCE(completed_at,0) - COALESCE(started_at,0))",
-	"queue_wait":   "(COALESCE(started_at,0) - queued_at)",
+	"duration":     "CASE WHEN started_at IS NULL THEN 0 ELSE COALESCE(completed_at,0) - started_at END",
+	"queue_wait":   "(COALESCE(started_at,completed_at,0) - queued_at)",
 }
 
 // ListWorkflowRuns returns a filtered page of workflow runs and the matching
@@ -492,7 +496,7 @@ func workflowRunsFromRestricted(f JobFilter, restrict string, restrictArgs []any
 	SELECT repo, github_run_id, MAX(workflow) AS workflow, MAX(run_number) AS run_number,
 		MAX(run_attempt) AS run_attempt, MAX(head_branch) AS head_branch, MAX(head_sha) AS head_sha,
 		MAX(installation_id) AS installation_id, MAX(html_url) AS html_url,
-		MIN(queued_at) AS queued_at, MIN(started_at) AS started_at,
+		MIN(queued_at) AS queued_at, MIN(CASE WHEN NOT ` + neverRanJobSQL + ` THEN started_at END) AS started_at,
 		CASE WHEN SUM(state != 'completed') = 0 THEN MAX(completed_at) END AS completed_at,
 		COUNT(*) AS total,
 		SUM(state = 'waiting') AS waiting, SUM(state = 'queued') AS queued,

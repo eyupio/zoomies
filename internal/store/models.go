@@ -2166,17 +2166,28 @@ func (j *Job) Cancelling() bool {
 // hold, still waiting, and the Queue page lists it by default.
 func (j *Job) RemovedFromQueue() bool { return j.Provisioning == ProvisioningDeleted }
 
-// QueueWait returns how long the job waited before a runner picked it up.
+// NeverRan reports whether the job was cancelled while it was still queued. GitHub
+// stamps started_at on such a job with the time it was queued, so only the missing
+// runner and host say so. neverRanJobSQL is the same test in SQL.
+func (j *Job) NeverRan() bool {
+	return j.Conclusion == "cancelled" && j.RunnerID == "" && j.RunnerName == "" && j.HostID == ""
+}
+
+// QueueWait returns how long the job waited before a runner picked it up, or before
+// it was cancelled if none did.
 func (j *Job) QueueWait() time.Duration {
+	if j.NeverRan() && j.CompletedAt != nil {
+		return j.CompletedAt.Sub(j.QueuedAt)
+	}
 	if j.StartedAt == nil {
 		return 0
 	}
 	return j.StartedAt.Sub(j.QueuedAt)
 }
 
-// Duration returns how long the job executed, or 0 if it has not finished.
+// Duration returns how long the job executed, or 0 if it has not finished or never ran.
 func (j *Job) Duration() time.Duration {
-	if j.StartedAt == nil || j.CompletedAt == nil {
+	if j.NeverRan() || j.StartedAt == nil || j.CompletedAt == nil {
 		return 0
 	}
 	return j.CompletedAt.Sub(*j.StartedAt)

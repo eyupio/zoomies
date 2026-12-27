@@ -608,7 +608,8 @@ whenever GitHub gets round to it.
 Opening a job says where it went wrong first: the step that failed and how
 long it ran, with a link to that step's log on GitHub, or, when the runner
 died under it, that the failure is the fleet's and the workflow did nothing
-wrong.
+wrong. A job cancelled while it was still queued has the whole of its wait and no
+duration, there and in the tables: GitHub gives it a start, but it never ran.
 
 The drawer also shows the controller version that claimed the job, and the agent
 version of the host that ran it, so a slow or failed job can be placed on a

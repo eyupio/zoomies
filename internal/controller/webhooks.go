@@ -646,11 +646,15 @@ func (c *Controller) observeJobCompletion(j *store.Job) {
 	if j.WorkflowFailed() {
 		c.metrics.jobFailures.WithLabelValues(pool, store.FaultDomainWorkflow, "").Inc()
 	}
-	if w := j.QueueWait(); w > 0 {
-		c.metrics.queueWait.Observe(w.Seconds())
-	}
-	if d := j.Duration(); d > 0 {
-		c.metrics.jobDuration.Observe(d.Seconds())
+	// From the stamps, not Job.QueueWait and Job.Duration: those correct a job
+	// cancelled in the queue, and these series would step on the upgrade that did.
+	if j.StartedAt != nil {
+		if w := j.StartedAt.Sub(j.QueuedAt); w > 0 {
+			c.metrics.queueWait.Observe(w.Seconds())
+		}
+		if j.CompletedAt != nil && j.CompletedAt.After(*j.StartedAt) {
+			c.metrics.jobDuration.Observe(j.CompletedAt.Sub(*j.StartedAt).Seconds())
+		}
 	}
 	// Recorded once, when the job ends, because the counters only climb while
 	// it runs; observing every sample would count the same job repeatedly.

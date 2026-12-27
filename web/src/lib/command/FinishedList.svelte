@@ -81,9 +81,7 @@
               </span>
               <span class="side">
                 <span class="took"
-                  >{typeof job.duration_ms === 'number'
-                    ? formatDuration(job.duration_ms)
-                    : NO_VALUE}</span
+                  >{job.duration_ms ? formatDuration(job.duration_ms) : NO_VALUE}</span
                 >
               </span>
             </button>

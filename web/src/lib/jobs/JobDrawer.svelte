@@ -28,6 +28,7 @@
   } from '$lib/status';
   import type { Job } from '$lib/api/types';
   import { allocationWords } from '$lib/runners/allocation';
+  import { neverRan } from './never-ran';
   import { jobSize } from './size';
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
@@ -331,8 +332,8 @@
 
         <dt>Started</dt>
         <dd>
-          {#if job.started_at}<RelativeTime value={job.started_at} />{:else}<span class="muted"
-              >Not started</span
+          {#if job.started_at && !neverRan(job)}<RelativeTime value={job.started_at} />{:else}<span
+              class="muted">Not started</span
             >{/if}
         </dd>
 
@@ -377,7 +378,7 @@
           {#if running && job.started_at}
             <Duration from={job.started_at} live /> so far
           {:else}
-            {formatDuration(job.duration_ms)}
+            {formatDuration(job.duration_ms || null)}
           {/if}
         </dd>
 

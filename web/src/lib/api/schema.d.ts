@@ -10107,9 +10107,15 @@ export interface components {
             started_at?: string | null;
             /** Format: date-time */
             completed_at?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How long the job waited for a runner. A job cancelled while it was still queued waited until then, whatever `started_at` GitHub gives it.
+             */
             queue_wait_ms?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How long the job ran, or 0 when it has not finished or was cancelled before a runner took it.
+             */
             duration_ms?: number;
         };
         /**
@@ -10403,7 +10409,7 @@ export interface components {
             queued_at?: string;
             /**
              * Format: date-time
-             * @description When the first job started.
+             * @description When the first job started. A job cancelled while it was still queued never did.
              */
             started_at?: string | null;
             /**
@@ -10411,7 +10417,10 @@ export interface components {
              * @description When the last job finished; null until every job has.
              */
             completed_at?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description From the run being queued to its first job starting, or to the end of a run none of whose jobs did.
+             */
             queue_wait_ms?: number;
             /**
              * Format: int64
@@ -10463,9 +10472,15 @@ export interface components {
             started_at?: string | null;
             /** Format: date-time */
             completed_at?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How long the job waited for a runner. A job cancelled while it was still queued waited until then, whatever `started_at` GitHub gives it.
+             */
             queue_wait_ms: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How long the job ran, or 0 when it has not finished or was cancelled before a runner took it.
+             */
             duration_ms: number;
             pool?: string;
             host?: string;
@@ -19102,6 +19117,8 @@ export interface operations {
                 pool_id?: string[];
                 /** @description Runs with a job that ran on one of these hosts. */
                 host_id?: string[];
+                /** @description `true` keeps the runs with a job on somebody else's hosted runners, `false` the runs with any other job. */
+                hosted?: boolean;
                 runner_id?: string[];
                 run_id?: number[];
                 /** @description The run's own state, worked out from its jobs. */

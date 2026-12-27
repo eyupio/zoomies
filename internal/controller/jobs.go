@@ -554,7 +554,7 @@ func (c *Controller) recordJobChange(ctx context.Context, j *store.Job, change s
 	// A job whose first delivery is already in progress or complete skipped
 	// straight past "queued" here: the controller was down, or the webhook
 	// never arrived. Each state it reached still gets its line.
-	if j.State == store.JobInProgress || (j.State == store.JobCompleted && j.StartedAt != nil &&
+	if j.State == store.JobInProgress || (j.State == store.JobCompleted && j.StartedAt != nil && !j.NeverRan() &&
 		(change.Created || change.PreviousState == store.JobQueued)) {
 		add(store.JobEventStarted, c.startMessage(ctx, j, runner))
 	}
@@ -695,6 +695,9 @@ func completionMessage(j *store.Job) string {
 	case "cancelled":
 		if step := j.FailedStep(); step != nil {
 			return fmt.Sprintf("cancelled after %s, during step %d, %s", took, step.Number, step.Name)
+		}
+		if j.NeverRan() {
+			return fmt.Sprintf("cancelled after %s in the queue, before a runner took it", roundDuration(j.QueueWait()))
 		}
 		return fmt.Sprintf("cancelled after %s", took)
 	case "skipped":

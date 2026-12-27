@@ -703,9 +703,12 @@ var jobSortCols = map[string]string{
 	"repo":         "repo",
 	"workflow":     "workflow",
 	"state":        "state",
-	"duration":     "(COALESCE(completed_at,0) - COALESCE(started_at,0))",
-	"queue_wait":   "(COALESCE(started_at,0) - queued_at)",
+	"duration":     "CASE WHEN " + neverRanJobSQL + " THEN 0 ELSE COALESCE(completed_at,0) - COALESCE(started_at,0) END",
+	"queue_wait":   "(COALESCE(CASE WHEN " + neverRanJobSQL + " THEN completed_at ELSE started_at END,0) - queued_at)",
 }
+
+// neverRanJobSQL is Job.NeverRan.
+const neverRanJobSQL = `(conclusion = 'cancelled' AND runner_id = '' AND runner_name = '' AND COALESCE(host_id,'') = '')`
 
 // ListJobs returns a filtered page of jobs and the matching total.
 func (s *Store) ListJobs(ctx context.Context, f JobFilter, p Page) ([]*Job, int, error) {
