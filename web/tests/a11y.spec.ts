@@ -556,13 +556,6 @@ test('the page holds together at 200% zoom without scrolling sideways', async ({
   expect(overflow, 'the document does not scroll sideways').toBeLessThanOrEqual(1);
 });
 
-/*
- * The pool editor opens on one section and shuts the rest, so the audits above
- * see a sixth of it. This opens every section and asks the same questions of
- * all of them, and adds the one the sections themselves are made of: each row
- * is a heading that holds a button, and the button says whether it is open and
- * works from the keyboard.
- */
 test('the sidebar grows with larger text, so no name in it is cut short', async ({ page }) => {
   test.skip(!!test.info().project.use.isMobile, 'a phone has no sidebar');
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -581,6 +574,13 @@ test('the sidebar grows with larger text, so no name in it is cut short', async 
   ).toBeLessThanOrEqual(0);
 });
 
+/*
+ * The pool editor opens on one section and shuts the rest, so the audits above
+ * see a sixth of it. This opens every section and asks the same questions of
+ * all of them, and adds the one the sections themselves are made of: each row
+ * is a heading that holds a button, and the button says whether it is open and
+ * works from the keyboard.
+ */
 test('the pool editor, with every section open, names every control', async ({ page }) => {
   test.slow();
   await goto(page, '/pools/new', 'Create a pool');
