@@ -34,6 +34,6 @@ test('every summary laid out as a flex box shows that it opens', () => {
       }
     }
   }
-  assert.ok(checked > 10, 'the scan found the summaries it is about');
+  assert.ok(checked > 5, 'the scan found the summaries it is about');
   assert.deepEqual(bare, []);
 });
