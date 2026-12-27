@@ -306,7 +306,7 @@ func PendingRestart(running *Config, rows []store.InstanceSetting, key *cryptox.
 func Waiting(running, next *Config) []string {
 	var out []string
 	for _, s := range StoredSettings() {
-		if s.Live || running.Source(s.Key) == SourceEnvironment {
+		if s.Live || running.Source(s.Key) == SourceEnvironment || next.Source(s.Key) == SourceEnvironment {
 			continue
 		}
 		if running.Source(s.Key) == SourceDefault && next.Source(s.Key) == SourceDefault {

@@ -459,3 +459,13 @@ func TestAClearedSettingGoesBackToAFileValueThePageWouldRefuse(t *testing.T) {
 		t.Errorf("Waiting = %v, want just provider.interval", got)
 	}
 }
+
+// A value that comes from the environment was saved by nobody, so nothing is waiting
+// for a restart. DOCKER_HOST is set on every machine whose daemon is rootless or remote.
+func TestAValueTheEnvironmentSetsIsNotWaitingForARestart(t *testing.T) {
+	running := Default()
+	t.Setenv("DOCKER_HOST", "unix:///run/user/1000/docker.sock")
+	if got := PendingRestart(running, nil, nil); len(got) != 0 {
+		t.Errorf("waiting = %v with no setting saved, want none", got)
+	}
+}
