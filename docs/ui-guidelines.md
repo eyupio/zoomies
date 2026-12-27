@@ -823,9 +823,9 @@ fixed, because muscle memory is the point:
     on all four.
 12. **Migrate repositories**: move repositories off GitHub's runners onto this
     fleet. The navigation shortens it to _Migrate_, because a nav label has to
-    fit beside an icon in a 232px column; every other place that names the page
-    (its heading, the palette, the shortcut sheet, the browser title) uses the
-    full name.
+    fit beside an icon in a column 232px wide at the normal text size; every other
+    place that names the page (its heading, the palette, the shortcut sheet, the
+    browser title) uses the full name.
 13. **Kennel Club**: which repositories could hurt the fleet or stop its CI
     ([Kennel Club](kennel-club.md)). It is a section of pages, like Settings:
     _Standards_ (the Overview and the list of Repositories, and each

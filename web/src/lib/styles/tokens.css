@@ -326,7 +326,9 @@
   --z-scrollbar-track: rgb(8 12 20 / 0.06);
 
   /* Layout --------------------------------------------------------------- */
-  --z-nav-width: 232px;
+  /* 232px at the normal text size, and wider with larger text, up to the 348px past which
+     a laptop has no room for the page beside it. */
+  --z-nav-width: min(14.5rem, 348px);
   --z-nav-width-collapsed: 56px;
   --z-topbar-height: 52px;
   --z-content-max: 1600px;

@@ -294,3 +294,13 @@ test('a card on a tablet keeps each value beside its name', async ({ page }) => 
   });
   expect(gap).toBeLessThan(200);
 });
+
+test("a page's buttons sit beside its name, not under its description", async ({ page }) => {
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await goto(page, '/pools', 'Pools');
+    const button = await page.locator('.page-header .actions :is(button, a)').first().boundingBox();
+    const name = await page.getByRole('heading', { level: 1 }).boundingBox();
+    expect(button!.y, `at ${width} pixels`).toBeLessThan(name!.y + name!.height);
+  }
+});
