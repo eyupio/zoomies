@@ -4,10 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
-    # closed is here so that closing or merging a pull request starts a run of
-    # its own. That run joins the pull request's concurrency group below,
-    # cancels the run still going, and then skips every job.
-    types: [opened, synchronize, reopened, closed]
+    # Not closed. A run for it would skip every job, CI gate included, and
+    # GitHub counts a skipped check as passed: a pull request closed in the
+    # middle of its checks and reopened could then be merged before its new run
+    # had tested anything. cancel-merged-checks.yml stops this workflow's run
+    # when a pull request closes, by taking over the group below.
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       runner:
@@ -21,6 +23,8 @@ permissions:
 
 concurrency:
   # One group per pull request, and one per ref for everything else.
+  # cancel-merged-checks.yml writes the pull request's out by name, so renaming
+  # this workflow renames the group there too.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # A pull request only needs its newest result, and none at all once it is
   # closed or merged. Its checks run on refs/pull/N/merge and main's on
@@ -45,12 +49,6 @@ env:
 # manual dispatch with runner=github recovers every job, including image builds.
 # Pin the pool to an already published runner image digest; advance that pin
 # separately after validating new images so builds do not require their output.
-#
-# Every job's condition leads with `github.event.action != 'closed'`. A closed
-# pull request starts a run only to take over the pull request's concurrency
-# group and cancel the run in flight, so nothing may start for it -- including
-# the jobs whose condition begins !cancelled(), which GitHub does not skip just
-# because the job they wait on was skipped.
 jobs:
   # Which jobs a change needs. A docs-only change used to run the whole suite:
   # an hour of the Go packages under the race detector, the Playwright suite,
@@ -76,7 +74,6 @@ jobs:
   # kind of file runs too much rather than too little.
   changes:
     name: What changed
-    if: github.event.action != 'closed'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 15 # the longest successful run seen was 3 minutes
     # actions: read is for the base step, which lists this workflow's runs.
@@ -102,8 +99,14 @@ jobs:
       # a docs change ran no Go shard on main, and a change to what ships was
       # not published. Diff against the last run of main that was not cancelled
       # instead, so the newest run covers what the ones it replaced would have.
-      # A run that failed still ran; one that was cancelled, or never started,
-      # did not finish what its diff asked for.
+      # One that was cancelled, or never started, did not finish what its diff
+      # asked for.
+      #
+      # If that run failed, there is no base and everything runs. Diffed against
+      # the fault, the push after it finds only its own files, and a docs change
+      # turned main green with the fault still in it. Diffed against the last run
+      # that passed, a revert finds nothing to publish, and leaves the dev
+      # channel on whatever the red run had already published.
       - id: base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -115,22 +118,22 @@ jobs:
           # knows as owner/repo/.github/workflows/ci.yml@ref.
           workflow=${GITHUB_WORKFLOW_REF#*/.github/workflows/}
           workflow=${workflow%%@*}
-          # Only runs before this one, so that running it again sees what it
-          # saw the first time.
+          # Only runs before this one, so that running it again is not diffed
+          # against itself or a later one.
           sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&status=completed&per_page=100" \
             --jq '[.workflow_runs[]
                    | select(.event == "push" or .event == "workflow_dispatch")
                    | select(.run_number < '"$RUN_NUMBER"')
                    | select(.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out")]
-                  | max_by(.run_number) | .head_sha // empty') || sha=
+                  | max_by(.run_number) | select(.conclusion == "success") | .head_sha // empty') || sha=
           # A base that cannot be named says nothing about what changed, so the
           # filter is given the all-zero commit, which it answers by running
           # everything.
           if [ -z "$sha" ]; then
-            echo "No earlier run of main to diff against, so everything runs."
+            echo "The last run of main did not pass, or cannot be named, so everything runs."
             sha=0000000000000000000000000000000000000000
           else
-            echo "Diffing against $sha, the head of the last run of main that was not cancelled."
+            echo "Diffing against $sha, the head of the last run of main, which passed."
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - id: filter
@@ -162,9 +165,10 @@ jobs:
           # against the base commit is exactly what it changes; a push to main
           # is diffed against the last run of main that was not cancelled (the
           # base step), so it covers the pushes that were overtaken before they
-          # ran. A base that cannot be named or fetched, such as a force push, a
-          # new branch's all-zero "before" or a base that moved on, says nothing
-          # about what changed, so run everything rather than guess.
+          # ran, and has no base when that run failed. A base that cannot be
+          # named or fetched, such as a force push, a new branch's all-zero
+          # "before" or a base that moved on, says nothing about what changed,
+          # so run everything rather than guess.
           case "$BASE" in ''|0000000000000000000000000000000000000000) everything ;; esac
           if ! git fetch --no-tags --depth=1 origin "$BASE" 2>/dev/null; then
             everything
@@ -265,10 +269,9 @@ jobs:
               *) go=true; app=true ;;
             esac
           done
-          # Main does not take the narrow answer. Its diff starts at the last run
-          # that finished, red ones included, so the push that puts a red test
-          # right is the one that has to publish the change that broke it, and it
-          # may touch nothing but the test.
+          # Main does not take the narrow answer. It is the backstop for what a
+          # pull request leaves out, so a Go test there counts as Go the binary is
+          # built from, and anything under web/ as the UI.
           if [ "$on_main" = true ]; then
             if [ "$go" = true ]; then app=true; context=true; fi
             if [ "$web" = true ]; then ui=true; fi
@@ -340,7 +343,7 @@ jobs:
   go:
     name: Go (${{ matrix.shard }})
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.shards != '[]'
+    if: needs.changes.outputs.shards != '[]'
     permissions:
       contents: read
     # The limit is here to catch a hang, not a slow machine: before RACE_FLAGS a
@@ -465,7 +468,7 @@ jobs:
   vet:
     name: gofmt, vet and tidy
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 25 # the longest successful run seen was 11 minutes
     steps:
@@ -510,7 +513,7 @@ jobs:
   ai-context-workflow:
     name: AI Context generator and publication contract
     needs: changes
-    if: github.event.action != 'closed' && needs.changes.outputs.context == 'true'
+    if: needs.changes.outputs.context == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 10
     permissions:
@@ -636,7 +639,7 @@ jobs:
   coverage:
     name: Coverage
     needs: [changes, go]
-    if: github.event.action != 'closed' && github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
     permissions:
       contents: read
       id-token: write # Codecov authenticates uploads without a stored secret.
@@ -681,7 +684,7 @@ jobs:
   drill:
     name: Drill
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true'
     # The drill uses two local processes and no Docker daemon. Keep it off the
     # project runner pool so a lost runner cannot discard its evidence or block
     # this independent integration check.
@@ -747,7 +750,7 @@ jobs:
     name: Linux arm64
     runs-on: ubuntu-24.04-arm
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go == 'true'
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -788,7 +791,7 @@ jobs:
     needs: [changes]
     # A UI change does not reach this leg: it builds against the stub below, so
     # nothing under web/ is in what it compiles or tests.
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.installer == 'true')
+    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.installer == 'true'
     timeout-minutes: 60
     defaults:
       run:
@@ -847,7 +850,7 @@ jobs:
   upgrade:
     name: Upgrade
     needs: [changes]
-    if: github.event.action != 'closed' && (needs.changes.outputs.app == 'true' || needs.changes.outputs.installer == 'true')
+    if: needs.changes.outputs.app == 'true' || needs.changes.outputs.installer == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 45 # the longest successful run seen was 16 minutes
     steps:
@@ -921,7 +924,7 @@ jobs:
   staticcheck:
     name: staticcheck
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 25 # the longest successful run seen was 9 minutes
     steps:
@@ -947,7 +950,7 @@ jobs:
     needs: [changes]
     # Go changes nothing these checks read, except through api/openapi.yaml,
     # which the filter counts as both.
-    if: github.event.action != 'closed' && needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.web == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 25 # the longest successful run seen was 12 minutes, with the build ui-build does now
     env:
@@ -993,7 +996,7 @@ jobs:
   ui-build:
     name: UI build
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.e2e == 'true'
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 15 # its steps took 2 minutes inside the UI job
     steps:
@@ -1062,7 +1065,7 @@ jobs:
     # The suite drives the real binary, which `ui-build` builds and uploads, so a
     # Go change can break it as surely as a web one.
     needs: [changes, ui-build]
-    if: github.event.action != 'closed' && needs.changes.outputs.e2e == 'true'
+    if: needs.changes.outputs.e2e == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Only the connect project needs Go: it boots its fake GitHub with
@@ -1182,7 +1185,7 @@ jobs:
     # does not publish, still cross-compiles here, because dev-binaries does not
     # run for them.
     # `make cross` and `make dist` build from the one list in the Makefile.
-    if: github.event.action != 'closed' && needs.changes.outputs.app == 'true' && needs.changes.outputs.publish != 'true'
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.publish != 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-go
@@ -1205,7 +1208,7 @@ jobs:
     # waits on are skipped when their inputs did not change, and a skipped job
     # is not a failed one, so the condition says "none failed" rather than
     # leaving GitHub to skip this one because a job it waits on did not run.
-    if: ${{ !cancelled() && github.event.action != 'closed' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     needs: [changes, go, ui, ui-build, installer, images, runner-images, runner-manifests]
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 60 # the longest successful run seen was 21 minutes
@@ -1336,7 +1339,7 @@ jobs:
   installer:
     name: install.sh
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.installer == 'true'
+    if: needs.changes.outputs.installer == 'true'
     # Not gated on sudo: a pool running the process backend gives its agent's
     # systemd unit NoNewPrivileges=yes (the job tree hangs off that same
     # process), which makes sudo refuse to escalate, passwordless entry in
@@ -1442,7 +1445,7 @@ jobs:
   image-plan:
     name: Image plan
     needs: [changes]
-    if: ${{ github.event.action != 'closed' && (needs.changes.outputs.deploy == 'true' || needs.changes.outputs.publish == 'true') }}
+    if: ${{ needs.changes.outputs.deploy == 'true' || needs.changes.outputs.publish == 'true' }}
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 15 # three shell steps and a checkout
     permissions:
@@ -1550,7 +1553,7 @@ jobs:
     # must name the same commit. A skipped job is not a failed one, so the
     # runner images being skipped (nothing under them changed, on a pull
     # request) does not stop this.
-    if: ${{ !cancelled() && github.event.action != 'closed' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main' || (needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))) && (needs.changes.outputs.deploy == 'true' || needs.changes.outputs.publish == 'true') }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main' || (needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))) && (needs.changes.outputs.deploy == 'true' || needs.changes.outputs.publish == 'true') }}
     # Publishing needs to write packages; everything else here only reads.
     permissions:
       contents: read
@@ -1728,7 +1731,7 @@ jobs:
     # publish that moves hosts: the dev binaries come last and wait for every
     # test and every image, so a red commit never reaches a host's upgrade.
     needs: [image-plan]
-    if: github.event.action != 'closed' && needs.image-plan.outputs.runner == 'true'
+    if: needs.image-plan.outputs.runner == 'true'
     permissions:
       contents: read
       packages: write
@@ -2074,7 +2077,7 @@ jobs:
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 15 # the longest successful run seen was 1 minute
     needs: [image-plan, runner-images]
-    if: ${{ !cancelled() && github.event.action != 'closed' && needs.image-plan.outputs.publish == 'true' && needs.image-plan.outputs.runner == 'true' && needs.runner-images.result != 'skipped' }}
+    if: ${{ !cancelled() && needs.image-plan.outputs.publish == 'true' && needs.image-plan.outputs.runner == 'true' && needs.runner-images.result != 'skipped' }}
     permissions:
       contents: read
       packages: write
@@ -2168,8 +2171,9 @@ jobs:
       - runner-manifests
     # !cancelled() rather than always(): a dependency that was skipped skips its
     # dependants, so the gate has to run whatever the jobs before it did, but a
-    # run cancelled by a newer push has a newer run to report for it.
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    # run cancelled by a newer push has a newer run to report for it. Add nothing
+    # to this: whatever makes it false skips the gate, which counts as passed.
+    if: ${{ !cancelled() }}
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 5 # two shell steps and no checkout
     steps:

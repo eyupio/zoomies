@@ -135,7 +135,7 @@ func TestCIRunsOnlyWhatAChangeCanAffect(t *testing.T) {
 			map[string]string{"go": "true", "app": "true", "e2e": "true", "web": "false", "context": "false", "shards": all}},
 		{"a Go test is in no binary, so a pull request drives none", "pull_request", []string{"internal/store/queries_test.go", "internal/kennel/offline/testdata/README.md"},
 			map[string]string{"go": "true", "app": "false", "e2e": "false", "web": "false", "shards": all}},
-		{"a test-only push to main still publishes, since it may be the fix a red run was waiting for", "push", []string{"internal/store/queries_test.go"},
+		{"a test-only push to main still publishes, since main does not take the narrow answer", "push", []string{"internal/store/queries_test.go"},
 			map[string]string{"go": "true", "app": "true", "publish": "true"}},
 		{"a UI unit test needs no browser", "pull_request", []string{"web/unit/activity.test.ts"},
 			map[string]string{"web": "true", "e2e": "false", "go": "false", "shards": `["docs"]`}},
@@ -412,6 +412,8 @@ func decidePush(t *testing.T, base string, diffs map[string][]string) map[string
 // before a docs change ran no Go shard on main, and a change to what ships was
 // not published. The base is the last run that was not cancelled, so the newest
 // run covers everything the ones it replaced would have.
+//
+// When that run failed there is no base, and everything runs.
 func TestAPushToMainIsDiffedAgainstTheLastRunThatWasNotCancelled(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -420,17 +422,23 @@ func TestAPushToMainIsDiffedAgainstTheLastRunThatWasNotCancelled(t *testing.T) {
 		refused bool
 		want    string
 	}{
-		{"a run that replaced the ones waiting behind it goes back to the last that ran", 3725, []finishedRun{
+		{"a run that replaced the ones waiting behind it goes back to the last that ran", 12, []finishedRun{
+			{11, "push", "cancelled", "ccc"}, {10, "push", "cancelled", "bbb"}, {9, "push", "success", "aaa"}}, false, "aaa"},
+		{"a failed run behind cancelled ones means run everything", 3725, []finishedRun{
 			{3721, "push", "cancelled", "bc456e2"},
 			{3718, "push", "cancelled", "824587c"},
 			{3717, "push", "cancelled", "71f62ce"},
 			{3712, "push", "cancelled", "023102b"},
 			{3710, "push", "failure", "42aeebd"},
-		}, false, "42aeebd"},
-		{"a run that passed ran, and so did one that failed", 12, []finishedRun{
+		}, false, noBase},
+		{"a run that passed after one that failed ran everything, and counts", 12, []finishedRun{
 			{11, "push", "success", "bbb"}, {10, "push", "failure", "aaa"}}, false, "bbb"},
-		{"a run that timed out ran", 12, []finishedRun{
-			{11, "push", "timed_out", "bbb"}, {10, "push", "success", "aaa"}}, false, "bbb"},
+		{"a run that failed means run everything, not what changed since the one before it that passed", 12, []finishedRun{
+			{11, "push", "failure", "bbb"}, {10, "push", "success", "aaa"}}, false, noBase},
+		{"a run that timed out did not pass", 12, []finishedRun{
+			{11, "push", "timed_out", "bbb"}, {10, "push", "success", "aaa"}}, false, noBase},
+		{"a run started by hand that failed did not pass either", 9, []finishedRun{
+			{8, "workflow_dispatch", "failure", "bbb"}, {7, "push", "success", "aaa"}}, false, noBase},
 		{"a run that never started anything did not", 12, []finishedRun{
 			{11, "push", "startup_failure", "ccc"}, {10, "push", "skipped", "bbb"}, {9, "push", "success", "aaa"}}, false, "aaa"},
 		{"only runs before this one count, so running it again sees what it saw the first time", 5, []finishedRun{
@@ -464,13 +472,16 @@ func TestAPushToMainIsDiffedAgainstTheLastRunThatWasNotCancelled(t *testing.T) {
 // 3710 while merges kept coming, and each cancelled the one before until 3725
 // was the one left. Every merge but the first was a docs or site change, so
 // 3725 was told it had changed docs, and ran the docs shard alone.
+//
+// Run 3710 in fact failed, which now runs everything whatever changed. It passes
+// here, so that the cancelled runs are all this test turns on.
 func TestTheRunThatReplacesCancelledOnesStillSeesTheirFiles(t *testing.T) {
 	runs := []finishedRun{
 		{3721, "push", "cancelled", "bc456e2"},
 		{3718, "push", "cancelled", "824587c"},
 		{3717, "push", "cancelled", "71f62ce"},
 		{3712, "push", "cancelled", "023102b"},
-		{3710, "push", "failure", "42aeebd"},
+		{3710, "push", "success", "42aeebd"},
 	}
 	diffs := map[string][]string{
 		"42aeebd": {"docs/ephemeral-runners.md", "internal/controller/controller.go", "docs/privacy.md", "hooks/seo.py"},
@@ -489,6 +500,28 @@ func TestTheRunThatReplacesCancelledOnesStillSeesTheirFiles(t *testing.T) {
 	// to pass without the base step, the scenario above would prove nothing.
 	if before := decidePush(t, "bc456e2", diffs); before["shards"] != `["docs"]` {
 		t.Errorf("against the push before its own the run chose %v, not the docs shard alone", before)
+	}
+}
+
+// What follows a red run on main has to test the fault again and publish again.
+// The push after it may be the fix, a docs change that has nothing to do with
+// it, or a revert. A revert is the one with no trace in a diff: the red run may
+// have published before the job that failed it, and against the last run that
+// passed nothing has changed, so the dev channel would keep the broken build.
+func TestAPushAfterAFailedRunRunsAndPublishesEverything(t *testing.T) {
+	runs := []finishedRun{{11, "push", "failure", "bbb"}, {10, "push", "success", "aaa"}}
+	diffs := map[string][]string{
+		// Run 12 reverts run 11's Go change and edits a page of the docs.
+		"aaa": {"docs/privacy.md"},
+		"bbb": {"docs/privacy.md", "internal/controller/controller.go"},
+	}
+
+	base, _ := baseOfPush(t, 12, runs, false)
+	got := decidePush(t, base, diffs)
+	for _, k := range []string{"go", "app", "web", "e2e", "context", "deploy", "installer", "publish"} {
+		if got[k] != "true" {
+			t.Errorf("run 12 was diffed against %s and chose %s=%s; a push after a red run has to run and publish everything", base, k, got[k])
+		}
 	}
 }
 
