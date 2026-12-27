@@ -408,15 +408,15 @@
   }
   .summary,
   .details,
-  /* Inside the disclosure's card here, where on the way in it stands alone. */
-  .case :global(.case) {
-    border-radius: var(--z-radius-md);
-  }
   .case {
     display: grid;
     gap: var(--z-space-5);
     min-width: 0;
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-control-touch) + var(--z-space-3));
+  }
+  /* Inside the disclosure's card here, where on the way in it stands alone. */
+  .case :global(.case) {
+    border-radius: var(--z-radius-md);
   }
   .summary:focus,
   .details:focus {

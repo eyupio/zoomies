@@ -100,6 +100,8 @@
   const needsAddress = $derived(
     canAdmin && !hasInstallation && Boolean(session.meta) && !session.meta?.external_url,
   );
+  // The address is the platform's: the server refuses it from any other administrator.
+  const canSetAddress = $derived(needsAddress && session.can('platform'));
   const pools = $derived(fleet.pools);
   const hasPool = $derived(pools.length > 0);
   /**
@@ -301,8 +303,13 @@
             Zoomies authenticates as a GitHub App: it is how the controller sees queued jobs and
             registers runners. Nothing can run until one is installed.
             {#if needsAddress}
-              GitHub needs an address for Zoomies first, and none is set. Set it, then restart the
-              controller.
+              GitHub needs an address for Zoomies first, and none is set.
+              {#if canSetAddress}
+                Set it, then restart the controller.
+              {:else}
+                Whoever runs this controller has to set it and restart. An App you already have can
+                be connected now.
+              {/if}
             {/if}
           </p>
         </div>
@@ -316,12 +323,12 @@
             <Button
               variant={current === 'github' ? 'primary' : 'secondary'}
               size="sm"
-              href={needsAddress
+              href={canSetAddress
                 ? '/settings/configuration?setting=server.external_url'
                 : '/installations?connect=1'}
               iconAfter={ArrowRight}
             >
-              {needsAddress ? 'Set the external URL' : 'Connect GitHub'}
+              {canSetAddress ? 'Set the external URL' : 'Connect GitHub'}
             </Button>
           {:else}
             <p class="blocked">An administrator connects this.</p>

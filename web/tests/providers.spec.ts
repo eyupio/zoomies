@@ -614,6 +614,18 @@ test('forgetting a machine needs its name typed, and nothing is forgotten withou
     'another controller',
   );
 
+  // The Columns menu lists every column, so the one that holds the button has a name.
+  await page
+    .locator('.list-card, .grid-shell, section')
+    .filter({ has: grid(page, 'Machines with no resource') })
+    .last()
+    .getByRole('button', { name: 'Columns' })
+    .click();
+  await expect(
+    page.getByRole('group', { name: 'Column layout' }).getByRole('checkbox', { name: 'Actions' }),
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
+
   // One button on the page, and it belongs to the list where forgetting a row
   // is guaranteed to destroy nothing.
   await expect(page.getByRole('button', { name: 'Forget' })).toHaveCount(1);

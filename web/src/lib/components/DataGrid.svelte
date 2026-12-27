@@ -1248,7 +1248,9 @@
       {/if}
       {#if sortColumn && !visibleColumns.includes(sortColumn)}
         <!-- The heading that would say so is hidden or folded away. -->
-        <span class="sorted-by">Sorted by {sortColumn.header} {order === 'asc' ? '↑' : '↓'}</span>
+        <span class="sorted-by"
+          >Sorted by {sortColumn.header} {shownOrder(sortColumn) === 'asc' ? '↑' : '↓'}</span
+        >
       {/if}
       {#if tableFocus.shell && !inFocus}
         <!-- A link, because it goes somewhere: the same page, with this table alone. -->

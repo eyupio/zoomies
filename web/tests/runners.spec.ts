@@ -85,7 +85,9 @@ test('filtering by state narrows the rows and puts the filter in the URL', async
   await runnerRows(page);
   const before = await dataRows(runners(page)).count();
 
-  const top = async () => (await stateChips(page).boundingBox())!.y;
+  // On the page and not in the window, which the click may scroll to reach the chip.
+  const top = () =>
+    stateChips(page).evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
   const unmoved = await top();
   await stateChips(page).getByRole('button', { name: /^Busy/ }).click();
 
@@ -272,8 +274,9 @@ test('Age and CPU are a click away rather than on by default, and a choice to sh
   // label is why the match is case-sensitive.
   await expect(runners(page).getByRole('columnheader', { name: /\bAge\b|\bCPU\b/ })).toHaveCount(0);
   await expect(runners(page).getByRole('columnheader', { name: /\bMemory\b/ })).toHaveCount(1);
-  // The list is in order of age all the same, with no heading to say so.
-  await expect(page.locator('.list-card').getByText('Sorted by Age ↓')).toBeVisible();
+  // The list is in order of age all the same, with no heading to say so. The arrow
+  // is the one the heading would draw: the youngest is first, so age goes up.
+  await expect(page.locator('.list-card').getByText('Sorted by Age ↑')).toBeVisible();
   await page.getByRole('button', { name: 'Columns' }).click();
   await page
     .getByRole('group', { name: 'Column layout' })

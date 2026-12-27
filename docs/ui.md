@@ -801,7 +801,7 @@ time, and recovery happens automatically and keeps any manual cordon. See
 [current usage and automatic holds](hosts-and-pools.md#current-usage-and-automatic-holds)
 for the thresholds and the limits of these measurements.
 
-The page opens on its tiles, a row of filters and the cards, and the capacity map
+The page opens on its band, a row of filters and the cards, and the capacity map
 is folded behind a **Host capacity map** button above them: the cards are what
 somebody came to act on, and the browser remembers whether the map was open. A
 host's status pill reads **Connected** while its agent is sending heartbeats and

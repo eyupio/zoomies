@@ -245,6 +245,15 @@ test('a repair that could not fix the failure says why and what to try next', as
 
   const outcome = page.getByRole('region', { name: 'Could not repair' });
   await expect(outcome).toContainText('Eli could not produce a supported fix.');
+  // Cards of their own, apart from each other, and clear of the bars at the top of
+  // the window when 'On this page' brings them up.
+  for (const id of ['summary', 'details']) {
+    const [gap, margin] = await page
+      .locator(`#${id}`)
+      .evaluate((n) => [getComputedStyle(n).rowGap, getComputedStyle(n).scrollMarginTop]);
+    expect(parseFloat(gap!), id).toBeGreaterThan(8);
+    expect(parseFloat(margin!), id).toBeGreaterThan(48);
+  }
   // The track remains after the repair stops, and names the step it stopped on
   // instead of calling it done or leaving it looking pending.
   const progress = page.getByRole('region', { name: 'Progress' });

@@ -89,7 +89,7 @@
     // be squeezed out of its own column on a narrow desktop.
     {
       id: 'release',
-      header: '',
+      header: 'Actions',
       fixed: true,
       overflows: true,
       width: '7rem',

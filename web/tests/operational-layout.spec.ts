@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goto, readThrough, reload, useClassic, layoutChoice } from './support/fixtures';
+import {
+  goto,
+  readThrough,
+  reload,
+  signedInAs,
+  useClassic,
+  layoutChoice,
+} from './support/fixtures';
 
 /** Whether the named layout is the one pressed, read where the choice lives: the grid's toolbar. */
 async function expectLayout(page: Page, name: 'Cards' | 'Rows'): Promise<void> {
@@ -226,6 +233,27 @@ test('a fleet that has only been quiet is not told that its setup is unfinished'
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('zoomies.firstrun.dismissed')))
     .toBe('1');
+});
+
+// The address belongs to whoever runs the controller, so an administrator who does not
+// was offered a button to a setting the server would not let them change.
+test('an administrator who cannot set the address is offered the connection instead', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/events*', (route) => route.abort());
+  await nothingHasRun(page);
+  await signedInAs(page, 'admin');
+  await page.route(/\/api\/v1\/installations(\?|$)/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await goto(page, '/', 'Overview');
+  const steps = page.getByRole('region', { name: 'Finish setting up' });
+  await expect(steps.getByRole('link', { name: 'Connect GitHub' })).toHaveAttribute(
+    'href',
+    '/installations?connect=1',
+  );
+  await expect(steps).toContainText('Whoever runs this controller has to set it');
+  await expect(steps.getByRole('link', { name: 'Set the external URL' })).toHaveCount(0);
 });
 
 // The X was for good: a browser that had pressed it was never told again that the

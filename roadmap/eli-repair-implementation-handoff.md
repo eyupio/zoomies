@@ -2516,7 +2516,7 @@ real pull request, so the live validation in S4 is still the next unfinished ste
 
 ## Corrective fixes from the 27 December 2026 UI audit
 
-Branch `rest-settings`; its pull request is not open yet. Not a slice; S4's
+PR: https://github.com/eyupio/zoomies/pull/1714. Not a slice; S4's
 remaining items in the checkpoint table are unchanged and still the next
 unfinished step. Interface only: no API, store or controller change.
 

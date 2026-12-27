@@ -322,7 +322,8 @@
 <p class="note">
   Relative times refresh every {seconds} seconds and carry the exact timestamp in their tooltip. Animation
   follows the operating system's reduced-motion setting. Rows per page are set at the foot of each grid.
-  Drag a column heading to move it, or its right edge to resize it; both also work with arrow keys.
+  Drag a column heading to move it, or its right edge to resize it; the Columns menu above a grid does
+  both from the keyboard.
 </p>
 
 <style>
