@@ -3521,8 +3521,9 @@ test.describe('the cards on the Overview', () => {
     // The verdict comes first now, so the counts are a scroll away on a phone.
     await box.scrollIntoViewIfNeeded();
     await expect(box).toBeInViewport({ ratio: 1 });
-    // Its far corner is nowhere near the label, and still opens the list.
-    await box.click({ position: { x: size.width - 6, y: size.height - 6 } });
+    // Its far corner is nowhere near the label, and still opens the list. Inside the
+    // curve of it: nearer than this is the page behind the card.
+    await box.click({ position: { x: size.width - 12, y: size.height - 12 } });
     await expect(page).toHaveURL(/\/kennel\/repositories\?state=attention&active=all$/);
     await auditThePage(page, 'the list from a card');
   });
