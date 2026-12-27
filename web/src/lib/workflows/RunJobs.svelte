@@ -116,6 +116,7 @@
       .then((all) => {
         settled = true;
         jobs = layer.settle(mark, all, () => true);
+        now = Date.now();
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) error = err;
@@ -133,6 +134,8 @@
       layer.note(job);
       const index = jobs.findIndex((known) => known.id === job.id);
       jobs = index >= 0 ? jobs.map((known, i) => (i === index ? job : known)) : [...jobs, job];
+      // Later than the clock's last tick, or a job that has just started has run for nothing.
+      now = Date.now();
     }),
   );
   $effect(() => events.subscribe('resync', () => (attempt += 1)));

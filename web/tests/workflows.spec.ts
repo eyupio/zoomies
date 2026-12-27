@@ -246,6 +246,58 @@ test('an opened run shows how long each job waited and ran, and what was not the
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
+// The chart keeps the time it last ticked at, and a job that arrived between two ticks
+// was measured against that: no wait, no axis and no key for up to ten seconds.
+test('a job that joins an opened run is measured from when it arrives', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = window.EventSource;
+    const streams: EventSource[] = [];
+    (window as unknown as { __streams: EventSource[] }).__streams = streams;
+    window.EventSource = class extends Real {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        streams.push(this);
+      }
+    };
+  });
+  const opened = new Date();
+  await page.clock.setFixedTime(opened);
+  const read = page.waitForResponse(/\/api\/v1\/jobs\?.*run_id=/);
+  await goto(page, '/workflows?faulted=true', 'Workflows');
+  await dataRows(runs(page)).first().getByRole('button', { name: 'Show jobs' }).click();
+  await expect(page.getByRole('list', { name: /^Time in / })).toBeVisible();
+  const {
+    completed_at: _done,
+    started_at: _started,
+    ...job
+  } = (await (await read).json()).items[0];
+
+  // Somebody runs it again half an hour later, and it has been queued for three minutes.
+  const minutes = (n: number) => new Date(opened.getTime() + n * 60_000);
+  await page.clock.setFixedTime(minutes(33));
+  await page.evaluate(
+    (data) => {
+      for (const stream of (window as unknown as { __streams: EventSource[] }).__streams)
+        stream.dispatchEvent(new MessageEvent('job.updated', { data }));
+    },
+    JSON.stringify({
+      ...job,
+      id: 'job_again',
+      state: 'queued',
+      conclusion: '',
+      matched: true,
+      run_attempt: 2,
+      queued_at: minutes(30).toISOString(),
+      eligible_at: minutes(30).toISOString(),
+    }),
+  );
+  // Before the clock next ticks, which it does every ten seconds.
+  await expect(page.getByRole('list', { name: /^Time in attempt 2 / })).toContainText(
+    '3m 00s waiting so far',
+    { timeout: 3_000 },
+  );
+});
+
 // Long names and long sentences beside them left the bars 8rem of a tablet.
 test('the bars of an opened run have most of a tablet, whatever the names beside them', async ({
   page,
