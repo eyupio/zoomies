@@ -316,6 +316,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
       { keys: ['Shift', '↑/↓'], description: 'Extend the selection' },
       { keys: ['Home', 'End'], description: 'Jump to the first or last row' },
       { keys: ['F'], description: 'Show only this table, full page, or go back' },
+      { keys: ['M'], description: 'Mark the focused failure as known, in Needs attention' },
     ],
   },
 ];
@@ -438,6 +439,12 @@ export function installShortcuts(actions: ShortcutActions): () => void {
       if (stepRow(e.key.toLowerCase() === 'j' ? 1 : -1)) e.preventDefault();
       return;
     }
+    // After the chord, so `g m` is still Migrate. Not while it is held down: that
+    // would mark every failure on the page before anybody had read one.
+    if (e.key.toLowerCase() === 'm' && !e.shiftKey && !e.repeat) {
+      markFocused?.();
+      return;
+    }
     if (e.key === '?') {
       e.preventDefault();
       actions.help();
@@ -472,6 +479,16 @@ export function focusSearch(): boolean {
   searchInput.focus();
   if (searchInput instanceof HTMLInputElement) searchInput.select();
   return true;
+}
+
+let markFocused: (() => void) | null = null;
+
+/** Register what `M` does on this page. Call the returned function on teardown. */
+export function registerMark(run: () => void): () => void {
+  markFocused = run;
+  return () => {
+    if (markFocused === run) markFocused = null;
+  };
 }
 
 /* -- scroll lock -----------------------------------------------------------

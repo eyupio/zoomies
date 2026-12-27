@@ -1506,8 +1506,10 @@ Everything reachable, in a sensible order, with a visible focus ring
 (`2px` `--z-accent`, `2px` offset, never removed). `Cmd/Ctrl+K` palette,
 `g` then `o/d/p/r/q/w/j/u/h/v/i/e/m/k/c/a/s` to jump between sections (`d` is the
 command centre, `j` is the Jobs list, one step down from Workflows, and `c` is
-AI Context, `e` is Eli repairs), `J` and `K` go to a list's rows and then down and up them, `/` focuses the current page's search, `R` refreshes it, `?` opens the shortcut sheet, `f` shows only
-the page's table, full page, or comes back from it (see _The list pages_),
+AI Context, `e` is Eli repairs), `J` and `K` go to a list's rows and then down and up them, `/` focuses the current page's search, `R` refreshes it, `?` opens the shortcut sheet, `f` shows
+the page's table, full page, or comes back from it (see _The list pages_), `M`
+marks the focused row as known in the Jobs page's Needs attention view and moves
+to the next,
 `Esc` closes the topmost layer, and a tooltip is the first thing it closes. While a dialog, drawer, menu or the palette is open, `Esc` is
 the only one of these the shell answers; the rest belong to the overlay, so a
 `g r` typed into a confirmation cannot navigate away from the thing being

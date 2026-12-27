@@ -52,6 +52,7 @@
   import JobsInsights from '$lib/insights/JobsInsights.svelte';
   import FleetHistory from '$lib/insights/FleetHistory.svelte';
   import { tick, untrack } from 'svelte';
+  import { layers, registerMark } from '$lib/keys';
   import {
     ApiError,
     acknowledgeJob,
@@ -530,9 +531,9 @@
     return () => controller.abort();
   });
 
-  /** The arriving job's row, on this page of the list, once the grid has drawn it. */
-  function toRow(then: (row: HTMLElement) => void): boolean {
-    const index = pageRows.findIndex((job) => job.id === arriving);
+  /** One job's row, on this page of the list, once the grid has drawn it. */
+  function toRow(id: string, then: (row: HTMLElement) => void): boolean {
+    const index = listed.findIndex((job) => job.id === id);
     if (index < 0) return false;
     // A frame on: the drawer's own hand-back of the focus runs in the first one.
     void tick().then(() =>
@@ -546,11 +547,11 @@
 
   /** Once, and only while the job is open: nothing may pull the list back under somebody reading it. */
   function showArriving(): void {
-    if (rowDue && toRow((row) => row.scrollIntoView({ block: 'center' }))) rowDue = false;
+    if (rowDue && toRow(arriving, (row) => row.scrollIntoView({ block: 'center' }))) rowDue = false;
   }
 
   function land(): void {
-    toRow((row) => {
+    toRow(arriving, (row) => {
       row.focus({ preventScroll: true });
       row.scrollIntoView({ block: 'center' });
     });
@@ -566,8 +567,61 @@
     router.setQuery({ job: null });
   }
 
-  /** The job whose triage action is in flight, so its button cannot be pressed twice. */
-  let acking = $state<string | null>(null);
+  /** The jobs whose triage action is in flight, so none can be sent twice. */
+  let acking = $state<string[]>([]);
+
+  /*
+   * M marks the focused failure and moves on. Its row leaves at once rather than
+   * with the next refetch, which is up to a second behind: somebody working down
+   * the list would otherwise read on through rows they had already dealt with.
+   */
+  const canMark = $derived(filters.attention && session.can('operator'));
+  let marked = $state<string[]>([]);
+  /** The rows the grid is showing, which is what a row's number counts. */
+  const listed = $derived(pageRows.filter((job) => !marked.includes(job.id ?? '')));
+  /** The last row was marked, so the keyboard waits for whatever takes its place. */
+  let stranded = false;
+
+  $effect(() => (canMark ? registerMark(markFocused) : undefined));
+
+  function markFocused(): void {
+    const row = document.activeElement;
+    if (!(row instanceof HTMLTableRowElement) || !row.matches('#jobs-list tr[data-row]')) return;
+    const job = listed[Number(row.dataset.row)];
+    if (!job?.id) return;
+    // Moved before the row goes, so a press that follows at once has its row.
+    const next = row.nextElementSibling ?? row.previousElementSibling;
+    if (next instanceof HTMLElement) next.focus();
+    marked = [...marked, job.id];
+    if (!next) {
+      stranded = true;
+      void settle();
+    }
+    void acknowledge(job);
+  }
+
+  /** Give a stranded keyboard the first row of the list, or its empty state, once there is one. */
+  async function settle(): Promise<void> {
+    await tick();
+    const to = document.querySelector<HTMLElement>('#jobs-list :is(tr[data-row], .empty)');
+    if (!stranded || !to) return;
+    stranded = false;
+    if (document.activeElement !== document.body) return;
+    if (to.matches('.empty')) to.tabIndex = -1;
+    to.focus();
+  }
+
+  /** Put back a row that M took away and the controller would not. */
+  function putBack(id: string): void {
+    if (!marked.includes(id)) return;
+    marked = marked.filter((other) => other !== id);
+    stranded = false;
+    toRow(id, (row) => {
+      // Not from somebody who has gone on to a field, a menu or a dialog.
+      const at = document.activeElement;
+      if (layers.size === 0 && at?.matches('body, #jobs-list :is(tr, .empty)')) row.focus();
+    });
+  }
 
   function subjectOf(job: Job): string {
     return `${job.repo ?? 'this repository'} / ${readableJobText(job.job_name) || 'this job'}`;
@@ -581,13 +635,13 @@
    * on it would be a list that refuses to be worked through.
    */
   function rowActions(job: Job): RowAction[] {
-    if (!filters.attention || !session.can('operator') || !job.id) return [];
+    if (!canMark || !job.id) return [];
     return [
       {
         id: 'acknowledge',
         label: 'Mark as known',
         icon: Check,
-        disabled: acking === job.id,
+        disabled: acking.includes(job.id),
         onSelect: () => void acknowledge(job),
       },
     ];
@@ -599,10 +653,11 @@
    * the Overview's panel.
    */
   async function acknowledge(job: Job): Promise<void> {
-    if (!job.id || acking !== null) return;
-    acking = job.id;
+    const id = job.id;
+    if (!id || acking.includes(id)) return;
+    acking = [...acking, id];
     try {
-      await acknowledgeJob(job.id);
+      await acknowledgeJob(id);
       liveKey += 1;
       toasts.success(
         'Marked as known',
@@ -611,8 +666,9 @@
       );
     } catch (cause) {
       toasts.fromError(cause, 'Could not mark the failure as known');
+      putBack(id);
     } finally {
-      acking = null;
+      acking = acking.filter((other) => other !== id);
     }
   }
 
@@ -620,6 +676,7 @@
     if (!job.id) return;
     try {
       await reopenJobAttention(job.id);
+      marked = marked.filter((id) => id !== job.id);
       liveKey += 1;
     } catch (cause) {
       toasts.fromError(cause, 'Could not put the failure back');
@@ -631,6 +688,10 @@
   // in response to its own results.
   function takePage(rows: Job[]): void {
     pageRows = rows;
+    // Forgotten once an answer comes without them, or one put back on the list
+    // from elsewhere would stay out of sight.
+    marked = filters.attention ? marked.filter((id) => rows.some((job) => job.id === id)) : [];
+    if (stranded) void settle();
     showArriving();
     if (landing && rows.length > 0) {
       landing = false;
@@ -930,6 +991,12 @@
   />
 {/snippet}
 
+{#snippet triageKeys()}
+  <p class="keys" data-testid="triage-keys">
+    <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>M</kbd> marks as known, <kbd>Enter</kbd> opens
+  </p>
+{/snippet}
+
 {#snippet triageCell(job: Job)}
   <RowActions actions={rowActions(job)} subject={subjectOf(job)} />
 {/snippet}
@@ -1034,6 +1101,8 @@
             noun="jobs"
             bare
             {liveKey}
+            gone={marked}
+            toolbar={canMark && total && !compact ? triageKeys : undefined}
             onopen={open}
             onrows={takePage}
             {emptyTitle}
@@ -1344,6 +1413,17 @@
   .failed-at.danger {
     color: var(--z-danger);
     font-weight: var(--z-weight-medium);
+  }
+  .keys {
+    margin: 0;
+    color: var(--z-text-muted);
+    font-size: var(--z-text-xs);
+  }
+  .keys kbd {
+    padding: 0 var(--z-space-1);
+    border: var(--z-border-width) solid var(--z-border);
+    border-radius: var(--z-radius-sm);
+    background: var(--z-surface);
   }
   .footnote {
     margin: 0;
