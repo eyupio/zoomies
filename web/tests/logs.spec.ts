@@ -13,7 +13,9 @@
  * honestly for a runner whose host can no longer be asked. Feeding synthetic
  * lines through the stream is deliberately not done here -- a mocked
  * text/event-stream is a different object from the relayed one, and a test that
- * passes against the mock proves nothing about the relay.
+ * passes against the mock proves nothing about the relay. The one exception is
+ * how the viewer joins a reopened stream to what it already shows, which is
+ * the viewer's own work and needs lines to show at all.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { FIXTURE, goto } from './support/fixtures';
@@ -145,4 +147,37 @@ test('a runner that is gone says the log cannot be read, rather than waiting for
   await page.getByText('Runner diagnostics', { exact: true }).click();
   await expect(page.getByText('The log cannot be read right now')).toBeVisible();
   await expect(follow(page), 'no toolbar for a stream that cannot open').toHaveCount(0);
+});
+
+test('a stream that reopens adds only the lines that are new, and does not undo Clear', async ({
+  page,
+}) => {
+  // Each answer ends, so the browser opens the stream again and is sent the log
+  // from the top, as the relay does.
+  let written = 3;
+  let opened = 0;
+  await page.route(`**/runners/${FIXTURE.busyRunnerId}/logs?*`, (route) => {
+    opened += 1;
+    const log = Array.from({ length: written }, (_, i) => `line ${i + 1}\n`).join('');
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: `retry: 200\n\nevent: log\ndata: ${JSON.stringify(log)}\n\n`,
+    });
+  });
+  const reopenedTwice = async () => {
+    const before = opened;
+    await expect.poll(() => opened).toBeGreaterThan(before + 1);
+  };
+  await openLog(page);
+  await expect(page.getByText('3 lines', { exact: true })).toBeVisible();
+  await reopenedTwice();
+  await expect(page.getByText('3 lines', { exact: true })).toBeVisible();
+  written = 5;
+  await expect(page.getByText('5 lines', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await reopenedTwice();
+  await expect(page.getByText('0 lines', { exact: true })).toBeVisible();
+  written = 6;
+  await expect(page.getByText('1 line', { exact: true })).toBeVisible();
 });

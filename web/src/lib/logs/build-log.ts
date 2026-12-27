@@ -16,6 +16,60 @@ const RECONNECT_MARKER = '-- reconnected to the log stream --';
 const RECONNECT_LINE = `\x1b[2m${RECONNECT_MARKER}\x1b[0m`;
 export const RECONNECT_NOTICE = `\r\n${RECONNECT_LINE}\r\n`;
 
+/**
+ * Joins a reopened stream to what the viewer already holds.
+ *
+ * The replay is the end of the same log, so it begins with lines already shown
+ * and carries on past them: those are swallowed and only the rest is given back.
+ * Where the two do not meet (more was written than the replay holds, or the
+ * relay had dropped some), the notice marks the seam and nothing is hidden.
+ */
+export class Rejoin {
+  #kept: string;
+  /** Where in `#kept` the replay may have begun: line starts, the earliest first. */
+  #starts: number[] = [];
+  #next = 0;
+  #got = '';
+  /** The carriage return a chunk ended with, until the next says what follows it. */
+  #cr = '';
+  #joined: boolean;
+
+  constructor(kept: string) {
+    this.#kept = kept;
+    this.#joined = kept === '';
+    for (let at = 0; at >= 0 && at < kept.length; at = kept.indexOf('\n', at) + 1 || -1)
+      this.#starts.push(at);
+    // A line or two in common, a blank one say, is a coincidence and not a join.
+    this.#starts = this.#starts.filter((_, i, all) => i === 0 || i < all.length - 2);
+  }
+
+  take(chunk: string): string {
+    if (this.#joined) return chunk;
+    // What is kept has bare newlines, and a chunk can end between the two characters.
+    let fresh = this.#cr + chunk;
+    this.#cr = fresh.endsWith('\r') ? '\r' : '';
+    if (this.#cr) fresh = fresh.slice(0, -1);
+    fresh = fresh.replaceAll('\r\n', '\n');
+    const before = this.#got.length;
+    const got = (this.#got += fresh);
+    // Whether the replay from `from` on agrees with what is kept.
+    const inStep = (at: number, text: string, from: number) =>
+      this.#kept.startsWith(text.slice(0, this.#kept.length - at - from), at + from);
+    // Once out of step a start never comes back, so only the earliest is compared,
+    // and only over the new chunk: a long replay comes in thousands of them.
+    if (this.#next < this.#starts.length && !inStep(this.#starts[this.#next]!, fresh, before)) {
+      do this.#next += 1;
+      while (this.#next < this.#starts.length && !inStep(this.#starts[this.#next]!, got, 0));
+    }
+    const at = this.#starts[this.#next];
+    // The longest overlap still possible; it is settled once the replay is past it.
+    if (at !== undefined && got.length <= this.#kept.length - at) return '';
+    this.#joined = true;
+    const shown = at === undefined ? RECONNECT_NOTICE + got : got.slice(this.#kept.length - at);
+    return shown + this.#cr;
+  }
+}
+
 export class BuildLog {
   #partial = '';
   #lines: string[] = [];
