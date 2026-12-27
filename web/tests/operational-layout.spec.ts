@@ -162,8 +162,8 @@ test('saved column order and widths survive the Mission Control defaults and a s
   ).toBe(240);
 });
 
-/** The fixture's fleet as it was before its first job. */
-async function nothingHasRun(page: Page): Promise<void> {
+/** The fixture's fleet when its counters' hour holds no job. */
+async function nothingRanThisHour(page: Page): Promise<void> {
   await page.route('**/api/v1/stats*', async (route) => {
     const read = await readThrough(route);
     if (!read) return;
@@ -181,6 +181,14 @@ async function nothingHasRun(page: Page): Promise<void> {
   });
 }
 
+/** The fixture's fleet as it was before its first job. */
+async function nothingHasRun(page: Page): Promise<void> {
+  await nothingRanThisHour(page);
+  await page.route(/\/api\/v1\/jobs\?/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+}
+
 test('Mission Control keeps first-run guidance first when this fleet has not run a job', async ({
   page,
 }) => {
@@ -196,6 +204,24 @@ test('Mission Control keeps first-run guidance first when this fleet has not run
   expect(await setup.evaluate((node) => node.getBoundingClientRect().top)).toBeLessThan(
     await pools.evaluate((node) => node.getBoundingClientRect().top),
   );
+});
+
+// The counters cover an hour, so a new browser on a fleet that had been quiet for
+// longer read that it had never run a job, and lost its problems, failures and history.
+test('a fleet that has only been quiet is not told that its setup is unfinished', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/events*', (route) => route.abort());
+  await nothingRanThisHour(page);
+  await goto(page, '/', 'Overview');
+  await expect(page.locator('#history')).toBeVisible();
+  await expect(page.getByText('Setup is not finished.')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Finish setting up' })).toHaveCount(0);
+  // Nor is a job from last week announced as its first.
+  await expect(page.getByRole('heading', { name: /first job/ })).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('zoomies.firstrun.dismissed')))
+    .toBe('1');
 });
 
 // The X was for good: a browser that had pressed it was never told again that the

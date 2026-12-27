@@ -60,17 +60,24 @@
   const DISMISS_KEY = 'zoomies.firstrun.dismissed';
 
   let installations = $state<Installation[] | null>(null);
+  // The counters hold an hour, so a fleet that has only been quiet reads there as one
+  // that has never run anything.
+  let ran = $state(false);
   let kept = $state(storage.get(DISMISS_KEY));
   const dismissed = $derived(kept === '1');
 
   const canAdmin = $derived(session.can('admin'));
   const canOperate = $derived(session.can('operator'));
 
+  const firstJobs = () =>
+    listJobs({ managed: true, state: ['in_progress', 'completed'], limit: 1 });
+
   // The Overview's fleet cache does not carry installations -- no panel on the
   // page needs them -- so this asks once, and again whenever one changes.
   async function count(): Promise<void> {
     try {
-      const result = await listInstallations();
+      const [result, jobs] = await Promise.all([listInstallations(), firstJobs()]);
+      ran = (jobs.items ?? []).length > 0;
       installations = result.items ?? [];
     } catch {
       // A failure here is not worth a message: every other panel on this page
@@ -102,7 +109,8 @@
    */
   const hasHost = $derived(fleet.hosts.length > 0);
   /**
-   * A job has run on this fleet: running now, or finished within the window.
+   * A job has run on this fleet: running now, finished within the window, or
+   * still on record from before it.
    *
    * It reads the fleet's own counters -- the ones the band's figures show while
    * "Other runners" is off -- and not the unscoped totals, which count every job
@@ -113,6 +121,7 @@
    * job that cannot get a runner is exactly when the checklist has to stay.
    */
   const hasJobs = $derived.by(() => {
+    if (ran) return true;
     const own = fleet.stats?.fleet;
     if (!own) return false;
     return (own.running_jobs ?? 0) + (own.completed ?? 0) > 0;
@@ -209,11 +218,7 @@
 
   async function find(): Promise<void> {
     try {
-      const page = await listJobs({
-        managed: true,
-        state: ['in_progress', 'completed'],
-        limit: 1,
-      });
+      const page = await firstJobs();
       moment ??= page.items?.[0] ?? null;
     } catch {
       // The panels below are already saying that the controller is unreachable.

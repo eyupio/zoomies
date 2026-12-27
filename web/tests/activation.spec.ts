@@ -22,6 +22,9 @@ for (const [width, style] of [
       body.runners = { ...body.runners, busy: 0 };
       await route.fulfill({ response, json: body });
     });
+    await page.route(/\/api\/v1\/jobs\?/, (route) =>
+      route.fulfill({ json: { items: [], total: 0 } }),
+    );
     await page.route('**/api/v1/installations', (route) =>
       route.fulfill({
         json: {
