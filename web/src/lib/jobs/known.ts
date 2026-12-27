@@ -24,7 +24,7 @@ function clip(name: string): string {
 export function sayKnown(job: Job, undo: () => void): void {
   const name = subjectOf(job);
   toasts.success(
-    'Marked as known',
+    'Marked as known for everybody',
     `${viewport.phone ? clip(name) : name} stays in the Failed view.`,
     { label: 'Undo', run: undo },
   );
