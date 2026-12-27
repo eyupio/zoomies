@@ -423,6 +423,10 @@ func TestPoolValidateWarnsWhenNoHostMatches(t *testing.T) {
 	for _, w := range verdict.Warnings {
 		if w.Code == "pool.no_matching_hosts" {
 			found = true
+			// The pool has no host selector, so there is nothing to relax.
+			if !strings.Contains(w.Detail, "no host has joined") || strings.Contains(w.Fix, "selector") {
+				t.Errorf("a fleet with no hosts is told %q, %q", w.Detail, w.Fix)
+			}
 		}
 	}
 	if !found {

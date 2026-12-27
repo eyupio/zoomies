@@ -131,6 +131,9 @@ var (
 	ErrLastPlatform = errors.New("this is the last enabled platform account; give another account the platform role before changing this one")
 	// ErrPasswordTooShort is returned by every path that sets a password.
 	ErrPasswordTooShort error = &refusal{kind: ErrInvalidInput, msg: fmt.Sprintf("password must be at least %d characters", MinPasswordLength)}
+	// ErrPasswordUnchanged is a forced change that chose the password it is
+	// there to replace, which whoever set it still knows.
+	ErrPasswordUnchanged error = &refusal{kind: ErrInvalidInput, msg: "that is the password you were given; choose a different one"}
 	// ErrWrongPassword means ChangePassword's caller gave the wrong current
 	// password -- the one failure of theirs that is not an internal error, so
 	// it needs its own sentinel rather than falling into a generic default.
@@ -1158,6 +1161,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID, oldPassword, newPa
 	}
 	if err := CheckPassword(newPassword); err != nil {
 		return err
+	}
+	if u.MustChangePassword && cryptox.VerifyPassword(newPassword, u.PasswordHash) {
+		return ErrPasswordUnchanged
 	}
 	hash, err := cryptox.HashPassword(newPassword)
 	if err != nil {

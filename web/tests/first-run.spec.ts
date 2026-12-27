@@ -752,6 +752,8 @@ type ApiResponse = import('@playwright/test').APIResponse;
 
 const FLEET_ROLES = ['viewer', 'operator', 'admin'] as const;
 const PASSWORD = ADMIN.password;
+/** What an account is made with; choosing it again is refused. */
+const TEMPORARY = 'a-temporary-password-1';
 /** Set by the platform while each role watches, so the stream has a frame to carry. */
 const BACKUP_DIRECTORY = '/srv/zoomies-admin-backups';
 
@@ -769,12 +771,13 @@ async function apiAs(
   request: typeof import('@playwright/test').request,
   baseURL: string,
   username: string,
+  password = PASSWORD,
 ): Promise<ApiContext> {
   const api = await request.newContext({
     baseURL,
     extraHTTPHeaders: { Origin: baseURL },
   });
-  const login = await api.post('/api/v1/auth/login', { data: { username, password: PASSWORD } });
+  const login = await api.post('/api/v1/auth/login', { data: { username, password } });
   expect(login.status(), `signing ${username} in`).toBe(200);
   return api;
 }
@@ -925,11 +928,16 @@ test.describe('what each role is shown', () => {
     facts = await platformFacts(platform);
     for (const role of FLEET_ROLES) {
       const made = await platform.post('/api/v1/users', {
-        data: { username: `fleet-${role}`, password: PASSWORD, role },
+        data: { username: `fleet-${role}`, password: TEMPORARY, role },
       });
       expect(made.status(), `creating the ${role}`).toBe(201);
       // Theirs from here on: an account goes nowhere on a password it was given.
-      const own = await apiAs(playwright.request, info.project.use.baseURL!, `fleet-${role}`);
+      const own = await apiAs(
+        playwright.request,
+        info.project.use.baseURL!,
+        `fleet-${role}`,
+        TEMPORARY,
+      );
       const changed = await own.post('/api/v1/auth/password', { data: { new_password: PASSWORD } });
       expect(changed.status(), `the ${role} choosing a password`).toBe(204);
       await own.dispose();

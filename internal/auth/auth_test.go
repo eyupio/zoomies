@@ -681,6 +681,26 @@ func TestChangePasswordSkipsTheOldOneWhenAChangeIsForced(t *testing.T) {
 	}
 }
 
+// A temporary password chosen again is still known to whoever set it, which is
+// the one thing the forced change is for.
+func TestAForcedChangeRefusesTheTemporaryPassword(t *testing.T) {
+	s, st, _ := newService(t)
+	ctx := t.Context()
+	u := addUser(t, st, "newcomer", store.RoleViewer, func(u *store.User) { u.MustChangePassword = true })
+
+	err := s.ChangePassword(ctx, u.ID, "", testPassword, "10.0.0.1")
+	if !errors.Is(err, ErrPasswordUnchanged) || !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("choosing the temporary password = %v; want ErrPasswordUnchanged, as invalid input", err)
+	}
+	after, err := st.GetUser(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.MustChangePassword {
+		t.Error("the refused change let the account through")
+	}
+}
+
 func TestResetPasswordForcesAChange(t *testing.T) {
 	s, st, _ := newService(t)
 	ctx := t.Context()
