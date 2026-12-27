@@ -28,7 +28,11 @@ import { api, apiBase } from './client';
 import { isHidden, onSight } from './sight';
 import type { EventKind, EventPayloads } from './types';
 
-export type SseStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
+/**
+ * `slow` is an attempt with no answer yet, neither taken nor refused: what is on
+ * screen may be old, but nothing says the controller has gone.
+ */
+export type SseStatus = 'connecting' | 'slow' | 'live' | 'reconnecting' | 'offline';
 
 type AnyListener = (data: unknown, id: string | undefined) => void;
 type StatusListener = (status: SseStatus) => void;
@@ -37,7 +41,7 @@ const BACKOFF_BASE = 500;
 const BACKOFF_CAP = 15_000;
 /** Server heartbeat is every 20s; three missed ones means something is wrong. */
 const WATCHDOG_MS = 70_000;
-/** How long an unanswered attempt is only `connecting`, before it is a fault to show. */
+/** How long an unanswered attempt is only `connecting`, before the page says so. */
 const SLOW_MS = 3000;
 
 class EventStream {
@@ -203,10 +207,11 @@ class EventStream {
     }
     // An outage goes on reading as one when a focus or a watchdog tries again.
     const failing = this.#attempt > 0 || this.#status === 'reconnecting';
-    this.#setStatus(failing ? 'reconnecting' : 'connecting');
+    if (failing) this.#setStatus('reconnecting');
+    else if (this.#status !== 'slow') this.#setStatus('connecting');
     if (this.#slow) clearTimeout(this.#slow);
     this.#slow = setTimeout(() => {
-      if (this.#status === 'connecting') this.#setStatus('reconnecting');
+      if (this.#status === 'connecting') this.#setStatus('slow');
     }, SLOW_MS);
 
     // A fresh EventSource cannot send the Last-Event-ID header, so the id

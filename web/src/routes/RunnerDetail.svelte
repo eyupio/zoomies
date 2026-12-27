@@ -69,7 +69,10 @@
       error = null;
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
-      error = cause;
+      // What is on the page may be the last copy of a finished runner's log, so
+      // a later read that fails never takes the page away.
+      if (!runner) error = cause;
+      else if (cause instanceof ApiError && cause.isNotFound) gone = true;
     } finally {
       if (!signal.aborted) loading = false;
     }
@@ -216,8 +219,8 @@
   /**
    * Fetch this runner again. The detail response carries the host, the pool and
    * the timeline with it, so one request answers for the whole page -- and for
-   * a runner that has gone since, the 404 is the honest answer to "is it still
-   * there?", which is usually why somebody pressed it.
+   * a runner that has gone since, the page says it has been removed, which is
+   * usually what somebody pressed it to find out.
    */
   function refreshPage(): Promise<void> {
     if (id === '') return Promise.resolve();

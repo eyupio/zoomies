@@ -800,3 +800,11 @@ export async function readThrough<T = any>(
 export async function withoutTheStream(page: Page): Promise<void> {
   await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
 }
+
+/** Hide the tab from the page, or show it again: a headless browser calls every tab visible. */
+export async function see(page: Page, state: 'visible' | 'hidden'): Promise<void> {
+  await page.evaluate((next) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => next });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+}

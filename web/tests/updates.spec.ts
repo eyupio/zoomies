@@ -33,6 +33,7 @@ import {
   plantMarker,
   readThrough,
   reload,
+  see,
   signedInAs,
 } from './support/fixtures';
 
@@ -1094,22 +1095,39 @@ test('a tab that is slow to reconnect when it is looked at does not read as a re
   await expect(connection).toHaveAttribute('data-state', 'live');
   await expect(attemptBlock(page, 'Updating to v1.3.2')).toBeVisible();
   await plantMarker(page);
-  const see = (state: string) =>
-    page.evaluate((next) => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => next });
-      document.dispatchEvent(new Event('visibilitychange'));
-    }, state);
 
   slow = true;
-  await see('hidden');
+  await see(page, 'hidden');
   await expect(connection).not.toHaveAttribute('data-state', 'live', { timeout: 10_000 });
-  await see('visible');
+  await see(page, 'visible');
   await expect(connection).toHaveAttribute('data-state', 'reconnecting');
   await expect(
     update(page).getByRole('heading', { name: /Waiting for the controller/ }),
   ).toHaveCount(0);
   await expect(connection).toHaveAttribute('data-state', 'live');
   await expectNoReload(page);
+});
+
+test('a tab that comes back while the controller is restarting waits for it', async ({ page }) => {
+  await serve(page, () => updatable(attemptIn('requested')));
+  let down = false;
+  await page.route('**/api/v1/events*', (route) =>
+    down ? route.abort('connectionrefused') : route.fallback(),
+  );
+  const connection = page.locator('.connection');
+  await goto(page, PAGE, 'Updates');
+  await expect(connection).toHaveAttribute('data-state', 'live');
+  await see(page, 'hidden');
+  await expect(connection).not.toHaveAttribute('data-state', 'live', { timeout: 10_000 });
+
+  down = true;
+  await see(page, 'visible');
+  await expect(
+    update(page).getByRole('heading', { name: 'Waiting for the controller to answer' }),
+  ).toBeVisible();
+  down = false;
+  await page.waitForEvent('load', { timeout: 20_000 });
+  await expect(attemptBlock(page, 'Updating to v1.3.2')).toBeVisible();
 });
 
 /** What the accessibility pass holds the Updates page to, in whatever state it is. */

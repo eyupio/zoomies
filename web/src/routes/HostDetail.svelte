@@ -508,7 +508,14 @@
     const off = events.subscribe('host.updated', (h) => {
       if (h.id === hostId) fetched = h;
     });
-    const offResync = events.subscribe('resync', () => void refresh());
+    const offResync = events.subscribe('resync', () => {
+      // The fleet reads its hosts again by itself. This is for one it does not
+      // hold, and a read that fails leaves the report that is on screen.
+      void getHost(hostId, controller.signal).then(
+        (h) => (fetched = h),
+        () => undefined,
+      );
+    });
     return () => {
       controller.abort();
       off();

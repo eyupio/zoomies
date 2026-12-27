@@ -14,7 +14,13 @@
 -->
 <script lang="ts">
   import { CircleSlash, Trash2, Unplug } from '@lucide/svelte';
-  import { deleteMachine, drainMachine, getMachine, releaseMachine } from '$lib/api/client';
+  import {
+    ApiError,
+    deleteMachine,
+    drainMachine,
+    getMachine,
+    releaseMachine,
+  } from '$lib/api/client';
   import { events } from '$lib/api/sse';
   import type { Machine } from '$lib/api/types';
   import { NO_VALUE, pluralise } from '$lib/format';
@@ -155,7 +161,7 @@
 {#if loading && !machine}
   <PageHeader title="Machine" breadcrumb={[{ label: 'Providers', href: '/providers' }]} />
   <Skeleton lines={6} />
-{:else if error || !machine}
+{:else if !machine || (error instanceof ApiError && error.isNotFound)}
   <PageHeader title="Machine" breadcrumb={[{ label: 'Providers', href: '/providers' }]} />
   <ErrorState {error} title="That machine could not be read" onretry={() => (reload += 1)} />
 {:else}

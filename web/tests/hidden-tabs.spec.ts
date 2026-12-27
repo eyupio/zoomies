@@ -9,14 +9,7 @@
  * A headless browser calls every tab visible, so these tests say which is not.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { dataRows, FIXTURE, goto, grid } from './support/fixtures';
-
-async function see(page: Page, state: 'visible' | 'hidden'): Promise<void> {
-  await page.evaluate((next) => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => next });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, state);
-}
+import { dataRows, FIXTURE, goto, grid, see } from './support/fixtures';
 
 /** The streams this page has open: asked for, and neither finished nor let go. */
 function openStreams(page: Page): Set<string> {
@@ -78,20 +71,23 @@ test('a tab picks up its streams again when it is looked at, and raises no alarm
 
 test('a log let go in the background is attached again, once', async ({ page }) => {
   const open = openStreams(page);
+  const logs: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/logs?')) logs.push(r.url());
+  });
   await goto(page, RUNNER, FIXTURE.busyRunner);
   await expect.poll(() => [...open].sort()).toEqual(STREAMS);
   await see(page, 'hidden');
   await expect.poll(() => [...open], letGo).toEqual([]);
 
-  let logs = 0;
-  page.on('request', (r) => {
-    if (r.url().includes('/logs?')) logs += 1;
-  });
   await see(page, 'visible');
   await expect.poll(() => [...open].sort()).toEqual(STREAMS);
   await see(page, 'visible');
   await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
-  expect(logs).toBe(1);
+  // The same request both times: one that asked for more on the way back would be
+  // sent lines from before anything on screen, and show them all again.
+  expect(logs).toHaveLength(2);
+  expect(logs[1]).toBe(logs[0]);
 });
 
 test('a tab opened in the background and looked at later reads its lists again', async ({
@@ -123,4 +119,25 @@ test('a tab opened in the background and looked at later reads its lists again',
   await see(page, 'visible');
   await expect.poll(() => lists).toBeGreaterThan(before);
   await expect.poll(() => details).toBe(1);
+});
+
+test('a runner deleted while the tab was away keeps its page, and says it has gone', async ({
+  page,
+}) => {
+  // Its log exists nowhere else by then, so an error in place of the page would
+  // take away the one copy.
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  await goto(page, RUNNER, FIXTURE.busyRunner);
+  await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
+  await page.route(`**/api/v1${RUNNER}`, (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'not_found', message: 'No such runner.' } }),
+    }),
+  );
+  await page.unroute('**/api/v1/events*');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('This runner has been removed')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
 });

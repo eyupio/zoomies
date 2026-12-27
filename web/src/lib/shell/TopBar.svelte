@@ -70,9 +70,9 @@
       ? 'Live'
       : connection === 'connecting'
         ? 'Connecting'
-        : connection === 'reconnecting'
-          ? 'Reconnecting'
-          : 'Offline',
+        : connection === 'offline'
+          ? 'Offline'
+          : 'Reconnecting',
   );
 
   const connectionHint = $derived(
@@ -278,7 +278,7 @@
       text={connectionHint}
       placement="bottom"
     >
-      <p class="connection" data-state={connection}>
+      <p class="connection" data-state={connection === 'slow' ? 'reconnecting' : connection}>
         <span class="dot" aria-hidden="true"></span>
         <span class="connection-text" class:sr-only={connection === 'live'}>{connectionText}</span>
       </p>

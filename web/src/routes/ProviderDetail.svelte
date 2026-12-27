@@ -11,6 +11,7 @@
 <script lang="ts">
   import { Pause, Play, Stethoscope, Trash2 } from '@lucide/svelte';
   import {
+    ApiError,
     checkProvider,
     deleteProvider,
     getProvider,
@@ -282,7 +283,7 @@
 {#if loading && !provider}
   <PageHeader title="Provider" breadcrumb={[{ label: 'Providers', href: '/providers' }]} />
   <Skeleton lines={6} />
-{:else if error || !provider}
+{:else if !provider || (error instanceof ApiError && error.isNotFound)}
   <PageHeader title="Provider" breadcrumb={[{ label: 'Providers', href: '/providers' }]} />
   <ErrorState {error} title="That provider could not be read" onretry={() => (reload += 1)} />
 {:else}

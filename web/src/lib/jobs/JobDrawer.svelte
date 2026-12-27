@@ -58,11 +58,12 @@
   // stream says were missed. A read that fails leaves what is shown.
   $effect(() =>
     events.subscribe('resync', () => {
-      const id = job?.id;
-      if (!id) return;
-      void getJob(id).then(
+      const asked = job;
+      if (!asked?.id) return;
+      void getJob(asked.id).then(
         (fresh) => {
-          if (job?.id === id) job = fresh;
+          // Another job, or a frame for this one, which is newer than the answer.
+          if (job === asked) job = fresh;
         },
         () => undefined,
       );

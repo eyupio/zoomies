@@ -121,13 +121,11 @@
   // flickers, and dropped as soon as no attempt is open. The stream reads
   // `offline` until the shell has started it, which on a slow load is after this
   // panel has mounted, so a stream that has not yet been live is not one that
-  // went. Nor is one this tab let go of while it was hidden, which reads
-  // `connecting` again: if it is then slow to answer, that is not a restart.
+  // went. Nor is one that is only `slow`: a controller busy pulling an image is.
   let restarting = $state(false);
   let wasLive = false;
   $effect(() => {
     if (updates.stream === 'live') wasLive = true;
-    if (updates.stream === 'connecting') wasLive = false;
     if (!attemptText?.open) {
       restarting = false;
     } else if (wasLive && (updates.stream === 'reconnecting' || updates.stream === 'offline')) {

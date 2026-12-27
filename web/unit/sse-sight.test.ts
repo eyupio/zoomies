@@ -120,11 +120,13 @@ test('a hidden tab does not reconnect because the network came back', () => {
   assert.equal(held().length, 0);
 });
 
-test('a connection that gets no answer stops being called connecting', () => {
+test('a connection that gets no answer stops being called connecting, but is not called lost', () => {
+  // The Updates page takes `reconnecting` for the controller having gone, and a
+  // controller that is only slow has not.
   events.start();
   assert.equal(events.status, 'connecting');
   mock.timers.tick(4000);
-  assert.equal(events.status, 'reconnecting');
+  assert.equal(events.status, 'slow');
   held()[0]?.open();
   assert.equal(events.status, 'live');
 });
@@ -160,4 +162,15 @@ test('a first connection has missed nothing', () => {
   held()[0]?.open();
   off();
   assert.equal(missed, 0);
+});
+
+test('a tab that comes back to a controller that is down says so', () => {
+  events.start();
+  held()[0]?.open();
+  look('hidden');
+  mock.timers.tick(6000);
+  look('visible');
+  // A refused connection: the browser goes on trying by itself.
+  held()[0]?.onerror?.();
+  assert.equal(events.status, 'reconnecting');
 });

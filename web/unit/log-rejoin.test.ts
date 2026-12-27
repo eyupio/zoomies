@@ -1,7 +1,7 @@
 /**
  * What a log shows when its stream reopens.
  *
- * The relay sends its last thousand lines again each time, so a viewer that lets
+ * The relay sends the end of the log again each time, so a viewer that lets
  * go while its tab is hidden would repeat them on every visit, and one that
  * started again would lose the reader's place and everything older.
  */
