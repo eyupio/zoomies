@@ -39,6 +39,13 @@ func TestAServedCertificateNearItsEndIsAProblem(t *testing.T) {
 			if p == nil {
 				t.Fatal("no tls.certificate_expiring problem")
 			}
+			setting := "server.tls.cert_file"
+			if tc.mode == config.TLSSelfSigned {
+				setting = "server.tls.mode" // The file is normally not set there.
+			}
+			if p.Setting != setting {
+				t.Errorf("setting = %q, want %q", p.Setting, setting)
+			}
 			if p.Severity != tc.want || p.Audience != AudiencePlatform {
 				t.Errorf("severity %q for %q, want %q for the platform", p.Severity, p.Audience, tc.want)
 			}

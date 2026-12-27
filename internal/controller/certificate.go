@@ -28,10 +28,12 @@ func (c *Controller) certificateProblems() []Problem {
 	}
 	// The dates and not a countdown, so that the list does not change every pass.
 	at := ends.UTC().Format(time.RFC3339)
+	setting := "server.tls.cert_file"
 	refused := "browsers, agents and GitHub's webhooks refuse to connect."
 	fix := "renew the certificate at server.tls.cert_file and server.tls.key_file if that has not happened, then restart the controller: " +
 		"it reads them only when it starts."
 	if c.cfg().Server.TLS.Mode == config.TLSSelfSigned {
+		setting = "server.tls.mode" // There is no file to name.
 		// GitHub never delivered to this one, so it has nothing to stop doing.
 		refused = "browsers and agents refuse to connect."
 		when := "now"
@@ -44,7 +46,7 @@ func (c *Controller) certificateProblems() []Problem {
 	p := Problem{
 		Code:     "tls.certificate_expiring",
 		Severity: config.SeverityWarning,
-		Setting:  "server.tls.cert_file",
+		Setting:  setting,
 		Title:    "the TLS certificate this controller serves is about to expire",
 		Detail:   fmt.Sprintf("it stops being valid at %s. From then on %s", at, refused),
 		Fix:      fix,
