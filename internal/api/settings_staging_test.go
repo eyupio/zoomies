@@ -232,7 +232,9 @@ func TestASecretSettingIsNeverWrittenToTheAuditTrail(t *testing.T) {
 	// an operator opens the trail to find out.
 	want := []string{
 		`{"agent.registry_auth":null} -> {"agent.registry_auth":"[replaced]"}`,
-		`{"agent.registry_auth":null} -> {"agent.registry_auth":"[replaced]"}`,
+		// The first one is still waiting for a restart here, and it is what the
+		// rotation replaced all the same.
+		`{"agent.registry_auth":"[redacted]"} -> {"agent.registry_auth":"[replaced]"}`,
 		`{"agent.registry_auth":"[redacted]"} -> {"agent.registry_auth":null}`,
 	}
 	var got []string

@@ -165,7 +165,24 @@ func openSecret(key *cryptox.Key, value string) (string, error) {
 // without Secure. A flag no layer chose is noted at no source, so it is safe to
 // clear; one the file, the environment or a row chose keeps its source and its
 // value.
+//
+// A setting the database held and no longer does goes back to the layer
+// underneath first. Without that a cleared row would leave its value behind in
+// whatever was being rebuilt, and the next start would not look like this.
 func (c *Config) Rebuild(rows []store.InstanceSetting, key *cryptox.Key) (Findings, error) {
+	for k, from := range c.copySources() {
+		if from != SourceDatabase {
+			continue
+		}
+		if _, err := c.ClearValue(k); err != nil {
+			return nil, err
+		}
+	}
+	if c.beneath == nil {
+		under := *c
+		under.sources = c.copySources()
+		c.beneath = &under
+	}
 	if c.Source("security.cookie_secure") == SourceDefault {
 		c.Security.CookieSecure = nil
 	}
@@ -204,6 +221,59 @@ func Effective(file string, rows []store.InstanceSetting, key *cryptox.Key, env 
 	return cfg, findings, nil
 }
 
+// ClearValue puts a setting back to what it is when the database says nothing
+// about it, the configuration file's value or the built-in default, and returns
+// what it was. A configuration that was never laid over a database has only the
+// default to go back to.
+//
+// The field is copied rather than set through SetValue, which holds a value to
+// what somebody may type on the settings page. A file may hold a shorter
+// duration than that and the controller starts with it, so clearing a setting
+// has to be able to go back to it.
+func (c *Config) ClearValue(key string) (before any, err error) {
+	s, ok := LookupSetting(key)
+	if !ok {
+		return nil, &SettingError{key, "is not a setting this build knows about"}
+	}
+	under := c.beneath
+	if under == nil {
+		under = Default()
+	}
+	source := under.Source(key)
+	if s.Kind == KindOptionalBool && source == SourceDefault {
+		// Nobody chose it, so what is there was worked out from the file alone.
+		under = Default()
+	}
+	into, ok := fieldFor(c, key)
+	from, found := fieldFor(under, key)
+	if !ok || !found {
+		return nil, &SettingError{key, "is registered but names no field; this is a bug in Zoomies"}
+	}
+	before = encode(s, into)
+	into.Set(from)
+	c.note(key, source)
+	return before, nil
+}
+
+// NextStart is the configuration this controller would come up with if it were
+// restarted now: a copy of the running one with the stored rows laid over it
+// again. The running one is not touched.
+//
+// It is what a change has to be planned on top of. The running configuration is
+// missing everything that is saved and waiting, so a change checked against it
+// can be refused for want of a value that was stored a moment ago, or accepted
+// beside one it cannot start with.
+func NextStart(running *Config, rows []store.InstanceSetting, key *cryptox.Key) (*Config, error) {
+	next := *running
+	next.sources = running.copySources()
+	// Rows this build cannot use are the settings page's to report, from
+	// ApplyStored; here they simply leave the layer beneath in place.
+	if _, err := next.Rebuild(rows, key); err != nil {
+		return nil, err
+	}
+	return &next, nil
+}
+
 // PendingRestart lists the settings whose stored value is not what this process
 // is running, because it was stored after this process started and needs a
 // restart to take effect.
@@ -213,27 +283,36 @@ func Effective(file string, rows []store.InstanceSetting, key *cryptox.Key, env 
 // refuse the edit and say "edit the file and restart", which left the operator
 // to do by hand the one thing a settings page exists to do -- and left no
 // record that anybody had wanted the change.
-//
-// A setting the environment is pinning is never pending. Its stored value will
-// lose to the variable at the next start exactly as it loses now, so calling it
-// "waiting for a restart" would promise a change that is never coming.
 func PendingRestart(running *Config, rows []store.InstanceSetting, key *cryptox.Key) []string {
-	// A copy with every layer re-applied is what the next start will look
-	// like. Anything that differs from the running configuration is waiting.
-	next := *running
-	next.sources = running.copySources()
-	if _, err := next.Rebuild(rows, key); err != nil {
+	next, err := NextStart(running, rows, key)
+	if err != nil {
 		// The environment cannot have become unparseable since this process
 		// read it, so there is nothing useful to say and nothing to report.
 		return nil
 	}
+	return Waiting(running, next)
+}
 
+// Waiting lists the settings that differ between the running configuration and
+// the next start, leaving out the live ones, which are already in force.
+//
+// A setting the environment is pinning is never waiting. Its stored value will
+// lose to the variable at the next start exactly as it loses now, so calling it
+// "waiting for a restart" would promise a change that is never coming.
+//
+// Nor is one that no layer sets on either side. Its value is worked out from
+// another setting, as the secure-cookie flag is from the external URL, and
+// counting it would tell an operator who saved one setting that two are waiting.
+func Waiting(running, next *Config) []string {
 	var out []string
 	for _, s := range StoredSettings() {
-		if s.Live || running.Source(s.Key) == SourceEnvironment {
+		if s.Live || running.Source(s.Key) == SourceEnvironment || next.Source(s.Key) == SourceEnvironment {
 			continue
 		}
-		if !sameValue(running, &next, s.Key) {
+		if running.Source(s.Key) == SourceDefault && next.Source(s.Key) == SourceDefault {
+			continue
+		}
+		if !sameValue(running, next, s.Key) {
 			out = append(out, s.Key)
 		}
 	}

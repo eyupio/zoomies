@@ -231,7 +231,7 @@ func TestIdleCachePoliciesFollowPoolEditsAndAppearWithoutQueuedJobs(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.CachePolicies) != 1 || resp.CachePolicies[0].Cache.SizeLimit != 8192 {
+	if len(resp.CachePolicies) != 1 || resp.CachePolicies[0].Cache.SizeLimit != 8192 || resp.CachePolicies[0].Image != h.c.RunnerImage(pool) {
 		t.Fatalf("policies = %+v", resp.CachePolicies)
 	}
 	pool.Cache.SizeLimit = 4096

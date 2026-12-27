@@ -292,3 +292,32 @@ test('editing an MCP client adds a redirect the app can then sign in through', a
     `${CALLBACK}\nhttp://localhost:3118/callback`,
   );
 });
+
+// A dialog puts the cursor in its first field a frame after it opens. On a busy
+// machine that frame came after somebody had started on a later field, and the
+// rest of what they typed went into the first one: a client was saved with its
+// redirect URIs in its name. The frame is held back here until then.
+test('a dialog slow to draw leaves the cursor in the field already being filled', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/settings/mcp-clients');
+  await page.evaluate(() => {
+    const draw = window.requestAnimationFrame;
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => held.push(callback);
+    window.addEventListener(
+      'let-it-draw',
+      () => {
+        window.requestAnimationFrame = draw;
+        for (const callback of held) callback(performance.now());
+      },
+      { once: true },
+    );
+  });
+  await page.getByRole('button', { name: 'Create a client' }).click();
+  const form = page.getByRole('dialog', { name: 'Create an MCP client' });
+  await form.getByLabel('Redirect URIs').focus();
+  await page.evaluate(() => window.dispatchEvent(new Event('let-it-draw')));
+  await expect(form.getByLabel('Redirect URIs')).toBeFocused();
+});

@@ -71,11 +71,40 @@ func toolCleanupName(runner ContainerInspect) string {
 	return fmt.Sprintf("zoomies-toolcleanup-%x", sum[:12])
 }
 
-func (b *DockerBackend) cleanToolFarmInContainer(ctx context.Context, runner ContainerInspect) (resultErr error) {
+func (b *DockerBackend) cleanToolFarmInContainer(ctx context.Context, runner ContainerInspect) error {
+	return b.cleanInContainer(ctx, toolCleanupName(runner), runner.Image, runner.Config.Labels[LabelToolFarm],
+		[]string{"/bin/sh", "-c", toolCleanupScript})
+}
+
+// maxDaemonRemovals bounds one helper's command line. What is over it is still
+// there at the next pass, which carries on.
+const maxDaemonRemovals = 1000
+
+// removeAsDaemon removes evicted cache entries the agent may not, in the pool's
+// own image, which this host already holds. The pool's whole folder is what is
+// mounted, and the entries are named below it, so that an entry a job made a
+// symbolic link is unlinked rather than followed by the daemon's bind.
+func (b *DockerBackend) removeAsDaemon(ctx context.Context, image, dir string, entries []cacheDiskEntry) error {
+	if image == "" {
+		return errors.New("the pool's image is not on this host, or the controller is older than this agent and did not name it, so there is nothing to delete another account's files with")
+	}
+	if !filepath.IsAbs(dir) || strings.ContainsAny(dir, ":\n\r") {
+		return fmt.Errorf("refusing to mount the cache folder %q to delete from it", dir)
+	}
+	command := []string{"/bin/rm", "-rf", "--"}
+	for _, e := range entries[:min(len(entries), maxDaemonRemovals)] {
+		command = append(command, "/cleanup/"+e.name)
+	}
+	sum := sha256.Sum256([]byte(dir))
+	return b.cleanInContainer(ctx, fmt.Sprintf("zoomies-cachecleanup-%x", sum[:12]), image, dir, command)
+}
+
+// cleanInContainer runs one deletion as root over farm and nothing else of the
+// host's: no network, a read-only root, and only the capabilities it takes to
+// unlink another account's files.
+func (b *DockerBackend) cleanInContainer(ctx context.Context, name, image, farm string, command []string) (resultErr error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	farm := runner.Config.Labels[LabelToolFarm]
-	name := toolCleanupName(runner)
 	// A cancelled create can have reached the daemon despite losing its reply.
 	// Recover that helper on the next attempt, without touching a foreign name.
 	old, err := b.api.ContainerInspect(ctx, name)
@@ -92,9 +121,9 @@ func (b *DockerBackend) cleanToolFarmInContainer(ctx context.Context, runner Con
 
 	pids := int64(32)
 	cfg := ContainerCreateRequest{
-		Image:       runner.Image,
+		Image:       image,
 		User:        "0:0",
-		Entrypoint:  []string{"/bin/sh", "-c", toolCleanupScript},
+		Entrypoint:  command,
 		WorkingDir:  "/",
 		Healthcheck: &HealthConfig{Test: []string{"NONE"}},
 		Labels:      map[string]string{LabelRole: roleToolCleanup, LabelToolFarm: farm},

@@ -177,9 +177,11 @@ A pool's `cache` is disposable build acceleration mounted at
 `/opt/zoomies-cache`, not workflow storage, and two of its fields have rules
 worth stating plainly.
 
-`cache.size_limit` is enforced, not advisory: as a runner starts, whole cache
-entries are deleted least-recently-modified-first until the cache is back under
-the limit, but only when no other runner is using that cache. A pool that runs
+`cache.size_limit` is enforced, not advisory: as a runner starts, and every half
+minute or so in between, whole cache entries are deleted least-recently-modified-first until the cache is back under
+the limit, but only when no other runner is using that cache. (The tool folder of an older
+runner image is the exception: it goes as soon as no container has it mounted.)
+A pool that runs
 several runners at once shares one cache between them, so evicting whenever a
 runner starts would delete files out from under a job already running, and a
 start that finds the cache busy leaves it alone until one finds it idle. It

@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"sort"
@@ -67,6 +68,26 @@ func TestCIRunsEveryPlaywrightProject(t *testing.T) {
 	}
 	if len(unknown) > 0 {
 		t.Errorf("ci.yml runs Playwright projects the config does not declare, which would fail the job:\n  %s", strings.Join(unknown, "\n  "))
+	}
+}
+
+// A leg asked for shard 2/3 runs a third of its project and says nothing about
+// the other two, so a list that lost one would run two thirds of the suite and
+// stay green.
+func TestThePlaywrightShardsAddUpToTheWholeSuite(t *testing.T) {
+	ci := workflowFiles(t)["ci.yml"]
+	m := regexp.MustCompile(`(?m)^        shard: \[([0-9/, ]+)\]$`).FindStringSubmatch(ci)
+	if m == nil {
+		t.Fatal("ci.yml has no shard list for the Playwright matrix that this test can read")
+	}
+	shards := strings.Split(m[1], ", ")
+	for i, got := range shards {
+		if want := fmt.Sprintf("%d/%d", i+1, len(shards)); got != want {
+			t.Errorf("shard %d is %s, want %s: some of the suite runs twice or not at all", i+1, got, want)
+		}
+	}
+	if !strings.Contains(ci, `$flags --shard="$SHARD"`) {
+		t.Error("the Playwright legs are not handed their shard, so each runs its whole project")
 	}
 }
 

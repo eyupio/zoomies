@@ -5791,7 +5791,7 @@ export interface paths {
         };
         /**
          * Every setting somebody has set, as a file
-         * @description Stored here, set in the configuration file, or pinned by the environment; never a default, because those are computed on the host that reads them, and never a secret's value. `format=json` wraps the tree with when it was taken, where from, and which secrets were configured but not exported; `format=yaml` is the tree alone, in the shape zoomies.yaml takes, so the download can be started from. Audited.
+         * @description Stored here, set in the configuration file, or pinned by the environment, with a value waiting for a restart given as it will be after it; never a default, because those are computed on the host that reads them, and never a secret's value. `format=json` wraps the tree with when it was taken, where from, and which secrets were configured but not exported; `format=yaml` is the tree alone, in the shape zoomies.yaml takes, so the download can be started from. Audited.
          */
         get: operations["exportSettings"];
         put?: never;
@@ -8772,7 +8772,7 @@ export interface components {
             scope: "pool" | "repository";
             /**
              * Format: int64
-             * @description Maximum apparent bytes shared by this pool's package cache, retained tool generations and local Actions cache service on each host. Idle maintenance evicts whole package and tool entries, oldest first, independently of new placements. The service receives the remaining budget live. Active jobs, open transfers and filesystem errors may defer enforcement; this is not a filesystem quota. A non-zero limit requires an absolute host source. Zero leaves package and tool data unlimited; the service defaults to 10 GiB.
+             * @description Maximum apparent bytes shared by this pool's package cache, retained tool generations and local Actions cache service on each host. Idle maintenance evicts whole package and tool entries, oldest first, independently of new placements. Tool generations of older runner images go as soon as no container has them mounted, even under the limit. The service receives the remaining budget live. Active jobs, open transfers and filesystem errors may defer enforcement; this is not a filesystem quota. A non-zero limit requires an absolute host source. Zero leaves package and tool data unlimited; the service defaults to 10 GiB.
              */
             size_limit?: number;
             /** @description Optional absolute host directory or safe named-volume prefix. */
@@ -13141,6 +13141,8 @@ export interface components {
             summary: string;
             /** @description What Zoomies is running. Absent for a secret. */
             value?: unknown;
+            /** @description What `value` becomes at the next restart, when `pending` says a change is waiting for one. Absent when nothing is, when the setting will have no value, and for a secret. */
+            pending_value?: unknown;
             /** @description What Zoomies uses when nothing says otherwise. Absent for a secret. */
             default?: unknown;
             /** @description A credential. Its value is never sent; `configured` says whether one is set. */
@@ -13184,6 +13186,8 @@ export interface components {
             findings?: components["schemas"]["Problem"][];
             /** @description Settings stored since this process started that it cannot apply to itself. */
             pending_restart?: string[];
+            /** @description How to restart this controller, in a sentence. Only for a caller with the `platform` role. */
+            restart_hint?: string;
             /** @description Settings an environment variable is holding. A change to one of these would be stored and then overridden at the next restart, so it is refused. */
             pinned_by_environment?: string[];
             config_path?: string;
@@ -13220,7 +13224,7 @@ export interface components {
             key: string;
             label?: string;
             section?: string;
-            /** @description The running value */
+            /** @description What is stored now, waiting for a restart or not, as the settings page renders it. Never a secret's. */
             current: unknown;
             /** @description The document's value */
             incoming: unknown;
