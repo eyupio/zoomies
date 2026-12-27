@@ -141,28 +141,41 @@ async function hear(page: Page, frames: [kind: string, data: unknown][]): Promis
 const silence = (page: Page) =>
   page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
 
-test('a runner that finished while the tab was away keeps the log that is on the page', async ({
-  page,
-}) => {
+test('a build log on the page stays there, whatever the controller says next', async ({ page }) => {
   await silence(page);
   await goto(page, RUNNER, FIXTURE.busyRunner);
-  await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
-  // What the controller says of a finished runner: no job, and no log to read.
+  const log = page.getByText('Waiting for build output', { exact: true });
+  await expect(log).toBeVisible();
+  let now = {};
   await page.route(`**/api/v1${RUNNER}`, async (route) => {
     const { current_job: _job, current_job_id: _id, ...row } = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...row, state: 'removed', logs_available: false } });
+    await route.fulfill({ json: { ...row, ...now } });
   });
   await page.route(/\/api\/v1\/runners(\?|$)/, async (route) => {
     const list = await (await route.fetch()).json();
     list.items = list.items.filter((r: { id: string }) => r.id !== FIXTURE.busyRunnerId);
     await route.fulfill({ json: list });
   });
-  const read = page.waitForResponse(`**/api/v1${RUNNER}`);
-  await hear(page, [['resync', {}]]);
-  await (await read).finished();
-  await expect(page.locator('main').getByText('Removed').first()).toBeVisible();
-  await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
-  await expect(page.getByText('Live output is unavailable')).toHaveCount(0);
+  // The same viewer throughout: another one would start with none of the lines.
+  await log.evaluate((el) => el.setAttribute('data-first', ''));
+
+  // A runner that failed under its job can still be read; so can one whose host
+  // came back after it was given up. One that has finished cannot.
+  for (const [badge, answer] of [
+    ['Failed', { state: 'failed', logs_available: true }],
+    ['Failed', { state: 'failed', logs_available: false }],
+    ['Idle', { state: 'idle', logs_available: true }],
+    ['Removed', { state: 'removed', logs_available: false }],
+  ] as const) {
+    now = answer;
+    const read = page.waitForResponse(`**/api/v1${RUNNER}`);
+    await hear(page, [['resync', {}]]);
+    await (await read).finished();
+    await expect(page.locator('main').getByText(badge).first()).toBeVisible();
+    await expect(page.locator('[data-first]')).toBeVisible();
+    await expect(page.getByText('Live output is unavailable')).toHaveCount(0);
+    await expect(page.getByText('Runner diagnostics', { exact: true })).toHaveCount(1);
+  }
   // The log is kept, and not the job with it: it is over, and would read as running.
   await expect(page.getByText('No current job is recorded for this runner.')).toBeVisible();
 });
