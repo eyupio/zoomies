@@ -65,6 +65,9 @@ type settingView struct {
 	Value      any  `json:"value"`
 	Secret     bool `json:"secret"`
 	Configured bool `json:"configured"`
+	// PendingValue is what Value becomes at the next restart, when Pending says
+	// one is waiting. Absent for a secret, which is only said to be waiting.
+	PendingValue any `json:"pending_value,omitempty"`
 	// Default is what Zoomies would use if nothing said otherwise, so the UI
 	// can offer "put it back" and show what that means.
 	Default any `json:"default"`
@@ -108,6 +111,8 @@ type settingsResponse struct {
 	// PendingRestart names the settings stored since this process started that
 	// it cannot apply to itself.
 	PendingRestart []string `json:"pending_restart"`
+	// RestartHint is how to restart this controller, for whoever runs it.
+	RestartHint string `json:"restart_hint,omitempty"`
 	// PinnedByEnvironment names the settings an environment variable is
 	// holding, which is why the page will not let them be changed.
 	PinnedByEnvironment []string `json:"pinned_by_environment"`
@@ -227,8 +232,7 @@ func (s *Server) oidcRedirectURL() string {
 }
 
 // settingViews renders every key, in the order the documentation lists them.
-func (s *Server) settingViews(rows []store.InstanceSetting, pending []string, who store.Role) []settingView {
-	c := s.cfg()
+func (s *Server) settingViews(c, next *config.Config, rows []store.InstanceSetting, pending []string, who store.Role) []settingView {
 	defaults := config.Default()
 	stored := map[string]store.InstanceSetting{}
 	for _, row := range rows {
@@ -273,6 +277,9 @@ func (s *Server) settingViews(rows []store.InstanceSetting, pending []string, wh
 			v.Value = value
 			if d, derr := defaults.Value(st.Key); derr == nil {
 				v.Default = d
+			}
+			if v.Pending {
+				v.PendingValue, _ = next.Value(st.Key)
 			}
 		}
 		if isStored {
@@ -435,13 +442,17 @@ func (s *Server) settingsPage(r *http.Request) (settingsResponse, error) {
 	if err != nil {
 		return settingsResponse{}, err
 	}
-	// PendingRestart needs the sealed values to compare a stored credential
+	// The next start needs the sealed values to compare a stored credential
 	// against the running one, so it reads the unblanked rows.
 	sealed, err := s.ctrl.Store().InstanceSettings(r.Context())
 	if err != nil {
 		return settingsResponse{}, err
 	}
-	pending := config.PendingRestart(c, sealed, s.key)
+	next, err := config.NextStart(c, sealed, s.key)
+	if err != nil {
+		return settingsResponse{}, err
+	}
+	pending := config.Waiting(c, next)
 
 	var pinned []string
 	for _, st := range c.PinnedByEnvironment() {
@@ -464,9 +475,10 @@ func (s *Server) settingsPage(r *http.Request) (settingsResponse, error) {
 
 	return settingsResponse{
 		Config:              s.settingsConfig(who),
-		Settings:            s.settingViews(rows, pending, who),
+		Settings:            s.settingViews(c, next, rows, pending, who),
 		Findings:            findings,
 		PendingRestart:      emptySlice(visibleKeys(pending, who)),
+		RestartHint:         platformOnly(who, s.ctrl.RestartHint()),
 		PinnedByEnvironment: emptySlice(pinned),
 		RestartRequiredKeys: visibleKeys(restartRequiredKeys(), who),
 		ConfigPath:          platformOnly(who, c.Path()),
@@ -489,7 +501,11 @@ type change struct {
 	// about it".
 	unset bool
 	value any
-	// before is what the setting was, for the audit trail.
+	// source is the layer the setting is read from once this is in place: the
+	// database, or whatever is underneath it when the row is cleared.
+	source config.Source
+	// before is what the setting was, for the audit trail: the stored value
+	// where one is waiting for a restart, and the running one otherwise.
 	before any
 }
 
@@ -516,7 +532,12 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	flatten("", raw, flat)
 
 	current := s.cfg()
-	candidate, staged, fields := s.planSettings(current, flat, callerRole(r))
+	next, err := s.nextStart(r.Context(), current)
+	if err != nil {
+		s.internal(w, r, "reading the stored settings", err)
+		return
+	}
+	candidate, staged, fields := s.planSettings(next, flat, callerRole(r))
 	if len(fields) > 0 {
 		unprocessable(w, "these settings could not be changed", fields)
 		return
@@ -525,7 +546,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		s.handleGetSettings(w, r)
 		return
 	}
-	if fields := validatePlan(current, candidate, staged); len(fields) > 0 {
+	if fields := validatePlan(current, next, candidate, staged); len(fields) > 0 {
 		unprocessable(w, "that would leave a controller that will not start", fields)
 		return
 	}
@@ -536,15 +557,25 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	s.handleGetSettings(w, r)
 }
 
-// planSettings checks every key in flat against the running configuration and
-// returns the candidate that results, the changes that would be made, and the
-// refusals. It writes nothing. The import route plans the same way, which is
-// how a preview of an import can be trusted to be what applying it would do.
-func (s *Server) planSettings(current *config.Config, flat map[string]any, who store.Role) (*config.Config, []change, []fieldError) {
+// nextStart is the configuration a restart would bring up now: the running one
+// with everything stored since laid over it. A change is planned on top of it.
+func (s *Server) nextStart(ctx context.Context, current *config.Config) (*config.Config, error) {
+	rows, err := s.ctrl.Store().InstanceSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return config.NextStart(current, rows, s.key)
+}
+
+// planSettings checks every key in flat against what is stored and returns the
+// candidate that results, the changes that would be made, and the refusals. It
+// writes nothing. The import route plans the same way, which is how a preview
+// of an import can be trusted to be what applying it would do.
+func (s *Server) planSettings(next *config.Config, flat map[string]any, who store.Role) (*config.Config, []change, []fieldError) {
 	// A scratch copy to try the whole request on. Validating the result is
 	// what makes it safe to let a settings page write a listener address.
-	candidate := *current
-	candidate.SetSources(current.Sources())
+	candidate := *next
+	candidate.SetSources(next.Sources())
 
 	var fields []fieldError
 	staged := make([]change, 0, len(flat))
@@ -555,20 +586,16 @@ func (s *Server) planSettings(current *config.Config, flat map[string]any, who s
 			fields = append(fields, fieldError{key, fmt.Sprintf("%q is not a setting this version has", key)})
 			continue
 		}
-		if editable, reason := s.editable(st, current, who); !editable {
+		if editable, reason := s.editable(st, next, who); !editable {
 			fields = append(fields, fieldError{key, reason})
 			continue
 		}
 
-		ch := change{setting: st}
+		ch := change{setting: st, source: config.SourceDatabase}
 		if value == nil && st.Kind != config.KindOptionalBool {
 			ch.unset = true
-			// Clearing a key means the layers underneath decide, and what they
-			// say is only known once the row is gone -- so the candidate gets
-			// the default, which is the floor of those layers and the only
-			// value that is certainly no worse.
-			def, _ := config.Default().Value(key)
-			value = def
+			// Clearing a key means the layers underneath decide.
+			value, ch.source = next.Beneath(key)
 		}
 		before, err := candidate.SetValue(key, value)
 		if err != nil {
@@ -605,15 +632,19 @@ func (s *Server) planSettings(current *config.Config, flat map[string]any, who s
 // instance would lock the operator out of the settings page that is the one
 // place they could fix it. So the validator is run twice and the difference is
 // what is refused.
-func validatePlan(current, candidate *config.Config, staged []change) []fieldError {
+//
+// A live change is asked a second question, because it is in force before any
+// restart: whether it is also sound beside the running configuration. A public
+// status page may be fine once the TLS saved before it is on, and until then it
+// is a public page without TLS.
+func validatePlan(current, next, candidate *config.Config, staged []change) []fieldError {
 	candidate.Normalize()
 	changed := map[string]bool{}
 	for _, ch := range staged {
 		changed[ch.setting.Key] = true
 	}
 	fields := egressRefusals(candidate, changed)
-	introduced := newErrors(current, candidate)
-	for _, f := range introduced {
+	refuse := func(f config.Finding, also string) {
 		field := f.Setting
 		if !changed[field] {
 			// The error is about a setting this request did not touch, so it
@@ -621,9 +652,38 @@ func validatePlan(current, candidate *config.Config, staged []change) []fieldErr
 			// combination that is wrong.
 			field = ""
 		}
-		fields = append(fields, fieldError{field, findingSentence(f)})
+		fields = append(fields, fieldError{field, findingSentence(f) + also})
+	}
+	introduced := newErrors(next, candidate)
+	for _, f := range introduced {
+		refuse(f, "")
+	}
+	if len(introduced) > 0 {
+		return fields
+	}
+
+	// The rest of the request is laid down first, so that only what the live
+	// changes bring is refused, and two keys sent together are judged together.
+	waiting := withChanges(current, staged, false)
+	for _, f := range newErrors(waiting, withChanges(waiting, staged, true)) {
+		refuse(f, " This takes effect at once, and what it needs is saved but waiting. Restart Zoomies first.")
 	}
 	return fields
+}
+
+// withChanges is a copy of c with the live half of a plan in it, or the half
+// that waits for a restart.
+func withChanges(c *config.Config, staged []change, live bool) *config.Config {
+	out := *c
+	out.SetSources(c.Sources())
+	for _, ch := range staged {
+		if ch.setting.Live == live {
+			// Already parsed against the candidate; cannot fail here.
+			_, _ = out.SetValue(ch.setting.Key, ch.value)
+		}
+	}
+	out.Normalize()
+	return &out
 }
 
 // egressRefusals refuses a write that points one of the settings the
@@ -684,11 +744,7 @@ func (s *Server) applyPlan(ctx context.Context, id *auth.Identity, staged []chan
 				if _, err := c.SetValue(ch.setting.Key, ch.value); err != nil {
 					continue // Already parsed against the candidate; cannot fail here.
 				}
-				if ch.unset {
-					c.Note(ch.setting.Key, config.SourceDefault)
-				} else {
-					c.Note(ch.setting.Key, config.SourceDatabase)
-				}
+				c.Note(ch.setting.Key, ch.source)
 			}
 			c.Normalize()
 		})
@@ -760,12 +816,12 @@ func (s *Server) writeSettings(ctx context.Context, by string, staged []change) 
 	return s.ctrl.Store().ApplyInstanceSettings(ctx, by, rows, clear)
 }
 
-// newErrors returns the validation errors the candidate has and the running
-// configuration does not, matched by code and setting so that the same error
+// newErrors returns the validation errors the candidate has and the
+// configuration it was planned on does not, matched by code and setting so that the same error
 // moving from one setting to another still counts as new.
-func newErrors(running, candidate *config.Config) config.Findings {
+func newErrors(before, candidate *config.Config) config.Findings {
 	had := map[string]bool{}
-	for _, f := range running.Validate().Errors() {
+	for _, f := range before.Validate().Errors() {
 		had[f.Code+"\x00"+f.Setting] = true
 	}
 	var out config.Findings

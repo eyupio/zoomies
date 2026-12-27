@@ -13141,6 +13141,8 @@ export interface components {
             summary: string;
             /** @description What Zoomies is running. Absent for a secret. */
             value?: unknown;
+            /** @description What `value` becomes at the next restart, when `pending` says a change is waiting for one. Absent when nothing is, when the setting will have no value, and for a secret. */
+            pending_value?: unknown;
             /** @description What Zoomies uses when nothing says otherwise. Absent for a secret. */
             default?: unknown;
             /** @description A credential. Its value is never sent; `configured` says whether one is set. */
@@ -13184,6 +13186,8 @@ export interface components {
             findings?: components["schemas"]["Problem"][];
             /** @description Settings stored since this process started that it cannot apply to itself. */
             pending_restart?: string[];
+            /** @description How to restart this controller, in a sentence. Only for a caller with the `platform` role. */
+            restart_hint?: string;
             /** @description Settings an environment variable is holding. A change to one of these would be stored and then overridden at the next restart, so it is refused. */
             pinned_by_environment?: string[];
             config_path?: string;

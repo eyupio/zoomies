@@ -366,3 +366,52 @@ func TestTheLegacyRetentionKeyDoesNotEatAStoredValue(t *testing.T) {
 		t.Error("nothing asked the operator to remove the old key")
 	}
 }
+
+// A row that was there at the start and is gone now is a change too: the next
+// start reads the layer underneath, and until then this process runs the row.
+func TestAClearedSettingIsPendingUntilTheRestart(t *testing.T) {
+	isolateEnvironment(t)
+	key := testKey(t)
+	running := Default()
+	running.Server.Bind = "127.0.0.1:7070"
+	running.Note("server.bind", SourceFile)
+	if _, err := running.Rebuild([]store.InstanceSetting{{Key: "server.bind", Value: "0.0.0.0:9090"}}, key); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+
+	next, err := NextStart(running, nil, key)
+	if err != nil {
+		t.Fatalf("NextStart: %v", err)
+	}
+	if next.Server.Bind != "127.0.0.1:7070" || next.Source("server.bind") != SourceFile {
+		t.Errorf("the next start binds %s from %s, want the file's 127.0.0.1:7070", next.Server.Bind, next.Source("server.bind"))
+	}
+	if running.Server.Bind != "0.0.0.0:9090" {
+		t.Errorf("working out the next start changed the running bind to %s", running.Server.Bind)
+	}
+	if got := PendingRestart(running, nil, key); len(got) != 1 || got[0] != "server.bind" {
+		t.Errorf("PendingRestart = %v, want just server.bind", got)
+	}
+}
+
+// An operator who saves an https address has saved one setting, though the
+// secure-cookie flag will follow it at the next start.
+func TestAValueWorkedOutFromAWaitingSettingIsNotItselfWaiting(t *testing.T) {
+	isolateEnvironment(t)
+	key := testKey(t)
+	running := Default()
+	if _, err := running.Rebuild(nil, key); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	rows := []store.InstanceSetting{{Key: "server.external_url", Value: "https://zoomies.example.com"}}
+	next, err := NextStart(running, rows, key)
+	if err != nil {
+		t.Fatalf("NextStart: %v", err)
+	}
+	if running.CookieSecureValue() || !next.CookieSecureValue() {
+		t.Fatal("the flag does not follow the address, so this test is about nothing")
+	}
+	if got := Waiting(running, next); len(got) != 1 || got[0] != "server.external_url" {
+		t.Errorf("Waiting = %v, want just server.external_url", got)
+	}
+}

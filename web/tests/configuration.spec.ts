@@ -299,3 +299,83 @@ test('the save button keeps focus while a change is being saved', async ({ page 
   await expect(save, 'and is still there when the save is refused').toBeFocused();
   await expect(save).not.toHaveAttribute('aria-busy', 'true');
 });
+
+test('a setting waiting for a restart shows both values, and its editor opens on the one that waits', async ({
+  page,
+}) => {
+  await openConfiguration(page);
+  await change(page, 'Session lifetime', '48h');
+  const target = row(page, 'Session lifetime');
+  await expect(target).toContainText('7d now, 2d after a restart');
+
+  // Opened and saved without an edit. The field used to hold the running value,
+  // so this quietly threw the waiting one away.
+  await target.getByRole('button', { name: 'Change' }).click();
+  await expect(target.getByRole('textbox')).toHaveValue('2d');
+  await target.getByRole('button', { name: /^Save / }).click();
+  await expect(target).toContainText('7d now, 2d after a restart');
+
+  // The page says how to restart this controller, not only that one is needed.
+  await expect(page.getByRole('region', { name: /waiting for a restart/i })).toContainText(
+    "On the controller's host",
+  );
+  await target.getByRole('button', { name: 'Reset' }).click();
+  await expect(target).not.toContainText('after a restart');
+});
+
+test('a refusal under a setting goes when the next save is accepted', async ({ page }) => {
+  await openConfiguration(page);
+  const target = row(page, 'Session lifetime');
+  await target.getByRole('button', { name: 'Change' }).click();
+  await target.getByRole('textbox').fill('0s');
+  await target.getByRole('button', { name: /^Save / }).click();
+  await expect(target.getByRole('alert')).toBeVisible();
+
+  await target.getByRole('textbox').fill('48h');
+  await target.getByRole('button', { name: /^Save / }).click();
+  await expect(target).toContainText('2d after a restart');
+  await expect(target.getByRole('alert')).toHaveCount(0);
+  await target.getByRole('button', { name: 'Reset' }).click();
+  await expect(target.getByText('Waiting for a restart')).toBeHidden();
+});
+
+test('a setting can be changed without leaving the keyboard', async ({ page }) => {
+  await openConfiguration(page);
+  const target = row(page, 'Keep webhook deliveries for');
+  const open = target.getByRole('button', { name: 'Change' });
+  const field = target.getByRole('textbox');
+
+  await open.press('Enter');
+  await expect(field).toBeFocused();
+  await field.press('Escape');
+  await expect(field).toBeHidden();
+  await expect(open).toBeFocused();
+
+  await open.press('Enter');
+  // Read back the way the page writes it, then saved.
+  await field.fill('96h');
+  await field.press('Enter');
+  await expect(field).toHaveValue('4d');
+  await field.press('Enter');
+  await expect(target.getByText('Saved here')).toBeVisible();
+  await expect(target).toContainText('4d');
+  await expect(open).toBeFocused();
+
+  await target.getByRole('button', { name: 'Reset' }).click();
+  await expect(target.getByText('Saved here')).toBeHidden();
+});
+
+test('the search finds a setting by the name the page prints', async ({ page }) => {
+  await openConfiguration(page);
+  await page.getByRole('textbox', { name: 'Search settings' }).fill('session lifetime');
+  await expect(row(page, 'Session lifetime')).toBeVisible();
+});
+
+test('a setting keeps room for its name at every desktop width', async ({ page }) => {
+  for (const width of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openConfiguration(page);
+    const name = await row(page, 'Session lifetime').locator('.key').boundingBox();
+    expect(name?.width, `the name's column at ${width}px`).toBeGreaterThan(240);
+  }
+});

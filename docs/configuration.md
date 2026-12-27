@@ -411,7 +411,16 @@ ui:
 Where each setting can live, and when a change to it takes effect. "At once"
 means the running controller picks it up on its next pass; "next restart" means
 the change is stored and applied when the controller starts again, which the
-settings page reports rather than refusing the edit.
+settings page reports rather than refusing the edit: the row gives both values,
+"7d now, 2d after a restart", and the problems drawer carries
+`settings.restart_pending`, with how to restart this controller, until it is
+done.
+
+Every change is checked on top of what is already stored, waiting or not. So
+settings that need each other, such as the ones for single sign-on, can be saved
+one at a time in the order they depend on, and two changes that would stop the
+next start are refused at the second one. A change that applies at once is also
+checked against what is running now: it cannot rely on one that is still waiting.
 
 ### `agent`
 

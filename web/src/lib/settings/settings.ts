@@ -177,15 +177,47 @@ export function describeSource(
   }
 }
 
-/** Does this setting match what somebody typed into the search box? */
+/**
+ * What a setting becomes at the next restart, or null when nothing waits.
+ *
+ * Written the way the running value is, so that the two can be read side by
+ * side. A credential is only said to have changed.
+ */
+export function waitingValue(setting: Setting): string | null {
+  if (!setting.pending) return null;
+  if (setting.secret) return 'changed, not shown';
+  return displayValue({ ...setting, value: setting.pending_value });
+}
+
+/** What to say once a change to one setting has been accepted. */
+export function savedNotice(
+  sent: unknown,
+  setting: Setting | undefined,
+): { title: string; detail: string } {
+  const name = setting?.label ?? 'Setting';
+  const done = sent === null ? 'reset' : setting?.pending ? 'saved' : 'changed';
+  let detail = 'It is in force now.';
+  if (setting?.pending) detail = 'It takes effect the next time the controller restarts.';
+  else if (sent === null) detail = 'It is back to the configuration file or the default.';
+  return { title: `${name} ${done}`, detail };
+}
+
+/**
+ * Does this setting match what somebody typed into the search box?
+ *
+ * Every word has to be somewhere in it, in any order and in any of the places a
+ * person might know it from: the name and the heading the page prints, the key
+ * in the file, the variable, or what it does.
+ */
 export function matches(setting: Setting, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    setting.key.toLowerCase().includes(q) ||
-    (setting.summary ?? '').toLowerCase().includes(q) ||
-    (setting.env ?? '').toLowerCase().includes(q)
-  );
+  const section = setting.section ?? '';
+  const text = [setting.label, sectionTitle(section), setting.key, setting.summary, setting.env]
+    .join(' ')
+    .toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
 }
 
 /**

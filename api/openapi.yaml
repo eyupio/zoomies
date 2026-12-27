@@ -18164,6 +18164,12 @@ components:
         value:
           nullable: true
           description: What Zoomies is running. Absent for a secret.
+        pending_value:
+          nullable: true
+          description: >-
+            What `value` becomes at the next restart, when `pending` says a change
+            is waiting for one. Absent when nothing is, when the setting will have
+            no value, and for a secret.
         default:
           nullable: true
           description: What Zoomies uses when nothing says otherwise. Absent for a secret.
@@ -18212,6 +18218,9 @@ components:
           type: array
           items: { type: string }
           description: Settings stored since this process started that it cannot apply to itself.
+        restart_hint:
+          type: string
+          description: How to restart this controller, in a sentence. Only for a caller with the `platform` role.
         pinned_by_environment:
           type: array
           items: { type: string }

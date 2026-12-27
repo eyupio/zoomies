@@ -51,6 +51,7 @@
     SECTIONS_ELSEWHERE,
     displayValue,
     matches,
+    savedNotice,
     sectionTitle,
   } from './settings';
 
@@ -393,14 +394,11 @@
       settings = result;
       // Some of what changed is also what every page reads from /meta.
       void session.reloadMeta();
-      const now = result.settings?.find((s) => s.key === key);
-      if (value === null) {
-        toasts.success(`${key} reset`, 'It is back to the configuration file or the default.');
-      } else if (now?.pending) {
-        toasts.success(`${key} saved`, 'It takes effect the next time the controller restarts.');
-      } else {
-        toasts.success(`${key} changed`, 'It is in force now.');
-      }
+      const notice = savedNotice(
+        value,
+        result.settings?.find((s) => s.key === key),
+      );
+      toasts.success(notice.title, notice.detail);
       return '';
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -487,9 +485,10 @@
               : `${pending.length} settings are waiting for a restart`}
           </h2>
           <p>
-            Stored, and in force the next time Zoomies starts. It cannot apply them to itself,
+            Stored, and in force the next time Zoomies starts. It cannot apply them to itself:
             rebinding a listener or rebuilding the container backends under running jobs is how a
-            reload becomes an outage.
+            reload becomes an outage. {settings.restart_hint ??
+              'Ask whoever runs this controller to restart it.'}
           </p>
           <ul class="keys">
             {#each pending as key (key)}

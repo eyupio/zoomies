@@ -251,7 +251,12 @@ func (s *Server) handleImportSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	current := s.cfg()
-	candidate, staged, fields := s.planSettings(current, flat, callerRole(r))
+	next, err := s.nextStart(r.Context(), current)
+	if err != nil {
+		s.internal(w, r, "reading the stored settings", err)
+		return
+	}
+	candidate, staged, fields := s.planSettings(next, flat, callerRole(r))
 	out := importResponse{Changes: []importChange{}, SecretsConfigured: emptySlice(secrets), Summary: importSummary{Skipped: skipped}}
 	refused := map[string]string{}
 	for _, f := range fields {
@@ -262,7 +267,7 @@ func (s *Server) handleImportSettings(w http.ResponseWriter, r *http.Request) {
 		if st, ok := config.LookupSetting(key); ok {
 			ch.Label, ch.Section, ch.Live, ch.Secret = st.Label, st.Section(), st.Live, st.Secret
 			if !st.Secret {
-				ch.Current, _ = current.Value(key)
+				ch.Current, _ = next.Value(key)
 			}
 		}
 		if reason, bad := refused[key]; bad {
@@ -301,7 +306,7 @@ func (s *Server) handleImportSettings(w http.ResponseWriter, r *http.Request) {
 		// The validator's verdict belongs in the preview too: an import that
 		// would leave a controller that will not start is refused as a
 		// whole, and the row it blames is marked so the operator can skip it.
-		for _, f := range validatePlan(current, candidate, staged) {
+		for _, f := range validatePlan(current, next, candidate, staged) {
 			out.Summary.Refused++
 			if f.Field == "" {
 				out.Changes = append(out.Changes, importChange{Key: "", Action: importRefusedAction, Reason: f.Message})
