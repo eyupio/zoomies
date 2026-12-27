@@ -48,8 +48,9 @@
   $effect(() => {
     if (error) alertElement?.focus();
   });
-  let installations = $state<{ value: string; label: string }[]>([]);
-  let repositories = $state<{ value: string; label: string }[]>([]);
+  // Null while its list is on the way, so nobody starts typing in a box about to become a menu.
+  let installations = $state<{ value: string; label: string }[] | null>(null);
+  let repositories = $state<{ value: string; label: string }[] | null>(null);
   $effect(() => {
     if (session.visitor) return;
     const lists = new AbortController();
@@ -62,17 +63,17 @@
             label: i.target ?? i.id ?? '',
           }))),
       )
-      .catch(() => {});
+      .catch(() => (installations = []));
     void getJobFacets(lists.signal)
       .then((facets) => (repositories = (facets.repos ?? []).map((r) => ({ value: r, label: r }))))
-      .catch(() => {});
+      .catch(() => (repositories = []));
     return () => lists.abort();
   });
   // An address may name one that is in neither list; it stays chosen, and offered.
-  const withCurrent = (options: { value: string; label: string }[], current: string) =>
-    !current || options.some((o) => o.value === current)
-      ? options
-      : [{ value: current, label: current }, ...options];
+  const withCurrent = (options: { value: string; label: string }[] | null, current: string) =>
+    !current || options?.some((o) => o.value === current)
+      ? (options ?? [])
+      : [{ value: current, label: current }, ...(options ?? [])];
   let controller: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const canCapture = $derived(session.can('operator') && !session.visitor);
@@ -82,7 +83,9 @@
       !/^[^\s/\\?#]+\/[^\s/\\?#]+$/.test(repo) ||
       repo.length > 1024
     )
-      throw new Error('Supply an installation ID starting ins_ and repository OWNER/REPO.');
+      throw new Error(
+        'Choose an installation and a repository. Typed, an installation ID starts ins_ and a repository reads OWNER/REPO.',
+      );
   }
   function failed(e: unknown) {
     error =
@@ -269,8 +272,8 @@
         }}
       >
         <div class="fields">
-          <Field label={installations.length ? 'Installation' : 'Installation ID'} required
-            >{#snippet children(f)}{#if installations.length}<Select
+          <Field label={installations?.length === 0 ? 'Installation ID' : 'Installation'} required
+            >{#snippet children(f)}{#if installations?.length !== 0}<Select
                   {...f}
                   bind:value={installation}
                   options={withCurrent(installations, installation)}
@@ -286,7 +289,7 @@
                 />{/if}{/snippet}</Field
           >
           <Field label="Repository" required
-            >{#snippet children(f)}{#if repositories.length}<Select
+            >{#snippet children(f)}{#if repositories?.length !== 0}<Select
                   {...f}
                   bind:value={repo}
                   options={withCurrent(repositories, repo)}

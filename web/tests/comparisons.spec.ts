@@ -656,12 +656,26 @@ for (const state of ['observed', 'unsupported', 'zero', 'absent']) {
 test('a link from a published preview fills the comparison scope, kind and reference', async ({
   page,
 }) => {
+  await offerScope(page);
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/installations', async (route) => {
+    await held;
+    await route.fallback();
+  });
   await goto(
     page,
     '/comparisons?installation_id=ins_fixture&repo=acme%2Frepo&kind=workflow&revision=opv_fixture',
     'Comparisons',
   );
-  await expect(page.getByLabel('Installation ID')).toHaveValue('ins_fixture');
+  // A box to type in is not drawn while the list is on its way, only to be taken
+  // from under whoever had started typing in it.
+  const installation = page.getByLabel('Installation');
+  await expect(installation).toHaveValue('ins_fixture');
+  await expect(page.getByLabel('Installation ID')).toHaveCount(0);
+  release();
+  await expect(installation.locator('option:checked')).toHaveText('acme');
+  await expect(installation).toHaveValue('ins_fixture');
   await expect(page.getByLabel('Repository')).toHaveValue('acme/repo');
   await expect(page.getByLabel('Comparison kind')).toHaveValue('workflow');
   await expect(page.getByLabel('Workflow revision-delta reference')).toHaveValue('opv_fixture');
