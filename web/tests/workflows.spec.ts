@@ -180,6 +180,60 @@ test('a re-run counts its latest attempt and still lists the earlier one', async
   const jobs = page.getByRole('table', { name: `Jobs in run #${FIXTURE.rerunRun}` });
   await expect(jobs).toContainText('attempt 2');
   await expect(jobs).toContainText('attempt 1');
+  // The bars are the latest attempt's alone, so the earlier one keeps its figures in the table.
+  await expect(
+    page.getByRole('list', { name: `Time in attempt 2 of run #${FIXTURE.rerunRun}` }),
+  ).toBeVisible();
+  await expect(jobs.getByRole('columnheader', { name: 'Queue wait' })).toBeVisible();
+});
+
+test('an opened run shows how long each job waited and ran, and what was not the fleet', async ({
+  page,
+}) => {
+  const start = Date.now() - 14 * 60_000;
+  const at = (minutes: number) => new Date(start + minutes * 60_000).toISOString();
+  await page.route(/\/api\/v1\/jobs\?.*run_id=/, async (route) => {
+    const answer = await (await route.fetch()).json();
+    const one = { ...answer.items[0], run_attempt: 1, provisioning: '', matched: true };
+    const items = Array.from({ length: 14 }, (_, i) => ({
+      ...one,
+      id: `job_bar${i}`,
+      job_name: `shard ${i + 1}`,
+      state: 'completed',
+      conclusion: 'success',
+      queued_at: at(0),
+      eligible_at: at(0),
+      started_at: at(2),
+      completed_at: at(5),
+    }));
+    items[1] = {
+      ...items[1],
+      state: 'queued',
+      provisioning: 'paused',
+      conclusion: undefined,
+      started_at: undefined,
+      completed_at: undefined,
+    };
+    await route.fulfill({ json: { items, total: items.length } });
+  });
+  await goto(page, '/workflows?faulted=true', 'Workflows');
+  await dataRows(runs(page)).first().getByRole('button', { name: 'Show jobs' }).click();
+
+  const bars = page.getByRole('list', { name: `Time in run #${FIXTURE.faultedRun}` });
+  await expect(bars.getByRole('listitem')).toHaveCount(12);
+  await expect(bars.getByRole('listitem').first()).toHaveText(
+    /shard 1\s*2m 00s waiting, 3m 00s running/,
+  );
+  await expect(bars.getByRole('listitem').nth(1)).toContainText('paused by an operator');
+  const jobs = page.getByRole('table', { name: `Jobs in run #${FIXTURE.faultedRun}` });
+  await expect(jobs.getByRole('columnheader', { name: 'Queue wait' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Show all 14 jobs' }).click();
+  await expect(bars.getByRole('listitem')).toHaveCount(14);
+  // The keyboard goes on from where it was, and not from the top of the page.
+  await expect(bars.getByRole('button', { name: 'shard 13' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
 });
 
 test('a run links to the same run on GitHub, and the filters travel to the Jobs page', async ({

@@ -468,9 +468,16 @@ long it took, and links to the same run on GitHub.
 
 Each row opens in place (press it, or the chevron, or the right arrow) to
 the jobs inside the run: every job with its state, the pool that claimed it,
-the runner that ran it, the step it failed at, its queue wait and duration,
-and a link to it on GitHub. Earlier attempts are listed too, marked with their
-attempt, because the attempt that failed is usually why somebody is looking.
+the runner that ran it, the step it failed at, and a link to it on GitHub.
+Above them the latest attempt is drawn as time, one bar for each job on one
+axis from the moment the first was queued, with the figures beside it. Waiting
+for a runner of this fleet and running each have a colour. Stripes are a wait
+that no runner here could have shortened: a job that was paused, matched no
+pool, was held by GitHub or was for a hosted runner. It is the answer to
+whether the fleet was slow or the workflow was. A run of more than twelve jobs
+has a button that draws the rest. Earlier attempts are listed in the table too,
+marked with their attempt, because the attempt that failed is usually why
+somebody is looking; the table then gives each job's queue wait and duration.
 Pressing a job opens the same drawer the Jobs page opens. Nothing here is a
 second copy of anything: a run is derived from its jobs, and the jobs under it
 are the same rows, so the two cannot disagree.
