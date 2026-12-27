@@ -55,13 +55,17 @@ sentence under them is hidden.
 
 ## Overview
 
-The page that has to earn the second monitor. Mission Control, the default,
-puts problems, unread failures and the four numbers ahead of history; this
-section and its screenshots describe the Classic order, which opens on the
-activity matrix, showing today by the hour: a row of twenty-four squares
-coloured by what finished, greener as more jobs finish and red the moment
-any fail. Widen
-it to the year and the same band becomes the fleet's days laid out the way a
+The page that has to earn the second monitor. It opens on a band that says how
+many things need you and how many jobs are running, with four numbers and the
+last seven days by the hour beside them. Under it come what needs attention, the
+pools, recent failures, active jobs and recent events, then **History**, **Host
+capacity** and **Startup and registration**, each folded until you ask for it.
+The order is the same in both styles; the screenshots here are Classic.
+
+**History** holds the activity matrix, which opens on today by the hour: a row
+of twenty-four squares coloured by what finished, greener as more jobs finish
+and red the moment any fail. Widen
+it to the year and it becomes the fleet's days laid out the way a
 contribution graph is; a column per week, a row per weekday, the month named
 above the week it begins in. Hover a square and it says everything
 it holds: how many jobs were queued, started and finished, how they ended,
@@ -74,7 +78,7 @@ backs up every Monday is a shape rather than a table, and the quick ranges
 the hour, a row of twenty-four squares per day, which is the punch card that
 shows when the fleet is busy. The last 30 and 90 days are the calendar with
 each day cut into squares side by side (six of four hours, or three of eight)
-so a month fills the band rather than sitting in five columns at the left of
+so a month fills the panel rather than sitting in five columns at the left of
 it, and shows whether the work lands in the morning or overnight. Select one
 of those and its day opens hour by hour with the square's own hours picked
 out. It opens on today, and the range you choose instead is remembered. Every
@@ -82,9 +86,10 @@ range is drawn whole at the width of the screen, its squares sized to fit (a
 year is twelve months on a phone too) and the grid is one tab stop: the arrow
 keys walk it, Enter selects.
 
-Under it, four numbers with an hour of shape behind them (queued jobs,
-running jobs, live runners, and the median queue wait with its p95) then how
-long runners take to start and to register. Then each pool's busy runners
+The band's four numbers are queued jobs, running jobs, live runners, and the
+median queue wait with its p95. How long runners take to start and to register
+is under **Startup and registration**, at the foot of the page. Between them are
+each pool's busy runners
 against its live ones with the floor and ceiling marked, what is running this
 moment, and a feed of what has happened to the fleet lately: the scheduler's
 decisions in its own words (*scaled zoomies-demo-linux-x64 4 → 5: 1 job
@@ -100,8 +105,9 @@ runners 5 → 10: host build-2 joined*. What went right is in it as much as what
 went wrong. Which of those it carries is yours to choose, one switch per
 kind on **Settings → Event feed**, and the panel counts what it is showing rather
 than quietly leaving the rest out. When the
-fleet itself needs a person it is one line and a *Review* button, never a list
-that pushes the fleet below the fold. **Recent failures** groups unresolved jobs from the last week by
+fleet itself needs a person the band says so beside a *Review* button, and
+**Needs attention** under it is one line with **Dismiss all** and **Open the
+drawer**, never a list that pushes the fleet below the fold. **Recent failures** groups unresolved jobs from the last week by
 run and shows up to two runs. The header counts jobs. **View all** opens the
 Jobs page’s **Needs attention** view. Use **View details** to inspect a job.
 **Review with Eli** appears when a pull request run passes readiness checks.
@@ -113,8 +119,9 @@ fleet ran or every job GitHub reported on an installed repository, and the
 panel and its link to the rest follow it; the default is this fleet's own work,
 because that is the question an operator is usually asking.
 
-A new instance is different. It opens on a checklist in place of the matrix,
-which has nothing to draw yet: create the first account, connect GitHub, add a
+A new instance is different. The band says that setup is not finished, without
+the week beside it, which has nothing to draw yet, and straight under it is a
+checklist: create the first account, connect GitHub, add a
 host if Zoomies has none of its own, create a pool and point a workflow at it.
 Each step is ticked from the fleet's real state and offers the one action that
 advances it. Once a pool exists the last step also hands over a complete test
@@ -125,8 +132,8 @@ runner took it, and when it finishes, to how long the job waited for a runner
 and how long it ran. Only this fleet's own jobs count; a job on a hosted
 runner elsewhere in the organisation neither ticks a step nor retires the list.
 
-![The Overview in the Classic style: the activity matrix across the top, then four metric tiles with an hour of sparkline behind each, runner startup and registration times, a one-line problems summary, per-pool utilisation bars and a feed of the fleet's recent events](screenshots/overview-dark.webp#only-dark){ .zoomies-shot }
-![The Overview in the Classic style: the activity matrix across the top, then four metric tiles with an hour of sparkline behind each, runner startup and registration times, a one-line problems summary, per-pool utilisation bars and a feed of the fleet's recent events](screenshots/overview-light.webp#only-light){ .zoomies-shot }
+![The Overview in the Classic style: a black band saying how many things need you and how many jobs are running, with a Review button, four figures and the last seven days by the hour, then a one-line Needs attention row and the Pools card with each pool's runners, waiting jobs and utilisation bar](screenshots/overview-dark.webp#only-dark){ .zoomies-shot }
+![The Overview in the Classic style: a black band saying how many things need you and how many jobs are running, with a Review button, four figures and the last seven days by the hour, then a one-line Needs attention row and the Pools card with each pool's runners, waiting jobs and utilisation bar](screenshots/overview-light.webp#only-light){ .zoomies-shot }
 
 ![The activity matrix with a day selected: the day's figures, its outcomes hour by hour, and links to its jobs](screenshots/activity-dark.webp#only-dark){ .zoomies-shot }
 ![The activity matrix with a day selected: the day's figures, its outcomes hour by hour, and links to its jobs](screenshots/activity-light.webp#only-light){ .zoomies-shot }
@@ -156,7 +163,7 @@ on, so a screen reader or the keyboard reaches them without passing every slot
 of every host first, and one source order serves both the phone, where the
 page is a single stacked column, and the keyboard on a desktop.
 
-A host with nothing running on it is drawn as one line, so a quiet fleet takes
+A host with no runner on it is drawn as one line, so a quiet fleet takes
 little room and the hosts that are working stand out. When the hosts still do
 not fit the screen, the page shows them a page at a time, ten seconds each, and
 comes back round to the first: a small pager at the foot says which hosts are
@@ -171,8 +178,8 @@ again, so a Runners or Jobs table left on a wall shows all of itself. It waits
 while you have rows selected, a row open or a drawer or dialog up, and out of
 full screen the table stays still.
 
-![The command centre in the Classic style: a bar with the wordmark, the clock, Full screen and Exit; a ring of slots in use beside the verdict and three figures; host lanes with a tile for each slot; and a rail of waiting jobs and problems](screenshots/command-dark.webp#only-dark){ .zoomies-shot }
-![The command centre in the Classic style: a bar with the wordmark, the clock, Full screen and Exit; a ring of slots in use beside the verdict and three figures; host lanes with a tile for each slot; and a rail of waiting jobs and problems](screenshots/command-light.webp#only-light){ .zoomies-shot }
+![The command centre in the Classic style: a bar with the wordmark, the clock, Full screen and Exit; a ring of slots at work beside the verdict and three figures; host lanes with a tile for each runner and one for the free slots; and a rail of waiting jobs and problems](screenshots/command-dark.webp#only-dark){ .zoomies-shot }
+![The command centre in the Classic style: a bar with the wordmark, the clock, Full screen and Exit; a ring of slots at work beside the verdict and three figures; host lanes with a tile for each runner and one for the free slots; and a rail of waiting jobs and problems](screenshots/command-light.webp#only-light){ .zoomies-shot }
 
 ## The problems drawer
 
@@ -269,10 +276,12 @@ then closes whatever is open, then leaves focus.
 
 ## Pools
 
-What runners to make. Each pool's labels, GitHub target, backend, floor and
-ceiling, idle timeout, whether its runners are ephemeral and whether jobs get a
-Docker daemon, and a risk badge on any pool that trades some of the default
-safety away, so the trade is visible from the list. The page opens on that list;
+What runners to make. Each pool's labels, GitHub target, busy and live runners
+against its floor and ceiling, queued jobs and status, and a risk badge on any
+pool that trades some of the default safety away, so the trade is visible from
+the list. The backend, the idle timeout, whether its runners are ephemeral and
+whether jobs get a Docker daemon are columns too, hidden until you choose them
+from **Columns**. The page opens on that list;
 how queue pressure compares with configured headroom is behind a disclosure,
 **How pool demand compares with headroom**, as the Runners page keeps its
 lifecycle.
@@ -280,8 +289,8 @@ lifecycle.
 ![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
 ![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
 
-The page that creates one is the pool editor. It is six sections (**Name and
-labels**, **Hosts**, **Runner**, **Size**, **Scaling** and **Speed-ups**) and
+The page that creates one is the pool editor. It is seven sections (**Name and
+labels**, **Hosts**, **Providers**, **Runner**, **Size**, **Scaling** and **Speed-ups**) and
 each is a row that says its current answer without being opened, so a first pool
 is a name, a label and a press of **Create pool**, and every other setting is one
 tap away. The **Size** section is where the pool says how much machine one
@@ -298,8 +307,8 @@ and how it decides. The controller's check at the foot of the page, and the bar 
 follows you down it, give the controller's own verdict, asked as you type, so a
 pool that no host could run is refused with the reason before it is saved.
 
-![The pool editor as a first pool meets it: the name and labels section open with the runs-on line it produces, and under it a row each for hosts, runner, size, scaling and speed-ups, every one already saying its answer](screenshots/pool-editor-dark.webp#only-dark){ .zoomies-shot }
-![The pool editor as a first pool meets it: the name and labels section open with the runs-on line it produces, and under it a row each for hosts, runner, size, scaling and speed-ups, every one already saying its answer](screenshots/pool-editor-light.webp#only-light){ .zoomies-shot }
+![The pool editor as a first pool meets it: the name and labels section open with the runs-on line it produces, and under it a row each for hosts, providers, runner, size, scaling and speed-ups, every one already saying its answer](screenshots/pool-editor-dark.webp#only-dark){ .zoomies-shot }
+![The pool editor as a first pool meets it: the name and labels section open with the runs-on line it produces, and under it a row each for hosts, providers, runner, size, scaling and speed-ups, every one already saying its answer](screenshots/pool-editor-light.webp#only-light){ .zoomies-shot }
 
 A pool whose status is **Enabled** is switched on and able to run work. One that
 has jobs waiting and cannot start a runner for them says **Blocked** instead, on
@@ -321,8 +330,8 @@ marked **Edited**, and **Save changes** waits until there is something to save. 
 size typed there applies to the next runner it creates; the elastic CPU policy
 is read on every heartbeat, so that change reaches runners already running.
 
-![A pool's page: its runners and their states, recent jobs, the runs-on line to copy, and its configuration](screenshots/pool-dark.webp#only-dark){ .zoomies-shot }
-![A pool's page: its runners and their states, recent jobs, the runs-on line to copy, and its configuration](screenshots/pool-light.webp#only-light){ .zoomies-shot }
+![A pool's page: its status and queued demand, its runners and their states, and the runs-on line to copy](screenshots/pool-dark.webp#only-dark){ .zoomies-shot }
+![A pool's page: its status and queued demand, its runners and their states, and the runs-on line to copy](screenshots/pool-light.webp#only-light){ .zoomies-shot }
 
 **Automatic pools.** With `scheduler.auto_pools` off, which is the default, the
 page says so in one sentence and nothing else changes. Once it or
@@ -373,8 +382,8 @@ list is narrowed to, and that the list's search is not applied to it. It is the
 answer [`zoomies analyse startup-failures`](cli.md#zoomies-analyse) prints, with
 its evidence folded under the next steps.
 
-![The Runners page: a band saying how many runners are live, then one card with the count over its title, the runner states as chips and the runner grid inside, and Fleet context folded under it](screenshots/runners-dark.webp#only-dark){ .zoomies-shot }
-![The Runners page: a band saying how many runners are live, then one card with the count over its title, the runner states as chips and the runner grid inside, and Fleet context folded under it](screenshots/runners-light.webp#only-light){ .zoomies-shot }
+![The Runners page: a band saying how many runners are live, then one card with the count over its title, the runner states as chips and the runner grid inside](screenshots/runners-dark.webp#only-dark){ .zoomies-shot }
+![The Runners page: a band saying how many runners are live, then one card with the count over its title, the runner states as chips and the runner grid inside](screenshots/runners-light.webp#only-light){ .zoomies-shot }
 
 A runner's page carries the job it is on, a timeline of how long it spent in
 each state (provisioning, registering, idle, busy) its resource usage as the
@@ -416,19 +425,19 @@ output received in that view, and **Open on GitHub** is the complete archived
 log. On a phone the output is the first thing on the page, with the current job,
 the timeline and the rest under it.
 
-![A busy runner's page: its current job, a timeline of its states, details and resource usage](screenshots/runner-dark.webp#only-dark){ .zoomies-shot }
-![A busy runner's page: its current job, a timeline of its states, details and resource usage](screenshots/runner-light.webp#only-light){ .zoomies-shot }
+![A busy runner's page: its current job, the start of a timeline of its states, and its details](screenshots/runner-dark.webp#only-dark){ .zoomies-shot }
+![A busy runner's page: its current job, the start of a timeline of its states, and its details](screenshots/runner-light.webp#only-light){ .zoomies-shot }
 
-The expandable activity panel shows the queued jobs, running jobs, idle runners
-or live runners over the last day, six hours or hour; it opens on the day, and
+The expandable activity panel shows any of the queued jobs, running jobs, idle
+runners, busy runners and live runners over the last day, six hours or hour; it opens on the day, and
 a wider window folds
 the minutes into intervals that carry their peak, so a spike is never averaged
 away. Hover the line for every figure at that moment, or inspect it with the
 timeline control; gaps indicate missing samples. Fleet context is independent
 of grid filters, while selecting a pool scopes the headline runner metrics.
 
-![Runner history expanded, with a one-hour trend and minute-by-minute coverage](screenshots/runner-history-dark.webp#only-dark){ .zoomies-shot }
-![Runner history expanded, with a one-hour trend and minute-by-minute coverage](screenshots/runner-history-light.webp#only-light){ .zoomies-shot }
+![The Fleet activity panel expanded: queued jobs, running jobs and idle runners over the last 24 hours in 15-minute peaks, with the figures at one moment and a strip of the intervals observed beneath](screenshots/runner-history-dark.webp#only-dark){ .zoomies-shot }
+![The Fleet activity panel expanded: queued jobs, running jobs and idle runners over the last 24 hours in 15-minute peaks, with the figures at one moment and a strip of the intervals observed beneath](screenshots/runner-history-light.webp#only-light){ .zoomies-shot }
 
 ## Queue
 
@@ -443,8 +452,8 @@ is not for this fleet, so it stops counting as queued everywhere; the
 Overview's queue depth and pool bars, `zoomies_jobs_queued` and the queue age
 with it. Restoring it from the Removed view puts it back.
 
-![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four queue statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-dark.webp#only-dark){ .zoomies-shot }
-![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four queue statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-light.webp#only-light){ .zoomies-shot }
+![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four queue statuses as chips and the table inside](screenshots/queue-dark.webp#only-dark){ .zoomies-shot }
+![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four queue statuses as chips and the table inside](screenshots/queue-light.webp#only-light){ .zoomies-shot }
 
 Each row says why the job is waiting. **Waiting** is one that a runner should
 reach by itself; **No matching pool** is one whose labels no pool here carries;
@@ -460,8 +469,9 @@ way GitHub's own run page works them out, over the latest attempt of each job:
 running while any job is, queued while any waits for a runner, and once every
 job has finished, the worst outcome among them, so a run whose failed job was
 re-run to success reads as a success. The row says how many jobs the run has
-and how they are getting on, when it was queued, how long it waited and how
-long it took, and links to the same run on GitHub.
+and how they are getting on, when it was queued and how long it took, and links
+to the same run on GitHub. How long it waited is a **Queue wait** column, hidden
+until you choose it from **Columns**.
 
 ![The Workflows page: a band saying what is in flight, the job filters, then one card with the run count over its title, the status views as chips and the runs inside, each opening in place to its jobs](screenshots/workflows-dark.webp#only-dark){ .zoomies-shot }
 ![The Workflows page: a band saying what is in flight, the job filters, then one card with the run count over its title, the status views as chips and the runs inside, each opening in place to its jobs](screenshots/workflows-light.webp#only-light){ .zoomies-shot }
@@ -605,8 +615,8 @@ immediately (queued demand paused, runners taken back) and records that it
 did, so the tiles and the lists agree from that moment rather than from
 whenever GitHub gets round to it.
 
-![The Jobs page: a band saying what is running and waiting, the job filters, then one card with the job count over its title, the status views as chips and the job grid inside, with the fleet context folded under it](screenshots/jobs-dark.webp#only-dark){ .zoomies-shot }
-![The Jobs page: a band saying what is running and waiting, the job filters, then one card with the job count over its title, the status views as chips and the job grid inside, with the fleet context folded under it](screenshots/jobs-light.webp#only-light){ .zoomies-shot }
+![The Jobs page: a band saying what is running and waiting, the job filters, then one card with the job count over its title, the status views as chips and the job grid inside](screenshots/jobs-dark.webp#only-dark){ .zoomies-shot }
+![The Jobs page: a band saying what is running and waiting, the job filters, then one card with the job count over its title, the status views as chips and the job grid inside](screenshots/jobs-light.webp#only-light){ .zoomies-shot }
 
 Opening a job says where it went wrong first: the step that failed and how
 long it ran, with a link to that step's log on GitHub, or, when the runner
@@ -620,8 +630,8 @@ release. A job recorded before versions were stamped, or one no pool here
 claimed, says "Not recorded" rather than being guessed at. The same figure is a
 **Controller version** column, hidden until you choose it from **Columns**.
 
-![A failed job's drawer: the failing step named at the top, then the job's details, its steps with timings and a link to the run](screenshots/job-dark.webp#only-dark){ .zoomies-shot }
-![A failed job's drawer: the failing step named at the top, then the job's details, its steps with timings and a link to the run](screenshots/job-light.webp#only-light){ .zoomies-shot }
+![A failed job's drawer: the failing step named at the top with how long it ran and a link to its log, then the job's details, with a link to the run at the foot](screenshots/job-dark.webp#only-dark){ .zoomies-shot }
+![A failed job's drawer: the failing step named at the top with how long it ran and a link to its log, then the job's details, with a link to the run at the foot](screenshots/job-light.webp#only-light){ .zoomies-shot }
 
 While `scheduler.size_routing` is `shadow` or `on`, the drawer also says which
 [size class](auto-pools.md#job-classes) the job was put in and on what authority
@@ -704,8 +714,8 @@ group in focus, so a repository's bad week is a red row of squares rather
 than a column of numbers. Selecting a square moves the chart's crosshair to
 the interval it falls in.
 
-![The Usage dashboard: runner-hours, job outcomes and queue wait as tiles, the range drawn as a line per figure with the interval's readings beneath it, the largest consumers of runner time, and the activity matrix, grouped by pool](screenshots/usage-dark.webp#only-dark){ .zoomies-shot }
-![The Usage dashboard: runner-hours, job outcomes and queue wait as tiles, the range drawn as a line per figure with the interval's readings beneath it, the largest consumers of runner time, and the activity matrix, grouped by pool](screenshots/usage-light.webp#only-light){ .zoomies-shot }
+![The Usage dashboard grouped by pool: a band with jobs queued, success rate, failed jobs, execution hours, queue wait and runner busy share as tiles beside the execution hours across the day, then the range and grouping controls, and the tops of the Usage over time chart and the list of the largest consumers of runner time](screenshots/usage-dark.webp#only-dark){ .zoomies-shot }
+![The Usage dashboard grouped by pool: a band with jobs queued, success rate, failed jobs, execution hours, queue wait and runner busy share as tiles beside the execution hours across the day, then the range and grouping controls, and the tops of the Usage over time chart and the list of the largest consumers of runner time](screenshots/usage-light.webp#only-light){ .zoomies-shot }
 
 ## Hosts
 
@@ -1007,7 +1017,7 @@ guest's separately, so a success at one does not erase the other's.
 ![A machine's page: where it is at the provider, which pool's unmet demand asked for it, whether a delete would be safe, and a timeline of the phases it has reached with the last one still counting](screenshots/machine-dark.webp#only-dark){ .zoomies-shot }
 ![A machine's page: where it is at the provider, which pool's unmet demand asked for it, whether a delete would be safe, and a timeline of the phases it has reached with the last one still counting](screenshots/machine-light.webp#only-light){ .zoomies-shot }
 
-The same lifecycle band sits on the Hosts page, above the hosts these machines
+The same lifecycle band sits on the Hosts page, below the hosts these machines
 become, because an operator short of hosts is asking whether more are on their
 way. The switch beside it stops new machines being bought across every
 provider, and it is the only control there on purpose: it survives a restart,
@@ -1050,7 +1060,8 @@ otherwise looks like a slow fleet.
 Open **Ask Eli** from the top bar of a fleet page, or use a contextual Ask Eli
 button on a job, runner, host or problem. Ask about a failed build, a queue
 delay or a possible optimisation. The expanded panel lets you keep the fleet
-in view while reading the answer; **What Eli looked at** shows the tools behind it.
+in view while reading the answer; the **Looked at** chips above it show the tools
+behind it.
 
 Fleet lookups require the provider's **Let Eli read this fleet** switch and
 use your own permissions. Chat advises; [PR repairs](#eli-repairs) take an
@@ -1062,8 +1073,8 @@ host health, recent outcomes and queue waits, with a next step based on those
 figures. It needs no credentials. A configured model supports fuller investigation.
 [Set up Eli](eli.md) or [connect another assistant through MCP](mcp.md).
 
-![Eli in an expanded panel beside Overview: a question about the fleet, the demo model's reply and the fleet lookup listed under What Eli looked at](screenshots/eli-chat-dark.webp#only-dark){ .zoomies-shot }
-![Eli in an expanded panel beside Overview: a question about the fleet, the demo model's reply and the fleet lookup listed under What Eli looked at](screenshots/eli-chat-light.webp#only-light){ .zoomies-shot }
+![Eli in an expanded panel beside Overview: a question about the fleet, a chip saying Eli looked at the fleet at a glance, and the demo model's summary with a next step](screenshots/eli-chat-dark.webp#only-dark){ .zoomies-shot }
+![Eli in an expanded panel beside Overview: a question about the fleet, a chip saying Eli looked at the fleet at a glance, and the demo model's summary with a next step](screenshots/eli-chat-light.webp#only-light){ .zoomies-shot }
 
 ## Eli repairs
 
@@ -1073,8 +1084,9 @@ is running and what happened; the repair page, for one failure; an attempt, for
 one repair; and setup. [How repairs work](eli.md#set-up-pr-repairs).
 
 The hub opens on **Needs you**. The section navigation counts what needs a
-person, what is running and what the history holds, and the sections below keep
-their latest sentence when they are closed. There is no second status band and
+person, what is running and, for an administrator, the repositories that repair
+themselves; how many repairs the history holds is on its own summary line. The
+sections below keep their latest sentence when they are closed. There is no second status band and
 no attention rail above the work. A setup line appears only when something is
 actually missing; once the person can repair, the header's **Repair settings**
 link is the way back to the choices. On a phone the last destinations move
@@ -1121,8 +1133,8 @@ link field and a picker of recent failed pull request checks, newest first.
 Choosing one opens its repair page, where Eli checks it before anything is
 spent.
 
-![Eli repairs: the section navigation, an empty Needs you, History with the latest repairs, and the Automatic repairs section closed below it](screenshots/eli-repairs-dark.webp#only-dark){ .zoomies-shot }
-![Eli repairs: the section navigation, an empty Needs you, History with the latest repairs, and the Automatic repairs section closed below it](screenshots/eli-repairs-light.webp#only-light){ .zoomies-shot }
+![Eli repairs: the section navigation, the Pull request field, and Needs you open on four repairs that ended needing somebody, each with its failed job and the reason, with History and Automatic repairs closed below it](screenshots/eli-repairs-dark.webp#only-dark){ .zoomies-shot }
+![Eli repairs: the section navigation, the Pull request field, and Needs you open on four repairs that ended needing somebody, each with its failed job and the reason, with History and Automatic repairs closed below it](screenshots/eli-repairs-light.webp#only-light){ .zoomies-shot }
 
 Choose **Review with Eli** in Overview or a job’s **Why** drawer, review an
 offer, or paste a pull request URL. Expand the failed jobs to see where each
@@ -1158,8 +1170,8 @@ Automatic was switched on or never arrived. For anyone else it is one sentence
 saying the repository repairs itself, because an ordinary person cannot read what
 Eli did on its own.
 
-![The repair page for a pull request Eli cannot yet act on: the failure it is about, the next step naming the GitHub account and model provider in the way, What failed, and the checks with Show all 8 checks](screenshots/eli-repair-readiness-dark.webp#only-dark){ .zoomies-shot }
-![The repair page for a pull request Eli cannot yet act on: the failure it is about, the next step naming the GitHub account and model provider in the way, What failed, and the checks with Show all 8 checks](screenshots/eli-repair-readiness-light.webp#only-light){ .zoomies-shot }
+![The repair page for a pull request Eli cannot yet act on: the failure it is about, the next step asking for a linked GitHub account, the short setup form for that repository, and What failed saying Zoomies has no record of the jobs](screenshots/eli-repair-readiness-dark.webp#only-dark){ .zoomies-shot }
+![The repair page for a pull request Eli cannot yet act on: the failure it is about, the next step asking for a linked GitHub account, the short setup form for that repository, and What failed saying Zoomies has no record of the jobs](screenshots/eli-repair-readiness-light.webp#only-light){ .zoomies-shot }
 
 A repair has a page of its own, at `/repairs/<id>`, that follows it from the
 moment it is queued. While Eli works it says one line: the current step, how
@@ -1195,19 +1207,22 @@ it says that stopping now also stops this repair.
 ![An automatic repair that did not fix its failure: Started automatically, the outcome and next steps, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-dark.webp#only-dark){ .zoomies-shot }
 ![An automatic repair that did not fix its failure: Started automatically, the outcome and next steps, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-light.webp#only-light){ .zoomies-shot }
 
-**Repair settings** has its own **On this page** navigation for the account, the
-repositories and the people. The repositories already set up come first; the form
+**Repair settings** has its own navigation for the repositories, personal
+requests and people. The repositories already set up come first; the form
 that adds more is shut below them until **Add repository repairs** or **Edit**
 opens it, and is open to begin with when there are none. It is where
-administrators choose the repositories and **When should Eli help?**, and link each requester's GitHub account to their
+administrators choose the repositories, answer **What should Eli do in these
+repositories?** (**Baby sit PRs**, **Fix failed checks only** or **Fix merge
+conflicts only**), and link each requester's GitHub account to their
 Zoomies user; the requester then confirms that their own provider pays for the
-repairs they ask for. Start with **Ask me first** to review fixes before spending
-tokens. Workflow edits sit behind **Advanced** and stay off until somebody changes them. When a repair page is blocked
+repairs they ask for. **When Eli acts, and what it may edit** holds the **Repair
+mode**: start with **Offer a fix for failed checks** to review fixes before
+spending tokens. Workflow edits sit there too, and stay off until somebody changes them. When a repair page is blocked
 on setup, a short wizard for that failure fixes what is missing and leaves you on
 it.
 
-![Repair settings: an On this page navigation for Account, Repositories and People, with the repository form open, Ask me first selected, acme/widgets checked and Advanced closed](screenshots/eli-repair-setup-dark.webp#only-dark){ .zoomies-shot }
-![Repair settings: an On this page navigation for Account, Repositories and People, with the repository form open, Ask me first selected, acme/widgets checked and Advanced closed](screenshots/eli-repair-setup-light.webp#only-light){ .zoomies-shot }
+![Repair settings: a navigation for Repositories, Personal requests and People, with the Add repository repairs form open, acme/widgets checked, Baby sit PRs selected, a team model provider chosen, and When Eli acts, and what it may edit closed](screenshots/eli-repair-setup-dark.webp#only-dark){ .zoomies-shot }
+![Repair settings: a navigation for Repositories, Personal requests and People, with the Add repository repairs form open, acme/widgets checked, Baby sit PRs selected, a team model provider chosen, and When Eli acts, and what it may edit closed](screenshots/eli-repair-setup-light.webp#only-light){ .zoomies-shot }
 
 ## Migrate
 
@@ -1218,14 +1233,14 @@ diff before one pull request per repository is opened. Jobs it will not touch
 listed with the reason, here and in the pull request body. [How it
 works](migration.md).
 
-![The migration wizard's review step: the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's labels, and the jobs it will not touch](screenshots/migrate-dark.webp#only-dark){ .zoomies-shot }
-![The migration wizard's review step: the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's labels, and the jobs it will not touch](screenshots/migrate-light.webp#only-light){ .zoomies-shot }
+![The migration wizard's review step: how many jobs move and how many stay on GitHub's runners, the README badge option, and the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's label, with the job it leaves alone and why under it](screenshots/migrate-dark.webp#only-dark){ .zoomies-shot }
+![The migration wizard's review step: how many jobs move and how many stay on GitHub's runners, the README badge option, and the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's label, with the job it leaves alone and why under it](screenshots/migrate-light.webp#only-light){ .zoomies-shot }
 
 ## Kennel Club
 
 How the repositories this fleet serves measure up against what affects CI and the fleet: a public repository whose pull requests run on a machine that keeps state between jobs, or a label no pool serves. It is off until an administrator turns on `kennel.enabled`, and until then the page says what it would do, what it would read and what it never does, and lists the checks it would make. The section has a side menu (**Overview**, **Repositories** and **AI Context**) which on a narrower screen becomes a row of buttons above the page, wrapped rather than scrolled so none of them is out of sight on a phone. At the head of it is a switch, **Check repository standards**, which is the `kennel.enabled` setting itself: an administrator turns Kennel Club on or off from the page without going to Settings, and anybody else sees which it is and who can change it. Turning it off asks first and says what it does: it stops reading from GitHub, its problem leaves the problems list, and what it found is kept for when it is turned back on. If the controller's environment holds the setting the other way, the switch says so and stays where it is. `g k` opens it from anywhere.
 
-Once it is on, the **Overview** answers first: a verdict band says what needs attention, names the worst repository and offers the action, and the full counts follow as one compact strip. A page nav marks the sections. A card, **Not tracked**, appears once somebody has told Kennel Club to stop looking at a repository: it counts those, which are in none of the other numbers, and opens them. Each count opens the repositories behind it: the total, the ones with nothing open, the ones that are only partly checked, the ones that need attention, the repositories with an error or a warning open, and the ones with a waived finding. A count of nothing has no link, since it would open an empty list. Under that, **What is open by check** says which repositories have each check open, with the affected checks first; the checks with nothing open and the checks somebody turned off each fold away in their own disclosure, because "nothing open" and "not running" are not the same sentence. **What Kennel Club can see** says how far each source of facts could be read. When something could not be read, the counts are a minimum, and the page says so above them rather than letting a count read as a total.
+Once it is on, the **Overview** answers first: a verdict band says what needs attention, names the worst repository and offers the action, and the full counts follow, a card each. A page nav marks the sections. A card, **Not tracked**, appears once somebody has told Kennel Club to stop looking at a repository: it counts those, which are in none of the other numbers, and opens them. Each count opens the repositories behind it: the total, the ones with nothing open, the ones that are only partly checked, the ones that need attention, the repositories with an error or a warning open, and the ones with a waived finding. A count of nothing has no link, since it would open an empty list. Under that, **What is open by check** says which repositories have each check open, with the affected checks first; the checks with nothing open and the checks somebody turned off each fold away in their own disclosure, because "nothing open" and "not running" are not the same sentence. **What Kennel Club can see** says how far each source of facts could be read. When something could not be read, the counts are a minimum, and the page says so above them rather than letting a count read as a total.
 
 A repository's standing is one of four: **Best in show** (or **No open findings**, with plain status words), **Needs attention**, **Partly checked** and **Pending**. Nothing is shown as all clear on a read that was not whole.
 
@@ -1242,8 +1257,8 @@ Repositories prepared for AI coding assistants, and the way to prepare more.
 installation's permissions, pick where the context lives, set exclusions and
 retention, choose source readers, and review. Saving makes resumable drafts.
 **Review setup changes** then shows every file the setup pull request would
-write before one is opened. The page lists repositories before it explains itself, with a summary band
-and views that count what is in setup, ready and needing attention. Each
+write before one is opened. The page lists repositories before it explains itself, under views
+that count what is in setup, ready and needing attention. Each
 repository's card shows its status, when it was last checked and the last commit
 verified, with the action that fits its state and **Reinstall / repair**;
 **Amend** and **Remove** are under **More actions**, and the AI instructions and
@@ -1254,8 +1269,8 @@ Administrators can also choose **Installation owners**, who enable repositories
 for one installation without being administrators. A person who is only a
 source reader sees just the repositories shared with them.
 
-![The AI Context page listing two repositories in the acme installation, each a saved draft with its source branch, output and installation, and the Installation owners panel below them](screenshots/ai-context-dark.webp#only-dark){ .zoomies-shot }
-![The AI Context page listing two repositories in the acme installation, each a saved draft with its source branch, output and installation, and the Installation owners panel below them](screenshots/ai-context-light.webp#only-light){ .zoomies-shot }
+![The AI Context page: views counting the repositories in setup, ready and needing attention, above two repositories in the acme installation, each a saved draft with its source branch, output and installation, and a Resume setup button](screenshots/ai-context-dark.webp#only-dark){ .zoomies-shot }
+![The AI Context page: views counting the repositories in setup, ready and needing attention, above two repositories in the acme installation, each a saved draft with its source branch, output and installation, and a Resume setup button](screenshots/ai-context-light.webp#only-light){ .zoomies-shot }
 
 [AI Context](ai-context.md) walks through setting it up and using it.
 
@@ -1286,8 +1301,8 @@ own, so a settings page is a link. Zoomies refuses any change that would leave
 no enabled administrator, and the pages that need that role are listed for
 everybody, marked rather than hidden.
 
-![Settings: the section's rail beside the Users page, listing one administrator](screenshots/settings-dark.webp#only-dark){ .zoomies-shot }
-![Settings: the section's rail beside the Users page, listing one administrator](screenshots/settings-light.webp#only-light){ .zoomies-shot }
+![Settings: the section's rail beside the Users page, listing two accounts, one with the Platform role and one Viewer, with what each role may do below them](screenshots/settings-dark.webp#only-dark){ .zoomies-shot }
+![Settings: the section's rail beside the Users page, listing two accounts, one with the Platform role and one Viewer, with what each role may do below them](screenshots/settings-light.webp#only-light){ .zoomies-shot }
 
 **Configuration** puts search and the view switch directly under the heading,
 then one card per section with a human name, a sentence about what it decides
@@ -1416,8 +1431,8 @@ the confirmation that it may take the controller back to older code, since a
 build from `main` is usually ahead of the newest release. Auto never takes it:
 only a person confirming it does.
 
-![Settings → Updates: the installed standard build, Check for updates, the available standard release and its notes, and the controller update choices](screenshots/settings-updates-dark.webp#only-dark){ .zoomies-shot }
-![Settings → Updates: the installed standard build, Check for updates, the available standard release and its notes, and the controller update choices](screenshots/settings-updates-light.webp#only-light){ .zoomies-shot }
+![Settings → Updates: the installed standard build with Check for updates, Update this controller offering the newest standard release and the development build, and the update mode set to Manual](screenshots/settings-updates-dark.webp#only-dark){ .zoomies-shot }
+![Settings → Updates: the installed standard build with Check for updates, Update this controller offering the newest standard release and the development build, and the update mode set to Manual](screenshots/settings-updates-light.webp#only-light){ .zoomies-shot }
 
 ## The status page
 
@@ -1453,8 +1468,8 @@ The sentence the page shows for each problem code is listed in
 ## On a phone
 
 Read-only monitoring from a phone is a stated requirement, so it is tested. The
-navigation moves to the bottom edge, the tiles stack, and everything still
-updates in place.
+navigation moves to the bottom edge, the tiles sit two to a row, and
+everything still updates in place.
 
 In Mission Control, the default, a grid starts as cards on a phone: every value
 on a line of its own, with nothing cut off. In Classic every grid stays the
@@ -1463,8 +1478,8 @@ frame to the columns that do not fit, never taking the page with it. The
 **Cards / Rows** toggle above each grid switches between the two;
 **Settings → Appearance** sets which of them every grid starts in.
 
-![The Overview: four metric tiles with an hour of sparkline behind each, runner startup and registration times, a one-line problems summary, per-pool utilisation bars and a feed of the fleet's recent events](screenshots/overview-phone-dark.webp#only-dark){ .zoomies-shot .zoomies-phone }
-![The Overview: four metric tiles with an hour of sparkline behind each, runner startup and registration times, a one-line problems summary, per-pool utilisation bars and a feed of the fleet's recent events](screenshots/overview-phone-light.webp#only-light){ .zoomies-shot .zoomies-phone }
+![The Overview on a phone: a band saying how many things need you and how many jobs are running, with a Review button and the last seven days by the hour, then four metric tiles for queued jobs, running jobs, live runners and the median queue wait, above the navigation on the bottom edge](screenshots/overview-phone-dark.webp#only-dark){ .zoomies-shot .zoomies-phone }
+![The Overview on a phone: a band saying how many things need you and how many jobs are running, with a Review button and the last seven days by the hour, then four metric tiles for queued jobs, running jobs, live runners and the median queue wait, above the navigation on the bottom edge](screenshots/overview-phone-light.webp#only-light){ .zoomies-shot .zoomies-phone }
 
 The design system behind all of this (tokens, status colours, components and
 the accessibility checklist) is in [UI guidelines](ui-guidelines.md).

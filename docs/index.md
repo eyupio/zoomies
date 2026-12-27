@@ -79,10 +79,10 @@ Size capacity, measure queue waits, tune resources and automate operations.
 
 </div>
 
-![The Overview in the Classic style: the activity matrix across the top, then four metric tiles with an hour of sparkline behind each, runner startup and registration times, a one-line problems summary, per-pool utilisation bars and a feed of the fleet's recent events](screenshots/overview-dark.webp#only-dark){ .zoomies-shot }
-![The Overview in the Classic style: the activity matrix across the top, then four metric tiles with an hour of sparkline behind each, runner startup and registration times, a one-line problems summary, per-pool utilisation bars and a feed of the fleet's recent events](screenshots/overview-light.webp#only-light){ .zoomies-shot }
+![The Overview in the Classic style: a black band saying how many things need you and how many jobs are running, with a Review button, four figures and the last seven days by the hour, then a one-line Needs attention row and the Pools card with each pool's runners, waiting jobs and utilisation bar](screenshots/overview-dark.webp#only-dark){ .zoomies-shot }
+![The Overview in the Classic style: a black band saying how many things need you and how many jobs are running, with a Review button, four figures and the last seven days by the hour, then a one-line Needs attention row and the Pools card with each pool's runners, waiting jobs and utilisation bar](screenshots/overview-light.webp#only-light){ .zoomies-shot }
 
-Watch jobs, capacity and scheduler decisions update in place, shown here in the Classic style. [Explore the web UI](ui.md).
+Watch jobs, capacity and what needs you update in place, shown here in the Classic style. [Explore the web UI](ui.md).
 { .zoomies-shot-caption }
 
 ## Ask your fleet. Understand your builds.

@@ -603,8 +603,8 @@ The [UI tour](ui.md#ask-eli) shows the current panel beside the fleet. This
 capture uses the built-in demo model and a real fleet lookup. It presents the
 result with clear headings, labelled metrics and a next step, without credentials.
 
-![Eli in an expanded panel beside Overview: a question about the fleet, the demo model's reply and the fleet lookup listed under What Eli looked at](screenshots/eli-chat-dark.webp#only-dark){ .zoomies-shot }
-![Eli in an expanded panel beside Overview: a question about the fleet, the demo model's reply and the fleet lookup listed under What Eli looked at](screenshots/eli-chat-light.webp#only-light){ .zoomies-shot }
+![Eli in an expanded panel beside Overview: a question about the fleet, a chip saying Eli looked at the fleet at a glance, and the demo model's summary with a next step](screenshots/eli-chat-dark.webp#only-dark){ .zoomies-shot }
+![Eli in an expanded panel beside Overview: a question about the fleet, a chip saying Eli looked at the fleet at a glance, and the demo model's summary with a next step](screenshots/eli-chat-light.webp#only-light){ .zoomies-shot }
 
 ## Hybrid provider ownership
 
@@ -625,16 +625,16 @@ installation provider leaves repository policies in place; automatic repairs sto
 
 The [repair UI tour](ui.md#eli-repairs) shows the four pages repairs live on:
 the hub, the repair page for one failure, a page for each repair, and repair
-settings. The history below uses labelled sample outcomes; no real PR was changed
+settings. The repairs below are labelled sample outcomes; no real PR was changed
 to produce these images. A stopped attempt explains what needs attention before
 you spend another attempt, while a passed repair still needs normal PR review.
 
-![Eli repairs: the section navigation, an empty Needs you, History with the latest repairs, and the Automatic repairs section closed below it](screenshots/eli-repairs-dark.webp#only-dark){ .zoomies-shot }
-![Eli repairs: the section navigation, an empty Needs you, History with the latest repairs, and the Automatic repairs section closed below it](screenshots/eli-repairs-light.webp#only-light){ .zoomies-shot }
+![Eli repairs: the section navigation, the Pull request field, and Needs you open on four repairs that ended needing somebody, each with its failed job and the reason, with History and Automatic repairs closed below it](screenshots/eli-repairs-dark.webp#only-dark){ .zoomies-shot }
+![Eli repairs: the section navigation, the Pull request field, and Needs you open on four repairs that ended needing somebody, each with its failed job and the reason, with History and Automatic repairs closed below it](screenshots/eli-repairs-light.webp#only-light){ .zoomies-shot }
 
-The hub opens on **Needs you**, with a sticky **On this page** navigation counting
-the failed pull requests that need a person, the running repairs and the
-history. **Needs you** and **In progress** open when they hold work; **History**
+The hub opens on **Needs you**, with a sticky section navigation counting
+the failed pull requests that need a person, the running repairs and, for an
+administrator, the repositories that repair themselves. **Needs you** and **In progress** open when they hold work; **History**
 and the administrator's **Automatic repairs** section are closed summaries, one
 press away. History's filter fields sit behind **Filters**. A setup line appears
 only when the person cannot repair yet.
@@ -698,15 +698,17 @@ For repository automation:
    connection it is already selected; with several, choose the connection first.
    Discovery is bounded to 500 repositories and says when it is capped. Selection
    alone enables nothing, and a failed discovery page leaves the selection intact.
-3. Choose **Fix failed checks automatically**, **Offer a fix for failed checks**
-   or **Manual requests only**. Automatic repairs use an enabled installation
+3. Answer **What should Eli do in these repositories?** Eli then repairs without
+   asking; to be asked first, or to repair only on request, open **When Eli acts,
+   and what it may edit** and set **Repair mode** to **Offer a fix for failed
+   checks** or **Manual requests only**. Automatic repairs use an enabled installation
    provider, with the saved default or sole provider preselected. The page explains
    a missing provider. Personal GitHub linking is not needed for automation.
    Save reports each repository's result; partial or failed saves offer a retry
    for only the failed repositories, using the settings from that save.
    **Configured repositories** shows the saved behaviour and **Pause** or
    **Resume**. Pausing does not need a working model provider. Existing policies
-   keep their settings, and workflow edits remain under **Advanced**.
+   keep their settings, and workflow edits remain in the same fold.
    Filter configured repositories by name to find their controls. The list shows
    enabled and paused totals. **Edit** moves focus to that repository's settings;
    **Add repositories instead** starts a fresh selection with workflow edits off.

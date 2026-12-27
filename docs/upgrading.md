@@ -70,8 +70,8 @@ publishing. **Review dev upgrade…** opens the confirmation for the latest
 published dev build; when the commits match, the button says **Reinstall latest
 dev…**. Standard automatic updates continue to follow the configured update mode.
 
-![Settings → Updates: the installed standard build, Check for updates, the available standard release and its notes, and the controller update choices](screenshots/settings-updates-dark.webp#only-dark){ .zoomies-shot }
-![Settings → Updates: the installed standard build, Check for updates, the available standard release and its notes, and the controller update choices](screenshots/settings-updates-light.webp#only-light){ .zoomies-shot }
+![Settings → Updates: the installed standard build with Check for updates, Update this controller offering the newest standard release and the development build, and the update mode set to Manual](screenshots/settings-updates-dark.webp#only-dark){ .zoomies-shot }
+![Settings → Updates: the installed standard build with Check for updates, Update this controller offering the newest standard release and the development build, and the update mode set to Manual](screenshots/settings-updates-light.webp#only-light){ .zoomies-shot }
 
 ### Update hosts from the controller
 

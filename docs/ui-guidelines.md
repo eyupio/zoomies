@@ -101,9 +101,9 @@ fleet's responses stubbed just enough to reach it, in Mission Control with
 Classic beside it:
 
 - [First run](screenshots/mission-control/overview-first-run-dark.webp) keeps the
-  setup checklist first.
-- [Loading](screenshots/mission-control/overview-loading-dark.webp) puts
-  skeletons where the figures have not arrived.
+  setup checklist first, straight under a band that says setup is not finished.
+- [Loading](screenshots/mission-control/overview-loading-dark.webp) holds the
+  status band's place and puts skeletons where the pools have not arrived.
 - [A failed fetch](screenshots/mission-control/overview-error-dark.webp) says the
   fleet could not be read and offers a retry, rather than showing a stale figure
   as though it were current.
@@ -895,7 +895,7 @@ the controller would refuse, or would want confirmed, is not offered here.
 
 The one page that has to earn the second monitor.
 
-- **The activity matrix**, first: today by the hour, and up to a year of the
+- **The activity matrix**, in **History**: today by the hour, and up to a year of the
   fleet's days as one band of squares, a column per week and a row per
   weekday, coloured by what finished,
   greener as more jobs finish, red the moment any fail, darker red the
