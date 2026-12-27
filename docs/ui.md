@@ -366,7 +366,7 @@ minutes; with **Include removed** on it is still there, marked **Had failed**, a
 its page still says what went wrong and what to do.
 
 When the state filter includes failed runners, a **What keeps failing to start**
-card above the grid names the host or pool that keeps failing to start runners
+card under the list names the host or pool that keeps failing to start runners
 over the last day: since when, at which stage, and whether the image, an
 incident on its host or a throttle explains it. It says which pool and host the
 list is narrowed to, and that the list's search is not applied to it. It is the
@@ -558,8 +558,7 @@ page's dates (the last day when none are set) down to its causes, for every
 pool or for the one pool the list is narrowed to, and names any of the list's
 other filters it does not apply. Like the list, it leaves out the jobs another
 vendor's runners ran; with **Include other runners** on, it says the list holds
-jobs it does not. It sits above the grid, and below it on a
-Mission Control phone, and it is the answer
+jobs it does not. It sits under the list, and it is the answer
 [`zoomies analyse queue-wait`](cli.md#zoomies-analyse) prints.
 
 On the *Failed* filter, a **Which jobs keep failing** card lists the jobs that

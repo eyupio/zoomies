@@ -990,11 +990,6 @@
         onclear={clearFilters}
       />
 
-      <!-- Before the list, where its question is asked; on a Mission Control
-           phone after it, since records come before supplementary analytics
-           there (docs/ui-guidelines.md). -->
-      {#if !compact}{@render queuedCard()}{@render failingCard()}{/if}
-
       {#if filters.unmatched && unmatchedOnPage > 0}
         <UnmatchedNote count={unmatchedOnPage} />
       {/if}
@@ -1074,7 +1069,9 @@
         </Panel>
       </div>
 
-      {#if compact}{@render queuedCard()}{@render failingCard()}{/if}
+      <!-- After the list, so that pressing the filter that brings one moves neither
+           the filter nor the rows. -->
+      {@render queuedCard()}{@render failingCard()}
 
       <p class="footnote">
         Sort by queue wait to find work that waited, or by duration to find work that took its time.

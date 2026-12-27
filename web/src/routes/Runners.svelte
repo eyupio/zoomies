@@ -656,89 +656,6 @@
 <!-- The filters in effect, each removable; it draws nothing when there are none. -->
 <FilterBar {chips} onclear={clearFilters} class="in-effect" />
 
-{#if failedShown}
-  <div class="startup">
-    <AnalysisCard
-      title="What keeps failing to start"
-      finding={startup}
-      error={startupError}
-      loading={startupLoading}
-      scope={startupScope.scope}
-      note={startupScope.unapplied}
-      narrowedTo={startupNarrowed}
-    >
-      {#if startup}
-        {@const ev = startup.evidence}
-        <dl class="facts">
-          <div>
-            <dt>Starts</dt>
-            <dd class="figure">
-              {formatNumber(ev.starts)} with an outcome, {formatNumber(ev.failures)} failed, {formatNumber(
-                ev.unknown,
-              )} with no outcome on record
-            </dd>
-          </div>
-        </dl>
-        {#if ev.groups.length}
-          <p class="rows-label" id="startup-groups">Where they fail</p>
-          <ul class="rows" aria-labelledby="startup-groups">
-            {#each ev.groups as g (g.scope + g.id + g.pool_id)}
-              <li>
-                <span>
-                  {g.scope === 'host' ? 'Host' : 'Pool'}
-                  <a href="/{g.scope === 'host' ? 'hosts' : 'pools'}/{g.id}">{g.name || g.id}</a>
-                  {#if g.pool_id}
-                    <!-- A host's group that counts one pool's starts alone. Bare, its
-                         figures read as the host's own across every pool, which is the
-                         one thing the route says they are not. -->
-                    <span class="muted">
-                      (starts of pool <a href="/pools/{g.pool_id}"
-                        >{fleet.pool(g.pool_id)?.name ?? g.pool_id}</a
-                      > alone)
-                    </span>
-                  {/if}
-                </span>
-                <span class="figure muted">
-                  {g.failures} of {pluralise(g.starts, 'start')} failed, failing since {formatAbsolute(
-                    g.failing_since,
-                  )}{g.recovered_at
-                    ? `, recovered ${formatAbsolute(g.recovered_at)}`
-                    : ', still failing'}
-                </span>
-                <span class="muted">
-                  Mostly {wordFor(STAGE_WORDS, g.stage)}{g.fault_kind
-                    ? `, ${faultLabel(g.fault_kind).toLowerCase()}`
-                    : ''}{g.explanation
-                    ? `; ${g.explained} put down to ${wordFor(EXPLANATION_WORDS, g.explanation)}`
-                    : ''}
-                </span>
-                {#if g.last_message}
-                  <!-- A host wrote this; it is shown as the characters it is. -->
-                  <span class="quoted">{g.last_message}</span>
-                {/if}
-                {#if g.last_runner_id}
-                  <a href="/runners/{g.last_runner_id}">Open its last failed runner</a>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        {#if ev.groups_cut > 0}
-          <p class="evidence-note">
-            {pluralise(ev.groups_cut, 'more host or pool', 'more hosts and pools')} left out; filter to
-            one to read it.
-          </p>
-        {/if}
-        {#if ev.truncated}
-          <p class="evidence-note">
-            The runner read stopped at its limit, so the newest were read.
-          </p>
-        {/if}
-      {/if}
-    </AnalysisCard>
-  </div>
-{/if}
-
 <!--
   The list as one card: the count over the title, the search and the menus
   opposite it, the states as chips in the grid's own toolbar, and the grid bare
@@ -837,6 +754,90 @@
   </Panel>
 </div>
 
+<!-- After the list, so that pressing Failed does not push the chip and the rows off the screen. -->
+{#if failedShown}
+  <div class="startup">
+    <AnalysisCard
+      title="What keeps failing to start"
+      finding={startup}
+      error={startupError}
+      loading={startupLoading}
+      scope={startupScope.scope}
+      note={startupScope.unapplied}
+      narrowedTo={startupNarrowed}
+    >
+      {#if startup}
+        {@const ev = startup.evidence}
+        <dl class="facts">
+          <div>
+            <dt>Starts</dt>
+            <dd class="figure">
+              {formatNumber(ev.starts)} with an outcome, {formatNumber(ev.failures)} failed, {formatNumber(
+                ev.unknown,
+              )} with no outcome on record
+            </dd>
+          </div>
+        </dl>
+        {#if ev.groups.length}
+          <p class="rows-label" id="startup-groups">Where they fail</p>
+          <ul class="rows" aria-labelledby="startup-groups">
+            {#each ev.groups as g (g.scope + g.id + g.pool_id)}
+              <li>
+                <span>
+                  {g.scope === 'host' ? 'Host' : 'Pool'}
+                  <a href="/{g.scope === 'host' ? 'hosts' : 'pools'}/{g.id}">{g.name || g.id}</a>
+                  {#if g.pool_id}
+                    <!-- A host's group that counts one pool's starts alone. Bare, its
+                         figures read as the host's own across every pool, which is the
+                         one thing the route says they are not. -->
+                    <span class="muted">
+                      (starts of pool <a href="/pools/{g.pool_id}"
+                        >{fleet.pool(g.pool_id)?.name ?? g.pool_id}</a
+                      > alone)
+                    </span>
+                  {/if}
+                </span>
+                <span class="figure muted">
+                  {g.failures} of {pluralise(g.starts, 'start')} failed, failing since {formatAbsolute(
+                    g.failing_since,
+                  )}{g.recovered_at
+                    ? `, recovered ${formatAbsolute(g.recovered_at)}`
+                    : ', still failing'}
+                </span>
+                <span class="muted">
+                  Mostly {wordFor(STAGE_WORDS, g.stage)}{g.fault_kind
+                    ? `, ${faultLabel(g.fault_kind).toLowerCase()}`
+                    : ''}{g.explanation
+                    ? `; ${g.explained} put down to ${wordFor(EXPLANATION_WORDS, g.explanation)}`
+                    : ''}
+                </span>
+                {#if g.last_message}
+                  <!-- A host wrote this; it is shown as the characters it is. -->
+                  <span class="quoted">{g.last_message}</span>
+                {/if}
+                {#if g.last_runner_id}
+                  <a href="/runners/{g.last_runner_id}">Open its last failed runner</a>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if ev.groups_cut > 0}
+          <p class="evidence-note">
+            {pluralise(ev.groups_cut, 'more host or pool', 'more hosts and pools')} left out; filter to
+            one to read it.
+          </p>
+        {/if}
+        {#if ev.truncated}
+          <p class="evidence-note">
+            The runner read stopped at its limit, so the newest were read.
+          </p>
+        {/if}
+      {/if}
+    </AnalysisCard>
+  </div>
+{/if}
+
 <!--
   Everything that is context rather than the list, folded under it: the
   scope line, the lifecycle, and the last day's activity. The band carries
@@ -865,7 +866,7 @@
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));
   }
   .startup {
-    margin: 0 0 var(--z-space-4);
+    margin: var(--z-space-4) 0 0;
   }
   .fold {
     margin: var(--z-space-4) 0 var(--z-space-5);
