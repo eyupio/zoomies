@@ -162,6 +162,7 @@
   .words strong {
     color: var(--z-text);
     font-weight: var(--z-weight-medium);
+    white-space: nowrap;
   }
   .words strong.live {
     color: var(--z-pending);

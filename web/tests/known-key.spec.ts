@@ -93,7 +93,7 @@ test('M marks the focused failure as known and moves to the next, with the same 
   await page.keyboard.press('m');
   await expect(rows(page).filter({ hasText: 'cat' })).toBeFocused();
   await expect(rows(page).filter({ hasText: 'bee' })).toHaveCount(0);
-  await expect(page.getByText('acme/widgets / bee stays in Failed')).toBeVisible();
+  await expect(page.getByText('acme/widgets / bee stays in the Failed view')).toBeVisible();
   expect(list.writes).toEqual(['POST bee']);
 
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -106,7 +106,7 @@ test('M marks the focused failure as known and moves to the next, with the same 
     .getByRole('button', { name: /^Mark as known/ })
     .click();
   await expect(rows(page)).toHaveCount(2);
-  await expect(page.getByText('acme/widgets / bee stays in Failed').first()).toBeVisible();
+  await expect(page.getByText('acme/widgets / bee stays in the Failed view').first()).toBeVisible();
   expect(list.writes).toEqual(['POST bee', 'DELETE bee', 'POST bee']);
 });
 
@@ -238,6 +238,10 @@ test('messages name their jobs, and take no more of a phone than one that named 
   await page.keyboard.press('m');
   const messages = page.locator('.toast .message');
   await expect(messages).toHaveCount(2);
+  // Failed is the history of failures: nothing takes one out of it.
+  await expect(messages.nth(1)).toContainText('stays in the Failed view.');
+  // Two jobs of a matrix can differ in the middle alone, and only a phone is short of room.
+  if (!isMobile) await expect(messages.nth(1)).toContainText(`acme/widgets / ${names[1]} stays`);
   await expect(messages.nth(1)).toContainText('shard_3_of_8');
   await expect(messages.nth(1)).toBeVisible();
   await expect(messages.nth(0)).toBeVisible({ visible: !isMobile });
@@ -247,10 +251,10 @@ test('messages name their jobs, and take no more of a phone than one that named 
       'The failure stays in the failed view; a re-run that passes is what settles it.';
     return [height, el.getBoundingClientRect().height];
   });
-  expect(named).toBeLessThanOrEqual(before!);
+  if (isMobile) expect(named).toBeLessThanOrEqual(before!);
   // The one before is under it, with its Undo.
   await page.getByRole('button', { name: 'Dismiss' }).last().click();
-  await expect(messages).toHaveText(/build stays in Failed/);
+  await expect(messages).toHaveText(/build stays in the Failed view/);
   await expect(messages).toBeVisible();
 });
 

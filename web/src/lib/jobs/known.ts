@@ -1,6 +1,7 @@
 /** Saying that a failure was marked as known, in the same words wherever it was marked. */
 import type { Job } from '../api/types';
 import { toasts } from '../state/toasts.svelte';
+import { viewport } from '../state/viewport.svelte';
 import { readableJobText } from './name';
 
 /** The job as a sentence names it. */
@@ -21,9 +22,10 @@ function clip(name: string): string {
 
 /** The message is the way back, so it names its job: several can be on screen at once. */
 export function sayKnown(job: Job, undo: () => void): void {
+  const name = subjectOf(job);
   toasts.success(
     'Marked as known',
-    `${clip(subjectOf(job))} stays in Failed until a re-run passes.`,
+    `${viewport.phone ? clip(name) : name} stays in the Failed view.`,
     { label: 'Undo', run: undo },
   );
 }
