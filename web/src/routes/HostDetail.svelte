@@ -579,7 +579,7 @@
   subtitle={reportOnlySubtitle(readOnly) ??
     (missing
       ? noReportSubtitle()
-      : 'OS checks from the native Zoomies binary. Fixes require explicit consent on the host.')}
+      : 'What this machine’s operating system needs to run jobs well. Zoomies changes nothing here until you agree to it on the host.')}
   breadcrumb={[{ label: 'Hosts', href: '/hosts' }, { label: host?.name || id }]}
   onrefresh={refresh}
 >
@@ -681,7 +681,7 @@
     {@render updatePanel()}
     {#if pressureShown}{@render pressureCard()}{/if}
     {#if missing}
-      <Panel title="No health report yet" description={missing.description}>
+      <Panel title="No OS report yet" description={missing.description}>
         <p>
           {missing.detail}
           {#if missing.tail === 'heartbeat' && host?.last_heartbeat}

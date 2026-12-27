@@ -112,7 +112,7 @@ export function healthSummary(
   const empty = { errors: 0, warnings: 0, skipped: 0, suggestions: 0, accepted: 0 };
   if (!report)
     return {
-      label: 'Health unavailable',
+      label: 'No report',
       tone: 'neutral',
       hint: 'No OS report has arrived from this host yet.',
       stale: true,
@@ -157,7 +157,7 @@ export function healthSummary(
   const hint = partial
     ? 'Partial report from the container. It can see only what the container can, so Zoomies draws no conclusion from it and raises no problem for it. The native host health service supplies the full OS report.' +
       staleNote
-    : 'Host OS report from the native Zoomies binary. ' +
+    : 'From the host’s own OS report. ' +
       `${pluralise(warnings, 'warning')}, ${pluralise(errors, 'error')}, ` +
       `${pluralise(skipped, 'skipped check')}.` +
       (suggestions

@@ -1340,7 +1340,7 @@ test('a host that has only just joined is told to wait, with no command and no t
   const credentials = await enrol(page, name);
   try {
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    const panel = page.getByRole('region', { name: 'No health report yet' });
+    const panel = page.getByRole('region', { name: 'No OS report yet' });
     await expect(panel).toContainText('Waiting for this host’s first report.');
     await expect(panel).toContainText('This host joined');
     // The header badge says the same thing in its tooltip, so the sentence is in the
@@ -1375,7 +1375,7 @@ test('an older release is told it may be too old and gets the controller’s own
     };
     expect(api.upgrade_command, 'the controller offers a command for a dev build').toBeTruthy();
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    const panel = page.getByRole('region', { name: 'No health report yet' });
+    const panel = page.getByRole('region', { name: 'No OS report yet' });
     await expect(panel).toContainText('may be too old to send OS reports');
     await expect(panel).not.toContainText('Waiting for this host’s first report.');
     await expect(panel).toContainText('so a report may still be on its way');
@@ -1399,7 +1399,7 @@ test('a viewer is asked to involve an operator rather than shown an update comma
   try {
     await signedInAs(page, 'viewer');
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    const panel = page.getByRole('region', { name: 'No health report yet' });
+    const panel = page.getByRole('region', { name: 'No OS report yet' });
     await expect(panel).toContainText('An agent is updated by an administrator');
     await expect(panel).toContainText('by an operator, who can run its upgrade command');
     await expect(panel).toContainText('Ask an administrator or an operator');
@@ -1416,7 +1416,7 @@ test('an agent that names no release is not given a command either', async ({ pa
   const credentials = await enrol(page, name, '');
   try {
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    const panel = page.getByRole('region', { name: 'No health report yet' });
+    const panel = page.getByRole('region', { name: 'No OS report yet' });
     await expect(panel).toBeVisible();
     await expect(panel.locator('pre')).toHaveCount(0);
     await expect(panel.getByRole('button')).toHaveCount(0);

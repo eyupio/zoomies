@@ -41,7 +41,7 @@
 
 <PageHeader
   title="Event feed"
-  subtitle="Which of the fleet's events the Overview's feed shows. Kept in this browser, and never anything the controller reports elsewhere."
+  subtitle="Which of the fleet's events the Overview's feed shows. Kept in this browser; it changes nothing for anybody else."
 />
 
 {#each groups as group, i (group.label)}

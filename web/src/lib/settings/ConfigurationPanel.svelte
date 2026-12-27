@@ -422,7 +422,7 @@
 
 <PageHeader
   title="Configuration"
-  subtitle="What Zoomies runs with, and where each value came from. Changes are kept in the database; the environment has the last word."
+  subtitle="What Zoomies runs with, and where each value came from. A value set in the environment cannot be changed here."
   onrefresh={() => {
     reload += 1;
   }}

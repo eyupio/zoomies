@@ -281,7 +281,7 @@
 
     <Panel
       title="How it got here"
-      description="One row per phase it actually reached. A phase it skipped is absent rather than shown as nothing."
+      description="The steps it went through, in order. A step it skipped is left out."
     >
       <MachineTimeline entries={m.timeline ?? []} {running} />
     </Panel>
