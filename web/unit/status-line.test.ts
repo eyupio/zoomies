@@ -87,3 +87,15 @@ test('a fleet with no slot does not say that everything is running', () => {
   const wrong = statusLine({ ...calm, slots: 0, problems: [{ severity: 'error' }] });
   assert.equal(wrong.headline, '1 thing needs you.');
 });
+
+// A visitor to a public view runs nothing here, so nothing needs them.
+test('a visitor is told what is open, and never that it needs them', () => {
+  const error = { severity: 'error' as const };
+  const line = (over: object) => statusLine({ ...calm, visitor: true, ...over });
+  const open = line({ problems: [error, { severity: 'warning' }, { severity: 'info' }] });
+  assert.equal(open.headline, '2 problems are open.');
+  assert.equal(open.lede, '1 error and 1 warning are open, plus 1 note.');
+  assert.equal(line({ problems: [error] }).headline, '1 problem is open.');
+  assert.equal(line({ dismissed: [error] }).headline, 'No new problems are open.');
+  assert.match(line({}).lede, /No problems are open\.$/);
+});

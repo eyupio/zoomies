@@ -665,6 +665,11 @@ export const router = {
   navigate,
   href,
 
+  /** The address before this one, or null where this page was the first. */
+  get previous(): string | null {
+    return previousPath;
+  },
+
   /**
    * Return to wherever this page was opened from, if that is somewhere in
    * this app, or `fallback` if it was not (a direct load, a bookmark, a link

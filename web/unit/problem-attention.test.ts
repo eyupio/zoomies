@@ -39,3 +39,16 @@ test('a dismissed warning leaves the all-clear alone', () => {
   assert.equal(attentionSentence([], [warning]), 'Nothing needs your attention.');
   assert.equal(attentionSentence([], []), 'Nothing needs your attention.');
 });
+
+test('a visitor reads the same counts, without being asked for anything', () => {
+  assert.equal(attentionSentence([error], [], true), '1 error is open.');
+  assert.equal(
+    attentionSentence([warning, warning, note], [], true),
+    '2 warnings are open, plus 1 note.',
+  );
+  assert.equal(attentionSentence([note], [], true), 'No problems are open. 1 note to read.');
+  assert.equal(
+    attentionSentence([], [error], true),
+    'No new problems are open. 1 error is dismissed.',
+  );
+});

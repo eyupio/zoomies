@@ -36,6 +36,7 @@
   import { authFailureText, sentence } from '$lib/errors';
   import { MIN_PASSWORD_LENGTH, passwordStrength } from '$lib/passwords';
   import { router } from '$lib/router';
+  import { hiddenFromVisitors } from '$lib/shell/sections';
   import { session } from '$lib/state/session.svelte';
   import Button from '$lib/components/Button.svelte';
   import Field from '$lib/components/Field.svelte';
@@ -238,10 +239,11 @@
    * Anything other than the overview is a deep link somebody followed while
    * signed out -- GitHub returning an operator to the App setup address with a
    * single-use code in it, most importantly -- and sending them to the overview
-   * throws it away.
+   * throws it away. From the sign-in page itself it is the page they were on, as the
+   * router remembers it: never an address in the URL, which a link could choose.
    */
   const destination = untrack(() =>
-    location.pathname === '/login' ? '/' : location.pathname + location.search,
+    location.pathname === '/login' ? (router.previous ?? '/') : location.pathname + location.search,
   );
 
   const meta = $derived(session.meta);
@@ -253,7 +255,8 @@
     returning = true;
     try {
       if (!session.visitor) await session.refresh();
-      router.navigate('/');
+      // Somebody who signed out of a page a visitor may not open has nothing to go back to.
+      router.navigate(hiddenFromVisitors(destination.split('?')[0]!) ? '/' : destination);
     } finally {
       returning = false;
     }

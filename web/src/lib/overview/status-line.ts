@@ -26,6 +26,8 @@ export interface StatusInput {
   slots: number;
   /** This fleet has not run a job yet, however much of it is configured. */
   setupPending: boolean;
+  /** Read by a public view's visitor, whom nothing here needs. */
+  visitor?: boolean;
 }
 
 export interface StatusLine {
@@ -51,19 +53,21 @@ export function statusLine(input: StatusInput): StatusLine {
   const n = input.problems.filter(needsSomeone).length;
   if (n > 0) {
     return {
-      headline: `${n} ${n === 1 ? 'thing needs' : 'things need'} you.`,
+      headline: input.visitor
+        ? `${n} ${n === 1 ? 'problem is' : 'problems are'} open.`
+        : `${n} ${n === 1 ? 'thing needs' : 'things need'} you.`,
       accent: jobs(input.running),
       // Counts and no more: what each one is, and what to do about it, is the
       // drawer behind the Review button. The page keeps to a sentence and a way
       // in, and never quotes a problem.
-      lede: attentionSentence(input.problems, input.dismissed),
+      lede: attentionSentence(input.problems, input.dismissed, input.visitor),
       needsYou: true,
     };
   }
   // Dismissing an error says it has been read, not that it has been mended.
   if (countErrors(input.dismissed) > 0) {
     return {
-      headline: 'Nothing new needs you.',
+      headline: input.visitor ? 'No new problems are open.' : 'Nothing new needs you.',
       accent: jobs(input.running),
       lede: dismissedSentence(input.dismissed),
       needsYou: true,
@@ -81,7 +85,7 @@ export function statusLine(input: StatusInput): StatusLine {
   return {
     headline: 'Everything is running.',
     accent: jobs(input.running),
-    lede: `${input.slotsUsed} of ${input.slots} usable slots are in use. ${attentionSentence(input.problems, input.dismissed)}`,
+    lede: `${input.slotsUsed} of ${input.slots} usable slots are in use. ${attentionSentence(input.problems, input.dismissed, input.visitor)}`,
     needsYou: false,
   };
 }

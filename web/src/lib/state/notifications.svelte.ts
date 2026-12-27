@@ -55,6 +55,7 @@ import {
 import { problemKey, problemTypeKey, targetKey } from '../problems/identity';
 import { fleet } from './fleet.svelte';
 import { storage } from './prefs.svelte';
+import { session } from './session.svelte';
 
 // One definition of "the same fault", shared with the Overview's feed, which
 // reports a problem the first time it is raised.
@@ -273,7 +274,7 @@ class Notifications {
   get sentence(): string {
     if (!fleet.loaded && this.active.length === 0)
       return fleet.error ? 'The problems could not be read.' : 'Checking for problems.';
-    return attentionSentence(this.active, this.dismissed);
+    return attentionSentence(this.active, this.dismissed, session.visitor);
   }
 
   /** The worst severity still active, or null when nothing is. */

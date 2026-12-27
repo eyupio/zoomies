@@ -25,6 +25,7 @@
   import { fleet } from '$lib/state/fleet.svelte';
   import { notifications } from '$lib/state/notifications.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
+  import { session } from '$lib/state/session.svelte';
   import FleetPunchCard from './FleetPunchCard.svelte';
   import { overviewMetrics, runningJobs } from './metric-stats';
   import { statusLine } from './status-line';
@@ -53,6 +54,7 @@
       slotsUsed: fleet.stats?.hosts?.used ?? 0,
       slots: fleet.stats?.hosts?.capacity ?? 0,
       setupPending,
+      visitor: session.visitor,
     }),
   );
   // The four figures the page is judged on, carried by its band as every other

@@ -17,6 +17,7 @@
   import { countErrors, needsSomeone } from '$lib/problems/attention';
   import { severityStatus } from '$lib/status';
   import { notifications, SEVERITY_NOUN } from '$lib/state/notifications.svelte';
+  import { session } from '$lib/state/session.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import StatusDot from '$lib/components/StatusDot.svelte';
 
@@ -79,14 +80,16 @@
       <StatusDot {status} size="sm" />
       <p class="line">
         {#each counts as count, i (count)}{i > 0 ? ' and ' : ''}<strong>{count}</strong>{/each}
-        {needed.length === 1 ? 'needs' : 'need'} your attention{notes > 0
-          ? `, plus ${pluralise(notes, 'note')}`
-          : ''}.
+        {#if session.visitor}{needed.length === 1 ? 'is' : 'are'} open{:else}{needed.length === 1
+            ? 'needs'
+            : 'need'} your attention{/if}{notes > 0 ? `, plus ${pluralise(notes, 'note')}` : ''}.
       </p>
       <button type="button" class="review" onclick={open}>Review</button>
     {:else}
       <p class="line quiet">
-        No {countErrors(dismissed) > 0 ? 'new ' : ''}fleet problems need your attention.
+        No {countErrors(dismissed) > 0 ? 'new ' : ''}fleet problems {session.visitor
+          ? 'are open'
+          : 'need your attention'}.
         {#if aside}
           <button type="button" class="review" onclick={open}>{aside}</button>
         {/if}

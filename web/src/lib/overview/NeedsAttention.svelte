@@ -15,7 +15,8 @@
 
   Each row carries the drawer's own dismiss menu (snooze for a while, snooze
   every problem of this kind, or dismiss until resolved) so a decision made
-  here means exactly what it means there, and is listed there as dismissed.
+  here means exactly what it means there, and is listed there as dismissed. A
+  public view's visitor has no menu: they answer for nothing here.
 -->
 <script lang="ts">
   import { TriangleAlert, X } from '@lucide/svelte';
@@ -23,6 +24,7 @@
   import { formatNumber } from '$lib/format';
   import { severityStatus } from '$lib/status';
   import { notifications } from '$lib/state/notifications.svelte';
+  import { session } from '$lib/state/session.svelte';
   import { needsSomeone } from '$lib/problems/attention';
   import { foldLike, rowKeys } from '$lib/problems/identity';
   import { dismissMenuItems } from '$lib/problems/dismiss-menu';
@@ -84,7 +86,7 @@
             event.stopPropagation();
           }}
         >
-          <BulkDismiss />
+          {#if !session.visitor}<BulkDismiss />{/if}
         </span>
         <!-- No count here: the summary beside it has the whole one, and a second
              made of what is not drawn reads as a count of something else. -->
@@ -123,12 +125,14 @@
                     ariaLabel="{target.label}: {problem.title}">Open</Button
                   >
                 {/if}
-                <DropdownMenu
-                  label="Dismiss or snooze: {problem.title}"
-                  triggerIcon={X}
-                  items={dismissMenuItems(problem, handlers)}
-                  size="sm"
-                />
+                {#if !session.visitor}
+                  <DropdownMenu
+                    label="Dismiss or snooze: {problem.title}"
+                    triggerIcon={X}
+                    items={dismissMenuItems(problem, handlers)}
+                    size="sm"
+                  />
+                {/if}
               </span>
             </li>
           {/each}

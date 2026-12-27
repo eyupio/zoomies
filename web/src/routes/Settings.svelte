@@ -20,6 +20,7 @@
   import { ChevronLeft, Lock } from '@lucide/svelte';
   import { href, router } from '$lib/router';
   import { roleLabel } from '$lib/roles';
+  import { signIn } from '$lib/shell/signout';
   import { session } from '$lib/state/session.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -73,7 +74,16 @@
   });
 </script>
 
-{#if !wanted}
+{#if session.visitor}
+  <PageHeader title="Settings" />
+  <EmptyState
+    icon={Lock}
+    title="This is a public, read-only view"
+    description="Sign in to open the settings."
+  >
+    <Button onclick={signIn}>Sign in</Button>
+  </EmptyState>
+{:else if !wanted}
   {#if phone}
     <SettingsIndex />
   {/if}

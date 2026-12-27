@@ -9,6 +9,7 @@
   import HostCapacityMap from '$lib/insights/HostCapacityMap.svelte';
   import { ApiError } from '$lib/api/client';
   import { navigate } from '$lib/router';
+  import { session } from '$lib/state/session.svelte';
   import { fleet } from '$lib/state/fleet.svelte';
   import { formatDuration } from '$lib/format';
   import { prefs } from '$lib/state/prefs.svelte';
@@ -267,7 +268,9 @@
 <div class="overview">
   <PageHeader
     title="Overview"
-    subtitle="What the fleet is doing, and what needs you."
+    subtitle="What the fleet is doing, and {session.visitor
+      ? 'which problems are open'
+      : 'what needs you'}."
     onrefresh={() =>
       Promise.all([
         fleet.reconcile(),

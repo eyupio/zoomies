@@ -22,6 +22,7 @@
   import { foldLike, problemKey, problemTypeKey, rowKeys } from './identity';
   import type { Problem } from '$lib/api/types';
   import { notifications, SEVERITY_NOUN } from '$lib/state/notifications.svelte';
+  import { session } from '$lib/state/session.svelte';
   import Button from '$lib/components/Button.svelte';
   import { Undo2 } from '@lucide/svelte';
   import Drawer from '$lib/components/Drawer.svelte';
@@ -38,10 +39,13 @@
   const groups = $derived(notifications.groups);
   const dismissedGroups = $derived(notifications.group(dismissed));
 
+  // A public view's visitor answers for nothing here, so only reads. What this browser
+  // put away before that was so can still be brought back.
+  const canPutAway = $derived(!session.visitor);
   const description = $derived(
     active.length === 0
       ? undefined
-      : 'Worst first, with the fix the controller suggests. What you dismiss is hidden only for you.',
+      : `Worst first, with the fix the controller suggests.${canPutAway ? ' What you dismiss is hidden only for you.' : ''}`,
   );
 
   let lists = $state<HTMLElement>();
@@ -89,7 +93,7 @@
   flush
 >
   <div class="lists" bind:this={lists}>
-    {#if active.length > 0}
+    {#if active.length > 0 && canPutAway}
       <div class="bulk">
         <BulkDismiss />
       </div>
@@ -99,9 +103,14 @@
       <ProblemItem
         {problem}
         onask={() => (notifications.open = false)}
-        ondismiss={(p) => putAway(p, () => notifications.dismiss(p))}
-        onsnooze={(p, ms) => putAway(p, () => notifications.snooze(p, ms))}
-        onsnoozetype={(p, ms) => putAway(p, () => notifications.snoozeType(p, ms))}
+        {...canPutAway
+          ? {
+              ondismiss: (p: Problem) => putAway(p, () => notifications.dismiss(p)),
+              onsnooze: (p: Problem, ms: number) => putAway(p, () => notifications.snooze(p, ms)),
+              onsnoozetype: (p: Problem, ms: number) =>
+                putAway(p, () => notifications.snoozeType(p, ms)),
+            }
+          : {}}
       />
     {/snippet}
 
