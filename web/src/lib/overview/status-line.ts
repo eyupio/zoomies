@@ -43,8 +43,8 @@ export function statusLine(input: StatusInput): StatusLine {
     // It stands until the first job, so it cannot say which steps are left.
     return {
       headline: 'Setup is not finished.',
-      accent: 'The steps left are below.',
-      lede: 'This fleet has not run a job yet. The checklist says what is left.',
+      accent: 'No job has run here yet.',
+      lede: 'The setup steps below say what is left.',
       needsYou: false,
     };
   }
