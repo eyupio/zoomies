@@ -227,7 +227,8 @@ Where a page used to spend a row of its height on a panel of figures, the band
 carries them in a strip along its lower edge. The Runners band holds the
 queued demand (jobs queued, ready, run now, paused, removed and the age of the
 oldest) and the Queue band holds the queue status figures, which still filter
-the list: pressing one presses the matching chip on the queue's card alone. Providers holds its provider, machine and needing-review counts. A band
+the list: pressing one presses the matching chip on the queue's card alone. Providers holds its provider, machine and needing-review counts, and Hosts its available
+slots, the hosts that need attention, the cordoned and those at slot capacity. A band
 that is switched off shows those same figures in a plain panel in its place, so
 nothing disappears with the dog. A phone shows them in a panel under the band; on
 Runners that is the jobs queued alone, with the way to the Queue for the rest.
@@ -812,7 +813,7 @@ container's partial report and a host whose only finding is a reboot get no such
 line. The pill reads **Report stale** for a connected host with an old report,
 **Last known report** for one that is not connected, and **Partial report** for a
 container or a native report that skipped half or more of its checks, all
-neutral. The **Need attention** tile counts the hosts
+neutral. The band's **Need attention** figure counts the hosts
 something is wrong with (a warning or an error the problems list files against that
 host, an agent that has stopped answering or that this controller cannot place on, a
 throttle, or a health pill that reads warnings, errors or a pending reboot) and opens

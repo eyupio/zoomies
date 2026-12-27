@@ -153,10 +153,10 @@ export function filterSentence(filter: HealthFilter, shown: number, total: numbe
 }
 
 /**
- * What the "Need attention" tile says under its number.
+ * What the band's "Need attention" figure says when it is hovered or focused.
  *
  * Zero beside hosts that have said nothing is not a clean bill of health, and a
- * tile that read "0" with the usual line under it would be the false calm the
+ * figure that read "0" with the usual line beside it would be the false calm the
  * filter exists to avoid. So at zero it says how many have no current report.
  */
 export function attentionDetail(counts: HealthCounts): string {

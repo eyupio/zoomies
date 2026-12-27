@@ -520,6 +520,37 @@ test('the host page does not call a host with runners on it safe to reboot', asy
   }
 });
 
+test('a throttled or held host offers no slot in the band, where its runners could not start', async ({
+  page,
+}) => {
+  // The old strip read the controller's plain free count, which leaves neither
+  // out, so the page offered slots the Queue's band said were not there.
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  const room = { healthy: true, slots: 4, capacity: 4, free: 3, active_runners: 1 };
+  await page.route(/\/api\/v1\/hosts(\?.*)?$/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const plain = { ...read.body.items[0], ...room, cordoned: false, incompatible: false };
+    delete plain.throttle;
+    delete plain.admission_reason;
+    await route.fulfill({
+      response: read.response,
+      json: {
+        ...read.body,
+        items: [
+          { ...plain, id: 'host_open', name: 'open' },
+          { ...plain, id: 'host_held', name: 'held', admission_reason: 'memory is short' },
+        ],
+      },
+    });
+  });
+  await goto(page, '/hosts', 'Hosts');
+  const figures = page.getByRole('list', { name: 'Key figures' });
+  await expect(
+    figures.getByRole('link', { name: /^Available slots/ }).locator('.value'),
+  ).toHaveText('3');
+});
+
 // The Hosts page counts the hosts whose health pill is amber or red, and the tile,
 // the chip and the cards are three views of one number. They are checked against
 // each other, against the page's own live updates, and by pressing the chip and
@@ -548,10 +579,12 @@ test('the Hosts page counts the hosts that need attention, and the tile, the fil
     // from, so what it counts first is the fleet without it.
     credentials = await enrol(page, name);
     await goto(page, '/hosts', 'Hosts');
-    const tile = page.getByRole('link', { name: /^Need attention: \d+\./ });
-    const before = Number(
-      /^Need attention: (\d+)\./.exec((await tile.getAttribute('aria-label')) ?? '')?.[1],
-    );
+    // The band carries the figure; a phone shows the same one on its own.
+    const tile = page
+      .getByRole('list', { name: 'Key figures' })
+      .getByRole('link', { name: /^Need attention/ });
+    const value = tile.locator('.value');
+    const before = Number(await value.innerText());
     expect(Number.isFinite(before), 'the tile says a number').toBe(true);
     await plantMarker(page);
 
@@ -560,9 +593,6 @@ test('the Hosts page counts the hosts that need attention, and the tile, the fil
     await heartbeat(page, credentials, watches('warn'));
     const chips = page.getByRole('group', { name: 'Show hosts by OS health' });
     const chip = chips.getByRole('button', { name: /^Need attention \d+$/ });
-    // A tile's number is its own element; nothing in the accessibility tree
-    // separates it from the line under it, so it is reached through its tile.
-    const value = page.locator('.metric', { has: tile }).locator('.value');
     await expect(value).toHaveText(String(before + 1));
     await expect(chip).toHaveAccessibleName(`Need attention ${before + 1}`);
     await expectNoReload(page);
@@ -572,8 +602,6 @@ test('the Hosts page counts the hosts that need attention, and the tile, the fil
     // title says only what the band does not (the private hosts, and why an
     // update cannot be offered).
     await expect(page.getByTestId('band-hosts')).toContainText(/hosts? are connected/);
-    await expect(page.getByText('Hosts connected', { exact: true })).toBeVisible();
-    await expect(page.getByText('Sending heartbeats')).toBeVisible();
     await expect(page.getByText('Healthy', { exact: true })).toHaveCount(0);
 
     // The chip filters, in the address, without a new history entry.

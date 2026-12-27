@@ -15,11 +15,11 @@
 -->
 <script lang="ts">
   import BandSlotMap from '$lib/bands/BandSlotMap.svelte';
+  import type { BandStat } from '$lib/bands/stats';
   import PageBand from '$lib/bands/PageBand.svelte';
   import { hostsLine } from '$lib/bands/lines';
   import Tooltip from '$lib/components/Tooltip.svelte';
   import HostCapacityMap from '$lib/insights/HostCapacityMap.svelte';
-  import { hostSignals } from '$lib/insights/signals';
   import MetricGrid from '$lib/components/MetricGrid.svelte';
   import { tick } from 'svelte';
   import {
@@ -42,7 +42,7 @@
   import { SvelteMap } from 'svelte/reactivity';
   import { events } from '$lib/api/sse';
   import type { Host, JoinToken, Machine, Provider } from '$lib/api/types';
-  import { NO_VALUE, onClockTick, pluralise } from '$lib/format';
+  import { formatNumber, onClockTick, pluralise } from '$lib/format';
   import { href, router } from '$lib/router';
   import { checkHostPriority } from '$lib/api/client';
   import { controllerMachine } from '$lib/state/controller-machine.svelte';
@@ -74,7 +74,7 @@
     hostsFor,
     type HealthFilter,
   } from '$lib/hosts/health-filter';
-  import { slotsOf } from '$lib/hosts/slots';
+  import { openSlots, slotsOf } from '$lib/hosts/slots';
   import {
     EXPANDED_KEY,
     allExpanded,
@@ -130,8 +130,8 @@
 
   /* -- the health filter --------------------------------------------------------
    * The pill on each card is the one authority on a host's OS health, and the
-   * counts here ask it (health-filter.ts), so a tile, a chip and a pill cannot
-   * disagree. The tiles, the machine band and the map keep every host: only the
+   * counts here ask it (health-filter.ts), so the band, a chip and a pill cannot
+   * disagree. The band, the machine band and the map keep every host: only the
    * cards are filtered, because a filter that changed the totals above it
    * would make them stop meaning what their labels say.
    * ---------------------------------------------------------------------- */
@@ -573,6 +573,40 @@
   const bandLine = $derived(
     fleet.loaded ? hostsLine({ connected, total: hosts.length, inUse, capacity }) : null,
   );
+  // What the sentence does not say: it already counts the hosts connected and the slots in use.
+  const bandFigures = $derived<BandStat[]>(
+    fleet.loaded && hosts.length > 0
+      ? [
+          {
+            label: 'Available slots',
+            value: formatNumber(hosts.reduce((sum, h) => sum + openSlots(h), 0)),
+            hint: 'Free on hosts that are taking work. A runner still has to fit the host.',
+            section: 'hosts-list',
+          },
+          {
+            label: 'Need attention',
+            value: formatNumber(counts.attention),
+            hint: attentionDetail(counts),
+            href: href('/hosts', { health: 'attention' }),
+            ...(counts.attention > 0 ? { tone: 'warning' as const } : {}),
+          },
+          {
+            label: 'Cordoned',
+            value: formatNumber(hosts.filter((h) => h.cordoned).length),
+            hint: 'Hosts left out of new placements.',
+            section: 'hosts-list',
+          },
+          {
+            label: 'At slot capacity',
+            value: formatNumber(
+              hosts.filter((h) => slotsOf(h) > 0 && (h.active_runners ?? 0) >= slotsOf(h)).length,
+            ),
+            hint: 'Hosts with every slot taken. Resource limits can stop placement sooner.',
+            section: 'hosts-list',
+          },
+        ]
+      : [],
+  );
 </script>
 
 <PageHeader
@@ -583,7 +617,7 @@
   {#snippet meta()}
     <!--
       The figures this line used to carry (how many hosts, how many connected,
-      how many slots in use) are the band's sentence and the tiles under it: the
+      how many slots in use) are the band's sentence and its figures: the
       page said the same three numbers three times within 400px. What is left is
       the two things only a line of text can say: why an update cannot be
       offered, and how many hosts arrive over a private network, which no other
@@ -612,7 +646,7 @@
     <Button variant="primary" icon={Plus} href="/hosts/new">Add a host</Button>
   {/if}
 </PageHeader>
-<PageBand page="hosts" line={bandLine}>
+<PageBand page="hosts" line={bandLine} stats={bandFigures}>
   <!-- The sentence counts the slots; the map beside it shows which machine holds
        them, which is the thing a count cannot say. -->
   {#snippet aside()}
@@ -719,53 +753,6 @@
       </EmptyState>
     {/snippet}
 
-    <MetricGrid
-      strip
-      items={[
-        {
-          label: 'Available host slots',
-          value: hosts
-            .filter((h) => hostSignals(h).eligible)
-            .every((h) => hostSignals(h).free !== null)
-            ? String(
-                hosts
-                  .filter((h) => hostSignals(h).eligible)
-                  .reduce((n, h) => n + (hostSignals(h).free ?? 0), 0),
-              )
-            : NO_VALUE,
-          detail: 'Connected, uncordoned, compatible hosts; runner fit still applies',
-        },
-        {
-          label: 'Hosts connected',
-          value: `${connected} / ${hosts.length}`,
-          detail: 'Sending heartbeats',
-        },
-        {
-          label: 'Need attention',
-          value: String(counts.attention),
-          detail: attentionDetail(counts),
-          href: href('/hosts', { health: 'attention' }),
-          tone: counts.attention > 0 ? 'warning' : 'neutral',
-        },
-        {
-          label: 'Runner slots in use',
-          value: `${inUse} / ${capacity}`,
-          detail: 'Configured slots across all hosts',
-        },
-        {
-          label: 'Cordoned hosts',
-          value: String(hosts.filter((h) => h.cordoned).length),
-          detail: 'Excluded from new placements',
-        },
-        {
-          label: 'Hosts at slot capacity',
-          value: String(
-            hosts.filter((h) => slotsOf(h) > 0 && (h.active_runners ?? 0) >= slotsOf(h)).length,
-          ),
-          detail: 'Resource limits can restrict placement sooner',
-        },
-      ]}
-    />
     <div class="capacity-map">
       <!--
         A disclosure button, not a section of its own: the open map already
@@ -793,7 +780,7 @@
     </div>
     <!-- The heading is in the toolbar so that a phone can set Expand all on its
          line; on a wider screen it takes a line of its own, as it always did. -->
-    <div class="toolbar">
+    <div class="toolbar" id="hosts-list">
       <h2 class="controls-heading">Host controls and configuration</h2>
       <div class="filters" role="group" aria-label="Show hosts by OS health">
         {#each HEALTH_FILTERS as option (option.value)}
@@ -1129,14 +1116,9 @@
     .grid {
       grid-template-columns: 1fr;
     }
-    /* What each summary figure means is not drawn on a phone, where the six
-       explanations were most of the strip's height. They stay in the page for a
-       screen reader, and the one that changes, under Need attention, repeats the
-       counts on the chips below. This machine's strip keeps its details: those
-       are figures. The line beside the capacity map's button goes the same way:
-       the button's name says what it opens. */
-    .map-hint,
-    .content :global(:not(.panel-body) > .metrics.strip .detail) {
+    /* The button's name says what it opens, so its hint is kept for a screen
+       reader alone. */
+    .map-hint {
       position: absolute;
       width: 1px;
       height: 1px;

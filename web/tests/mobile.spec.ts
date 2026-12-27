@@ -1178,14 +1178,12 @@ test('a host card sets its three bars side by side, under a summary and chips th
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'false');
 
-  // Over the cards: the summary is figures alone, with what each means kept for
-  // a screen reader, and the chips share one row under a heading that carries
+  // Over the cards: the summary is the band's figures, with what each means in
+  // its description, and the chips share one row under a heading that carries
   // Expand all.
-  const summary = page.locator('dl.metrics.strip').first();
+  const summary = page.getByRole('list', { name: 'Key figures' });
   expect((await summary.boundingBox())?.height ?? 0, 'the summary strip').toBeLessThan(200);
-  const meaning = summary.locator('.detail').first();
-  await expect(meaning).toHaveText(/\S/);
-  expect((await meaning.boundingBox())?.height ?? 0, 'an explanation is not drawn').toBeLessThan(2);
+  await expect(summary.getByRole('link', { name: /^Cordoned/ })).toHaveAccessibleDescription(/\S/);
   const chips = page.getByRole('group', { name: 'Show hosts by OS health' }).getByRole('button');
   const tops = await chips.evaluateAll((nodes) =>
     nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
