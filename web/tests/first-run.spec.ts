@@ -260,7 +260,8 @@ test('a fleet that has done nothing says so in dashes, and blames no filter', as
   // into a disclosure under the headline tiles, so open it before reading them.
   await page.locator('details.performance summary').click();
   for (const name of [/^Median queue wait/, /^Runner startup/, /^Registration/]) {
-    const tile = page.getByRole('link', { name });
+    // The link is the tile's name; the figure stands beside it.
+    const tile = page.locator('dl > div').filter({ has: page.getByRole('link', { name }) });
     await expect(tile).toBeVisible();
     await expect(tile).toContainText('--');
     await expect(tile).not.toContainText(/\b0\s?ms\b/);
