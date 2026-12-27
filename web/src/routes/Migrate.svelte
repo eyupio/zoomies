@@ -29,7 +29,7 @@
   subtitle="Rewrite runs-on in your workflows and open a pull request on each repository. You see the exact diff before anything is opened."
 />
 
-<PageBand page="migrate" line={bandLine} />
+<PageBand page="migrate" eyebrow="" line={bandLine} />
 
 {#if canOperate}
   <MigrateWizard {installationId} oncancel={cancel} />

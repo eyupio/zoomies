@@ -10,7 +10,7 @@
  * Plain functions, as the sentences beside them are, so each figure can be
  * held to its input by a test.
  */
-import { formatDuration, formatNumber, NO_VALUE } from '../format';
+import { formatDuration, formatNumber, formatPercent, NO_VALUE } from '../format';
 import type { UsageRow } from '../api/types';
 import type { BandStat } from './stats';
 import type { BandLine } from './lines';
@@ -57,6 +57,15 @@ export function usageTotals(rows: readonly UsageRow[]): UsageTotals {
       wait: 0,
     },
   );
+}
+
+/**
+ * How much of a runner's life was spent executing a job, which answers "are we
+ * paying for idle runners?". Null where fewer runner-hours than execution hours
+ * are on record: the ratio then means nothing.
+ */
+export function busyShare(executed: number, allocated: number | null): number | null {
+  return allocated && allocated >= executed ? executed / allocated : null;
 }
 
 /**
@@ -112,16 +121,10 @@ export function usageStats(
   if (attributable) {
     stats.push({
       label: 'Runner busy share',
-      // A share only while the runner records are all there. A range that
-      // reaches past runner retention has some of its jobs' hours and only
-      // some of its runners', and the ratio then means nothing.
-      value:
-        total.allocated && total.allocated >= total.seconds
-          ? `${((100 * total.seconds) / total.allocated).toFixed(1)}%`
-          : NO_VALUE,
+      value: formatPercent(busyShare(total.seconds, total.allocated), 1),
       hint:
         total.allocated && total.allocated < total.seconds
-          ? 'Runner records for part of this range are no longer retained.'
+          ? 'Fewer runner-hours than execution hours are on record for this range, so there is no share to give.'
           : `${(total.allocated / 3600).toFixed(2)} allocated runner-hours.`,
       ...onPage,
     });
@@ -147,6 +150,7 @@ export function usageLine(total: UsageTotals, when: string): BandLine {
     accent: total.completed
       ? `${((100 * total.succeeded) / total.completed).toFixed(1)}% succeeded.`
       : 'Nothing has finished yet.',
-    lede: `${total.failed} failed. ${(total.seconds / 3600).toFixed(2)} execution hours.`,
+    // The failures and the hours are figures right beside this.
+    lede: '',
   };
 }

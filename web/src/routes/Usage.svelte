@@ -15,7 +15,7 @@
 <script lang="ts">
   import PageBand from '$lib/bands/PageBand.svelte';
   import BandUsageColumns from '$lib/bands/BandUsageColumns.svelte';
-  import { usageLine, usageStats, usageTotals } from '$lib/bands/usage-stats';
+  import { busyShare, usageLine, usageStats, usageTotals } from '$lib/bands/usage-stats';
   import Tooltip from '$lib/components/Tooltip.svelte';
   import AskEli from '$lib/assistant/AskEli.svelte';
   import { usageContext } from '$lib/assistant/contexts';
@@ -39,7 +39,6 @@
   import { fleet } from '$lib/state/fleet.svelte';
   import { session } from '$lib/state/session.svelte';
   import {
-    NO_VALUE,
     formatAbsolute,
     formatDuration,
     formatNumber,
@@ -346,16 +345,6 @@
   }
 
   /**
-   * How much of a runner's paid-for life was spent executing a job. The number
-   * that answers "are we paying for idle runners?", which is the question this
-   * page is usually opened to settle.
-   */
-  function utilisation(executed: number, allocated: number | null): string {
-    if (allocated === null || allocated <= 0) return NO_VALUE;
-    return formatPercent(executed / allocated);
-  }
-
-  /**
    * The row's key in the words the rest of the product uses.
    *
    * The API groups by identifier, which is right for a stable report and wrong
@@ -413,7 +402,13 @@
   </Button>
 </PageHeader>
 
-<PageBand page="usage" line={bandLine} failed={error !== null} stats={bandStats}>
+<PageBand
+  page="usage"
+  eyebrow={preset?.name ?? 'Chosen range'}
+  line={bandLine}
+  failed={error !== null}
+  stats={bandStats}
+>
   <!-- The figures say how many hours the range held; the columns say when. -->
   {#snippet aside()}
     {#if report && !error}<BandUsageColumns {rows} />{/if}
@@ -433,13 +428,15 @@
         router.setQuery({ group_by: value === 'pool' ? null : value, entity: null })}
     />
   </label>
-  <Select
-    value={entity || ''}
-    size="sm"
-    ariaLabel="Focus group"
-    options={entities}
-    onchange={focus}
-  />
+  <div class="picker">
+    <Select
+      value={entity || ''}
+      size="sm"
+      ariaLabel="Focus group"
+      options={entities}
+      onchange={focus}
+    />
+  </div>
   <!-- The range in force is the one pressed, the default included; a range
        typed by hand is none of them, so none is. -->
   <Segmented options={PRESETS} value={preset?.value ?? ''} label="Quick ranges" onchange={choose} />
@@ -593,7 +590,9 @@
                 >{hours(row.allocated_runner_seconds)}</td
               >
               <td role="cell" class="end tabular" data-label="Busy share"
-                >{utilisation(row.job_execution_seconds, row.allocated_runner_seconds)}</td
+                >{formatPercent(
+                  busyShare(row.job_execution_seconds, row.allocated_runner_seconds),
+                )}</td
               >
               <td role="cell" class="end tabular" data-label="Estimated cost"
                 >{cost(row.estimated_cost)}</td
@@ -746,6 +745,15 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
     white-space: nowrap;
+  }
+  .picker {
+    width: 11rem;
+    max-width: 100%;
+  }
+  @media (max-width: 768px) {
+    .picker {
+      flex: 1 1 8rem;
+    }
   }
   .note {
     max-width: 70ch;

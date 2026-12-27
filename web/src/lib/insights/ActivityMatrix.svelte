@@ -72,6 +72,7 @@
   import { tick, untrack, type Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { X } from '@lucide/svelte';
+  import { busyShare } from '$lib/bands/usage-stats';
   import { NO_VALUE, formatNumber, formatPercent } from '$lib/format';
   import { router } from '$lib/router';
   import { tooltips, type Bubble } from '$lib/tooltip';
@@ -726,13 +727,8 @@
     ];
     if (b.allocated_seconds > 0) {
       rows.push(['Runner-hours', hours(b.allocated_seconds)]);
-      // A share is only a share while the runner records are all there.
-      // Runners are kept for less time than jobs, so an older day can have
-      // its jobs' hours and only some of its runners', and the ratio is then
-      // a number that means nothing rather than a percentage.
-      if (b.allocated_seconds >= b.execution_seconds) {
-        rows.push(['Busy share', formatPercent(b.execution_seconds / b.allocated_seconds)]);
-      }
+      const share = busyShare(b.execution_seconds, b.allocated_seconds);
+      if (share !== null) rows.push(['Busy share', formatPercent(share)]);
     }
     rows.push([
       'At capacity',
