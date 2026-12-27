@@ -138,9 +138,13 @@ test('Classic shares the current-work-first overview, retains its Rows fallback 
 test('saved column order and widths survive the Mission Control defaults and a style change', async ({
   page,
 }) => {
+  // Every column, as a move saves them: one left out is drawn where the page declares it.
+  const moved = ['state', 'job_name', 'repo'];
+  const rest =
+    'workflow labels pool class runner controller_version queue_wait duration queued_at triage';
   await mission(page, {
     grids: {
-      jobs: { view: 'rows', order: ['state', 'job_name', 'repo'], widths: { job_name: 240 } },
+      jobs: { view: 'rows', order: [...moved, ...rest.split(' ')], widths: { job_name: 240 } },
     },
   });
   await goto(page, '/jobs', 'Jobs');
@@ -150,11 +154,11 @@ test('saved column order and widths survive the Mission Control defaults and a s
       .evaluateAll((nodes) =>
         nodes.slice(0, 3).map((node) => node.getAttribute('data-table-column')),
       );
-  await expect.poll(order).toEqual(['state', 'job_name', 'repo']);
+  await expect.poll(order).toEqual(moved);
   await goto(page, '/settings/appearance', 'Appearance');
   await page.getByRole('radio', { name: /^Classic/ }).check();
   await goto(page, '/jobs', 'Jobs');
-  await expect.poll(order).toEqual(['state', 'job_name', 'repo']);
+  await expect.poll(order).toEqual(moved);
   expect(
     await page.evaluate(
       () => JSON.parse(localStorage.getItem('zoomies.prefs') || '{}').grids.jobs.widths.job_name,
