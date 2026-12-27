@@ -144,6 +144,14 @@
     width: var(--z-space-6);
     height: var(--z-space-6);
   }
+  /* As Button does on a phone: Run now, Pause and Cancel stand side by side. */
+  @media (max-width: 768px) {
+    .sm,
+    .md {
+      width: var(--z-control-touch);
+      height: var(--z-control-touch);
+    }
+  }
   .ghost:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--z-surface-hover);
     color: var(--z-text);

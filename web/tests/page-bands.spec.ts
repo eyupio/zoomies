@@ -72,15 +72,17 @@ test("switching the Overview's band off puts its problems line back", async ({ p
   await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
 });
 
-// A phone draws a band only to carry its picture, slim: the sentence, then the
-// picture at the full width. A band with nothing to carry, or with its picture
-// switched off, stays hidden so the rows are on the first screen as they were.
-test('a phone draws a band to carry its picture, and only then', async ({ page }) => {
+// A list on a phone keeps the band's sentence and leaves its picture out, so the
+// first row is on the first screen. Elsewhere the picture is what the band is drawn
+// for there, and one with none to carry stays hidden.
+test("a phone draws a list's band as its sentence, and another page's to carry its picture", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await goto(page, '/runners', 'Runners');
   const band = page.getByTestId('band-runners');
-  await expect(band).toBeVisible();
-  await expect(band.getByTestId('band-slot-map')).toBeVisible();
+  await expect(band.locator('.headline')).toBeVisible();
+  await expect(band.getByTestId('band-slot-map')).toHaveCount(0);
   // The figures are in their own panel under it, not in the band as well.
   await expect(band.getByRole('list', { name: 'Key figures' })).toBeHidden();
   await expect(page.getByRole('list', { name: 'Key figures' })).toBeVisible();
@@ -91,12 +93,18 @@ test('a phone draws a band to carry its picture, and only then', async ({ page }
   await goto(page, '/migrate', 'Migrate repositories');
   await expect(page.getByTestId('band-migrate')).toBeHidden();
 
-  // The picture switched off in Appearance takes the band with it on a phone.
+  // The picture switched off in Appearance takes the band with it on a page that is
+  // not a list, and leaves a list its sentence.
+  await goto(page, '/usage', 'Usage');
+  await expect(page.getByTestId('band-usage').getByTestId('band-usage-columns')).toBeVisible();
   await goto(page, '/settings/appearance', 'Appearance');
+  await page.getByRole('switch', { name: 'Usage band picture' }).click();
   await page.getByRole('switch', { name: 'Runners band picture' }).click();
-  await goto(page, '/runners', 'Runners');
-  await expect(page.getByTestId('band-runners')).toBeHidden();
+  await goto(page, '/usage', 'Usage');
+  await expect(page.getByTestId('band-usage')).toBeHidden();
   await expect(page.getByRole('list', { name: 'Key figures' })).toBeVisible();
+  await goto(page, '/runners', 'Runners');
+  await expect(page.getByTestId('band-runners')).toBeVisible();
 });
 
 // The cut is a desktop preference that syncs to every screen, so an Expanded
@@ -128,13 +136,7 @@ test('on a phone every picture fits the width and every row names what it is abo
   await page.setViewportSize({ width: 375, height: 812 });
   for (const [path, heading, picture] of [
     ['/', 'Overview', 'fleet-punch-card'],
-    ['/hosts', 'Hosts', 'band-slot-map'],
-    ['/runners', 'Runners', 'band-slot-map'],
-    ['/pools', 'Pools', 'band-pool-bars'],
-    ['/queue', 'Queue', 'band-queue-trend'],
     ['/usage', 'Usage', 'band-usage-columns'],
-    ['/jobs', 'Jobs', 'fleet-punch-card'],
-    ['/workflows', 'Workflows', 'band-in-flight'],
   ] as const) {
     await goto(page, path, heading);
     const pic = page.getByTestId(picture).first();

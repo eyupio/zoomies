@@ -346,7 +346,7 @@
             fixed: true,
             hideable: false,
             // Four buttons and the gaps between them, plus the cell's padding.
-            width: '9rem',
+            width: compact ? '13rem' : '9rem',
             align: 'end' as const,
             cell: actionCell,
           },

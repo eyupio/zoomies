@@ -537,8 +537,20 @@
     .palette-hint kbd {
       display: none;
     }
+    /* The way back gives up its letters before the page's own name does. */
+    .crumb {
+      flex: 0 9999 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .palette-hint {
+      justify-content: center;
+      min-width: var(--z-control-touch);
+      height: var(--z-control-touch);
+    }
     .topbar {
-      gap: var(--z-space-3);
+      gap: var(--z-space-1);
       padding: 0 var(--z-space-3);
     }
     /*
@@ -607,10 +619,11 @@
       transform: none;
     }
     /* The Reconnecting word is wider than the live dot, and the bar also
-       carries the bell, the palette, Eli and the account there. A narrower gap
-       keeps a 360px window off its sideways scroll. */
+       carries the bell, the palette, Eli and the account there, each a
+       fingertip wide with its own room round it. No gap between them keeps a
+       360px window off its sideways scroll. */
     .right {
-      gap: var(--z-space-1);
+      gap: 0;
     }
     .home {
       display: inline-flex;
@@ -621,6 +634,14 @@
       its icon; only the word beside the icon goes.
     */
     .right :global(.trigger-label) {
+      display: none;
+    }
+  }
+  /* Too narrow for the way back and the page's name, so the name has it: the crumb
+     went to nothing there and left its chevron pointing at it. */
+  @media (max-width: 380px) {
+    .crumb,
+    .crumb-sep {
       display: none;
     }
   }

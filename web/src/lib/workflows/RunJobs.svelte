@@ -512,13 +512,14 @@
     }
     tr {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: var(--z-space-4);
       padding: var(--z-space-2) 0;
       border-top: var(--z-border-width) solid var(--z-border);
     }
     td {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
       justify-content: space-between;
       gap: var(--z-space-3);
@@ -528,7 +529,8 @@
     }
     td[data-label='Labels'],
     td[data-label='Failed at'],
-    td[data-label='On GitHub'] {
+    td[data-label='On GitHub'],
+    td[data-label='Actions'] {
       grid-column: 1 / -1;
     }
     td.empty {
@@ -553,6 +555,10 @@
     td > .quiet {
       min-width: 0;
       overflow-wrap: anywhere;
+    }
+    /* A value too wide for the line its label is on takes the next, still at the right. */
+    td > :global(*) {
+      margin-inline-start: auto;
     }
   }
 </style>

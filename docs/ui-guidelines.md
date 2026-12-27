@@ -548,7 +548,13 @@ form that is the whole page) is `--z-space-10`. The one exception is `--z-contro
 switches every trend carries, a slider's thumb, a column heading's reposition
 grip and resize edge, and the sign-in form's `lg` fields and button) because a 24px row
 a mouse is fine with is two rows under one fingertip. It applies only where the pointer is coarse,
-so the desktop keeps its density.
+so the desktop keeps its density. **On a phone (`max-width: 768px`) every button,
+icon button, field and select is that height whatever size it asks for**, the top
+bar's and a row's actions included, because Pause stands beside Cancel and there is
+nothing on the screen finer than a thumb. Two stand inside a line of words and would
+break it at that height, the copy icon beside a value and the cross on a label, so
+they keep their size and take a fingertip's room around them with an `::after`. A tablet keeps the smaller sizes: its lists
+are still tables, and a 44px control in each row would halve them.
 
 Dialogs and drawers are cut to their content's comfortable measure rather than
 to the viewport, so each has three widths and they are the three shapes we
@@ -712,16 +718,17 @@ chosen per page from the band itself or in Appearance; a size pressed on a band
 asks where it lands (this page, pages picked one at a time, or every page), so
 one deliberate answer serves every page that needs it. Each is switched off per
 page in Appearance (a list of hidden pages, so a band added later is on). A
-phone draws a band only to carry its picture, slim: the sentence, then the
-picture at the full width, with the figures in their own panel under it and the
-cut and the dismiss left to Appearance; a band with no picture, or with its
-picture switched off, is hidden on a phone as it always was, so the rows stay on
-the first screen. Standing alone on a phone a figure is one line, its name and
+phone draws a band slim, with the figures in their own panel under it and the
+cut and the dismiss left to Appearance. On a list (Runners, Pools, Queue, Jobs,
+Workflows and Hosts) it is the sentence alone, because the first record has to be
+on the first screen and the list says the rest of what the picture did; a new list
+page joins `PHONE_SENTENCE_PAGES`. On the other pages the picture follows the
+sentence at the full width, and a band with none to carry is hidden. For the same
+reason a phone's Runners shows one figure and the way to the Queue, a list's card
+puts its name and count on one line without the icon, and the sorts are one line
+that scrolls sideways. Standing alone on a phone a figure is one line, its name and
 then the figure at the right with any detail under both, two to a row, and the
-way on takes the cell an odd count leaves. The band has no eyebrow there, and a row of its picture is two short
-lines: the name with its note, whole and on one line, then the squares a size
-smaller, so a fleet of seven hosts and the figures after it fit a phone's first
-screen. Once the band's sentence has scrolled under the top bar, the top bar
+way on takes the cell an odd count leaves. The band has no eyebrow there. Once the band's sentence has scrolled under the top bar, the top bar
 carries its answer (the accent line, or the headline when there is none) under
 the page's name, small, in the room the name had, and gives the name back when
 the band is in sight again; it is drawn from an attribute and hidden from a

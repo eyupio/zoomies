@@ -758,6 +758,12 @@
     outline: 0;
     resize: none;
   }
+  @media (max-width: 768px) {
+    /* As every other field a phone types into: Safari zooms the page at less. */
+    textarea {
+      font-size: var(--z-control-font-touch);
+    }
+  }
   textarea::placeholder {
     color: var(--z-text-subtle);
   }
@@ -837,6 +843,13 @@
   @media (hover: none) {
     .hint {
       display: none;
+    }
+  }
+  @media (max-width: 768px) {
+    .send,
+    .retry {
+      min-width: var(--z-control-touch);
+      min-height: var(--z-control-touch);
     }
   }
 </style>

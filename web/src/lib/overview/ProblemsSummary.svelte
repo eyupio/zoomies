@@ -152,4 +152,9 @@
   .review:hover {
     text-decoration: underline;
   }
+  @media (max-width: 768px) {
+    .review {
+      min-height: var(--z-control-touch);
+    }
+  }
 </style>

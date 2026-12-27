@@ -515,7 +515,7 @@
             fixed: true,
             hideable: false,
             // Three or four buttons, the gaps between them and the cell's own padding.
-            width: canCancel ? '9rem' : '7.5rem',
+            width: compact ? '13rem' : canCancel ? '9rem' : '7.5rem',
             align: 'end' as const,
             cell: actionCell,
           },

@@ -148,4 +148,24 @@
     padding: var(--z-space-1) var(--z-space-2);
     font-size: var(--z-text-xs);
   }
+  /* An icon beside a value stands in a line of words, so it keeps its size on a phone
+     and takes a fingertip's room around it. */
+  @media (max-width: 768px) {
+    .btn {
+      position: relative;
+      flex: none;
+    }
+    .btn:not(.labelled)::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--z-control-touch);
+      height: var(--z-control-touch);
+      transform: translate(-50%, -50%);
+    }
+    .labelled {
+      height: var(--z-control-touch);
+    }
+  }
 </style>

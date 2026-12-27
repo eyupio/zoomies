@@ -896,6 +896,7 @@
     }
     tbody th.key {
       display: block;
+      width: auto;
       max-width: none;
       padding: 0 0 var(--z-space-2);
       border-bottom: var(--z-border-width) solid var(--z-border);

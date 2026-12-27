@@ -109,6 +109,14 @@
     await focusControl(hidden ? `Show ${title}` : `Hide ${title}`);
   }
 
+  /** On a phone the panels start below the screen, so what the button opened is
+   * brought to whoever pressed it. Nothing moves where it is already in sight. */
+  async function arrange(): Promise<void> {
+    arranging = !arranging;
+    await tick();
+    if (arranging) body?.firstElementChild?.scrollIntoView({ block: 'nearest' });
+  }
+
   function done(): void {
     arranging = false;
     arrangeButton?.querySelector<HTMLElement>('button')?.focus();
@@ -267,8 +275,7 @@
       raises its voice when it matters.
     -->
     <span bind:this={arrangeButton} class="arrange-toggle">
-      <Button variant="secondary" pressed={arranging} onclick={() => (arranging = !arranging)}
-        >Arrange</Button
+      <Button variant="secondary" pressed={arranging} onclick={() => void arrange()}>Arrange</Button
       >
     </span>
     <div class="scope">
@@ -592,6 +599,10 @@
     padding: var(--z-space-2);
     border: var(--z-border-width) dashed var(--z-border-strong);
     border-radius: var(--z-radius-xl);
+  }
+  /* Clear of the bars a phone has at the top and the foot of its screen. */
+  .arranging .slot:first-child {
+    scroll-margin-block: calc(var(--z-topbar-height) + var(--z-space-8));
   }
   .arranging .slot.dragging {
     opacity: 0.6;

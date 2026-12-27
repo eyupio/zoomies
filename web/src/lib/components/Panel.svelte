@@ -194,6 +194,21 @@
     header {
       padding: var(--z-space-3) var(--z-space-4);
     }
+    /* A list's name and its count share a line, without the icon, which says
+       again what the page's own title does: the rows are what a phone is short of. */
+    .tile {
+      display: none;
+    }
+    .tile + .titles {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 var(--z-space-3);
+    }
+    .tile + .titles .eyebrow {
+      order: 1;
+      margin: 0;
+    }
     .body {
       padding: var(--z-space-4);
     }

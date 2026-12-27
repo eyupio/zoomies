@@ -185,4 +185,15 @@
     outline: var(--z-focus-width) solid var(--z-focus-colour);
     outline-offset: calc(-1 * var(--z-focus-offset));
   }
+  /* A thumb's width each, because the one beside Pause is Cancel. */
+  @media (max-width: 768px) {
+    .row-actions {
+      gap: 0;
+    }
+    button {
+      flex: none;
+      width: var(--z-control-touch);
+      height: var(--z-control-touch);
+    }
+  }
 </style>

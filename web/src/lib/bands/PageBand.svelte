@@ -37,11 +37,18 @@
   import BrandStage from '$lib/public/BrandStage.svelte';
   import { pageAnswer } from '$lib/state/page-answer.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
   import BandApplyPanel from './BandApplyPanel.svelte';
   import BandStats from './BandStats.svelte';
   import { figuresPlacement } from './placement';
-  import { BAND_PAGES, BAND_SIZES, type BandPage, type BandSize } from './pages';
+  import {
+    BAND_PAGES,
+    BAND_SIZES,
+    PHONE_SENTENCE_PAGES,
+    type BandPage,
+    type BandSize,
+  } from './pages';
   import { bandPageLabel } from './scope';
   import type { BandLine } from './lines';
   import type { BandMore, BandStat } from './stats';
@@ -91,9 +98,13 @@
 
   const shown = $derived(prefs.bandShown(page));
   const size = $derived(prefs.bandSize(page));
+  // A list on a phone: the band is its sentence, and the rows follow it.
+  const sentenceOnly = $derived(viewport.phone && PHONE_SENTENCE_PAGES.has(page));
   // Whether the band carries a picture: the page gave one and the operator has not
-  // switched it off. A phone draws the band only for that.
-  const pictureShown = $derived(aside !== undefined && prefs.bandPictureShown(page));
+  // switched it off.
+  const pictureShown = $derived(
+    aside !== undefined && prefs.bandPictureShown(page) && !sentenceOnly,
+  );
   const name = $derived(BAND_PAGES.find((p) => p.key === page)?.label ?? page);
   const placement = $derived(
     figuresPlacement({ shown, hasLine: line !== null, hasStats: stats.length > 0 }),
@@ -187,7 +198,7 @@
   <div
     bind:this={band}
     class="band"
-    class:with-picture={pictureShown}
+    class:on-phone={pictureShown || PHONE_SENTENCE_PAGES.has(page)}
     data-size={size}
     data-testid={testid ?? `band-${page}`}
   >
@@ -483,16 +494,16 @@
   }
 
   /*
-    A phone draws the band when it has a picture to carry, slim: the sentence,
-    then the picture at the full width, with the figures in their own panel
-    under it (the cut and the dismiss are for a screen with the room, and
-    Appearance has the switches). A band with no picture, or with its picture
-    switched off, is hidden as it always was, so the rows stay on the first screen.
+    A phone draws the band slim, with the figures in their own panel under it
+    (the cut and the dismiss are for a screen with the room, and Appearance has
+    the switches). On a list it is the sentence alone, so the rows are on the
+    first screen; elsewhere the picture follows it at the full width, and a band
+    with none to carry is hidden.
     It has no eyebrow there and the least air the stage reads well with: the
     sentence is the first thing in it and the picture follows a line below.
   */
   @media (max-width: 768px) {
-    .band:not(.with-picture) {
+    .band:not(.on-phone) {
       display: none;
     }
     .band .figures,
@@ -503,28 +514,28 @@
        phone takes the slim one whatever it says: the selector is more specific
        than the four cuts' own, which would otherwise win and draw an Expanded
        band's headline and air on a screen with no room for either. */
-    .band.with-picture[data-size] :global(.stage) {
+    .band.on-phone[data-size] :global(.stage) {
       gap: var(--z-space-3);
       padding-block: var(--z-space-4);
       padding-inline: var(--z-space-4);
     }
-    .band.with-picture[data-size] :global(.aside) {
+    .band.on-phone[data-size] :global(.aside) {
       padding-block-start: 0;
     }
-    .band.with-picture[data-size] :global(.art) {
+    .band.on-phone[data-size] :global(.art) {
       width: clamp(3rem, 7%, 5rem);
     }
-    .band.with-picture[data-size] :global(.headline) {
+    .band.on-phone[data-size] :global(.headline) {
       font-size: var(--z-text-xl);
       line-height: var(--z-leading-xl);
     }
-    .band.with-picture[data-size] :global(.eyebrow) {
+    .band.on-phone[data-size] :global(.eyebrow) {
       display: none;
     }
-    .band.with-picture[data-size] :global(.rule) {
+    .band.on-phone[data-size] :global(.rule) {
       margin-block: var(--z-space-2);
     }
-    .band.with-picture[data-size] :global(.lede) {
+    .band.on-phone[data-size] :global(.lede) {
       font-size: var(--z-text-sm);
       line-height: var(--z-leading-sm);
     }

@@ -736,5 +736,9 @@
     .ranking {
       grid-template-columns: 1fr;
     }
+    /* The slider has a least width, and ran under the reading beside it. */
+    .scrub label {
+      flex-basis: 100%;
+    }
   }
 </style>
