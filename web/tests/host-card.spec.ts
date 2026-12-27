@@ -686,7 +686,8 @@ async function measure(page: Page, name: string) {
     // The state pills under the name: the first thing in a card that a name
     // wrapping onto a second line can push out of line with its neighbours.
     pills: await box(host.locator('header .badges')),
-    slots: await box(host.getByRole('img', { name: /^Runner slots in use on / })),
+    // A slot in use holds an idle runner too, so the name counts slots and stops.
+    slots: await box(host.getByRole('img', { name: /^Runner slots in use on .+: \d+ of \d+$/ })),
     bars: await box(host.getByRole('group', { name: /^Utilisation of / })),
     details: await box(toggle(page, name)),
   };

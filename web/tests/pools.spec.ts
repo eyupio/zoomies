@@ -12,7 +12,15 @@
  * form that does not lose what was typed when a section is shut.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { dataRows, FIXTURE, goto, grid, pageHeading } from './support/fixtures';
+import {
+  cellUnder,
+  dataRows,
+  FIXTURE,
+  goto,
+  grid,
+  pageHeading,
+  readThrough,
+} from './support/fixtures';
 
 type SectionId = 'basics' | 'hosts' | 'providers' | 'runner' | 'size' | 'scaling' | 'speed';
 const SECTIONS: readonly SectionId[] = [
@@ -151,6 +159,24 @@ test('the list shows both pools and names the risk the arm64 one carries', async
   // about the page the figures led to, in either layout.
   await expect(page.getByRole('heading', { level: 1, name: 'Runners' })).toBeVisible();
   await expect(page.getByText(FIXTURE.linuxPool).first()).toBeVisible();
+});
+
+test("a pool's row says busy, live and the maximum, and counts the labels it has no room for", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a phone lists every label in the card');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await goto(page, '/pools', 'Pools');
+  const pools = grid(page, 'Pools');
+  const linux = dataRows(pools).filter({ hasText: FIXTURE.linuxPool });
+  await expect(linux.getByRole('link', { name: /^\d+ busy · \d+ of \d+ live$/ })).toBeVisible();
+
+  const cell = await cellUnder(pools, linux, 'Labels');
+  const count = cell.getByText(/^\+\d+$/);
+  await expect(count).toBeVisible();
+  const [inner, outer] = [await count.boundingBox(), await cell.boundingBox()];
+  expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
 });
 
 test('a filter that matches nothing settles on the empty state, not the skeleton', async ({
@@ -1511,6 +1537,30 @@ test("a pool page's recent jobs each link to GitHub under their own name", async
   expect(names.length).toBeGreaterThan(1);
   expect(new Set(names).size, 'each link names its own job').toBeGreaterThan(1);
   await expect(page.getByRole('link', { name: 'Open this run on GitHub' })).toHaveCount(0);
+});
+
+// The API sends a duration of 0 until a job completes, and the list printed it.
+test('a job still running on a pool says how long so far, never 0ms', async ({ page }) => {
+  await page.route('**/api/v1/jobs?*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const [running, cancelled, ...rest] = read.body.items;
+    Object.assign(running, {
+      state: 'in_progress',
+      started_at: new Date(Date.now() - 90_000).toISOString(),
+      duration_ms: 0,
+    });
+    // Cancelled before it started, so it ran for no time at all.
+    Object.assign(cancelled, { state: 'completed', conclusion: 'cancelled', duration_ms: 0 });
+    await route.fulfill({
+      response: read.response,
+      json: { ...read.body, items: [running, cancelled, ...rest] },
+    });
+  });
+  await goto(page, '/pools/pool_demolinux', FIXTURE.linuxPool);
+  const jobs = page.getByRole('region', { name: 'Recent jobs' });
+  await expect(jobs.getByRole('listitem').first()).toContainText(/1m \d+s so far/);
+  await expect(jobs).not.toContainText('0ms');
 });
 
 /*

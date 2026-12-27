@@ -20,7 +20,7 @@
      * differently from the row around it.
      */
     href?: string;
-    /** Show the "3 of 4 busy" line under the bar. */
+    /** Show the "3 busy · 4 of 8 live" line under the bar. */
     showText?: boolean;
     /**
      * What the filled part means.
@@ -57,7 +57,9 @@
   const atCeiling = $derived(max !== undefined && max > 0 && live >= max);
 
   const summary = $derived(
-    `${label}: ${formatNumber(busy)} of ${formatNumber(live)} runners busy` +
+    `${label}: ${formatNumber(busy)} of ${formatNumber(live)}` +
+      // A slot in use may hold an idle runner, so a host's bar does not say busy.
+      (tone === 'capacity' ? '' : ' runners busy') +
       (max !== undefined
         ? `, ceiling ${formatNumber(max)}${atCeiling ? ', at the ceiling' : ''}`
         : '') +
@@ -88,8 +90,12 @@
 </div>
 
 {#snippet figures()}
-  <strong>{formatNumber(busy)}</strong> of {formatNumber(live)} busy
-  {#if atCeiling}<span class="ceiling">· at the ceiling</span>{/if}
+  {#if max !== undefined}
+    <strong>{formatNumber(busy)}</strong> busy ·
+    <span class:ceiling={atCeiling}>{formatNumber(live)} of {formatNumber(max)} live</span>
+  {:else}
+    <strong>{formatNumber(busy)}</strong> of {formatNumber(live)} busy
+  {/if}
 {/snippet}
 
 <style>

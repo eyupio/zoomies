@@ -70,7 +70,8 @@
   import AutoPoolsPanel from '$lib/pools/AutoPoolsPanel.svelte';
   import ImportPoolsDialog from '$lib/pools/ImportPoolsDialog.svelte';
   import PoolAutoDialog from '$lib/pools/PoolAutoDialog.svelte';
-  import PoolLabels from '$lib/pools/PoolLabels.svelte';
+  import JobLabels from '$lib/jobs/JobLabels.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import PoolRunnerLimitsDialog from '$lib/pools/PoolRunnerLimitsDialog.svelte';
   import PoolRiskBadge from '$lib/pools/PoolRiskBadge.svelte';
   import { backendLabel, dockerModeLabel, platformLabelOrAny } from '$lib/pools/vocabulary';
@@ -642,7 +643,8 @@
 {/snippet}
 
 {#snippet labelsCell(pool: Pool)}
-  <PoolLabels labels={pool.labels ?? []} />
+  <!-- A phone's card has room for them all; the column has room for one and the count. -->
+  <JobLabels labels={pool.labels ?? []} max={viewport.phone ? 0 : 1} />
 {/snippet}
 
 {#snippet runnersCell(pool: Pool)}

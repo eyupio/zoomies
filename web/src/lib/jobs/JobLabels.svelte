@@ -56,6 +56,7 @@
     align-items: center;
     gap: var(--z-space-1);
     min-width: 0;
+    max-width: 100%;
   }
   .label {
     padding: 0 var(--z-space-1);

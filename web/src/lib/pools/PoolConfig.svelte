@@ -10,7 +10,7 @@
   import type { Pool, RunnerSettings } from '$lib/api/types';
   import { formatBytes, formatGoDuration, formatMegabytes, formatNumber } from '$lib/format';
   import CopyButton from '$lib/components/CopyButton.svelte';
-  import PoolLabels from './PoolLabels.svelte';
+  import JobLabels from '$lib/jobs/JobLabels.svelte';
   import {
     backendLabel,
     dockerModeLabel,
@@ -85,7 +85,7 @@
 <dl class="config {className}">
   <div class="pair">
     <dt>Labels</dt>
-    <dd><PoolLabels labels={pool.labels ?? []} max={12} wrap /></dd>
+    <dd><JobLabels labels={pool.labels ?? []} max={0} wrap /></dd>
   </div>
   {#if automatic}
     <div class="pair">
