@@ -1316,22 +1316,26 @@
                   </Tooltip>
                   <!-- A card has no columns to size. -->
                   {#if !cards}
-                    {@const drawn = visibleColumns.includes(column)}
-                    <Tooltip bare title="Make {column.header} narrower">
+                    {@const undrawn = visibleColumns.includes(column)
+                      ? undefined
+                      : visibility[column.id] === false
+                        ? 'Hidden. Show the column to size it.'
+                        : 'Shown when the window is wider.'}
+                    <Tooltip bare title="Make {column.header} narrower" reason={undrawn}>
                       <button
                         type="button"
                         aria-label="Make {column.header} narrower"
-                        disabled={!drawn}
-                        onclick={() => resizeBy(column, -1)}
+                        aria-disabled={undrawn ? 'true' : undefined}
+                        onclick={() => !undrawn && resizeBy(column, -1)}
                         ><ChevronsRightLeft size={14} aria-hidden="true" /></button
                       >
                     </Tooltip>
-                    <Tooltip bare title="Make {column.header} wider">
+                    <Tooltip bare title="Make {column.header} wider" reason={undrawn}>
                       <button
                         type="button"
                         aria-label="Make {column.header} wider"
-                        disabled={!drawn}
-                        onclick={() => resizeBy(column, 1)}
+                        aria-disabled={undrawn ? 'true' : undefined}
+                        onclick={() => !undrawn && resizeBy(column, 1)}
                         ><ChevronsLeftRight size={14} aria-hidden="true" /></button
                       >
                     </Tooltip>
@@ -1766,11 +1770,11 @@
   .chooser-move button :global(svg) {
     display: inline-block;
   }
-  .chooser-move button:disabled {
+  .chooser-move button[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: 0.6;
   }
-  .chooser-move button:not(:disabled):hover,
+  .chooser-move button:not([aria-disabled='true']):hover,
   .move:hover {
     background: var(--z-surface-hover);
     color: var(--z-text);

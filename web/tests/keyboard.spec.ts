@@ -343,3 +343,29 @@ test('the grip and the resize edge are not Tab stops, and the Columns menu does 
   await page.keyboard.press('Enter');
   await expect.poll(place).toBe(from + 2);
 });
+
+test('a hidden column says why it cannot be sized, to a reader and to a mouse', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!!isMobile, 'a card has no columns to size');
+  await goto(page, '/runners', 'Runners');
+  await waitForRows(grid(page, 'Runners'));
+  const panel = await openColumnPanel(page);
+  const host = panel.getByRole('checkbox', { name: 'Host', exact: true });
+  const wider = panel.getByRole('button', { name: 'Make Host wider' });
+  await expect(wider).toBeEnabled();
+  await host.uncheck();
+
+  await expect(wider).toBeDisabled();
+  await expect(wider).toHaveAccessibleDescription('Hidden. Show the column to size it.');
+  await wider.hover();
+  await expect(page.locator('.bubble:popover-open')).toContainText(
+    'Hidden. Show the column to size it.',
+  );
+  // It can be reached, so it has to refuse for itself.
+  await wider.press('Enter');
+  await host.check();
+  await expect(wider).toBeEnabled();
+  await expect(wider).not.toHaveAccessibleDescription(/.+/);
+});
