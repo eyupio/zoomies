@@ -37,6 +37,7 @@
   import BrandStage from '$lib/public/BrandStage.svelte';
   import { fleet } from '$lib/state/fleet.svelte';
   import { pageAnswer } from '$lib/state/page-answer.svelte';
+  import { innerWidth } from 'svelte/reactivity/window';
   import { prefs, remember, remembered } from '$lib/state/prefs.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
@@ -130,8 +131,19 @@
   let band = $state<HTMLElement>();
   // How tall it was here last time, figures and picture included, which is the height
   // to hold: an empty stage is a line of figures too short.
+  // Kept with the shape it was measured in: a phone's band is a third of a desktop's, and
+  // another cut or no picture is another height too.
   const heightKey = untrack(() => `zoomies.band.${page}.height`);
-  const lastHeight = remembered(heightKey, 0, (v): v is number => typeof v === 'number');
+  const shape = $derived(
+    [innerWidth.current, size, sentenceOnly, prefs.bandPictureShown(page)].join(' '),
+  );
+  type Measured = { shape: string; height: number };
+  const last = remembered<Measured | null>(
+    heightKey,
+    null,
+    (v): v is Measured => typeof (v as Measured | null)?.height === 'number',
+  );
+  const lastHeight = untrack(() => (last?.shape === shape ? last.height : 0));
   let height = $state(0);
   // The sentence is not the last to arrive: a figure or a picture with a read of its own
   // follows it, and a height let go at once is taken back a moment later.
@@ -145,7 +157,7 @@
   });
   const held = $derived(!arrived || !settled);
   $effect(() => {
-    if (!held && height > 0) remember(heightKey, height);
+    if (!held && height > 0) remember(heightKey, { shape, height });
   });
   $effect(() => {
     pageAnswer.text = line && shown ? (line.accent || line.headline).replace(/\.$/, '') : '';

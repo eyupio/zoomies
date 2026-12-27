@@ -972,6 +972,27 @@ test('a band keeps its place while its figures load', async ({ page }) => {
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
 });
 
+// A phone's band is a sentence, and it kept a desktop's height until it had loaded: the rows
+// under it then jumped up the page.
+test('a band does not keep the height it had in a window of another shape', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await goto(page, '/runners', 'Runners');
+  const band = page.getByTestId('band-runners');
+  await expect(band.locator('.headline')).toContainText(/\w/);
+  await expect(band).not.toHaveAttribute('data-held');
+
+  // Away first: a band that is on the page as the window changes measures itself again.
+  await page.goto('about:blank');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const release = await holdTheFleet(page);
+  await goto(page, '/runners', 'Runners');
+  await expect(band).toHaveAttribute('data-held', '');
+  const loading = (await band.boundingBox())!.height;
+  release();
+  await expect(band).not.toHaveAttribute('data-held');
+  expect(loading).toBeLessThanOrEqual((await band.boundingBox())!.height + 4);
+});
+
 test('a band whose figures cannot be read gives its place back', async ({ page }) => {
   await page.route(/\/api\/v1\/(pools|hosts|runners|stats)(\?|$)/, (route) =>
     route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no' } } }),
