@@ -23,6 +23,7 @@
     resumeProvider,
   } from '$lib/api/client';
   import { events } from '$lib/api/sse';
+  import { FrameLayer } from '$lib/frame-layer';
   import type {
     Machine,
     Provider,
@@ -81,6 +82,10 @@
   let orphansError = $state<unknown>(null);
   let orphansReload = $state(0);
 
+  /** What the stream said while a read was in flight, which is newer than its answer. */
+  let frame: Provider | null = null;
+  const machineFrames = new FrameLayer<Machine>();
+
   /** The result just fetched, or else the one the controller kept from last time. */
   const shownCheck = $derived(verdict ?? provider?.last_check ?? null);
   const changedSinceCheck = $derived(
@@ -108,16 +113,19 @@
     void reload;
     const controller = new AbortController();
     loading = true;
+    frame = null;
+    const mark = machineFrames.begin();
     void Promise.all([
       getProvider(providerId, controller.signal),
       listMachines({ provider: providerId, limit: 200 }, controller.signal),
     ])
       .then(([row, page]) => {
-        provider = row;
-        machines = page.items ?? [];
+        provider = frame ?? row;
+        machines = machineFrames.settle(mark, page.items ?? [], () => true);
         error = null;
       })
       .catch((cause: unknown) => {
+        machineFrames.end(mark);
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
         error = cause;
       })
@@ -181,10 +189,11 @@
     if (providerId === '') return;
     const stop = [
       events.subscribe('provider.updated', (row) => {
-        if (row.id === providerId) provider = row;
+        if (row.id === providerId) provider = frame = row;
       }),
       events.subscribe('machine.updated', (row) => {
         if (row.provider_id !== providerId) return;
+        machineFrames.note(row);
         const index = machines.findIndex((m) => m.id === row.id);
         machines = index === -1 ? [...machines, row] : machines.with(index, row);
       }),

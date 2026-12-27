@@ -17,7 +17,7 @@
   import { CircleSlash, ExternalLink, TriangleAlert, Trash2, Unplug } from '@lucide/svelte';
   import { ApiError, getRunner, getRunnerTimeline } from '$lib/api/client';
   import { events } from '$lib/api/sse';
-  import type { RunnerDetail, TimelineEntry } from '$lib/api/types';
+  import type { Job, Runner, RunnerDetail, TimelineEntry } from '$lib/api/types';
   import { faultLabel } from '$lib/faults';
   import { router } from '$lib/router';
   import { fleet } from '$lib/state/fleet.svelte';
@@ -55,20 +55,48 @@
   let timelineFor = '';
   /** Which runner the page is showing, so moving to another one starts clean. */
   let showing = '';
+  /** Ends every read for a runner once the page has moved on to another. */
+  let page = new AbortController();
 
   /* -- loading --------------------------------------------------------------- */
 
+  /** What the stream said while a read was in flight, which is newer than its answer. */
+  let since: { row?: Runner; job?: Job } = {};
+
+  /** A frame is the runner's whole view, and a view leaves out what a runner has
+      none of: spreading it over the page's copy would keep a loan, or a list of
+      folders, that the runner no longer has -- the card for a valve that was
+      switched off would stay until the page was reloaded. */
+  function overlay(detail: RunnerDetail, row: Runner): RunnerDetail {
+    const { memory_resource: _memory, scratch: _scratch, ...kept } = detail;
+    return { ...kept, ...row };
+  }
+
   async function load(runnerId: string, signal: AbortSignal): Promise<void> {
     loading = true;
+    since = {};
     try {
-      const detail = await getRunner(runnerId, signal);
+      let detail = await getRunner(runnerId, signal);
       if (signal.aborted) return;
+      if (runner && logOpen) {
+        // The log on the page may be the last copy of it. A runner that has
+        // finished has no job and no log to offer, which is no reason to take
+        // that away.
+        detail = {
+          ...detail,
+          logs_available: true,
+          current_job_id: detail.current_job_id ?? runner.current_job_id,
+          current_job: detail.current_job ?? runner.current_job,
+        };
+      }
+      if (since.row) detail = overlay(detail, since.row);
+      if (since.job && since.job.id === detail.current_job_id) detail.current_job = since.job;
       runner = detail;
       timeline = detail.timeline ?? [];
       timelineFor = `${runnerId}:${detail.state ?? ''}`;
       error = null;
     } catch (cause) {
-      if (cause instanceof DOMException && cause.name === 'AbortError') return;
+      if (signal.aborted) return;
       // What is on the page may be the last copy of a finished runner's log, so
       // a later read that fails never takes the page away.
       if (!runner) error = cause;
@@ -90,6 +118,7 @@
       diagnosticsOpen = false;
     }
     const controller = new AbortController();
+    page = controller;
     gone = false;
     void load(runnerId, controller.signal);
     return () => controller.abort();
@@ -104,12 +133,8 @@
     const stop = [
       events.subscribe(['runner.created', 'runner.updated'], (row) => {
         if (row.id !== runnerId || !runner) return;
-        // A frame is the runner's whole view, and a view leaves out what a runner
-        // has none of: spreading it over the page's copy would keep a loan, or a
-        // list of folders, that the runner no longer has -- the card for a valve
-        // that was switched off would stay until the page was reloaded.
-        const { memory_resource: _memory, scratch: _scratch, ...kept } = runner;
-        runner = { ...kept, ...row };
+        since.row = row;
+        runner = overlay(runner, row);
       }),
       events.subscribe('runner.deleted', (payload) => {
         if (payload.id === runnerId) gone = true;
@@ -118,6 +143,7 @@
       // through the job's own events.
       events.subscribe('job.updated', (job) => {
         if (!runner || job.id !== runner.current_job_id) return;
+        since.job = job;
         runner = { ...runner, current_job: job };
       }),
       events.subscribe('resync', () => void refreshPage()),
@@ -161,6 +187,10 @@
   const terminal = $derived(liveState === 'removed' || liveState === 'failed');
   const hasBuild = $derived(Boolean(runner?.current_job) || liveState === 'busy');
   const running = $derived(!runner?.finished_at);
+  /** Whether a log is on the page, which a later read must not take away. */
+  const logOpen = $derived(
+    runner !== null && runner.logs_available !== false && (hasBuild || diagnosticsOpen),
+  );
   const failureMessage = $derived(liveState === 'failed' ? (runner?.message ?? '') : '');
   // What the memory valve has done and which folders are in memory, as the same
   // cards the badges open, so the page says what the tooltip says.
@@ -224,7 +254,7 @@
    */
   function refreshPage(): Promise<void> {
     if (id === '') return Promise.resolve();
-    return load(id, new AbortController().signal);
+    return load(id, page.signal);
   }
 </script>
 

@@ -30,6 +30,8 @@ export class Rejoin {
   #starts: number[] = [];
   #next = 0;
   #got = '';
+  /** The carriage return a chunk ended with, until the next says what follows it. */
+  #cr = '';
   #joined: boolean;
 
   constructor(kept: string) {
@@ -43,13 +45,22 @@ export class Rejoin {
 
   take(chunk: string): string {
     if (this.#joined) return chunk;
-    this.#got += chunk;
     // What is kept has bare newlines, and a chunk can end between the two characters.
-    const got = this.#got.replaceAll('\r\n', '\n').replace(/\r$/, '');
-    // Once out of step a start never comes back, so only the earliest is compared.
-    const inStep = (at: number) =>
-      this.#kept.startsWith(got, at) || got.startsWith(this.#kept.slice(at));
-    while (this.#next < this.#starts.length && !inStep(this.#starts[this.#next]!)) this.#next += 1;
+    let fresh = this.#cr + chunk;
+    this.#cr = fresh.endsWith('\r') ? '\r' : '';
+    if (this.#cr) fresh = fresh.slice(0, -1);
+    fresh = fresh.replaceAll('\r\n', '\n');
+    const before = this.#got.length;
+    const got = (this.#got += fresh);
+    // Whether the replay from `from` on agrees with what is kept.
+    const inStep = (at: number, text: string, from: number) =>
+      this.#kept.startsWith(text.slice(0, this.#kept.length - at - from), at + from);
+    // Once out of step a start never comes back, so only the earliest is compared,
+    // and only over the new chunk: a long replay comes in thousands of them.
+    if (this.#next < this.#starts.length && !inStep(this.#starts[this.#next]!, fresh, before)) {
+      do this.#next += 1;
+      while (this.#next < this.#starts.length && !inStep(this.#starts[this.#next]!, got, 0));
+    }
     const at = this.#starts[this.#next];
     // The longest overlap still possible; it is settled once the replay is past it.
     if (at !== undefined && got.length <= this.#kept.length - at) return '';

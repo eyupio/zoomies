@@ -51,6 +51,8 @@
   let error = $state<unknown>(null);
   let reload = $state(0);
   let showing = '';
+  /** What the stream said while a read was in flight, which is newer than its answer. */
+  let frame: Machine | null = null;
   let deleteOpen = $state(false);
   let releaseOpen = $state(false);
   let releasing = $state(false);
@@ -65,9 +67,10 @@
     void reload;
     const controller = new AbortController();
     loading = true;
+    frame = null;
     void getMachine(machineId, controller.signal)
       .then((row) => {
-        machine = row;
+        machine = frame ?? row;
         error = null;
       })
       .catch((cause: unknown) => {
@@ -82,7 +85,7 @@
     const machineId = id;
     if (machineId === '') return;
     const stop = events.subscribe('machine.updated', (row) => {
-      if (row.id === machineId) machine = row;
+      if (row.id === machineId) machine = frame = row;
     });
     return () => stop();
   });

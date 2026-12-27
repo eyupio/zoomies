@@ -141,3 +141,116 @@ test('a runner deleted while the tab was away keeps its page, and says it has go
   await expect(page.getByText('This runner has been removed')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
 });
+
+/** Answer the next stream with these frames, then none: as a tab hears them on its return. */
+async function hear(page: Page, frames: [kind: string, data: unknown][]): Promise<void> {
+  let said = false;
+  await page.unroute('**/api/v1/events*');
+  await page.route('**/api/v1/events*', (route) => {
+    if (said) return route.abort('connectionfailed');
+    said = true;
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: frames
+        .map(([kind, data]) => `event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`)
+        .join(''),
+    });
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+}
+
+const silence = (page: Page) =>
+  page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+
+test('a runner that finished while the tab was away keeps the log that is on the page', async ({
+  page,
+}) => {
+  await silence(page);
+  await goto(page, RUNNER, FIXTURE.busyRunner);
+  await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
+  // What the controller says of a finished runner: no job, and no log to read.
+  await page.route(`**/api/v1${RUNNER}`, async (route) => {
+    const { current_job: _job, current_job_id: _id, ...row } = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...row, state: 'removed', logs_available: false } });
+  });
+  const read = page.waitForResponse(`**/api/v1${RUNNER}`);
+  await hear(page, [['resync', {}]]);
+  await (await read).finished();
+  await expect(page.locator('main').getByText('Removed').first()).toBeVisible();
+  await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
+  await expect(page.getByText('Live output is unavailable')).toHaveCount(0);
+});
+
+for (const [kind, path, name] of [
+  ['runner.updated', RUNNER, FIXTURE.busyRunner],
+  ['machine.updated', `/machines/${FIXTURE.readyMachineId}`, FIXTURE.readyMachine],
+  ['provider.updated', `/providers/${FIXTURE.providerId}`, FIXTURE.provider],
+] as const) {
+  test(`${kind} is not undone by the answer to an older question`, async ({ page }) => {
+    await silence(page);
+    await goto(page, path, name);
+    const row = await (await page.request.get(`/api/v1${path}`)).json();
+    await page.route(`**/api/v1${path}`, async (route) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'renamed-since' })).toBeVisible();
+      await route.fulfill({ json: row });
+    });
+    const read = page.waitForResponse(`**/api/v1${path}`);
+    await hear(page, [
+      ['resync', {}],
+      [kind, { ...row, name: 'renamed-since' }],
+    ]);
+    await (await read).finished();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    await expect(page.getByRole('heading', { level: 1, name: 'renamed-since' })).toBeVisible();
+  });
+}
+
+test('a late answer about one runner does not land on the page of the next', async ({ page }) => {
+  await silence(page);
+  await goto(page, RUNNER, FIXTURE.busyRunner);
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  let asked = false;
+  await page.route(`**/api/v1${RUNNER}`, async (route) => {
+    asked = true;
+    await held;
+    await route
+      .fulfill({ status: 404, json: { error: { code: 'not_found', message: 'Gone.' } } })
+      .catch(() => undefined);
+  });
+  await hear(page, [['resync', {}]]);
+  await expect.poll(() => asked).toBe(true);
+  await page.evaluate(() => {
+    history.pushState({}, '', '/runners/run_demo01');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('demo01');
+  answer();
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByText('This runner has been removed')).toHaveCount(0);
+});
+
+test('a host page gets over a failed read, and says when its host has gone', async ({ page }) => {
+  const path = '**/api/v1/hosts/host_demoa';
+  await silence(page);
+  await page.route(path, (route) =>
+    route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Not just now.' } } }),
+  );
+  await goto(page, '/hosts/host_demoa', FIXTURE.busyRunnerHost);
+  await expect(page.getByText('Not just now.')).toBeVisible();
+
+  await page.unroute(path);
+  await hear(page, [['resync', {}]]);
+  await expect(page.getByText('Not just now.')).toHaveCount(0);
+
+  await page.route(path, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'not_found', message: 'No such host.' } },
+    }),
+  );
+  await hear(page, [['resync', {}]]);
+  await expect(page.getByText('No such host.')).toBeVisible();
+});

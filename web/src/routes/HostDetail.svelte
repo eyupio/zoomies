@@ -1,6 +1,12 @@
 <script lang="ts">
   import AskEli from '$lib/assistant/AskEli.svelte';
-  import { analyseHostPressure, checkHostHealth, getHost, revokeHostCheck } from '$lib/api/client';
+  import {
+    analyseHostPressure,
+    ApiError,
+    checkHostHealth,
+    getHost,
+    revokeHostCheck,
+  } from '$lib/api/client';
   import { events } from '$lib/api/sse';
   import type { Host, HostPressureFinding } from '$lib/api/types';
   import AnalysisCard from '$lib/insights/AnalysisCard.svelte';
@@ -510,10 +516,16 @@
     });
     const offResync = events.subscribe('resync', () => {
       // The fleet reads its hosts again by itself. This is for one it does not
-      // hold, and a read that fails leaves the report that is on screen.
+      // hold, and a read that fails leaves the report that is on screen,
+      // unless what it says is that the host has gone.
       void getHost(hostId, controller.signal).then(
-        (h) => (fetched = h),
-        () => undefined,
+        (h) => {
+          fetched = h;
+          error = null;
+        },
+        (cause: unknown) => {
+          if (cause instanceof ApiError && cause.isNotFound) error = cause;
+        },
       );
     });
     return () => {

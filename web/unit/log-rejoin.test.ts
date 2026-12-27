@@ -70,3 +70,15 @@ test('a log of one repeated line joins without hanging the tab', () => {
   new Rejoin(same).take(`${same}done\n`);
   assert.ok(performance.now() - from < 3000);
 });
+
+test('a long replay that arrives a line at a time does not hold the page up', () => {
+  // The relay cuts a backlog much as the job wrote it, often a line to a chunk.
+  const long = (n: number) => `${String(n).padStart(6, '0')} ${'x'.repeat(140)}\n`;
+  const all = Array.from({ length: 10_000 }, (_, i) => long(i));
+  const join = new Rejoin(all.join(''));
+  const from = performance.now();
+  let shown = '';
+  for (const line of [...all, long(10_000)]) shown += join.take(line);
+  assert.equal(shown, long(10_000));
+  assert.ok(performance.now() - from < 2000);
+});
