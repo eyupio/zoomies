@@ -28,6 +28,15 @@ const (
 	// covers the backlog a stream opened with --tail sends at once.
 	logStreamBytesPerSecond = 1 << 20
 	logStreamBurst          = 8 << 20
+	// logTailWait is how long a later viewer's live output waits for the
+	// history that comes before it: longer than an agent takes to pick the
+	// request up, and short enough that one which never does is not noticed
+	// as a silence.
+	logTailWait = 3 * time.Second
+	// logHeldBytes is how much live output is held for a later viewer that is
+	// still being sent the history before it: several seconds of the fastest
+	// stream the budget above allows.
+	logHeldBytes = 8 << 20
 )
 
 // ErrStreamUnknown is returned when an agent posts a log stream nobody is
@@ -221,7 +230,7 @@ func (lr *logRelay) subscribe(r *store.Runner, opts backend.LogOptions) (<-chan 
 	done := make(chan struct{})
 	go func() {
 		defer lr.c.recoverDetached("log-merge")
-		mergeLogRelays(merged, ch, tailCh, done)
+		mergeLogRelays(merged, ch, tailCh, done, logTailWait)
 	}()
 
 	var once sync.Once
@@ -242,87 +251,99 @@ func (lr *logRelay) subscribe(r *store.Runner, opts backend.LogOptions) (<-chan 
 //
 // The tail is a backlog that arrives once and the live output is what follows
 // it, so the tail goes first: a viewer that asked for the backlog must see the
-// history before the present, not interleaved with it. The live output is not
-// held back until the tail ends, though, because a tail that never ends would
-// then silence the runner's output for as long as it lasted.
+// history before the present, not interleaved with it. The live output waits for
+// it, because the tail is a relay of its own and starts only once the agent has
+// picked it up: a busy runner writes in that moment, and its lines used to
+// arrive ahead of their own history. It waits no longer than wait since the tail
+// last said anything, though, because a tail that never comes would then silence
+// the runner's output for as long as it lasted.
+//
+// The live stream is read all the while, and held, because its own queue is short
+// and drops what does not fit without a word. What is held has a limit too, and
+// going past it leaves a notice where the output is missing.
 //
 // The live stream is the one the viewer's page is attached to, so its end ends
 // the merged channel; a tail that ends first simply stops contributing. done is
 // closed by cancel, so a handler that goes away cannot leave this goroutine
 // blocked on a send nobody will receive.
-func mergeLogRelays(merged chan<- []byte, live, tail <-chan []byte, done <-chan struct{}) {
+func mergeLogRelays(merged chan<- []byte, live, tail <-chan []byte, done <-chan struct{}, wait time.Duration) {
 	defer close(merged)
-	for {
-		// The viewer goes first, checked before anything else: a merge that
-		// keeps draining a tail nobody is reading is a goroutine that outlives
-		// the page it was serving.
+	quiet := time.NewTimer(wait)
+	defer quiet.Stop()
+
+	var history []byte // the tail's chunk on its way to the viewer
+	var held [][]byte
+	heldBytes, dropped := 0, 0
+	mark := func() {
+		if dropped > 0 {
+			// The agent's own words for it, which the viewer's page knows.
+			notice := fmt.Appendf(nil, "\n[log stream fell behind, %d bytes dropped]\n", dropped)
+			held = append(held, notice)
+			heldBytes += len(notice)
+			dropped = 0
+		}
+	}
+	for waiting := true; ; {
+		// The history goes first whenever it has something to say, even when it
+		// arrives in the same moment as the live output.
+		if history == nil && tail != nil {
+			select {
+			case chunk, ok := <-tail:
+				if history = chunk; !ok {
+					tail = nil
+				}
+			default:
+			}
+		}
+		waiting = waiting && tail != nil
+		if live == nil && history == nil && len(held) == 0 && !waiting {
+			return
+		}
+
+		var next []byte
+		more := tail
+		switch {
+		case history != nil:
+			next, more = history, nil
+		case !waiting && len(held) > 0:
+			next = held[0]
+		}
+		var out chan<- []byte
+		if next != nil {
+			out = merged
+		}
 		select {
 		case <-done:
 			return
-		default:
-		}
-		// The tail first, whenever it has something to say.
-		var keep bool
-		tail, keep = drainTail(merged, tail, done)
-		if !keep {
-			return
-		}
-		select {
-		case <-done:
-			return
-		case chunk, ok := <-live:
-			if !ok {
-				return
-			}
-			// The tail may have arrived in the same moment as this chunk, and
-			// whichever the select picked, the backlog is the history: it goes
-			// first, so the two are never interleaved.
-			tail, keep = drainTail(merged, tail, done)
-			if !keep {
-				return
-			}
-			if !forwardLogChunk(merged, chunk, done) {
-				return
-			}
-		case chunk, ok := <-tail:
-			if !ok {
+		case <-quiet.C:
+			// A chunk still waiting on a slow viewer is not a silent tail.
+			waiting = waiting && history != nil
+		case chunk, ok := <-more:
+			if history = chunk; !ok {
 				tail = nil
-				continue
 			}
-			if !forwardLogChunk(merged, chunk, done) {
-				return
+		case chunk, ok := <-live:
+			switch {
+			case !ok:
+				live = nil
+				mark()
+			case heldBytes+len(chunk) > logHeldBytes:
+				dropped += len(chunk)
+			default:
+				mark()
+				held = append(held, chunk)
+				heldBytes += len(chunk)
 			}
+		case out <- next:
+			if history != nil {
+				history = nil
+				quiet.Reset(wait)
+				break
+			}
+			held[0] = nil
+			held = held[1:]
+			heldBytes -= len(next)
 		}
-	}
-}
-
-// drainTail hands over what the tail holds without waiting for more, and
-// returns the tail to read from next, which is nil once the tail has ended.
-// It reports whether the merge should carry on.
-func drainTail(merged chan<- []byte, tail <-chan []byte, done <-chan struct{}) (<-chan []byte, bool) {
-	for {
-		select {
-		case chunk, ok := <-tail:
-			if !ok {
-				return nil, true
-			}
-			if !forwardLogChunk(merged, chunk, done) {
-				return nil, false
-			}
-		default:
-			return tail, true
-		}
-	}
-}
-
-// forwardLogChunk hands one chunk to the merged channel and reports whether the
-// merge should carry on. It reports false once the viewer has gone.
-func forwardLogChunk(merged chan<- []byte, chunk []byte, done <-chan struct{}) bool {
-	select {
-	case merged <- chunk:
-		return true
-	case <-done:
-		return false
 	}
 }
 
