@@ -4,6 +4,7 @@
   import AskEli from '$lib/assistant/AskEli.svelte';
   import Button from '$lib/components/Button.svelte';
   import Input from '$lib/components/Input.svelte';
+  import { formatAbsolute } from '$lib/format';
   import {
     delayDuration,
     delaySummary,
@@ -102,7 +103,7 @@
   </form>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if heldUntil}<p role="status">
-      Try again after {new Date(heldUntil).toLocaleString()}. No retry has been scheduled.
+      Try again after {formatAbsolute(heldUntil)}. No retry has been scheduled.
     </p>{/if}
   {#if report}
     <div aria-live="polite" class="result">
@@ -115,9 +116,9 @@
         <dt>Target branch</dt>
         <dd>{report.result.target_branch}</dd>
         <dt>Observed at</dt>
-        <dd>{new Date(report.result.observed_at).toLocaleString()}</dd>
+        <dd>{formatAbsolute(report.result.observed_at)}</dd>
         <dt>Window start</dt>
-        <dd>{new Date(report.result.window_start).toLocaleString()}</dd>
+        <dd>{formatAbsolute(report.result.window_start)}</dd>
         <dt>Protection coverage</dt>
         <dd>{report.result.protection_coverage.replaceAll('_', ' ')}</dd>
         <dt>Observation coverage</dt>

@@ -24,7 +24,7 @@
   import { untrack } from 'svelte';
   import { ApiError, getHostRecommendation, updateHost } from '$lib/api/client';
   import type { Host, HostRecommendation } from '$lib/api/types';
-  import { pluralise } from '$lib/format';
+  import { formatAbsolute, pluralise } from '$lib/format';
   import { fleet } from '$lib/state/fleet.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -408,7 +408,7 @@
     </Field>
     {#if host?.auto_adjusted_at}
       <p class="note" data-testid="auto-adjusted-at">
-        Last moved automatically {new Date(host.auto_adjusted_at).toLocaleString()}.
+        Last moved automatically {formatAbsolute(host.auto_adjusted_at)}.
       </p>
     {/if}
 

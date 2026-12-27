@@ -50,3 +50,17 @@ test('no source file writes a missing value with a dash of its own', () => {
   }
   assert.deepEqual(offenders, [], 'import NO_VALUE from format.ts instead of spelling the marker');
 });
+
+// Five pages wrote a full date in the browser's own format beside a hundred that
+// use the house one, so the same instant read two ways. A chart's axis passes
+// options of its own and is left alone.
+test('no source file writes a full date without the shared formatter', () => {
+  const offenders = sources(lib).flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .flatMap((line, i) =>
+        /new Date\(.*\)\.toLocaleString\(\)/.test(line) ? [`${relative(lib, file)}:${i + 1}`] : [],
+      ),
+  );
+  assert.deepEqual(offenders, [], 'use formatAbsolute from format.ts');
+});
