@@ -341,7 +341,7 @@ deleted.
 
 Every runner that exists right now and what each one is doing. Removed runners
 are hidden by default, because a busy fleet makes and destroys thousands of
-them and they are all history. Rows select for bulk drain or delete, and the
+them and they are all history. Rows select for bulk drain or remove, and the
 state filter is a real filter: it narrows the set rather than repainting it.
 Above the grid is a band that says how many runners are live and how they
 split, with the jobs queued, running, ready, run now, paused and removed figures

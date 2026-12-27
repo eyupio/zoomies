@@ -332,7 +332,7 @@
     return ids.map((id) => onScreen.find((row) => row.id === id) ?? fleet.runner(id) ?? { id });
   }
 
-  /* -- drain and delete ------------------------------------------------------- */
+  /* -- drain and remove ------------------------------------------------------- */
 
   let confirmOpen = $state(false);
   let confirmAction = $state<'drain' | 'delete'>('drain');
@@ -374,7 +374,7 @@
           },
           {
             id: 'delete',
-            label: 'Delete',
+            label: 'Remove',
             icon: Trash2,
             danger: true,
             run: (ids) => ask('delete', resolve(ids)),
@@ -398,7 +398,7 @@
       },
       {
         id: 'delete',
-        label: 'Delete',
+        label: 'Remove',
         icon: Trash2,
         danger: true,
         separated: true,

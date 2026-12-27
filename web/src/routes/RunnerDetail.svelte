@@ -308,7 +308,7 @@
     >
       Drain
     </Button>
-    <Button variant="danger" icon={Trash2} onclick={() => ask('delete')}>Delete</Button>
+    <Button variant="danger" icon={Trash2} onclick={() => ask('delete')}>Remove</Button>
   {/if}
   {#if runner}
     <AskEli

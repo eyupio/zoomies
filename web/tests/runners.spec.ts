@@ -319,7 +319,7 @@ test('selecting rows reveals the bulk bar with the number selected', async ({ pa
   await expect(bulk).toBeVisible();
   await expect(bulk).toContainText(`${total} selected`);
   await expect(bulk.getByRole('button', { name: 'Drain' })).toBeVisible();
-  await expect(bulk.getByRole('button', { name: 'Delete' })).toBeVisible();
+  await expect(bulk.getByRole('button', { name: 'Remove' })).toBeVisible();
 
   await bulk.getByRole('button', { name: 'Clear selection' }).click();
   await expect(bulk).toHaveCount(0);
@@ -518,15 +518,15 @@ test('a sticky table heading scrolls under the top bar and not over it', async (
   expect(covered, 'headings drawn over the top bar').toBe(0);
 });
 
-// Deleting drains first, so it gives a running job the same grace a drain does
+// Removing drains first, so it gives a running job the same grace a drain does
 // and stops it when that runs out. The dialog said nothing was interrupted.
-test('deleting a busy runner says its job can still be stopped', async ({ page }) => {
+test('removing a busy runner says its job can still be stopped', async ({ page }) => {
   await goto(page, '/runners', 'Runners');
   const rows = await runnerRows(page);
   const row = rows.filter({ hasText: FIXTURE.busyRunner }).first();
   const name = await nameOf(row);
   await page.getByRole('button', { name: `Actions for ${name}` }).click();
-  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Remove', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText(
     'The job it is running now has the drain grace (five minutes by default) to finish. If it takes longer, the runner is stopped and GitHub marks that job failed.',
@@ -566,11 +566,11 @@ test('a shortcut typed into an open dialog stays in the dialog', async ({ page }
   await expect(page).toHaveURL(/\/$/);
 });
 
-// Deleting takes the runner out from under the detail page, so there is
+// Removing takes the runner out from under the detail page, so there is
 // nothing left there to look at. It should return the operator to the grid
 // they opened it from -- not a page loaded fresh, which has lost their place
 // in the fleet.
-test('deleting a runner from its detail page returns to the grid it was opened from', async ({
+test('removing a runner from its detail page returns to the grid it was opened from', async ({
   page,
 }) => {
   await goto(page, '/runners', 'Runners');
@@ -583,7 +583,7 @@ test('deleting a runner from its detail page returns to the grid it was opened f
   await row.getByRole('link').first().click();
   await expect(pageHeading(page, name)).toBeVisible();
 
-  // The delete itself is exercised elsewhere against the real controller;
+  // The removal itself is exercised elsewhere against the real controller;
   // this is about what the page does once it is told the request went
   // through, which does not depend on the runner actually being gone.
   await page.route(`**/api/v1/runners/${FIXTURE.busyRunnerId}*`, (route) =>
@@ -592,10 +592,10 @@ test('deleting a runner from its detail page returns to the grid it was opened f
       : route.continue(),
   );
 
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Delete runner' }).click();
+  await dialog.getByRole('button', { name: 'Remove runner' }).click();
 
   await expect(page).toHaveURL(/\/runners$/);
   await expect(pageHeading(page, 'Runners')).toBeVisible();
