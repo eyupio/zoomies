@@ -82,6 +82,21 @@ test('a missing success rate is the shared placeholder, and a short runner histo
   assert.equal(stats[5]?.value, '--');
 });
 
+test('the busy share leaves out a group whose own share is withheld, and says so', () => {
+  const short = row({
+    key: 'pool-b',
+    job_execution_seconds: 18_000,
+    allocated_runner_seconds: 3600,
+  });
+  const [hours, share] = [3, 5].map((i) => usageStats(usageTotals([row(), short]), true)[i]);
+  assert.equal(hours?.value, '15.00');
+  assert.equal(share?.value, '50.0%');
+  assert.equal(
+    share?.hint,
+    '20.00 allocated runner-hours. Leaves out 1 group with fewer runner-hours than execution hours on record.',
+  );
+});
+
 test('a busy share is given only where there are runner-hours enough to be a share of', () => {
   assert.equal(busyShare(5, 10), 0.5);
   assert.equal(busyShare(10, 10), 1);
