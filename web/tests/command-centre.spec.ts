@@ -17,6 +17,7 @@ import {
   openSection,
   pageHeading,
   readThrough,
+  withoutTheStream,
 } from './support/fixtures';
 import { busyFleet } from './support/command';
 
@@ -125,19 +126,6 @@ test('a browser that can go full screen is offered the control', async ({ page }
 const COMMAND_READS = ['/api/v1/hosts', '/api/v1/provisioning', '/api/v1/jobs', '/api/v1/samples'];
 
 /**
- * What else the fleet's one fetch asks for. A refresh pressed before all of it
- * has answered joins that fetch, by design, and sends no request for the hosts.
- */
-const FLEET_READS = [
-  '/api/v1/pools',
-  '/api/v1/pools/defaults',
-  '/api/v1/runners',
-  '/api/v1/stats',
-  '/api/v1/problems',
-  '/api/v1/scaling-events',
-];
-
-/**
  * Resolves once each of the page's reads has answered for the first time.
  * Made before the page is opened, so no answer can slip past it, and awaited
  * before a refresh is recorded, so a first load's request that went out late
@@ -145,7 +133,7 @@ const FLEET_READS = [
  */
 function firstLoad(page: Page): Promise<unknown> {
   return Promise.all(
-    [...COMMAND_READS, ...FLEET_READS].map((path) =>
+    COMMAND_READS.map((path) =>
       page.waitForResponse((response) => new URL(response.url()).pathname === path),
     ),
   );
@@ -166,6 +154,9 @@ test('Refresh in the bar fetches the fleet, both lists and the chart again, and 
   // A wall display is the page most likely to have been left open through a
   // laptop lid or a controller restart, so it owes an operator the same way to
   // settle whether it is current as every other page, in the same words.
+  // The stream coming up after the first load fetches the fleet once more, and a
+  // refresh pressed during that fetch joins it and asks for nothing of its own.
+  await withoutTheStream(page);
   const loaded = firstLoad(page);
   await goto(page, '/command', 'Command centre');
   await expect(page.getByTestId('command-lane').first()).toBeVisible();
@@ -190,6 +181,9 @@ test('Refresh in the bar fetches the fleet, both lists and the chart again, and 
 });
 
 test('R refreshes the page as the button does', async ({ page }) => {
+  // The stream coming up after the first load fetches the fleet once more, and a
+  // refresh pressed during that fetch joins it and asks for nothing of its own.
+  await withoutTheStream(page);
   const loaded = firstLoad(page);
   await goto(page, '/command', 'Command centre');
   await expect(page.getByTestId('command-lane').first()).toBeVisible();
