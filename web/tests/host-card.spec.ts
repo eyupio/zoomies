@@ -186,6 +186,45 @@ test('a host with no backend that works says why on the closed card, and one wit
   await expect(card(page, LOW_DISK)).not.toContainText('no socket at');
 });
 
+test('a backend a host does without is not drawn as a fault, and a host with none that works is', async ({
+  page,
+}) => {
+  const missing = (kind: string) => ({ kind, available: false, detail: `no socket for ${kind}` });
+  await rewriteHosts(page, (hosts) =>
+    hosts.map((host) => {
+      if (host.name === BUILDER)
+        return { ...host, backend_info: [{ kind: 'docker', available: true }, missing('podman')] };
+      if (host.name === LOW_DISK)
+        return { ...host, backend_info: [missing('docker'), missing('podman')] };
+      return host;
+    }),
+  );
+  await goto(page, '/hosts', 'Hosts');
+  const danger = await page.evaluate(() => {
+    const probe = document.createElement('i');
+    probe.style.color = 'var(--z-danger)';
+    document.body.append(probe);
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  });
+  const row = async (name: string): Promise<Locator> => {
+    await toggle(page, name).click();
+    return card(page, name)
+      .getByRole('region', { name: `Backends on ${name}` })
+      .getByRole('listitem')
+      .filter({ hasText: 'podman' });
+  };
+  // Docker runs the jobs here, so the reason is there to read and nothing is red.
+  const spare = await row(BUILDER);
+  await expect(spare).toContainText('unavailable');
+  await expect(spare.getByText('no socket for podman')).not.toHaveCSS('color', danger);
+  await expect(spare.locator('.mark')).not.toHaveCSS('color', danger);
+  const broken = await row(LOW_DISK);
+  await expect(broken.getByText('no socket for podman')).toHaveCSS('color', danger);
+  await expect(broken.locator('.mark')).toHaveCSS('color', danger);
+});
+
 /**
  * Let the page finish asking before a spec that rewrites its answers ends.
  *

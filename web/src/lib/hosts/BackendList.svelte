@@ -8,10 +8,10 @@
   taking work.
 -->
 <script lang="ts">
-  import { Check, X } from '@lucide/svelte';
+  import { Check, Minus, X } from '@lucide/svelte';
   import type { BackendInfo } from '$lib/api/types';
   import RemedyText from '$lib/components/RemedyText.svelte';
-  import { backendRows } from './backends';
+  import { backendRows, backendTrouble } from './backends';
 
   interface Props {
     backends?: readonly BackendInfo[];
@@ -23,6 +23,8 @@
   let { backends = [], kinds = [], class: className = '' }: Props = $props();
 
   const rows = $derived(backendRows(backends, kinds));
+  // Red is for a host with nothing to run a job in: a second backend it does without is no fault.
+  const trouble = $derived(backendTrouble({ backend_info: [...backends], backends: [...kinds] }));
 </script>
 
 {#if rows.length === 0}
@@ -31,15 +33,17 @@
     here. Check that Docker, Podman or the process backend is available to the agent.
   </p>
 {:else}
-  <ul class="backends {className}">
+  <ul class="backends {className}" class:trouble>
     {#each rows as backend (backend.kind)}
       {@const available = backend.available !== false}
       <li class:unavailable={!available}>
         <span class="mark" class:ok={available}>
           {#if available}
             <Check size={12} aria-hidden="true" />
-          {:else}
+          {:else if trouble}
             <X size={12} aria-hidden="true" />
+          {:else}
+            <Minus size={12} aria-hidden="true" />
           {/if}
         </span>
         <span class="body">
@@ -84,9 +88,13 @@
     width: var(--z-space-4);
     height: var(--z-space-4);
     border-radius: var(--z-radius-full);
+    background: var(--z-surface-sunken);
+    color: var(--z-text-muted);
+    flex: none;
+  }
+  .trouble .mark {
     background: var(--z-danger-subtle);
     color: var(--z-danger);
-    flex: none;
   }
   .mark.ok {
     background: var(--z-idle-subtle);
@@ -120,8 +128,11 @@
   .detail {
     font-size: var(--z-text-xs);
     line-height: var(--z-leading-xs);
-    color: var(--z-danger);
+    color: var(--z-text-muted);
     overflow-wrap: anywhere;
+  }
+  .trouble .detail {
+    color: var(--z-danger);
   }
   .none {
     margin: 0;
