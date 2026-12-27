@@ -979,9 +979,9 @@ func jobWhere(f JobFilter, now time.Time) (string, []any) {
 		args = append(args, ms(*f.CompletedUntil))
 	}
 	if f.RunningSince != nil || f.RunningUntil != nil {
-		// The runner as well as the start, for the reason queueWaits gives: GitHub
-		// stamps started_at on a job that never reached one.
-		cond = append(cond, `started_at IS NOT NULL AND (runner_name != '' OR runner_id != '')`)
+		// A runner or a host as well as the start, for the reason queueWaits gives:
+		// GitHub stamps started_at on a job that never reached one.
+		cond = append(cond, `started_at IS NOT NULL AND (runner_name != '' OR runner_id != '' OR host_id != '')`)
 	}
 	if f.RunningSince != nil {
 		cond = append(cond, `(completed_at IS NULL OR completed_at >= ?)`)

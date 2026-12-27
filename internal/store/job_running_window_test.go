@@ -48,12 +48,14 @@ func TestRunningWindowKeepsTheJobsThatRanAtSomePointInIt(t *testing.T) {
 	endedAtStart := ran("host_1", "r", 5, 10)
 	still := ran("host_1", "r", 15, -1)
 	elsewhere := ran("host_2", "r", 12, 13)
+	// A job stamped with a host ran there, whether or not its runner was named.
+	unnamed := ran("host_1", "", 12, 13)
 	ran("host_1", "r", 2, 9)   // over before the window
 	ran("host_1", "r", 20, 25) // started as the window closed, which is not in it
 	ran("host_1", "r", 40, -1) // running now, and not then
 	ran("", "", -1, -1)        // waiting: never started
 	// Cancelled while it waited. GitHub stamps started_at on one all the same, with
-	// the time it was queued, so only the missing runner says that it never ran.
+	// the time it was queued, so only the missing runner and host say that it never ran.
 	ran("", "", 0, 15)
 
 	from, to := at(10), at(20)
@@ -77,21 +79,21 @@ func TestRunningWindowKeepsTheJobsThatRanAtSomePointInIt(t *testing.T) {
 	}
 
 	window := JobFilter{RunningSince: &from, RunningUntil: &to}
-	if got, want := list(window), sorted(across, inside, endedAtStart, still, elsewhere); !slices.Equal(got, want) {
+	if got, want := list(window), sorted(across, inside, endedAtStart, still, elsewhere, unnamed); !slices.Equal(got, want) {
 		t.Errorf("running in [10, 20) = %v, want %v", got, want)
 	}
 	// The host is a stamp on the job, so it finds jobs whose runner record is gone:
 	// no runner was ever recorded here.
 	window.HostIDs = []string{"host_1"}
-	if got, want := list(window), sorted(across, inside, endedAtStart, still); !slices.Equal(got, want) {
+	if got, want := list(window), sorted(across, inside, endedAtStart, still, unnamed); !slices.Equal(got, want) {
 		t.Errorf("running on host_1 in [10, 20) = %v, want %v", got, want)
 	}
 	// Each bound alone still leaves out the jobs that never ran.
-	if got := list(JobFilter{RunningSince: &from}); len(got) != 7 {
-		t.Errorf("running at or after 10 = %d jobs, want 7", len(got))
+	if got := list(JobFilter{RunningSince: &from}); len(got) != 8 {
+		t.Errorf("running at or after 10 = %d jobs, want 8", len(got))
 	}
-	if got := list(JobFilter{RunningUntil: &to}); len(got) != 6 {
-		t.Errorf("running before 20 = %d jobs, want 6", len(got))
+	if got := list(JobFilter{RunningUntil: &to}); len(got) != 7 {
+		t.Errorf("running before 20 = %d jobs, want 7", len(got))
 	}
 
 	// Each job is a run of its own here, so the Workflows page's list and count
@@ -100,7 +102,7 @@ func TestRunningWindowKeepsTheJobsThatRanAtSomePointInIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 4 || len(runs) != 4 {
-		t.Errorf("runs with a job running on host_1 in [10, 20) = %d of %d, want 4", len(runs), total)
+	if total != 5 || len(runs) != 5 {
+		t.Errorf("runs with a job running on host_1 in [10, 20) = %d of %d, want 5", len(runs), total)
 	}
 }
