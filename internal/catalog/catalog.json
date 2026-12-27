@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated_from": "ea0052f",
+  "generated_from": "9a6139a",
   "entries": [
     {
       "id": "agent.backend_missing",
@@ -3952,6 +3952,19 @@
       "setting": "-",
       "docs_html": "https://zoomies.sh/problem-codes/#configuration-the-settings-in-the-database",
       "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#configuration-the-settings-in-the-database"
+    },
+    {
+      "id": "settings.restart_pending",
+      "kind": "problem",
+      "title": "settings.restart_pending",
+      "category": "capacity",
+      "severity": "info",
+      "detection": "runtime",
+      "detects": "Settings have been saved that the controller cannot apply to itself while it runs, so it is still using the values it started with. The entry names each one and says how to restart this controller: as a container or as a service.",
+      "fix": "Settings have been saved that the controller cannot apply to itself while it runs, so it is still using the values it started with. The entry names each one and says how to restart this controller: as a container or as a service.",
+      "verify": "Restart the controller; the entry leaves once it runs with everything that is stored, or once the changes are put back.",
+      "docs_html": "https://zoomies.sh/problem-codes/#runtime-pools-jobs-and-runners",
+      "docs_md": "https://github.com/eyupio/zoomies/blob/main/docs/problem-codes.md#runtime-pools-jobs-and-runners"
     },
     {
       "id": "settings.stored_invalid",

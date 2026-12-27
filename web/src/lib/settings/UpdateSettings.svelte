@@ -27,6 +27,7 @@
   import Segmented from '$lib/components/Segmented.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import SettingRow from './SettingRow.svelte';
+  import { savedNotice } from './settings';
 
   const MODE = 'updates.mode';
   const OPTIONS = [
@@ -81,14 +82,11 @@
     try {
       const result = await updateSettings({ [key]: value } as Record<string, unknown>);
       settings = result;
-      const now = result.settings?.find((s) => s.key === key);
-      if (value === null) {
-        toasts.success(`${key} reset`, 'It is back to the configuration file or the default.');
-      } else if (now?.pending) {
-        toasts.success(`${key} saved`, 'It takes effect the next time the controller restarts.');
-      } else {
-        toasts.success(`${key} changed`, 'It is in force now.');
-      }
+      const notice = savedNotice(
+        value,
+        result.settings?.find((s) => s.key === key),
+      );
+      toasts.success(notice.title, notice.detail);
       // The sentence under the release depends on all three, so it is asked for
       // again rather than waiting for the stream to bring it.
       void updates.refresh();

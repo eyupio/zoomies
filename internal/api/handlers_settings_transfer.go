@@ -57,7 +57,12 @@ func (s *Server) handleExportSettings(w http.ResponseWriter, r *http.Request) {
 		badRequestField(w, "format", "the export is written as json or yaml")
 		return
 	}
-	doc := s.exportSettings(callerRole(r))
+	next, err := s.nextStart(r.Context(), s.cfg())
+	if err != nil {
+		s.internal(w, r, "reading the stored settings", err)
+		return
+	}
+	doc := s.exportSettings(next, callerRole(r))
 	s.auth.Auditor().Act(r.Context(), Identity(r.Context()), "settings.export", "settings", "settings", map[string]any{
 		"format": format, "keys": countKeys(doc.Settings),
 	})
@@ -102,12 +107,15 @@ func (s *Server) handleExportSettings(w http.ResponseWriter, r *http.Request) {
 // instance has. Rendering the lot would have made the audience split on
 // GET /settings decorative: an administrator who could not read backup.directory
 // on the page could read it out of the export one click away.
-func (s *Server) exportSettings(who store.Role) settingsExport {
-	c := s.cfg()
+//
+// c is the next start rather than the running configuration, so that a value
+// saved and waiting is in the file. An import is compared with what is stored,
+// and an export without it would put the old value back.
+func (s *Server) exportSettings(c *config.Config, who store.Role) settingsExport {
 	doc := settingsExport{
 		ExportVersion:     exportVersion,
 		ExportedAt:        s.ctrl.Now(),
-		ExportedFrom:      c.Server.ExternalURL,
+		ExportedFrom:      s.cfg().Server.ExternalURL,
 		Version:           version.Short(),
 		Settings:          map[string]any{},
 		SecretsConfigured: []string{},
@@ -176,7 +184,8 @@ type importChange struct {
 	Key     string `json:"key"`
 	Label   string `json:"label,omitempty"`
 	Section string `json:"section,omitempty"`
-	// Current is the running value and Incoming the document's, both as the
+	// Current is what is stored now, waiting for a restart or not, and Incoming
+	// the document's, both as the
 	// settings page renders them; a secret's are never here.
 	Current  any `json:"current"`
 	Incoming any `json:"incoming"`
@@ -251,7 +260,12 @@ func (s *Server) handleImportSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	current := s.cfg()
-	candidate, staged, fields := s.planSettings(current, flat, callerRole(r))
+	next, err := s.nextStart(r.Context(), current)
+	if err != nil {
+		s.internal(w, r, "reading the stored settings", err)
+		return
+	}
+	candidate, staged, fields := s.planSettings(next, flat, callerRole(r))
 	out := importResponse{Changes: []importChange{}, SecretsConfigured: emptySlice(secrets), Summary: importSummary{Skipped: skipped}}
 	refused := map[string]string{}
 	for _, f := range fields {
@@ -262,7 +276,7 @@ func (s *Server) handleImportSettings(w http.ResponseWriter, r *http.Request) {
 		if st, ok := config.LookupSetting(key); ok {
 			ch.Label, ch.Section, ch.Live, ch.Secret = st.Label, st.Section(), st.Live, st.Secret
 			if !st.Secret {
-				ch.Current, _ = current.Value(key)
+				ch.Current, _ = next.Value(key)
 			}
 		}
 		if reason, bad := refused[key]; bad {
@@ -301,7 +315,7 @@ func (s *Server) handleImportSettings(w http.ResponseWriter, r *http.Request) {
 		// The validator's verdict belongs in the preview too: an import that
 		// would leave a controller that will not start is refused as a
 		// whole, and the row it blames is marked so the operator can skip it.
-		for _, f := range validatePlan(current, candidate, staged) {
+		for _, f := range validatePlan(current, next, candidate, staged) {
 			out.Summary.Refused++
 			if f.Field == "" {
 				out.Changes = append(out.Changes, importChange{Key: "", Action: importRefusedAction, Reason: f.Message})

@@ -1597,6 +1597,21 @@ now. A media query cannot say "above 1180" without naming the next pixel, so the
 one `min-width: 1181px` in `Overview.svelte` is the same threshold from the
 other side and carries a comment saying so.
 
+The one exception is a component that is put in columns of different widths,
+where the window's width says nothing about its own. A settings row is on three
+pages and had 71px left for its name on a 1280px laptop, so it is a container
+and stacks below 46rem of itself.
+
+A settings row is edited from the keyboard as a small form is: **Change** puts
+the cursor in the field, Enter saves, Escape cancels, and focus returns to
+**Change**. A figure written another way is read back first, "2 weeks" as `14d`,
+and the next Enter saves it, so nothing is stored that nobody has seen. A list
+keeps Enter for adding what was typed and a menu keeps it for choosing. On a
+switch Enter saves and the space bar turns it. A credential's field opens empty,
+because its value is never sent to the page, and saving it empty changes nothing:
+**Reset** is what clears one. A save that finishes after somebody has moved on
+leaves focus where it is.
+
 ### Tables use the space they need
 
 A grid fills the width it is given. Its columns begin at the useful widths

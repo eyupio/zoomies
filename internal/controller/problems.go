@@ -161,6 +161,9 @@ var problemAudience = map[string]Audience{
 	// instance, it dials out from the controller's network, and the fix is that
 	// network's egress, which a fleet cannot change.
 	"tailcat.unavailable": AudiencePlatform,
+	// Restarting the controller is for whoever runs it, and the note names
+	// settings the fleet is not shown.
+	"settings.restart_pending": AudiencePlatform,
 	// The credential-minting limit is scheduler.registration_concurrency,
 	// which only the platform can change. A fleet told its runners are being
 	// held back at a number it cannot reach would go looking for hosts, which
@@ -435,6 +438,7 @@ func (c *Controller) Problems(ctx context.Context) ([]Problem, error) {
 		}
 	}
 
+	gather("settings waiting for a restart", c.restartPendingProblems)
 	gather("pool settings", func(ctx context.Context, out *[]Problem) error {
 		pools, err := c.fleetPools(ctx)
 		if err != nil {

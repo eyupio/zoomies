@@ -366,3 +366,106 @@ func TestTheLegacyRetentionKeyDoesNotEatAStoredValue(t *testing.T) {
 		t.Error("nothing asked the operator to remove the old key")
 	}
 }
+
+// A row that was there at the start and is gone now is a change too: the next
+// start reads the layer underneath, and until then this process runs the row.
+func TestAClearedSettingIsPendingUntilTheRestart(t *testing.T) {
+	isolateEnvironment(t)
+	key := testKey(t)
+	running := Default()
+	running.Server.Bind = "127.0.0.1:7070"
+	running.Note("server.bind", SourceFile)
+	if _, err := running.Rebuild([]store.InstanceSetting{{Key: "server.bind", Value: "0.0.0.0:9090"}}, key); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+
+	next, err := NextStart(running, nil, key)
+	if err != nil {
+		t.Fatalf("NextStart: %v", err)
+	}
+	if next.Server.Bind != "127.0.0.1:7070" || next.Source("server.bind") != SourceFile {
+		t.Errorf("the next start binds %s from %s, want the file's 127.0.0.1:7070", next.Server.Bind, next.Source("server.bind"))
+	}
+	if running.Server.Bind != "0.0.0.0:9090" {
+		t.Errorf("working out the next start changed the running bind to %s", running.Server.Bind)
+	}
+	if got := PendingRestart(running, nil, key); len(got) != 1 || got[0] != "server.bind" {
+		t.Errorf("PendingRestart = %v, want just server.bind", got)
+	}
+}
+
+// An operator who saves an https address has saved one setting, though the
+// secure-cookie flag will follow it at the next start.
+func TestAValueWorkedOutFromAWaitingSettingIsNotItselfWaiting(t *testing.T) {
+	isolateEnvironment(t)
+	key := testKey(t)
+	running := Default()
+	if _, err := running.Rebuild(nil, key); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	rows := []store.InstanceSetting{{Key: "server.external_url", Value: "https://zoomies.example.com"}}
+	next, err := NextStart(running, rows, key)
+	if err != nil {
+		t.Fatalf("NextStart: %v", err)
+	}
+	if running.CookieSecureValue() || !next.CookieSecureValue() {
+		t.Fatal("the flag does not follow the address, so this test is about nothing")
+	}
+	if got := Waiting(running, next); len(got) != 1 || got[0] != "server.external_url" {
+		t.Errorf("Waiting = %v, want just server.external_url", got)
+	}
+}
+
+// Working out the next start reads the environment again, and the raw values
+// it lays down must not reach the remotes the controller is uploading with: a
+// key with its trailing newline back is one the bucket refuses.
+func TestWorkingOutTheNextStartLeavesTheRunningBackupRemotesAlone(t *testing.T) {
+	isolateEnvironment(t)
+	key := testKey(t)
+	t.Setenv("ZOOMIES_BACKUP_REMOTE_NAME", "Offsite-B2")
+	t.Setenv("ZOOMIES_BACKUP_REMOTE_ENDPOINT", "https://s3.example.com/")
+	t.Setenv("ZOOMIES_BACKUP_REMOTE_SECRET_ACCESS_KEY", "key\n")
+	running := Default()
+	running.Backup.Remotes = []BackupRemote{{Name: "offsite-b2"}}
+	if _, err := running.Rebuild(nil, key); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	PendingRestart(running, nil, key)
+	got := running.Backup.Remotes[0]
+	if got.Name != "offsite-b2" || got.Endpoint != "https://s3.example.com" || got.SecretAccessKey != "key" {
+		t.Errorf("the running remote became %q at %q with key %q", got.Name, got.Endpoint, got.SecretAccessKey)
+	}
+}
+
+// A file may hold a duration shorter than the settings page would accept, and
+// the controller starts with it, so a cleared row has to go back to it.
+func TestAClearedSettingGoesBackToAFileValueThePageWouldRefuse(t *testing.T) {
+	isolateEnvironment(t)
+	key := testKey(t)
+	running := Default()
+	running.Provider.Interval = 500 * time.Millisecond
+	running.Note("provider.interval", SourceFile)
+	if _, err := running.Rebuild([]store.InstanceSetting{{Key: "provider.interval", Value: "30s"}}, key); err != nil {
+		t.Fatalf("Rebuild: %v", err)
+	}
+	next, err := NextStart(running, nil, key)
+	if err != nil {
+		t.Fatalf("NextStart: %v", err)
+	}
+	if next.Provider.Interval != 500*time.Millisecond || next.Source("provider.interval") != SourceFile {
+		t.Errorf("the next start has %s from %s, want the file's 500ms", next.Provider.Interval, next.Source("provider.interval"))
+	}
+	if got := Waiting(running, next); len(got) != 1 || got[0] != "provider.interval" {
+		t.Errorf("Waiting = %v, want just provider.interval", got)
+	}
+}
+
+// A value that comes from the environment was saved by nobody, so nothing is waiting
+// for a restart. DOCKER_HOST is set on every machine whose daemon is rootless or remote.
+func TestAValueTheEnvironmentSetsIsNotWaitingForARestart(t *testing.T) {
+	running := Default()
+	t.Setenv("DOCKER_HOST", "unix:///run/user/1000/docker.sock")
+	if got := PendingRestart(running, nil, nil); len(got) != 0 {
+		t.Errorf("waiting = %v with no setting saved, want none", got)
+	}
+}

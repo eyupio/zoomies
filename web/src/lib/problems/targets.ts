@@ -45,9 +45,11 @@ export function hostTarget(code: string | undefined, id: string): { href: string
  * worse than no link.
  */
 export function controllerTarget(code: string | undefined): { href: string; label: string } | null {
-  return code === 'controller.update_available'
-    ? { href: '/settings/updates', label: 'Open Updates' }
-    : null;
+  if (code === 'controller.update_available')
+    return { href: '/settings/updates', label: 'Open Updates' };
+  if (code === 'settings.restart_pending')
+    return { href: '/settings/configuration', label: 'Open Configuration' };
+  return null;
 }
 
 /**

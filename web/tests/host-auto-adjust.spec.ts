@@ -52,6 +52,9 @@ test('the dialog uses the controller recommendation, says when the disk sets it,
   await expect.poll(() => patched).toBeTruthy();
   expect(patched?.auto_adjust).toBe('on');
   expect(patched?.capacity).toBe(3);
+  // The save is answered after it is recorded, and a test that ends in between
+  // takes the page from under the handler still answering it.
+  await expect(dialog).toBeHidden();
 });
 
 test('a host that has not said how big it is gets no disk note and the browser figures stand', async ({
