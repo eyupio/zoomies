@@ -891,7 +891,13 @@ test('a link to a check lands on its row, moves focus there and stays quiet once
     // The report is swapped in every few seconds; that must not take focus back.
     await page.locator('.health-content').getByRole('link', { name: 'File watches' }).click();
     await expect(page.locator('.health-content tr[id="inotify.watches"]')).toBeFocused();
-    await expect(page.locator('.health-content tr[id="inotify.watches"]')).toBeFocused();
+    // The browser focuses the row as the link is pressed, and the page lands on it a
+    // moment after, when it hears the address change. Moving away between the two is
+    // not moving away.
+    await expect(page.locator('.health-content tr[id="inotify.watches"]')).toHaveAttribute(
+      'data-landed',
+      '',
+    );
     // Move away, so a re-land would be visible as focus and scroll coming back.
     await page.evaluate(() => {
       (document.activeElement as HTMLElement | null)?.blur();
