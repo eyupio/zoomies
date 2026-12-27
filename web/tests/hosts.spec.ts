@@ -1176,6 +1176,8 @@ test('a moment on the capacity map opens the jobs that were running on that host
     .then((r) => r.json() as Promise<{ name: string }>)
     .then((host) => host.name);
 
+  // A minute turning over part-way through would move the chosen moment.
+  await page.clock.setFixedTime(new Date());
   await goto(page, '/hosts', 'Hosts');
   const map = await openHostCapacityMap(page);
   const link = map.getByRole('link', { name: new RegExp(`^Jobs on ${name}`) });
@@ -1255,6 +1257,8 @@ test('a moment on the capacity map opens the jobs that were running on that host
 test('the map says which moment its Jobs links open, and a host off the chart is all now', async ({
   page,
 }) => {
+  // A minute turning over part-way through would move the chosen moment.
+  await page.clock.setFixedTime(new Date());
   await goto(page, '/hosts', 'Hosts');
   const map = await openHostCapacityMap(page);
   const said = map.getByText(/^Figures and Jobs links are for /);
