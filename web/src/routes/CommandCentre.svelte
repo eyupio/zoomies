@@ -51,6 +51,9 @@
   onMount(() => onClockTick((at) => (now = at)));
 
   const live = $derived(fleet.connection === 'live');
+  // Coming back to the tab reopens the stream, which takes a moment and is not a
+  // fault: the figures stay up for it, with the clock still held.
+  const resuming = $derived(fleet.connection === 'connecting' && fleet.loaded);
 
   /*
     A wall display that has quietly stopped updating is the one failure this
@@ -160,7 +163,7 @@
       ? commandJobs.waitingCount
       : (fleet.stats?.fleet?.queued_jobs ?? fleet.stats?.queued_jobs ?? 0);
     return {
-      live,
+      live: live || resuming,
       lastHeardAt,
       // The page's own clock is frozen while the stream is down, so how long
       // ago the page last heard is counted on the ten-second one.
@@ -276,7 +279,7 @@
       <span class="live-dot" aria-hidden="true"
         ><StatusDot status={live ? LIVE : RECONNECTING} size="sm" tip={false} /></span
       >
-      {live ? 'Live' : 'Reconnecting'}
+      {live ? 'Live' : resuming ? 'Connecting' : 'Reconnecting'}
     </p>
     <!-- The shell's visitor notice is chrome this page does without, but what
          it says is not: a visitor is told the view is public and only reads,

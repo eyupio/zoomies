@@ -1247,6 +1247,17 @@ held and applied on top of its result, because they are newer than it. The
 connection state is visible in the top bar: a quiet dot when live, an explicit
 "reconnecting…" when not, never a silent stall.
 
+A tab nobody can see holds no stream. Over plain HTTP a browser allows six
+connections to one address and shares them between its tabs, so a few left in
+the background would stop the next one loading. `lib/api/sight.ts` lets go five
+seconds after a tab is hidden and opens again when it is looked at. That is not
+a fault: the state reads `connecting`, and only `reconnecting` and `offline` are
+worth an alarm. A log lets go too, but only where connections are scarce (not on
+HTTP/2), because a runner can finish and be cleared away while nobody is
+listening. When a log's stream reopens, the replay is joined to what is on
+screen: only new lines are added, and a line marks the seam where the two do not
+meet.
+
 A grid that fetches its rows from the server refetches on the cache's _shape_
 (a runner appearing, changing state, pool, host or job) not on every frame,
 so a heartbeat that only moves a runner's CPU and memory costs no round trip;

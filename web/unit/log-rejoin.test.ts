@@ -1,0 +1,60 @@
+/**
+ * What a log shows when its stream reopens.
+ *
+ * The relay sends its last thousand lines again each time, so a viewer that lets
+ * go while its tab is hidden would repeat them on every visit, and one that
+ * started again would lose the reader's place and everything older.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { RECONNECT_NOTICE, Rejoin } from '../src/lib/logs/build-log.ts';
+
+const lines = (from: number, to: number) =>
+  Array.from({ length: to - from }, (_, i) => `line ${from + i}\n`).join('');
+
+test('only what is new is shown after the lines already on screen', () => {
+  assert.equal(new Rejoin(lines(0, 5)).take(lines(0, 8)), lines(5, 8));
+});
+
+test('the replay may begin part of the way through what is on screen', () => {
+  assert.equal(new Rejoin(lines(0, 3000)).take(lines(2100, 3100)), lines(3000, 3100));
+});
+
+test('the join is found however the replay is cut into chunks', () => {
+  const fresh = lines(2, 9);
+  for (const size of [1, 3, 7, 20]) {
+    const join = new Rejoin(lines(0, 5));
+    let shown = '';
+    for (let i = 0; i < fresh.length; i += size) shown += join.take(fresh.slice(i, i + size));
+    assert.equal(shown, lines(5, 9), `chunks of ${size}`);
+  }
+});
+
+test('a line that was cut off when the stream was let go is finished, not repeated', () => {
+  assert.equal(new Rejoin('one\ntwo\nthr').take('one\ntwo\nthree\nfour\n'), 'ee\nfour\n');
+});
+
+test('windows line endings join too, even when a chunk ends between the two characters', () => {
+  const join = new Rejoin('one\ntwo\n');
+  assert.equal(join.take('one\r'), '');
+  assert.equal(join.take('\ntwo\r\nthree\r\n'), 'three\n');
+});
+
+test('nothing new shows nothing, and no notice about it', () => {
+  assert.equal(new Rejoin(lines(0, 5)).take(lines(0, 5)), '');
+});
+
+test('when more was written than the replay holds, the gap is marked and nothing is hidden', () => {
+  assert.equal(new Rejoin(lines(0, 5)).take(lines(50, 60)), RECONNECT_NOTICE + lines(50, 60));
+});
+
+test('a replay that parts from what is on screen is shown whole from where it began', () => {
+  const join = new Rejoin('one\ntwo\nthree\n');
+  assert.equal(join.take('one\ntw'), '');
+  assert.equal(join.take('elve\n'), `${RECONNECT_NOTICE}one\ntwelve\n`);
+});
+
+test('with nothing on screen there is nothing to join and no notice', () => {
+  assert.equal(new Rejoin('').take(lines(0, 3)), lines(0, 3));
+});

@@ -39,6 +39,7 @@
   import type { ISearchOptions, SearchAddon } from '@xterm/addon-search';
   import type { WebglAddon } from '@xterm/addon-webgl';
   import { runnerLogsDownloadUrl, runnerLogsUrl } from '$lib/api/client';
+  import { connectionsAreShared, isHidden, onSight } from '$lib/api/sight';
   import { formatNumber, pluralise } from '$lib/format';
   import { registerSearch } from '$lib/keys';
   import { theme } from '$lib/state/theme.svelte';
@@ -49,7 +50,7 @@
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Switch from '$lib/components/Switch.svelte';
   import Tabs from '$lib/components/Tabs.svelte';
-  import { BuildLog, formatBuildLog, RECONNECT_NOTICE } from './build-log';
+  import { BuildLog, formatBuildLog, Rejoin } from './build-log';
 
   interface Props {
     /** The runner whose output to tail. */
@@ -146,6 +147,9 @@
   /** The last line so far, still waiting for its newline. */
   let partial = '';
   let rawLineCount = 0;
+  /** What was received before Clear was pressed, so a reopened stream does not bring it back. */
+  let erased = '';
+  let rejoin = new Rejoin('');
   const buildLog = new BuildLog(SCROLLBACK);
 
   /** Run something that moves the viewport without reading it as the operator scrolling. */
@@ -284,6 +288,15 @@
     if (!follow) missedLines += lineCount - previous;
   }
 
+  /** The end of all that was received, as far back as a replay can reach. */
+  function heard(): string {
+    const recent = mirror.slice(-BACKLOG_LINES).map((line) => `${line}\n`);
+    return (erased + recent.join('') + partial)
+      .split('\n')
+      .slice(-BACKLOG_LINES - 1)
+      .join('\n');
+  }
+
   /** Everything the mirror holds, ready to be written into a fresh screen. */
   function replay(): string {
     if (showingBuild) return formatBuildLog(buildLog.replay());
@@ -375,6 +388,7 @@
   }
 
   function clearScreen(): void {
+    erased = heard();
     mirror = [];
     partial = '';
     rawLineCount = 0;
@@ -404,23 +418,28 @@
 
   function connect(): void {
     source?.close();
+    source = null;
+    // Opened by `onSight` instead, once somebody is looking.
+    if (isHidden() && !connectionsAreShared()) return;
     const stream = new EventSource(runnerLogsUrl(runnerId, { tail: BACKLOG_LINES, follow: true }));
     source = stream;
 
     stream.addEventListener('open', () => {
       opens += 1;
       status = 'live';
-      // A reconnect replays the backlog, so mark the seam rather than letting
-      // the same hundred lines appear twice with no explanation. The build log
-      // reads this line too, so its scrollback and the saved file carry the seam.
-      if (opens > 1) enqueue(RECONNECT_NOTICE);
-      else announcement = 'Attached to the log stream.';
+      // A reconnect replays the backlog, so take only what is new from it.
+      if (opens > 1) {
+        flush();
+        rejoin = new Rejoin(heard());
+      } else announcement = 'Attached to the log stream.';
     });
 
     stream.addEventListener('log', (event: Event) => {
       try {
         const chunk: unknown = JSON.parse((event as MessageEvent<string>).data);
-        if (typeof chunk === 'string') enqueue(chunk);
+        if (typeof chunk !== 'string') return;
+        const text = rejoin.take(chunk);
+        if (text) enqueue(text);
       } catch {
         // A frame we cannot parse is one chunk of output lost, not a reason to
         // tear the viewer down.
@@ -520,8 +539,21 @@
 
   onMount(() => {
     void start();
+    const offSight = onSight(
+      () => {
+        // A log that has ended or failed holds nothing, and is not asked for again.
+        if (!source || source.readyState === EventSource.CLOSED || connectionsAreShared()) return;
+        source.close();
+        source = null;
+        status = 'starting';
+      },
+      () => {
+        if (ready && !source) connect();
+      },
+    );
     return () => {
       disposed = true;
+      offSight();
       if (frame !== null) cancelAnimationFrame(frame);
       if (fitTimer !== null) clearTimeout(fitTimer);
       host?.removeEventListener('keydown', onTerminalKeydown);

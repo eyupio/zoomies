@@ -80,7 +80,7 @@
     <span class="live-dot" aria-hidden="true"
       ><StatusDot status={live ? LIVE : RECONNECTING} size="sm" tip={false} /></span
     >
-    {live ? 'Live' : 'Reconnecting'}
+    {live ? 'Live' : fleet.connection === 'connecting' ? 'Connecting' : 'Reconnecting'}
   </p>
   <!-- The shell's visitor notice is chrome this view does without, but what it
        says is not: a visitor is told the view is public and only reads. -->

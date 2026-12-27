@@ -19,8 +19,13 @@
  * Either way, regaining focus or coming back online retries immediately rather
  * than waiting out the backoff -- an operator who has just opened the laptop
  * lid should not stare at "reconnecting" for fifteen seconds.
+ *
+ * A tab nobody can see holds no connection (`sight.ts` says why). It reads
+ * `connecting` meanwhile, not a fault: nothing was lost, and coming back resumes
+ * from the last event and fetches once, as any reconnect does.
  */
 import { api, apiBase } from './client';
+import { isHidden, onSight } from './sight';
 import type { EventKind, EventPayloads } from './types';
 
 export type SseStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
@@ -32,6 +37,8 @@ const BACKOFF_BASE = 500;
 const BACKOFF_CAP = 15_000;
 /** Server heartbeat is every 20s; three missed ones means something is wrong. */
 const WATCHDOG_MS = 70_000;
+/** How long an unanswered attempt is only `connecting`, before it is a fault to show. */
+const SLOW_MS = 3000;
 
 class EventStream {
   #source: EventSource | null = null;
@@ -40,6 +47,7 @@ class EventStream {
   #attempt = 0;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
   #watchdog: ReturnType<typeof setTimeout> | null = null;
+  #slow: ReturnType<typeof setTimeout> | null = null;
   #heartbeats = false;
   #heardAt: number | null = null;
   #started = false;
@@ -165,18 +173,31 @@ class EventStream {
     window.addEventListener('offline', () => {
       if (this.#started) this.#setStatus('offline');
     });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') wake();
-    });
+    onSight(() => this.#rest(), wake);
+  }
+
+  /** Let the connection go while nobody is looking. `wake` opens the next one. */
+  #rest(): void {
+    if (!this.#started) return;
+    this.#clearTimers();
+    this.#close();
+    this.#attempt = 0;
+    this.#setStatus('connecting');
   }
 
   #open(): void {
-    if (typeof EventSource === 'undefined') return;
+    if (typeof EventSource === 'undefined' || isHidden()) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       this.#setStatus('offline');
       return;
     }
-    this.#setStatus(this.#attempt === 0 ? 'connecting' : 'reconnecting');
+    // An outage goes on reading as one when a focus or a watchdog tries again.
+    const failing = this.#attempt > 0 || this.#status === 'reconnecting';
+    this.#setStatus(failing ? 'reconnecting' : 'connecting');
+    if (this.#slow) clearTimeout(this.#slow);
+    this.#slow = setTimeout(() => {
+      if (this.#status === 'connecting') this.#setStatus('reconnecting');
+    }, SLOW_MS);
 
     // A fresh EventSource cannot send the Last-Event-ID header, so the id
     // travels in the query string on a manual reconnect. Servers that only
@@ -323,8 +344,10 @@ class EventStream {
   #clearTimers(): void {
     if (this.#retryTimer) clearTimeout(this.#retryTimer);
     if (this.#watchdog) clearTimeout(this.#watchdog);
+    if (this.#slow) clearTimeout(this.#slow);
     this.#retryTimer = null;
     this.#watchdog = null;
+    this.#slow = null;
   }
 
   #setStatus(next: SseStatus): void {
