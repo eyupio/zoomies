@@ -66,6 +66,7 @@ test('a private address is refused until the switch is on, the key is never show
   await card.getByRole('button', { name: 'Remove' }).click();
   const confirm = dialog(page, 'Remove provider');
   await expect(confirm).toContainText('Local Ollama');
+  await expect(confirm).toContainText('Automatic repairs that use it stop');
   await confirm.getByRole('button', { name: 'Remove' }).click();
   await expect(confirm).toBeHidden();
   await expect(card).toHaveCount(0);

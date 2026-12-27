@@ -242,6 +242,9 @@
   name={removing?.name}
   description="The assistant will no longer be able to use {removing?.name ??
     'it'}, and its key is gone with it."
+  consequences={removing?.owner_id === ''
+    ? ['Automatic repairs that use it stop until their repositories are given another provider.']
+    : undefined}
   confirmLabel="Remove"
   onconfirm={remove}
   oncancel={() => (removing = null)}
