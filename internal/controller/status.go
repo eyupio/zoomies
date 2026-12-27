@@ -188,11 +188,15 @@ func ProjectStatus(problems []Problem, stats *Stats) FleetStatus {
 // be updated from here is an operator's convenience missing: neither says
 // whether a job will run, and a failed update must not turn the page to
 // "blocked".
+//
+// pool.dangerous and pool.cache_shared describe isolation the operator chose. No
+// job waits for them, and publishing them would tell a stranger where the fleet
+// is weak.
 func statusExempt(code string) bool {
 	switch code {
 	case "host.os_health", "host.health_stale", "host.reboot_pending",
 		"host.update_failed", "host.update_helper_stuck", "host.update_unavailable",
-		"pool.registry_mirror_unused":
+		"pool.registry_mirror_unused", "pool.dangerous", "pool.cache_shared":
 		return true
 	}
 	return strings.HasPrefix(code, "ai_context.") || strings.HasPrefix(code, "kennel.")
@@ -306,9 +310,7 @@ var publicSentences = map[string]string{
 	"pool.auto_blocked":                             "A pool the fleet should keep for a size of machine could not be made, so jobs for that size wait.",
 	"pool.cache_above_disk":                         "A runner cache is set larger than the disk it lives on.",
 	"pool.cache_memory_unbounded":                   "A runner cache kept in memory has no size limit, so it could use all of a machine's memory.",
-	"pool.cache_shared":                             "A runner cache is shared more widely than usual.",
 	"pool.history_unfit":                            "A job needs more memory or CPU than any machine that can run it has, so it may fail again.",
-	"pool.dangerous":                                "Some runners are set up with more access to their machine than the safe default.",
 	"pool.docker_client_missing":                    "Jobs that use Docker may fail because their runner image lacks the Docker client.",
 	"pool.elastic_cpu_unsupported":                  "Runners cannot borrow spare CPU on some machines, so busy jobs run at their normal size.",
 	"pool.elastic_memory_unsupported":               "Runners cannot borrow spare memory on some machines, so a job that needs more is stopped at its normal limit.",

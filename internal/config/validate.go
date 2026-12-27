@@ -576,13 +576,18 @@ func (c *Config) validateListener(add func(Finding)) {
 // validateExternalURL checks the external URL and what hangs from it: webhooks, the GitHub App and polling.
 func (c *Config) validateExternalURL(add func(Finding)) {
 	if c.Server.ExternalURL == "" {
-		add(Finding{
+		f := Finding{
 			Code: "external_url.missing", Severity: SeverityWarning, Setting: "server.external_url",
 			Title: "no external URL configured",
 			Detail: "Zoomies cannot tell GitHub where to deliver webhooks, so scaling will " +
 				"depend entirely on the fallback poller and will react in tens of seconds rather than instantly.",
 			Fix: "set server.external_url to the address GitHub can reach, e.g. https://zoomies.example.com.",
-		})
+		}
+		if !c.GitHub.PollFallback {
+			f.Detail = "Zoomies cannot tell GitHub where to deliver webhooks and github.poll_fallback is off, so nothing will notice a queued job."
+			f.Fix = "set server.external_url to the address GitHub can reach, e.g. https://zoomies.example.com, or turn github.poll_fallback on."
+		}
+		add(f)
 	} else if !c.ExternalURLValid() {
 		add(Finding{
 			Code: "external_url.malformed", Severity: SeverityError, Setting: "server.external_url",
@@ -601,7 +606,8 @@ func (c *Config) validateExternalURL(add func(Finding)) {
 			})
 		}
 	}
-	if !c.GitHub.PollFallback {
+	// Without a URL the finding above already says the poller is off.
+	if !c.GitHub.PollFallback && c.Server.ExternalURL != "" {
 		add(Finding{
 			Code: "poll.disabled", Severity: SeverityWarning, Setting: "github.poll_fallback",
 			Title:  "the queued-job poller is disabled",

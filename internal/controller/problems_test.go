@@ -116,8 +116,22 @@ func TestProblemsReportsEachCategory(t *testing.T) {
 	t.Run("no webhook has ever arrived", func(t *testing.T) {
 		h := newHarness(t)
 		h.installation()
+		// Nobody's first webhook beats the page they connected GitHub on.
+		if contains(h.problemCodes(), "webhook.never_received") {
+			t.Fatal("an installation made this moment is already told its webhooks do not work")
+		}
+		h.advance(11 * time.Minute)
 		if !contains(h.problemCodes(), "webhook.never_received") {
 			t.Fatalf("problems = %v, want the polling-only warning", h.problemCodes())
+		}
+	})
+
+	t.Run("no webhook has ever arrived and nothing polls", func(t *testing.T) {
+		h := newHarness(t)
+		h.cfg.GitHub.PollFallback = false
+		h.installation()
+		if p := h.problem(t, "webhook.never_received"); p.Severity != config.SeverityError {
+			t.Fatalf("severity = %q, want an error at once: nothing would notice a job", p.Severity)
 		}
 	})
 
@@ -680,6 +694,21 @@ func TestTheFailedRunnerCountIsNotAPage(t *testing.T) {
 		}
 	}
 	t.Fatalf("problems = %v, want runners.failed", ps)
+}
+
+// A runner whose image never arrived has no logs, so "look at the logs" sends
+// somebody to an empty page.
+func TestAFailedRunnersFixIsForItsKindOfFault(t *testing.T) {
+	h := newHarness(t)
+	_, pool, host := h.fleet()
+	r := h.runnerRow(pool, host, store.RunnerProvisioning)
+	if _, err := h.st.FailRunner(h.ctx, r.ID, "manifest unknown", store.FaultImage); err != nil {
+		t.Fatal(err)
+	}
+	p := h.problem(t, "runners.failed")
+	if !strings.Contains(p.Fix, "image") || strings.Contains(p.Fix, "logs") {
+		t.Errorf("fix = %q, want it about the image and not the logs", p.Fix)
+	}
 }
 
 // findProblem returns the problem with a code, or fails saying what was there.

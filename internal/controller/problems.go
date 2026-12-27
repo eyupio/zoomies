@@ -996,6 +996,10 @@ func (c *Controller) hostProblems(ctx context.Context, out *[]Problem) error {
 			})
 		}
 		if !h.Healthy(now) {
+			// Cordoned and emptied is how a host is switched off on purpose.
+			if h.Cordoned && h.ActiveRunners == 0 {
+				continue
+			}
 			since := h.LastHeartbeat
 			severity := config.SeverityWarning
 			// The time of the last heartbeat rather than how long ago it was:
@@ -1551,6 +1555,10 @@ func (c *Controller) keyProblems(ctx context.Context, out *[]Problem) error {
 	return nil
 }
 
+// firstWebhookGrace is how long a new installation is given to hear its first webhook,
+// so that connecting GitHub is not at once a fault.
+const firstWebhookGrace = 10 * time.Minute
+
 func (c *Controller) webhookProblems(ctx context.Context, out *[]Problem) error {
 	rejected, err := c.st.CountDeliveriesWithStatus(ctx, "rejected", c.Now().Add(-problemWindow))
 	if err != nil {
@@ -1603,7 +1611,9 @@ func (c *Controller) webhookProblems(ctx context.Context, out *[]Problem) error 
 	if err != nil {
 		return fmt.Errorf("listing installations: %w", err)
 	}
-	if last.IsZero() && len(insts) > 0 {
+	if last.IsZero() && slices.ContainsFunc(insts, func(i *store.Installation) bool {
+		return !c.cfg().GitHub.PollFallback || c.Now().Sub(i.CreatedAt) >= firstWebhookGrace
+	}) {
 		p := Problem{
 			Code:     "webhook.never_received",
 			Severity: config.SeverityWarning,
@@ -2718,7 +2728,7 @@ func (c *Controller) runnerProblems(ctx context.Context, out *[]Problem) error {
 			Severity:   config.SeverityWarning,
 			Title:      plural(g.Count, "runner") + " in the failed state" + inBrackets(g.Kind),
 			Detail:     fmt.Sprintf("the most recent is %s: %s", g.Latest.Name, g.Latest.Message),
-			Fix:        "look at the runner's logs on the Runners page; failed runners are cleaned up automatically but the cause is not.",
+			Fix:        startFailureFix(g.Kind),
 			TargetKind: "runner", TargetID: g.Latest.ID, Since: &g.Latest.CreatedAt,
 			about: "fault " + string(g.Kind),
 		})

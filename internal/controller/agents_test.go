@@ -13,6 +13,7 @@ import (
 	"github.com/eyupio/zoomies/internal/agent"
 	"github.com/eyupio/zoomies/internal/auth"
 	"github.com/eyupio/zoomies/internal/backend"
+	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/store"
 )
 
@@ -502,6 +503,27 @@ func TestSilentHostBecomesAProblem(t *testing.T) {
 	codes := h.problemCodes()
 	if !contains(codes, "host.unhealthy") {
 		t.Fatalf("problems = %v, want one about the silent host", codes)
+	}
+}
+
+// Cordoning an empty host is how one is retired, so its silence afterwards is
+// what the operator asked for. With a runner still on it, it is not.
+func TestASilentHostSomebodyCordonedAndEmptiedIsNoProblem(t *testing.T) {
+	h := newHarness(t)
+	_, pool, host := h.fleet()
+	host.LastHeartbeat = time.Now().Add(-2 * store.HeartbeatTimeout)
+	if err := h.st.UpdateHost(h.ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.st.SetHostCordoned(h.ctx, host.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if contains(h.problemCodes(), "host.unhealthy") {
+		t.Error("a cordoned, empty host that was switched off is reported as a fault")
+	}
+	h.runnerRow(pool, host, store.RunnerBusy)
+	if p := h.problem(t, "host.unhealthy"); p.Severity != config.SeverityError {
+		t.Errorf("severity = %q, want an error: a runner on it is unaccounted for", p.Severity)
 	}
 }
 

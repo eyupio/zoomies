@@ -80,6 +80,19 @@ func TestAnAIContextFailureNeverMovesThePublicStatus(t *testing.T) {
 	}
 }
 
+// How isolated a pool's runners are is something its operator chose, and no job
+// waits for it. A fleet with one deliberate Docker-in-Docker pool read as
+// degraded in public for ever, and told a stranger where it was weakest.
+func TestIsolationSomebodyChoseNeverMovesThePublicStatus(t *testing.T) {
+	st := ProjectStatus([]Problem{
+		{Code: "pool.dangerous", Severity: config.SeverityWarning, Audience: AudienceFleet},
+		{Code: "pool.cache_shared", Severity: config.SeverityWarning, Audience: AudienceFleet},
+	}, nil)
+	if st.State != FleetHealthy || len(st.Reasons) != 0 || len(st.Explanations) != 0 {
+		t.Fatalf("status = %+v, want healthy with no reasons", st)
+	}
+}
+
 // The state is the worst severity among the fleet's own problems, and a code
 // that several pools share is one reason, not one per pool -- a count of
 // reasons would be a count of pools.
