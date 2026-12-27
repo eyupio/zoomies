@@ -66,7 +66,8 @@ export interface JobFilterHandle {
   readonly inHand: boolean;
   /**
    * A search or facet is doing some of the narrowing. The dates are left out on
-   * purpose: an empty window has its own advice, to widen it.
+   * purpose: an empty window has its own advice, to widen it. The running window
+   * is in, because no control here widens it.
    */
   readonly narrowed: boolean;
   patch(next: Partial<JobFilterState>): void;
@@ -183,7 +184,8 @@ export function jobFilterState(): JobFilterHandle {
       filters.pool_id.length > 0 ||
       filters.host_id.length > 0 ||
       filters.label.length > 0 ||
-      filters.conclusion.length > 0,
+      filters.conclusion.length > 0 ||
+      Boolean(filters.running_since || filters.running_until),
   );
 
   /**

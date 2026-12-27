@@ -455,8 +455,6 @@
       !filters.until &&
       !filters.completed_since &&
       !filters.completed_until &&
-      !filters.running_since &&
-      !filters.running_until &&
       !filters.unmatched &&
       filters.hosted === '' &&
       !filters.all &&

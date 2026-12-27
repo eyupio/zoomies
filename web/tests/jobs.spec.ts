@@ -420,6 +420,18 @@ test('a search that matches nothing says so and clears back to the default view'
   await expect(dataRows(jobs(page)).first()).toBeVisible();
 });
 
+// Taking the host off a link from the capacity map leaves the window alone, and a
+// quiet quarter of an hour is not a fleet that has never run a job.
+test('an empty window of running jobs is said to be the filter, on both levels', async ({
+  page,
+}) => {
+  const window = 'running_since=2020-01-01T00:00:00Z&running_until=2020-01-01T00:15:00Z';
+  await goto(page, `/jobs?${window}`, 'Jobs');
+  await expect(page.getByText('No jobs match these filters')).toBeVisible();
+  await goto(page, `/workflows?${window}`, 'Workflows');
+  await expect(page.getByText('No runs match these filters')).toBeVisible();
+});
+
 test('a job that already ran is never called unmatched, whatever its labels say', async ({
   page,
 }) => {
