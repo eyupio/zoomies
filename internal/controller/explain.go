@@ -371,7 +371,7 @@ func (c *Controller) explainQueued(ctx context.Context, job *store.Job, out *Job
 				}
 			}
 		}
-		out.Fix = "create or enable a pool advertising those labels, or change the workflow's runs-on. If another runner provider takes these jobs, nothing needs doing."
+		out.Fix = "create or resume a pool advertising those labels, or change the workflow's runs-on. If another runner provider takes these jobs, nothing needs doing."
 		// The scheduler's own reason is the one that is true of this job -- a pool
 		// that carries the label does exist, on another installation -- and the
 		// sentence about a class nobody answers would say the opposite.

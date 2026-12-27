@@ -171,7 +171,7 @@ func Eligible(p *store.Pool, j *store.Job) (bool, string) {
 func refusalBeforeLabels(p *store.Pool, j *store.Job) string {
 	switch {
 	case !p.Enabled:
-		return "the pool is disabled"
+		return "the pool is paused or out of use"
 	case j.InstallationID == "":
 		return "no GitHub App installation here covers that repository"
 	case p.InstallationID != j.InstallationID:

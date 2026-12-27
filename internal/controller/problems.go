@@ -2316,7 +2316,7 @@ func (c *Controller) jobProblems(ctx context.Context, out *[]Problem) error {
 	// this is expected" about such a job would send the operator looking in
 	// the wrong place entirely.
 	tail := " If another runner provider serves those labels, this is expected."
-	fix := "create or enable a pool advertising those labels, or change the workflow's runs-on; if another provider takes these jobs, nothing needs doing."
+	fix := "create or resume a pool advertising those labels, or change the workflow's runs-on; if another provider takes these jobs, nothing needs doing."
 	if reason := unmatched[0].Reason; reason != "" {
 		tail = fmt.Sprintf(" %s.", capitalise(reason))
 		fix = "point the workflow at a pool on the installation covering that repository, or add a pool there; a pool only ever runs work in its own GitHub target."

@@ -157,7 +157,7 @@ func TestEligibleAsksTheThreeQuestionsInOrder(t *testing.T) {
 			name:   "a disabled pool is refused before anything else is asked",
 			pool:   pool(func(p *store.Pool) { p.Enabled = false; p.InstallationID = "ins_other" }),
 			job:    job("windows"),
-			reason: "the pool is disabled",
+			reason: "the pool is paused or out of use",
 		},
 		{
 			name:   "a job no installation covers is refused before its labels are read",

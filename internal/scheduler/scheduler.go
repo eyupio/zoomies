@@ -1301,11 +1301,11 @@ func (t *tick) disable(p *store.Pool, plan *PoolPlan, remaining []*store.Runner,
 		if r.State == store.RunnerBusy || r.State == store.RunnerDraining || t.stillRunning[r.ID] {
 			continue
 		}
-		plan.Actions = append(plan.Actions, t.action(ActionDrain, p, r, "pool is disabled"))
+		plan.Actions = append(plan.Actions, t.action(ActionDrain, p, r, "pool is paused or out of use"))
 		n++
 	}
 	if n > 0 {
-		plan.Reason = scaled(p.Name, live, live-n, "pool is disabled")
+		plan.Reason = scaled(p.Name, live, live-n, "pool is paused or out of use")
 	}
 }
 
