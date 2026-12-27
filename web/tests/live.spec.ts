@@ -20,6 +20,8 @@ import {
   grid,
   openEventsFeed,
   plantMarker,
+  readThrough,
+  rowCount,
   withoutTheStream,
 } from './support/fixtures';
 
@@ -142,6 +144,68 @@ test('a live refresh of a grid does not announce that it is loading', async ({ p
   expect(announced, 'nothing said "Loading" for a refresh that kept the rows').not.toContain(
     'Loading',
   );
+});
+
+/** Answer the runner list through `change`, with the stream away so only R refreshes it. */
+async function rewriteRunners(
+  page: Page,
+  change: (body: { items: { name: string }[]; total: number }) => void,
+): Promise<void> {
+  await withoutTheStream(page);
+  await page.route(/\/api\/v1\/runners\?/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    change(read.body);
+    await route.fulfill({ json: read.body });
+  });
+}
+
+test('a live refresh that changes the count does not read it out, and a filter does', async ({
+  page,
+}) => {
+  let total = 0;
+  await rewriteRunners(page, (body) => {
+    if (total) body.total = total;
+  });
+  await goto(page, '/runners', 'Runners');
+  await expect(dataRows(grid(page, 'Runners')).first()).toBeVisible();
+  const region = page.locator('p.sr-only[aria-live="polite"]', { hasText: /runners$/ });
+  await expect(region).toHaveText(/^\d+ runners$/);
+  const said = (await region.textContent())!.trim();
+
+  total = 48;
+  await page.keyboard.press('r');
+  // The count under the grid is live, and nobody is interrupted with it.
+  await expect(rowCount(page)).toContainText('of 48');
+  await expect(region).toHaveText(said);
+
+  await page.getByRole('button', { name: /^Idle \d/ }).click();
+  await expect(region).toHaveText('48 runners');
+});
+
+test('a row stays put for a moment under a mouse aimed at its tick box', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!!isMobile, 'a mouse aims; a finger lands');
+  let turned = false;
+  await rewriteRunners(page, (body) => {
+    if (turned) body.items.reverse();
+  });
+  await goto(page, '/runners', 'Runners');
+  const rows = dataRows(grid(page, 'Runners'));
+  await expect(rows.first()).toBeVisible();
+  const first = rows.first().getByRole('checkbox');
+  const name = (await first.getAttribute('aria-label'))!;
+
+  turned = true;
+  await first.hover();
+  await page.keyboard.press('r');
+  // Longer than a refresh takes, shorter than the hold.
+  await page.waitForTimeout(900);
+  await expect(first).toHaveAttribute('aria-label', name, { timeout: 1 });
+  // It is a hold and not a stop: the order arrives with the mouse still there.
+  await expect(first).not.toHaveAttribute('aria-label', name);
 });
 
 test('a pool edited from elsewhere changes in the Pools grid', async ({ page }) => {

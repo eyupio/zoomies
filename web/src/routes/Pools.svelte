@@ -506,6 +506,7 @@
         id: 'name',
         header: 'Name',
         sortable: true,
+        sorts: 'text',
         hideable: false,
         width: '16rem',
         value: (row) => row.name ?? '',
@@ -524,6 +525,7 @@
         header: 'Target',
         priority: 'wide',
         sortable: true,
+        sorts: 'text',
         value: (row) => row.installation_target ?? '',
       },
       {
@@ -532,6 +534,7 @@
         priority: 'wide',
         hiddenByDefault: true,
         sortable: true,
+        sorts: 'text',
         value: (row) => backendLabel(row.backend),
       },
       {
@@ -540,6 +543,7 @@
         priority: 'wide',
         hiddenByDefault: true,
         sortable: true,
+        sorts: 'text',
         value: (row) => platformLabelOrAny(row.platform),
       },
       {

@@ -524,3 +524,34 @@ test('Reset layout brings a hidden column back', async ({ page }) => {
     shown: [],
   });
 });
+
+/*
+ * The arrow says what the eye sees. A name reads from A, so the first press on
+ * one starts there, and a column of waits is sorted by the moment each began:
+ * the earliest first is the longest wait first, which is falling.
+ */
+test('a sort starts from A on a name, and its arrow follows what is on screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await goto(page, '/runners', 'Runners');
+  const runners = grid(page, 'Runners');
+  await waitForRows(runners);
+  const name = runners.locator('th[data-table-column="name"]');
+  await name.getByRole('button', { name: 'Name', exact: true }).click();
+  await expect(page).toHaveURL(/sort=name&order=asc/);
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await name.getByRole('button', { name: /^Name/ }).last().click();
+  await expect(name).toHaveAttribute('aria-sort', 'descending');
+
+  // A figure still starts with the most.
+  const jobs = runners.locator('th[data-table-column="jobs"]');
+  await jobs.getByRole('button', { name: 'Jobs', exact: true }).click();
+  await expect(jobs).toHaveAttribute('aria-sort', 'descending');
+
+  await goto(page, '/queue', 'Queue');
+  await expect(page.locator('th[data-table-column="queued_at"]')).toHaveAttribute(
+    'aria-sort',
+    'descending',
+  );
+});

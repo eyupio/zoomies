@@ -31,6 +31,13 @@
     /** Rich cell content -- a badge, a link, a duration. */
     cell?: Snippet<[T]>;
     sortable?: boolean;
+    /**
+     * What the sort reads as, where that is not a figure or a date. `text`
+     * starts from A on the first press. `elapsed` is a time since, sorted by
+     * the moment it began: earliest first is longest first, so the arrow is
+     * turned to match what is on screen.
+     */
+    sorts?: 'text' | 'elapsed';
     /** Whether the operator may hide it. Defaults to true. */
     hideable?: boolean;
     /**
@@ -285,6 +292,11 @@
    * operator made -- a filter, a page, a sort -- still does.
    */
   let quiet = $state(false);
+  /**
+   * The count read out: what the operator last asked for, and not what a live
+   * refresh made of it, or a busy list is a voice counting to itself.
+   */
+  let announced = $state('');
   let lastFilterKey = '';
 
   /** A short debounce so a burst of changes costs one request, not forty. */
@@ -306,6 +318,15 @@
   let lastLiveAt = 0;
   /** A live change landed while a fetch was in flight: refresh once it lands. */
   let liveAgain = false;
+  /**
+   * When a mouse last moved over a row's own controls. A live change waits this
+   * long after it, so a row does not move between the aim and the press; no
+   * longer, or a mouse left lying there would stop the list.
+   */
+  let aimedAt = 0;
+  const AIM_MS = 1500;
+  const onControls = (target: EventTarget | null): boolean =>
+    target instanceof Element && Boolean(target.closest('td.pick, td.expand, td.acts'));
   /** Tells a refresh that asked for a live read to wait for it. */
   const later = laterRead();
 
@@ -321,11 +342,13 @@
         rows = page.items;
         total = page.total;
         error = null;
+        if (!quiet || !announced) announced = `${page.total} ${noun}`;
         onrows?.(page.items, page.total);
       } catch (cause) {
         if (controller.signal.aborted) return;
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
         error = cause;
+        announced = '';
       } finally {
         if (!controller.signal.aborted) {
           loading = false;
@@ -349,7 +372,12 @@
     later.ask();
     if (liveTimer !== null) return;
     const wait = Math.max(DEBOUNCE_MS, lastLiveAt + LIVE_EVERY_MS - Date.now());
-    liveTimer = setTimeout(() => {
+    const refresh = (): void => {
+      const aiming = aimedAt + AIM_MS - Date.now();
+      if (aiming > 0) {
+        liveTimer = setTimeout(refresh, aiming);
+        return;
+      }
       liveTimer = null;
       const query = current;
       if (!query) return later.send();
@@ -360,7 +388,8 @@
       lastLiveAt = Date.now();
       quiet = true;
       later.send(() => fetchNow(query));
-    }, wait);
+    };
+    liveTimer = setTimeout(refresh, wait);
   }
 
   $effect(() => {
@@ -894,9 +923,14 @@
 
   function toggleSort(column: GridColumn<T>): void {
     if (!column.sortable) return;
-    const next = sort === column.id && order === 'desc' ? 'asc' : 'desc';
+    const first = column.sorts ? 'asc' : 'desc';
+    const next = sort !== column.id ? first : order === 'asc' ? 'desc' : 'asc';
     router.setQuery({ sort: column.id, order: next, offset: null });
   }
+
+  /** The order as it looks on screen, for the arrow and for what is announced. */
+  const shownOrder = (column: GridColumn<T>): 'asc' | 'desc' =>
+    (order === 'asc') === (column.sorts !== 'elapsed') ? 'asc' : 'desc';
 
   function goTo(nextOffset: number): void {
     router.setQuery({ offset: nextOffset || null });
@@ -1372,7 +1406,7 @@
               class:dragging={draggedColumn === column.id}
               class:drop-target={dropColumn === column.id && draggedColumn !== column.id}
               aria-sort={sort === column.id
-                ? order === 'asc'
+                ? shownOrder(column) === 'asc'
                   ? 'ascending'
                   : 'descending'
                 : undefined}
@@ -1411,7 +1445,7 @@
                       >
                         {@render headingLabel(column.header)}
                         <span class="arrow" aria-hidden="true">
-                          {#if sort === column.id}{order === 'asc' ? '↑' : '↓'}{/if}
+                          {#if sort === column.id}{shownOrder(column) === 'asc' ? '↑' : '↓'}{/if}
                         </span>
                       </button>
                     {:else}
@@ -1422,7 +1456,7 @@
                   <button type="button" class="sort" onclick={() => toggleSort(column)}>
                     {@render headingLabel(column.header)}
                     <span class="arrow" aria-hidden="true">
-                      {#if sort === column.id}{order === 'asc' ? '↑' : '↓'}{/if}
+                      {#if sort === column.id}{shownOrder(column) === 'asc' ? '↑' : '↓'}{/if}
                     </span>
                   </button>
                 {:else}
@@ -1445,7 +1479,16 @@
         </tr>
       </thead>
       <!-- svelte-ignore a11y_no_redundant_roles -->
-      <tbody role="rowgroup" bind:this={body}>
+      <tbody
+        role="rowgroup"
+        bind:this={body}
+        onpointermove={(event) => {
+          if (event.pointerType === 'mouse' && onControls(event.target)) aimedAt = Date.now();
+        }}
+        onclickcapture={(event) => {
+          if (onControls(event.target)) aimedAt = 0;
+        }}
+      >
         {#if !settled}
           {#each Array.from({ length: 8 }, (_, i) => i) as line (line)}
             <!-- svelte-ignore a11y_no_redundant_roles -->
@@ -1615,7 +1658,7 @@
   {/if}
   <Pagination {total} {limit} {offset} {noun} onpage={goTo} onlimit={setLimit} />
   <p class="sr-only" aria-live="polite">
-    {loading && !quiet ? 'Loading' : `${total} ${noun}`}
+    {loading && !quiet ? 'Loading' : announced}
   </p>
 </div>
 
@@ -2208,6 +2251,7 @@
     /* Each sort reads as the small control it now is, rather than as the
        heading of a column that is no longer beside it. */
     .grid:not(.rows) thead th.sortable .sort {
+      flex-direction: row;
       height: var(--z-control-touch);
       padding: 0 var(--z-space-3);
       border: var(--z-border-width) solid var(--z-border);
@@ -2425,6 +2469,19 @@
       flex: none;
       min-height: 0;
       overflow-y: visible;
+    }
+  }
+  /*
+    A card on an upright tablet is twice a phone's width. The value stands
+    beside its name there: at the far edge, the eye loses the line between them.
+  */
+  @media (min-width: 600px) and (max-width: 768px) {
+    .grid:not(.rows) tbody tr[data-row] td:not(.lead, .acts, .pick, .expand) {
+      justify-content: flex-start;
+      text-align: left;
+    }
+    .grid:not(.rows) tbody tr[data-row] td:not(.lead, .acts, .pick, .expand)::before {
+      flex: 0 0 8rem;
     }
   }
 </style>

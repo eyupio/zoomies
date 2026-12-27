@@ -338,6 +338,7 @@
       id: 'repo',
       header: 'Repository',
       sortable: true,
+      sorts: 'text',
       cell: repoCell,
       value: (j) => j.repo ?? '',
     },
@@ -359,7 +360,14 @@
     // The mock's table has no labels column, and a row's labels are a press
     // away in its drawer; Columns brings the column back.
     { id: 'labels', header: 'Labels', priority: 'wide', hiddenByDefault: true, cell: labelsCell },
-    { id: 'queued_at', header: 'Waiting', sortable: true, cell: waitCell, width: '7rem' },
+    {
+      id: 'queued_at',
+      header: 'Waiting',
+      sortable: true,
+      sorts: 'elapsed',
+      cell: waitCell,
+      width: '7rem',
+    },
     ...(canOperate
       ? [
           {

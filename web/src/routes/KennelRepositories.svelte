@@ -491,6 +491,7 @@
       id: 'name',
       header: 'Repository',
       sortable: true,
+      sorts: 'text',
       hideable: false,
       value: (row) => row.name,
       cell: nameCell,
