@@ -770,10 +770,12 @@ charged twice, once for each container.
 
 When a connected, uncordoned host has spare slots but cannot fit a runner of
 an enabled pool it otherwise supports, `host.low_disk` names that host and
-the affected pools. The host card, including its collapsed row, shows **Disk
-blocked** in red and appears under **Need attention**. Open the host for its
-free, reserved, allocatable and committed disk, each affected pool's
-requirement, and next steps. The existing problems notification and activity
+the affected pools. A host with every slot taken is named too once its free disk
+is down to its reserve, because the jobs on it are then what will run out of
+room. It is a warning: jobs with nowhere to run at all raise `pool.no_capacity`.
+The host card, including its collapsed row, shows **Disk blocked** in red and
+appears under **Need attention**. Open the host for its free, reserved,
+allocatable and committed disk, each affected pool's requirement, and next steps. The existing problems notification and activity
 feed announce the host fault even if another host can still serve the pool.
 Dismissal or snoozing quiets the notification; it does not hide the host's
 placement state.
@@ -782,5 +784,6 @@ Inspect what consumes the work filesystem before reclaiming unused images or
 build caches. Include Zoomies pool caches in that inspection. Nothing here
 deletes data, changes limits or cordons a host. Running jobs continue. The
 problem and red state clear on the next update once enough room is available;
-no restart or uncordon is needed. A full host, an unmeasured disk and a pool
-that cannot use this machine are not reported as disk faults.
+no restart or uncordon is needed. A full host with disk above its reserve, an
+unmeasured disk and a pool that cannot use this machine are not reported as disk
+faults.

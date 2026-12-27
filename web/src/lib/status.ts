@@ -729,7 +729,7 @@ export function hostStatus(
       'danger',
       'triangle',
       TriangleAlert,
-      'Spare slots cannot take runners of one or more pools because of disk. Open the host for its disk requirements and next steps. Running jobs continue.',
+      'This host cannot take new runners of one or more pools because of disk. Open the host for its disk requirements and next steps. Running jobs continue.',
     );
   }
   if (throttled(host.throttle)) {

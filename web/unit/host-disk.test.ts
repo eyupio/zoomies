@@ -15,7 +15,7 @@ const host: Host = {
 };
 const problem: Problem = {
   code: 'host.low_disk',
-  severity: 'error',
+  severity: 'warning',
   audience: 'fleet',
   title: 'Host is short of disk',
   detail: '18 GiB allocatable; 10 GiB promised; 8 GiB left; one runner needs 10 GiB.',

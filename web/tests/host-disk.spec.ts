@@ -20,7 +20,7 @@ test('a disk-blocked host is red in its collapsed row and recovers without a cor
   let blocked = true;
   const problem = {
     code: 'host.low_disk',
-    severity: 'error',
+    severity: 'warning',
     audience: 'fleet',
     title: 'host disk-admission-test is short of disk for new runners',
     detail:

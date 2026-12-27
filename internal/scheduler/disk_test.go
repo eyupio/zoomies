@@ -76,6 +76,18 @@ func TestDiskBlocksIgnoreHostsAndPoolsThatHaveLostNoDiskCapacity(t *testing.T) {
 	}
 }
 
+// A busy host keeps every slot taken until its disk is gone, so waiting for a
+// spare slot before saying anything means saying nothing at all.
+func TestDiskBlocksReportAFullHostThatHasReachedItsReserve(t *testing.T) {
+	p := testPool("builds")
+	h := testHost("host_a", 4, 4)
+	h.DiskTotalMB, h.DiskFreeMB = 100*1024, 1024
+	got := DiskBlocks([]*store.Host{h}, []*store.Pool{p}, nil, now)
+	if len(got) != 1 || got[0].HostID != h.ID || got[0].Allocatable != 0 || len(got[0].Pools) != 1 {
+		t.Fatalf("blocks = %+v, want the full host at its reserve", got)
+	}
+}
+
 func TestPoolDiskBlockageNamesTheHostsBehindItsCount(t *testing.T) {
 	p := testPool("builds")
 	a, b := testHost("host_a", 4, 0), testHost("host_b", 4, 0)

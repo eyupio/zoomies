@@ -27,8 +27,10 @@ func (c *Controller) hostDiskProblems(ctx context.Context, out *[]Problem) error
 	}
 	for _, b := range scheduler.DiskBlocks(hosts, c.sizingPools(pools), runners, c.Now()) {
 		*out = append(*out, Problem{
-			Code:     "host.low_disk",
-			Severity: config.SeverityError,
+			Code: "host.low_disk",
+			// A warning: jobs that really have nowhere to go are pool.no_capacity,
+			// which is the error.
+			Severity: config.SeverityWarning,
 			Title:    fmt.Sprintf("host %s is short of disk for new runners", naming.ForSentence(b.HostName)),
 			Detail:   b.Detail(),
 			Fix: "inspect disk use on this host, then reclaim unused images and build caches or enlarge the work filesystem. " +
