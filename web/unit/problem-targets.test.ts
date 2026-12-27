@@ -74,3 +74,12 @@ test('jobs killed for memory open everything that failed', () => {
     label: 'Open failed jobs',
   });
 });
+
+// Configuration only points at these two sections, so a link to a row there
+// lands on a page that does not draw the row it promised.
+test('a problem about a setting opens the page that setting is changed on', () => {
+  const about = (setting: string) => problemTarget({ code: 'config', setting } as Problem)?.href;
+  assert.equal(about('updates.mode'), '/settings/updates');
+  assert.equal(about('backup.interval'), '/settings/backups');
+  assert.equal(about('log.level'), '/settings/configuration?setting=log.level');
+});

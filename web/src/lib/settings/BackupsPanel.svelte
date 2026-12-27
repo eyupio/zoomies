@@ -620,7 +620,7 @@
             {:else}
               <span class="unset">Off</span>
               <span class="second">
-                <a href="/settings/configuration?setting=backup.interval">Set backup.interval</a>
+                <a href="#backup-schedule">Set backup.interval</a>
                 to have the controller take one itself.
               </span>
             {/if}

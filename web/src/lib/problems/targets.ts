@@ -1,5 +1,6 @@
 import type { Problem } from '../api/types';
 import { kennelListHref } from '../kennel/pages';
+import { SECTIONS_ELSEWHERE } from '../settings/settings';
 
 export interface Target {
   href: string;
@@ -113,6 +114,9 @@ export function problemTarget(p: Problem): Target | null {
   // that names a key and then lands somebody on a list they have to search is
   // a problem that has done nine tenths of the work and stopped.
   if (p.setting) {
+    // Configuration does not draw these rows; the page it points at does.
+    const elsewhere = SECTIONS_ELSEWHERE[p.setting.split('.')[0] ?? ''];
+    if (elsewhere) return { href: elsewhere.href, label: 'Open the setting' };
     return {
       href: `/settings/configuration?setting=${encodeURIComponent(p.setting)}`,
       label: 'Open the setting',

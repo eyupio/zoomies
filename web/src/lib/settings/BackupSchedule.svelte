@@ -89,7 +89,7 @@
   {#if loading}
     <div class="pad"><Skeleton lines={3} /></div>
   {:else if rows.length === 0}
-    <p class="none">These settings could not be read. The Configuration page has them too.</p>
+    <p class="none">These settings could not be read. Reload the page to try again.</p>
   {:else}
     <div class="rows">
       {#each rows as setting (setting.key)}
@@ -110,6 +110,7 @@
   }
   h2 {
     margin: 0;
+    scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));
     font-size: var(--z-text-sm);
     font-weight: var(--z-weight-semibold);
     color: var(--z-text);

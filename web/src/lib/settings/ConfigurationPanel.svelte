@@ -1011,6 +1011,10 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
   }
+  .elsewhere .pointer a {
+    color: var(--z-accent);
+    text-decoration: underline;
+  }
 
   .empty-group {
     padding: var(--z-space-3) 0;

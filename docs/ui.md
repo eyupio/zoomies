@@ -1353,7 +1353,8 @@ claim that a dev image has finished publishing. Administrators can choose
 **Check for updates** to ask the release source now. The header's Refresh
 control rereads the saved status.
 
-Standard releases then says what the mode does about the newest release
+**Update this controller**, with the buttons above, comes next, then the update
+mode, whatever is on offer. Standard releases then says what the mode does about the newest release
 that can be installed on this system (*Manual offers v1.3.2 and waits for a
 person to take it*, or *Auto would take v1.3.2 in 18 hours*) and under it the
 controller's own sentence for what happens next and why, exactly as the API
@@ -1365,17 +1366,18 @@ it. Then the release
 itself, linked to its notes when the address GitHub gave for it is an `https`
 one, with how long ago it was published and when the list was last read.
 
-The mode and the soak follow, as text with a sentence of what each does.
+The mode and the soak are text, with a sentence of what each does.
 Auto's says what it does by itself (this controller first, through its update
 helper, then every host behind it, one at a time), what its wait costs (a newer
 release restarts the wait, so if releases are published faster than the soak,
 auto never takes one) and what stops it: a host whose update fails halts the
 rollout until an administrator resumes or cancels it. Both are
-settings that only the platform role changes, here or on the Configuration page.
+settings that only the platform role changes, and only here: the Configuration
+page points to this one, as it does to Backups for the backup schedule.
 Everybody can read the effective values, including administrators who cannot
 change them. The platform role gets the controls under them: the mode as a
-choice of Off, Manual or Auto, and the soak and check interval as the same rows
-the Configuration page shows. A value the environment is holding reads as
+choice of Off, Manual or Auto, and the soak and check interval as the same kind
+of row the Configuration page draws. A value the environment is holding reads as
 pinned and cannot be changed here. Choosing Auto asks first, since it lets the
 controller restart itself without another request. One built
 from `main` is offered the newest release as a replacement, with a warning in

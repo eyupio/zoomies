@@ -445,3 +445,23 @@ test('a switch is turned with the space bar and saved with Enter, and Escape wor
   await target.getByRole('button', { name: 'Reset' }).click();
   await expect(target.getByRole('button', { name: 'Reset' })).toBeHidden();
 });
+
+test('Configuration points at the Updates page instead of offering a second editor', async ({
+  page,
+}) => {
+  // Auto lets the controller restart itself, and the Updates page asks before
+  // choosing it. The row that used to be here saved it without a question.
+  await openConfiguration(page);
+  const updates = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Updates', exact: true, level: 2 }),
+  });
+  await expect(updates.getByRole('link', { name: 'Updates' })).toHaveAttribute(
+    'href',
+    '/settings/updates',
+  );
+  await expect(row(page, 'Release update mode')).toHaveCount(0);
+
+  // Somebody who searches for the key is told where it went.
+  await page.getByRole('textbox', { name: 'Search settings' }).fill('updates.mode');
+  await expect(updates.getByRole('link', { name: 'Updates' })).toBeVisible();
+});

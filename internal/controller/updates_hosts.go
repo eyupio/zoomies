@@ -109,7 +109,7 @@ const (
 // modeOffForHosts is the card's sentence for a host that could be asked but for
 // the mode. Every role reads it, so it names the setting and no path.
 const modeOffForHosts = "Updating is off, so hosts are not updated from here. Somebody with the platform role can turn it on by " +
-	"setting updates.mode to manual or auto on the Configuration page."
+	"setting updates.mode to manual or auto on the Updates page."
 
 // hostCanSelfUpdate is the single place that says whether a host can be updated
 // from here, and if not, why, in a sentence for the card. The view, the request,

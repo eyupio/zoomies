@@ -357,3 +357,17 @@ test('a long list of backups is paged rather than scrolled', async ({ page }) =>
   await pager.getByLabel('Rows').selectOption('25');
   await expect(rows).toHaveCount(24);
 });
+
+test('with the schedule off, the link goes to the schedule on this page', async ({ page }) => {
+  // It named a row on Configuration, which only points back here.
+  await page.route('**/api/v1/backups', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const { response, body } = read;
+    await route.fulfill({ response, json: { ...body, schedule: { enabled: false } } });
+  });
+  await goto(page, '/settings/backups', 'Backups');
+  await page.getByRole('link', { name: 'Set backup.interval' }).click();
+  await expect(page).toHaveURL(/\/settings\/backups#backup-schedule$/);
+  await expect(page.getByRole('heading', { name: 'Schedule and retention' })).toBeInViewport();
+});
