@@ -708,7 +708,8 @@ var jobSortCols = map[string]string{
 }
 
 // neverRanJobSQL is Job.NeverRan.
-const neverRanJobSQL = `(conclusion = 'cancelled' AND runner_id = '' AND runner_name = '' AND COALESCE(host_id,'') = '')`
+const neverRanJobSQL = `(runner_id = '' AND runner_name = '' AND COALESCE(host_id,'') = ''
+	AND (conclusion = 'cancelled' OR (started_at IS NULL AND completed_at IS NOT NULL)))`
 
 // ListJobs returns a filtered page of jobs and the matching total.
 func (s *Store) ListJobs(ctx context.Context, f JobFilter, p Page) ([]*Job, int, error) {

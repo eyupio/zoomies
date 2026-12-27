@@ -111,7 +111,7 @@ func (c RunJobCounts) Controllable() int {
 }
 
 // QueueWait is how long the run waited before any of its jobs was picked up, or
-// before it was cancelled if none was.
+// before it was over if none was.
 func (r *WorkflowRun) QueueWait() time.Duration {
 	if r.StartedAt == nil {
 		if r.CompletedAt == nil {

@@ -697,7 +697,8 @@ func completionMessage(j *store.Job) string {
 			return fmt.Sprintf("cancelled after %s, during step %d, %s", took, step.Number, step.Name)
 		}
 		if j.NeverRan() {
-			return fmt.Sprintf("cancelled after %s in the queue, before a runner took it", roundDuration(j.QueueWait()))
+			// Not "in the queue": one held for a deployment review was never in it.
+			return fmt.Sprintf("cancelled after %s, before a runner took it", roundDuration(j.QueueWait()))
 		}
 		return fmt.Sprintf("cancelled after %s", took)
 	case "skipped":

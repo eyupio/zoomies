@@ -348,7 +348,7 @@ func TestCompletionMessagesReadAsSentences(t *testing.T) {
 		}, "failed at step 2, Run tests, after 3m 10s"},
 		{"timed out", func(j *store.Job) { j.Conclusion = "timed_out" }, "timed out after 3m 10s"},
 		{"cancelled", func(j *store.Job) { j.Conclusion = "cancelled" }, "cancelled after 3m 10s"},
-		{"cancelled in the queue", func(j *store.Job) { j.Conclusion, j.RunnerName = "cancelled", "" }, "cancelled after 3m 10s in the queue"},
+		{"cancelled in the queue", func(j *store.Job) { j.Conclusion, j.RunnerName = "cancelled", "" }, "cancelled after 3m 10s, before a runner took it"},
 		{"runner lost", func(j *store.Job) { j.Conclusion = "failure"; j.RunnerFault = "x" }, "the runner had stopped under it"},
 	}
 	for _, tc := range cases {
@@ -380,7 +380,7 @@ func TestAJobCancelledInTheQueueIsNeverSaidToHaveStarted(t *testing.T) {
 	if slices.Contains(kindsOfEvents(events), store.JobEventStarted) {
 		t.Errorf("the timeline says it started: %v", kindsOfEvents(events))
 	}
-	if last := events[len(events)-1]; !strings.Contains(last.Message, "cancelled after 9m 00s in the queue") {
+	if last := events[len(events)-1]; !strings.Contains(last.Message, "cancelled after 9m 00s, before a runner took it") {
 		t.Errorf("the last entry is %q", last.Message)
 	}
 	for _, e := range baseEvidence(whySnapshot{Job: saved, Now: done.Add(time.Hour)}) {

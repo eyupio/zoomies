@@ -42,6 +42,9 @@ func TestAJobCancelledInTheQueueWaitedAndNeverRan(t *testing.T) {
 		{long, 2 * time.Minute, 5 * time.Minute},
 		// Without the start GitHub gives most of them, it still waited.
 		{&Job{Conclusion: "cancelled", QueuedAt: *at(0), CompletedAt: at(9)}, 9 * time.Minute, 0},
+		// One GitHub never spoke of again is retired without a start, and its run says it waited.
+		{&Job{Conclusion: "stale", QueuedAt: *at(0), CompletedAt: at(9)}, 9 * time.Minute, 0},
+		{&Job{Conclusion: "stale", RunnerName: "r", QueuedAt: *at(0), CompletedAt: at(9)}, 0, 0},
 		// The host stamp alone says a runner took it.
 		{&Job{Conclusion: "cancelled", HostID: "host_1", QueuedAt: *at(0), StartedAt: at(1), CompletedAt: at(9)}, time.Minute, 8 * time.Minute},
 	} {
@@ -71,6 +74,22 @@ func TestAJobCancelledInTheQueueWaitedAndNeverRan(t *testing.T) {
 	}
 	if job, run := first("duration"); job != long.ID || run.GitHubRunID != 3 {
 		t.Errorf("longest duration is job %s and run %d, want %s and run 3", job, run.GitHubRunID, long.ID)
+	}
+
+	// The sorts read the same test in SQL.
+	stale, _, err := s.ApplyJob(ctx, &Job{GitHubJobID: 5000, GitHubRunID: 5, Repo: "acme/widgets", JobName: "stale",
+		State: JobCompleted, Conclusion: "stale", QueuedAt: *at(0), CompletedAt: at(60)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sort, want := range map[string]string{"queue_wait": stale.ID, "duration": long.ID} {
+		jobs, _, err := s.ListJobs(ctx, JobFilter{RunIDs: []int64{1, 2, 3, 5}}, Page{Limit: 1, Sort: sort, Desc: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if jobs[0].ID != want {
+			t.Errorf("the longest %s is %s, want %s", sort, jobs[0].JobName, want)
+		}
 	}
 
 	runs, _, err := s.ListWorkflowRuns(ctx, JobFilter{RunIDs: []int64{4}}, Page{})

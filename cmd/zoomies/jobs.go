@@ -288,6 +288,10 @@ func jobsGet(ctx context.Context, e *env, args []string) error {
 	}
 	j.sanitise()
 
+	if j.Conclusion == "cancelled" && j.RunnerName == "" && j.HostID == "" {
+		// GitHub gives a job cancelled in the queue a start: the time it was queued.
+		j.StartedAt = nil
+	}
 	rows := [][2]string{
 		{"id", j.ID},
 		{"repo", j.Repo},
