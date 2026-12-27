@@ -264,3 +264,23 @@ test('Eli retains an explicitly saved side', async ({ page }) => {
   await page.reload();
   await openAtTheSavedSide();
 });
+
+// One rounded box in another with the same corner reads as two cards on top of
+// each other, so what a disclosure holds takes the inner one.
+test('a box inside an Overview disclosure has the inner corner', async ({ page }) => {
+  await goto(page, '/', 'Overview');
+  const corner = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
+  for (const [id, box] of [
+    ['history', '.panel'],
+    ['capacity', '.chart-panel'],
+    ['startup', '.metric'],
+  ] as const) {
+    await page.locator(`#${id} > summary`).click();
+    expect(await corner(`#${id}`), id).toBe('14px');
+    expect(await corner(`#${id} ${box}`), `${box} in ${id}`).toBe('8px');
+  }
+});

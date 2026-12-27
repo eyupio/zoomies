@@ -12,22 +12,16 @@
   });
 </script>
 
-<div class="timings">
-  <MetricGrid
-    compact
-    items={[
-      tile('Runner startup p50', stats?.p50_startup_ms, stats?.p95_startup_ms),
-      tile('Registration p50', stats?.p50_registration_ms, stats?.p95_registration_ms),
-    ]}
-  />
-</div>
+<MetricGrid
+  compact
+  items={[
+    tile('Runner startup p50', stats?.p50_startup_ms, stats?.p95_startup_ms),
+    tile('Registration p50', stats?.p50_registration_ms, stats?.p95_registration_ms),
+  ]}
+/>
 <p>Measured over the last {describeWindow(stats?.window) || 'hour'} for this fleet.</p>
 
 <style>
-  /* Inside the disclosure's card, so not the page's corner. */
-  .timings :global(.metric) {
-    border-radius: var(--z-radius-md);
-  }
   p {
     margin: var(--z-space-2) 0 0;
     color: var(--z-text-muted);

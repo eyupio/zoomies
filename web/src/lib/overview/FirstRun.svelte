@@ -460,7 +460,7 @@
   */
   .firstrun {
     border: var(--z-border-width) solid var(--z-accent-border, var(--z-border-strong));
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-accent-subtle);
   }
   .put-away {

@@ -146,6 +146,10 @@
     padding: var(--z-space-3);
     border-top: var(--z-border-width) solid var(--z-border);
   }
+  /* Inside this card, so not the page's corner. */
+  .content :global(:is(.panel, .chart-panel, .metric)) {
+    border-radius: var(--z-radius-md);
+  }
   @media (max-width: 768px) {
     .context {
       width: 100%;
