@@ -33,9 +33,13 @@ async function blockAPool(page: Page): Promise<{ id: string; name: string }> {
       target_kind: 'pool',
       target_id: pool.id,
     };
+    // The fleet's other pool can really be blocked by now, which would leave no job merely waiting.
+    const others = (read.body.items as { target_kind?: string }[]).filter(
+      (item) => item.target_kind !== 'pool',
+    );
     return route.fulfill({
       response: read.response,
-      json: { ...read.body, items: [planted, ...read.body.items] },
+      json: { ...read.body, items: [planted, ...others] },
     });
   });
   // Nor a runner to spare: a pool with one idle or starting is not stopped.
