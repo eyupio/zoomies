@@ -524,8 +524,8 @@
           >Manage</button
         >{/if}
       <a
-        href={hostJobsHref(id, reading ? activeSpan : null)}
-        aria-label={`Jobs on ${host.name ?? id} ${moment}`}>Jobs</a
+        href={hostJobsHref(id, shown && reading ? activeSpan : null)}
+        aria-label={`Jobs on ${host.name ?? id} ${shown ? moment : 'now'}`}>Jobs</a
       >
       <a href={`/usage?group_by=host&entity=${encodeURIComponent(id)}`}>History ↗</a>
     </span>
@@ -730,6 +730,13 @@
         <button type="button" class="text" onclick={() => (selected = null)}>Back to now</button>
       {/if}
     </div>
+    {#if hosts.length > 0}
+      <!-- Said once here: a time in every row would move its columns under the pointer. -->
+      <p class="moment">
+        Figures and Jobs links are for {reading ? stamp(activeAt) : 'now'}.
+        {#if reading && visibleHosts.length < hosts.length}A host off the chart shows now.{/if}
+      </p>
+    {/if}
 
     {#if layout === 'overlay'}
       <div class="hosts" role="group" aria-label="Hosts shown">
@@ -981,7 +988,8 @@
     display: flex;
     align-items: center;
     gap: var(--z-space-3);
-    flex: 1;
+    /* A width to ask for, so that the moment wraps under a short slider and not onto it. */
+    flex: 1 1 16rem;
     font-size: var(--z-text-xs);
     min-width: 0;
   }
@@ -1038,6 +1046,12 @@
   }
   .scrub input:focus-visible::-moz-range-thumb {
     box-shadow: var(--z-focus-ring);
+  }
+  .moment {
+    margin: 0;
+    font-size: var(--z-text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--z-text-muted);
   }
   output {
     min-width: 7ch;

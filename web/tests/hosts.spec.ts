@@ -1252,6 +1252,53 @@ test('a moment on the capacity map opens the jobs that were running on that host
   await expect(page).not.toHaveURL(/running_|host_id/);
 });
 
+test('the map says which moment its Jobs links open, and a host off the chart is all now', async ({
+  page,
+}) => {
+  await goto(page, '/hosts', 'Hosts');
+  const map = await openHostCapacityMap(page);
+  const said = map.getByText(/^Figures and Jobs links are for /);
+  await expect(said).toHaveText('Figures and Jobs links are for now.');
+  await map.getByRole('slider', { name: 'Inspect a moment' }).fill('10');
+  const at = (await map.locator('output').textContent())!.trim();
+  await expect(said).toHaveText(`Figures and Jobs links are for ${at}.`);
+
+  const row = map.getByRole('group', { name: 'Hosts shown' }).locator('.host').first();
+  const link = row.getByRole('link', { name: /^Jobs on / });
+  await expect(link).toHaveAttribute('href', /running_since=/);
+  await row.locator('button.toggle').click();
+  await expect(link).toHaveAttribute('href', /state=in_progress$/);
+  await expect(link).toHaveAccessibleName(/ now$/);
+  await expect(said).toHaveText(
+    `Figures and Jobs links are for ${at}. A host off the chart shows now.`,
+  );
+});
+
+test('the chosen moment is never written over the slider, however narrow the map', async ({
+  page,
+  isMobile,
+}) => {
+  await goto(page, '/hosts', 'Hosts');
+  const map = await openHostCapacityMap(page);
+  const slider = map.getByRole('slider', { name: 'Inspect a moment' });
+  // The longest label is a day and a time together.
+  await map.getByRole('button', { name: /^7d,/ }).click();
+  await slider.fill('10');
+  const back = map.getByRole('button', { name: 'Back to now' });
+  await expect(back).toBeVisible();
+  for (const width of isMobile ? [390, 320, 360, 430] : [600, 834, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [a, ...rest] = await Promise.all(
+      [slider, map.locator('output'), back].map(async (l) => (await l.boundingBox())!),
+    );
+    expect(a!.width, `room to drag at ${width}`).toBeGreaterThanOrEqual(100);
+    for (const b of rest) {
+      const apart = b.x >= a!.x + a!.width || b.y >= a!.y + a!.height || b.y + b.height <= a!.y;
+      expect(apart, `clear of the slider at ${width}`).toBe(true);
+    }
+  }
+});
+
 /*
  * Twenty lines on one chart are only readable if one can be singled out.
  * Pointing at a host's row brings its lines forward and steps the rest

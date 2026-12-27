@@ -826,7 +826,8 @@ somebody came to act on, and the browser remembers whether the map was open. Eac
 host's row under the chart has a **Jobs** link: with a moment chosen on the chart it
 opens the jobs that were running on that host during the whole of that point (a
 15-minute point covers its 15 minutes), and with none chosen, the ones running there
-now. A
+now. A line under the slider says which. A host switched off on the chart shows its
+figures of now, and its link opens now too. A
 host's status pill reads **Connected** while its agent is sending heartbeats and
 **Unreachable** when it stops. The pill beside it is the host's own OS report,
 and "healthy" is kept for that. That pill is a link, 24 pixels high and ending in
