@@ -28,23 +28,31 @@ func (c *Controller) certificateProblems() []Problem {
 	}
 	// The dates and not a countdown, so that the list does not change every pass.
 	at := ends.UTC().Format(time.RFC3339)
+	refused := "browsers, agents and GitHub's webhooks refuse to connect."
+	fix := "renew the certificate at server.tls.cert_file and server.tls.key_file if that has not happened, then restart the controller: " +
+		"it reads them only when it starts."
+	if c.cfg().Server.TLS.Mode == config.TLSSelfSigned {
+		// GitHub never delivered to this one, so it has nothing to stop doing.
+		refused = "browsers and agents refuse to connect."
+		when := "now"
+		if remade := ends.Add(-24 * time.Hour); c.Now().Before(remade) {
+			when = "after " + remade.UTC().Format(time.RFC3339)
+		}
+		fix = "restart the controller " + when + ": from a day before the end, starting makes a new self-signed certificate. " +
+			"Agents that pinned the old one with agent.ca_file need the new one."
+	}
 	p := Problem{
 		Code:     "tls.certificate_expiring",
 		Severity: config.SeverityWarning,
 		Setting:  "server.tls.cert_file",
 		Title:    "the TLS certificate this controller serves is about to expire",
-		Detail:   fmt.Sprintf("it stops being valid at %s. From then on browsers, agents and GitHub's webhooks refuse to connect.", at),
-		Fix: "renew the certificate at server.tls.cert_file and server.tls.key_file if that has not happened, then restart the controller: " +
-			"it reads them only when it starts.",
-	}
-	if c.cfg().Server.TLS.Mode == config.TLSSelfSigned {
-		p.Fix = fmt.Sprintf("restart the controller after %s: from a day before the end, starting makes a new self-signed certificate. "+
-			"Agents that pinned the old one with agent.ca_file need the new one.", ends.Add(-24*time.Hour).UTC().Format(time.RFC3339))
+		Detail:   fmt.Sprintf("it stops being valid at %s. From then on %s", at, refused),
+		Fix:      fix,
 	}
 	if !c.Now().Before(*ends) {
 		p.Severity = config.SeverityError
 		p.Title = "the TLS certificate this controller serves has expired"
-		p.Detail = fmt.Sprintf("it stopped being valid at %s, so browsers, agents and GitHub's webhooks refuse to connect.", at)
+		p.Detail = fmt.Sprintf("it stopped being valid at %s, so %s", at, refused)
 	}
 	return []Problem{p}
 }

@@ -53,6 +53,23 @@ func TestAServedCertificateNearItsEndIsAProblem(t *testing.T) {
 		})
 	}
 
+	// GitHub never trusted a self-signed certificate, so it has nothing to stop
+	// doing, and a restart makes a new one only once the last day has begun.
+	t.Run("self-signed says only what is true of it", func(t *testing.T) {
+		h := newHarness(t)
+		h.cfg.Server.TLS.Mode = config.TLSSelfSigned
+		for _, tc := range []struct {
+			left time.Duration
+			fix  string
+		}{{13 * day, "restart the controller after "}, {time.Hour, "restart the controller now"}, {-time.Hour, "restart the controller now"}} {
+			h.c.SetServedCertificateExpiry(h.c.Now().Add(tc.left))
+			p := h.problemOrNil("tls.certificate_expiring")
+			if p == nil || strings.Contains(p.Detail, "GitHub") || !strings.HasPrefix(p.Fix, tc.fix) {
+				t.Errorf("%s left: %+v, want no word of GitHub and a fix that starts %q", tc.left, p, tc.fix)
+			}
+		}
+	})
+
 	t.Run("no TLS", func(t *testing.T) {
 		if p := newHarness(t).problemOrNil("tls.certificate_expiring"); p != nil {
 			t.Fatalf("raised %+v", p)
