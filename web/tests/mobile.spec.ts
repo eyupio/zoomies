@@ -1966,3 +1966,30 @@ test("a card's values stand under their own headings", async ({ page }) => {
     expect(headings, title).toEqual(cells);
   }
 });
+
+// It was lifted over a button a phone never draws, into the middle of the page.
+test('a toast sits just above the navigation', async ({ page }) => {
+  await withoutTheStream(page);
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        items: [{ code: 'x.odd', severity: 'error', title: 'it is odd', audience: 'fleet' }],
+      },
+    }),
+  );
+  await goto(page, '/runners', 'Runners');
+  await page.getByRole('button', { name: /^Problems\./ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Dismiss all' }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const toast = page.locator('.toast');
+  await expect(toast).toBeVisible();
+  const top = (await nav(page).boundingBox())!.y;
+  const bottom = async () => {
+    const box = (await toast.boundingBox())!;
+    return top - (box.y + box.height);
+  };
+  await expect.poll(bottom).toBeGreaterThanOrEqual(0);
+  expect(await bottom()).toBeLessThanOrEqual(24);
+});

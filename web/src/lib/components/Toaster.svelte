@@ -3,11 +3,12 @@
   does not, and a screen reader should be told the difference.
 -->
 <script lang="ts">
+  import { router } from '../router';
   import { toasts } from '../state/toasts.svelte';
   import Toast from './Toast.svelte';
 </script>
 
-<div class="toaster" data-inert-exempt>
+<div class="toaster" class:beside-eli={router.route.immersive} data-inert-exempt>
   <div aria-live="polite" aria-atomic="false" class="region">
     {#each toasts.polite as toast (toast.id)}
       <Toast {toast} />
@@ -21,20 +22,23 @@
 </div>
 
 <style>
-  /*
-    Beside Eli, not under him: the dog button lives in the same corner, and a
-    toast pinned to it put Dismiss under the one thing on the page that stays
-    clickable above everything else.
-  */
   .toaster {
     position: fixed;
-    right: calc(var(--z-space-5) + var(--z-eli-launcher) + var(--z-space-3));
+    right: var(--z-space-4);
     bottom: var(--z-space-4);
     z-index: var(--z-layer-toast);
     display: flex;
     flex-direction: column;
     gap: var(--z-space-2);
     pointer-events: none;
+  }
+  /*
+    Beside Eli, not under him: on the command centre the dog button lives in the
+    same corner, and a toast pinned to it put Dismiss under the one thing on the
+    page that stays clickable above everything else.
+  */
+  .beside-eli {
+    right: calc(var(--z-space-5) + var(--z-eli-launcher) + var(--z-space-3));
   }
   .region {
     display: flex;
@@ -60,12 +64,7 @@
          confirmation an operator just earned off the right of the screen. */
       right: auto;
       width: calc(var(--z-window-width) - var(--z-space-3) * 2);
-      /* Above the dog button as well as the navigation: a phone has no room
-         beside him, so the stack starts where he ends. */
-      bottom: calc(
-        var(--z-space-12) + var(--z-space-4) + var(--z-safe-bottom) + var(--z-eli-launcher) +
-          var(--z-space-2)
-      );
+      bottom: calc(var(--z-space-12) + var(--z-space-4) + var(--z-safe-bottom));
       max-width: none;
     }
   }
