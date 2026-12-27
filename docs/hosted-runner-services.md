@@ -14,8 +14,8 @@ account for a fee. Zoomies is a third kind: free software you run on machines
 you already have, wherever they are.
 
 The prices below are from each company's own pricing page, as of September
-2026 (Depot's, as of 9 October 2026). They change often; check the linked page
-before relying on a number.
+2026 (Depot's, as of 9 October 2026; Zipline's, as of 27 December 2026). They
+change often; check the linked page before relying on a number.
 
 ## At a glance
 
@@ -26,6 +26,7 @@ before relying on a number.
 | [WarpBuild](https://www.warpbuild.com/pricing) | WarpBuild's cloud | Per minute | Linux x64 and arm64, Windows, macOS |
 | [WarpBuild BYOC](https://www.warpbuild.com/docs/ci/byoc) | Your AWS, Google Cloud or Azure account | $0.002 a minute to WarpBuild, plus your cloud bill | Linux; Windows on AWS and Azure |
 | [Depot](https://depot.dev/pricing) | Depot's infrastructure (single-tenant EC2 instances), or your own AWS account | A monthly plan (Developer $20 with 2,000 minutes, Startup $200 with 20,000), then $0.006 a minute | Linux x86 and Arm, Windows; macOS on Startup and Business plans |
+| [Zipline](https://zipline.fast/pricing) | Zipline's infrastructure | Per minute, billed by the millisecond, with 12,000 free vCPU-minutes a month (6,000 minutes on 2 vCPU) | Linux x64 |
 | [RunsOn](https://runs-on.com/pricing/) | Your AWS account, on EC2 | A yearly licence from €300 (free for non-commercial use), plus your AWS bill | Linux x64 and arm64, Windows |
 | Zoomies | Machines you own or rent, anywhere | Nothing, [AGPL-3.0](https://github.com/eyupio/zoomies/blob/main/LICENSE), plus the machines | Linux x64 and arm64; Windows x64 with the [process backend](hosts-and-pools.md#worked-shapes) |
 | [Zoomies Cloud](cloud.md) | Machines you own or rent; the controller alone is hosted | A flat monthly controller subscription, plus the machines | Same runner images as Zoomies |
@@ -37,6 +38,7 @@ For the per-minute services, the smallest runner of each kind:
 | GitHub-hosted | $0.006 (2 cores) | see GitHub's page | $0.010 (2 cores) | $0.062 (3 or 4 cores) |
 | Blacksmith | $0.004 (2 vCPU) | $0.0025 | $0.008 | $0.08 (M4) |
 | WarpBuild | $0.004 (2 vCPU) | $0.003 (2 vCPU) | $0.016 (4 vCPU) | $0.08 (M4 Pro, 6 vCPU) |
+| Zipline | $0.002 (2 vCPU) | not offered | not offered | not offered |
 
 Sizes differ between services, so compare the machine as well as the price.
 
