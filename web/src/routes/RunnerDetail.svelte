@@ -6,10 +6,10 @@
   then the job's build output. Runner diagnostics have their own view, because
   worker debug messages do not explain a workflow's progress.
 
-  Nothing here polls. The detail arrives once, and after that the runner's own
-  SSE updates are merged into it, so the badge, the job and the resource figures
-  move on their own. The timeline is refetched when, and only when, the state
-  actually changes.
+  Nothing here polls. The detail arrives once, and again if the stream says some
+  updates were missed; after that the runner's own SSE updates are merged into
+  it, so the badge, the job and the resource figures move on their own. The
+  timeline is refetched when, and only when, the state actually changes.
 -->
 <script lang="ts">
   import AskEli from '$lib/assistant/AskEli.svelte';
@@ -51,8 +51,12 @@
   let error = $state<unknown>(null);
   let gone = $state(false);
   let diagnosticsOpen = $state(false);
-  /** Which log stays on the page although the controller has none to read any more. */
-  let heldLog = $state<'' | 'build' | 'diagnostics'>('');
+  /**
+   * The log that has been put on the page. It stays until the page is left, or
+   * the diagnostics are closed, whatever the controller says next: by then it
+   * may be the only copy.
+   */
+  let shownLog = $state<'' | 'build' | 'diagnostics'>('');
   /** Which runner and state the timeline on screen belongs to. */
   let timelineFor = '';
   /** Which runner the page is showing, so moving to another one starts clean. */
@@ -80,10 +84,6 @@
     try {
       let detail = await getRunner(runnerId, signal);
       if (signal.aborted) return;
-      // The log on the page may be the last copy of it, so an answer that says
-      // there is none to read any more does not take it away.
-      if (detail.logs_available !== false) heldLog = '';
-      else if (logOpen) heldLog = hasBuild ? 'build' : 'diagnostics';
       // From the answer and not the frame laid over it: the timeline is as old
       // as the answer, and is read again if the state has moved on.
       timelineFor = `${runnerId}:${detail.state ?? ''}`;
@@ -113,7 +113,7 @@
       runner = null;
       timeline = [];
       diagnosticsOpen = false;
-      heldLog = '';
+      shownLog = '';
     }
     const controller = new AbortController();
     page = controller;
@@ -185,10 +185,13 @@
   const terminal = $derived(liveState === 'removed' || liveState === 'failed');
   const hasBuild = $derived(Boolean(runner?.current_job) || liveState === 'busy');
   const running = $derived(!runner?.finished_at);
-  /** Whether a log is on the page, which a later read must not take away. */
-  const logOpen = $derived(
-    runner !== null && runner.logs_available !== false && (hasBuild || diagnosticsOpen),
-  );
+  $effect(() => {
+    const readable = runner !== null && runner.logs_available !== false;
+    if (shownLog === 'build') return;
+    if (hasBuild && readable) shownLog = 'build';
+    else if (!diagnosticsOpen) shownLog = '';
+    else if (readable) shownLog = 'diagnostics';
+  });
   const failureMessage = $derived(liveState === 'failed' ? (runner?.message ?? '') : '');
   // What the memory valve has done and which folders are in memory, as the same
   // cards the badges open, so the page says what the tooltip says.
@@ -499,8 +502,8 @@
           <p>{noJobDescription}</p>
           {#if terminal}<div><Button href="/workflows">View workflows</Button></div>{/if}
         {/if}
-        {#if hasBuild || heldLog === 'build'}
-          {#if runner.logs_available === false && !heldLog}
+        {#if hasBuild || shownLog === 'build'}
+          {#if runner.logs_available === false && shownLog !== 'build'}
             <EmptyState icon={Unplug} title="Live output is unavailable" description={logsReason} />
           {:else}
             {#key id}<div class="log-frame">
@@ -510,14 +513,14 @@
         {/if}
       </div>
     </Panel>
-    {#if !hasBuild && heldLog !== 'build'}
+    {#if !hasBuild && shownLog !== 'build'}
       <details class="diagnostics" bind:open={diagnosticsOpen}>
         <summary>Runner diagnostics</summary>
         <p class="diagnostics-note">
           Raw startup, registration and worker messages for troubleshooting this runner. Workflow
           step output is available on GitHub.
         </p>
-        {#if diagnosticsOpen && runner.logs_available === false && !heldLog}
+        {#if diagnosticsOpen && runner.logs_available === false && shownLog !== 'diagnostics'}
           <div class="unavailable">
             <EmptyState
               icon={Unplug}
