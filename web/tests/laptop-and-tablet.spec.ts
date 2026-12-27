@@ -7,7 +7,7 @@
  * pixel wide or a word is cut in two.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { dataRows, goto, grid, nav, readThrough } from './support/fixtures';
+import { dataRows, goto, grid, nav, readThrough, withoutTheStream } from './support/fixtures';
 
 test.beforeEach(() => {
   test.skip(!!test.info().project.use.isMobile, 'these are the widths a phone does not have');
@@ -183,6 +183,7 @@ test("a list's name has room beside its search, 1280 pixels wide", async ({ page
 
 // Long names left a big host's squares nothing at all, and the picture was words alone.
 test('the Hosts band keeps the squares of a big host with a long name', async ({ page }) => {
+  await withoutTheStream(page);
   await page.route(/\/api\/v1\/hosts(\?|$)/, async (route) => {
     const read = await readThrough<{ items: { name: string; capacity: number; slots: number }[] }>(
       route,
