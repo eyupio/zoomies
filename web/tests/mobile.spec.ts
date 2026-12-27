@@ -101,6 +101,12 @@ test('migration labels and job exceptions stay readable', async ({ page }) => {
   await expectNoSidewaysScroll(page, 'the migration wizard');
 });
 
+test('the AI Context views scroll inside their card, not the page with them', async ({ page }) => {
+  await goto(page, '/ai-context', 'AI Context');
+  await expect(page.getByRole('group', { name: 'AI Context views' })).toBeVisible();
+  await expectNoSidewaysScroll(page, 'AI Context');
+});
+
 test('the navigation is a bar at the bottom, aligned and reaching every page', async ({ page }) => {
   // Ten sections, each reached from a fresh Overview and most through the sheet
   // twice, is a few dozen navigations in one test. Every step passes on a

@@ -355,11 +355,7 @@
 
 <style>
   .context-summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--z-space-4);
+    --chips-inset: var(--z-space-5);
     margin-bottom: var(--z-space-4);
     padding: var(--z-space-4) var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
@@ -458,10 +454,6 @@
   @media (max-width: 768px) {
     .actions {
       justify-content: flex-start;
-    }
-    .context-summary {
-      align-items: flex-start;
-      flex-direction: column;
     }
   }
   .paging {
