@@ -1183,10 +1183,14 @@ test('a moment on the capacity map opens the jobs that were running on that host
   await expect(link).toHaveAccessibleName(`Jobs on ${name} now`);
   await expect(link).toHaveAttribute('href', `/jobs?host_id=${ran.host_id}&state=in_progress`);
 
-  // The 24-hour window draws a quarter of an hour to a point, ending on this minute.
+  // The 24-hour window draws a quarter of an hour to a point. Where its last one ends
+  // is read from the page, whose clock may be a minute behind this one.
   const slider = map.getByRole('slider', { name: 'Inspect a moment' });
   const last = Number(await slider.getAttribute('max'));
-  const edge = Math.floor(Date.now() / 60_000) * 60_000 + 60_000;
+  await slider.fill(String(last));
+  await expect(link).toHaveAttribute('href', /running_until=/);
+  const newest = new URL((await link.getAttribute('href'))!, 'http://x');
+  const edge = new Date(newest.searchParams.get('running_until')!).getTime();
   const back = Math.floor((edge - new Date(ran.started_at!).getTime()) / 900_000);
   await slider.fill(String(last - back));
   await expect(link).toHaveAccessibleName(new RegExp(`^Jobs on ${name} at `));
