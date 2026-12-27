@@ -180,6 +180,20 @@ test("a pool's row says busy, live and the maximum, and counts the labels it has
   expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
 });
 
+// One label is shown and the rest counted, so a cut one leaves nothing to read.
+test('the label a pool shows is whole on a tablet and a laptop', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone lists every label in the card');
+  const label = grid(page, 'Pools').getByText('arm64', { exact: true });
+  for (const width of [820, 1181, 1440]) {
+    // Loaded at each width, because the rail starts shut on a tablet.
+    await page.setViewportSize({ width, height: 900 });
+    await goto(page, '/pools', 'Pools');
+    await expect
+      .poll(() => label.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width}`)
+      .toBe(0);
+  }
+});
+
 // Cut at the cell's edge, a maximum of 120 read as 12.
 test("a pool's figures are whole in a narrow table, however large", async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone draws the pool as a card');

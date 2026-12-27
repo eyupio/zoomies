@@ -509,6 +509,7 @@
       {
         id: 'labels',
         header: 'Labels',
+        width: '9rem',
         value: (row) => (row.labels ?? []).join(', '),
         cell: labelsCell,
       },
@@ -539,7 +540,7 @@
         id: 'live',
         header: 'Runners',
         sortable: true,
-        width: '13rem',
+        width: '12rem',
         value: (row) => formatNumber(row.counts?.live ?? 0),
         cell: runnersCell,
       },
