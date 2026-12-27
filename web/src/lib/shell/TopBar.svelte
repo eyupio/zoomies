@@ -437,7 +437,7 @@
     display: flex;
     align-items: center;
     gap: var(--z-space-2);
-    flex: none;
+    min-width: 0;
   }
   .connection {
     display: inline-flex;
@@ -497,6 +497,17 @@
     font-family: inherit;
     font-size: var(--z-text-xs);
     cursor: pointer;
+    /* What gives way after the title: with large text and a long name the bar was wider
+       than the window. */
+    min-width: 0;
+  }
+  .palette-hint span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .palette-hint kbd {
+    flex: none;
   }
   .palette-hint:hover {
     border-color: var(--z-border-strong);
