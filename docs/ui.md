@@ -225,8 +225,8 @@ the answer reaches.
 
 Where a page used to spend a row of its height on a panel of figures, the band
 carries them in a strip along its lower edge. The Runners band holds the
-provisioning demand (jobs queued, ready, run now, paused, removed and the age of the
-oldest) and the Queue band holds the provisioning status figures, which still filter
+queued demand (jobs queued, ready, run now, paused, removed and the age of the
+oldest) and the Queue band holds the queue status figures, which still filter
 the list: pressing one presses the matching chip on the queue's card alone. Providers holds its provider, machine and needing-review counts. A band
 that is switched off shows those same figures in a plain panel in its place, so
 nothing disappears with the dog. A phone shows them in a panel under the band; on
@@ -426,19 +426,19 @@ of grid filters, while selecting a pool scopes the headline runner metrics.
 
 ## Queue
 
-Provisioning demand has its own view: the job filters, then one card with the
-active demand over its title, the four provisioning statuses as chips with
+Queued demand has its own view: the job filters, then one card with the
+active demand over its title, the four queue statuses as chips with
 their counts, and the table with its filtering and bulk controls inside. How
-demand splits and how provisioning is ordered sit in a disclosure under the
+demand splits and how the queue is ordered sit in a disclosure under the
 card. Job queue depth can remain high
-when provisioning demand is paused; these are separate measures. Removing an
+when queued demand is paused; these are separate measures. Removing an
 item is the exception: an operator who takes work out of the queue has said it
 is not for this fleet, so it stops counting as queued everywhere; the
 Overview's queue depth and pool bars, `zoomies_jobs_queued` and the queue age
 with it. Restoring it from the Removed view puts it back.
 
-![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four provisioning statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-dark.webp#only-dark){ .zoomies-shot }
-![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four provisioning statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-light.webp#only-light){ .zoomies-shot }
+![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four queue statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-dark.webp#only-dark){ .zoomies-shot }
+![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four queue statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-light.webp#only-light){ .zoomies-shot }
 
 Each row says why the job is waiting. **Waiting** is one that a runner should
 reach by itself; **No matching pool** is one whose labels no pool here carries;
@@ -469,7 +469,7 @@ Pressing a job opens the same drawer the Jobs page opens. Nothing here is a
 second copy of anything: a run is derived from its jobs, and the jobs under it
 are the same rows, so the two cannot disagree.
 
-A run's row carries the [Queue](#provisioning-queue) page's controls for every
+A run's row carries the [Queue](#managing-the-queue) page's controls for every
 queued job of the run at once (**Run now**, **Pause** and **Resume**, one
 press each, and **Cancel** beside them where the deployment allows it) and
 each job inside an opened run carries the same three for itself. They are the
@@ -1434,17 +1434,17 @@ Nothing here needs a GitHub App to look at: [`zoomies demo`](cli.md) runs a
 throwaway controller with the same fleet these screenshots were taken from, and
 the [quick start](quickstart.md) sets up a real one.
 
-## Provisioning queue
+## Managing the queue
 
 Open **Queue** to manage the demand that causes Zoomies to create runners. Each
-row represents a queued GitHub job's provisioning demand, rather than a runner
+row represents a queued GitHub job's demand, rather than a runner
 that already exists.
 
 | Action | Effect |
 | --- | --- |
 | Pause | Stop counting the selected items towards new runner demand. |
-| Resume | Restore normal demand and clear Run now priority. Also restores deleted items. |
-| Delete from queue | Suppress demand persistently, and stop the item counting as queued work anywhere. Use the Removed view to find and restore it. |
+| Resume | Restore normal demand and clear Run now priority. Also restores removed items. |
+| Remove from queue | Suppress demand persistently, and stop the item counting as queued work anywhere. Use the Removed view to find and restore it. |
 | Run now | Resume and expedite demand within the pool's priority tier, bypassing the scale-up delay. |
 
 All four are buttons on the row itself, one press each, as well as on the bulk
@@ -1456,18 +1456,19 @@ run, under the same names and through the same controls.
 
 These controls do not cancel GitHub jobs or retract provisioning tasks already
 issued to agents. Pool minimums and normal runner lifecycle rules still apply;
-existing runners may pick up a GitHub job whose provisioning demand is paused.
+existing runners may pick up a GitHub job whose demand is paused.
 Run now respects disabled pools, host capacity, runner maximums, repository
 limits, failure backoff and recovery fencing.
 
 Filter by repository, workflow, pool, all required labels, exact branch, queued
-dates, unmatched work and provisioning status. Multiple values within repository,
+dates, unmatched work and queue status. Multiple values within repository,
 workflow, pool or status filters match any selected value; different filters
 combine. Labels must all match. The four status cards retain the other filters
-and show their counts independently of the status filter. Deleted items are
+and show their counts independently of the status filter. Removed items are
 excluded from the initial view.
 
-Checkboxes select individual rows; **Select all matching** snapshots up to 5,000
+Checkboxes select individual rows; **Select all matching**, opposite the card's
+title, snapshots up to 5,000
 matching IDs across every page. The confirmation applies to those IDs only, so
 later arrivals cannot be included silently. Items that start or finish before
 the action commits are skipped, with individual results. Changing filters clears
@@ -1490,7 +1491,7 @@ Pool priority and an explicit Run now preference can defer ordinary work.
 
 This is an order for provisioning capacity. GitHub chooses which compatible job
 an available runner actually executes. Open a queue row for its current waiting
-explanation, including explicit paused/deleted demand.
+explanation, including explicit paused/removed demand.
 
 
 Historical comparison reports show recorded workflow evidence beside runner facts.

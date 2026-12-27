@@ -345,12 +345,12 @@ func (c *Controller) explainQueued(ctx context.Context, job *store.Job, out *Job
 	}
 	if job.Provisioning != "" {
 		out.Blocked = true
-		out.Summary = "Provisioning is paused for this item."
+		out.Summary = "An operator paused this job."
 		if job.Provisioning == "deleted" {
-			out.Summary = "This item was deleted from the provisioning queue."
+			out.Summary = "An operator removed this job from the queue."
 		}
 		out.Detail = "It contributes no new runner demand. Existing runners and the pool's warm capacity can still pick up the GitHub job."
-		out.Fix = "Resume the item in Queue to restore its provisioning demand."
+		out.Fix = "Resume the job in Queue to restore its demand."
 		return
 	}
 	plan, planAt := c.getLastPlan()

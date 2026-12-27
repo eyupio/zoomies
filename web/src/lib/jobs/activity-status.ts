@@ -104,7 +104,7 @@ export function queuedActivity(
     motion: 'idle',
     detail:
       block?.detail ||
-      'Queued and ready for normal provisioning. Waiting for a matching runner and available capacity.',
+      'Queued in the normal order. Waiting for a matching runner and available capacity.',
   };
 }
 

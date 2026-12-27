@@ -116,7 +116,7 @@
     <StateBreakdown {segments} label="Live runner states" noun="live runners" />
   </ChartPanel>
   <p class="note">
-    Job queue depth is waiting GitHub work, including jobs whose provisioning demand is held; it is
+    Job queue depth is waiting GitHub work, including jobs whose demand is paused; it is
     not a count of runner creation requests. Search, host and state filters do not change this {poolId
       ? 'pool'
       : 'fleet'} context.

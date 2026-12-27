@@ -11,8 +11,8 @@ and links that explain the work visible on each page.
 
 | Page | Operational context |
 | --- | --- |
-| Runners | Job queue depth, busy/idle/starting/draining/failed counts, the runner lifecycle drawn as the state machine with live counts and links, provisioning status, oldest queued demand, an inspectable trend over the last hour, six hours or day |
-| Queue | Active provisioning demand and ready/expedited/paused/removed composition across matching records, beside the existing bulk controls |
+| Runners | Job queue depth, busy/idle/starting/draining/failed counts, the runner lifecycle drawn as the state machine with live counts and links, queue status, oldest queued demand, an inspectable trend over the last hour, six hours or day |
+| Queue | Active queued demand and ready/expedited/paused/removed composition across matching records, beside the existing bulk controls |
 | Pools | Matched queue depth, enabled/disabled totals, pools at their configured ceiling, ranked demand and headroom |
 | Pool and runner detail | Pool queue depth, live runner state, headroom, provisioning state and links to the corresponding queue and usage report |
 | Jobs | Current queue/running counts, completion outcomes as a bar whose segments are ways into the jobs they count, P95 queue wait and the same fleet trend |
@@ -22,8 +22,8 @@ and links that explain the work visible on each page.
 
 ## Counting rules
 
-The job queue and the provisioning queue are different measures. A GitHub job
-can still be queued after an operator pauses or removes its provisioning demand.
+Job queue depth and queued demand are different measures. A GitHub job
+can still be queued after an operator pauses or removes its demand.
 Runner pages show both, using the merged provisioning API from PR #219. Ready
 and expedited demand still obey pool priorities, limits, backoff and host fit.
 The oldest demand timestamp is from the server's oldest-first query, not the

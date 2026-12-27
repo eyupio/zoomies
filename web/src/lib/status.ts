@@ -386,7 +386,7 @@ export function stuckUnmatched(job: {
 }
 
 /**
- * The operator's vocabulary for a queued job's provisioning demand, in one
+ * The operator's vocabulary for a queued job's demand, in one
  * place: the Queue's status buttons, the Jobs page's filter chip and the badge
  * on a job row all read from here, so the same state is never called two
  * things on two pages. "Removed" rather than "deleted" throughout -- the row
@@ -400,7 +400,7 @@ export const QUEUE_STATUS_LABELS: Record<ProvisioningStatus, string> = {
 };
 
 /**
- * What an operator has done to a queued job's provisioning demand, where they
+ * What an operator has done to a queued job's demand, where they
  * have done anything. Undefined for the ordinary case, which needs no badge.
  *
  * A job stood down from the queue is still `queued` as far as GitHub is
@@ -416,7 +416,7 @@ export const QUEUE_PAUSED: StatusMeta = meta(
   'draining',
   'hollow',
   OctagonPause,
-  'An operator put this job\u2019s provisioning demand on hold. It is still waiting, and no new runner will be created for it until it is resumed.',
+  'An operator paused this job. It is still waiting, and no new runner will be created for it until it is resumed.',
 );
 
 /**

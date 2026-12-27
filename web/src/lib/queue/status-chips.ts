@@ -1,5 +1,5 @@
 /**
- * The provisioning statuses as the Queue page's filter chips, and the card's
+ * The queue statuses as the Queue page's filter chips, and the card's
  * eyebrow. Pure, so the counts and the words are held by unit tests. The
  * counts are the list's own, from every page of the rows the other filters
  * leave, which is why a status chip's count is true of the rows under it even
@@ -49,7 +49,7 @@ export function queueTotal(counts: QueueCounts): number | undefined {
 export function queueEyebrow(counts: QueueCounts): string | undefined {
   if (!counted(counts)) return undefined;
   const active = (counts.ready ?? 0) + (counts.expedited ?? 0);
-  return `${active} active demand, ${counts.paused ?? 0} on hold`;
+  return `${active} active demand, ${counts.paused ?? 0} paused`;
 }
 
 function counted(counts: QueueCounts): boolean {

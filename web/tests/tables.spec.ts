@@ -40,7 +40,7 @@ const GRIDS = [
   { path: '/workflows?state=completed', heading: 'Workflows', label: 'Workflow runs' },
   { path: '/jobs?state=completed', heading: 'Jobs', label: 'Jobs' },
   { path: '/pools', heading: 'Pools', label: 'Pools' },
-  { path: '/queue', heading: 'Queue', label: 'Provisioning queue' },
+  { path: '/queue', heading: 'Queue', label: 'Queued jobs' },
   { path: '/audit', heading: 'Audit', label: 'Audit log' },
 ] as const;
 

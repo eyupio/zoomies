@@ -169,7 +169,7 @@ the eye by moving, and reduced motion stops all of it. A glyph the motion map
 does not know holds still too, unless the state's tone is the busy one, in
 which case it falls back to the quiet breathe: a new in-progress glyph nobody
 mapped yet must not look finished. **An icon names a state, never an action**: the
-Queue's Run now, Pause, Resume and Delete carry Zap, Pause, Play and the bin,
+Queue's Run now, Pause, Resume and Remove carry Zap, Pause, Play and the bin,
 Re-run a turning arrow, and the Runners page's Drain the slashed circle, so a
 status drawn with one of them beside those buttons reads as something to press.
 One glyph also means one thing wherever it appears:
@@ -1129,13 +1129,14 @@ because the band's figures count jobs and its rows are runs, so no figure the
 page has would be true of them. A run's queue wait, which is its first job's
 wait, is also a click away rather than a default: the band already says how
 many jobs are waiting, and the per-job figure is on Jobs. The
-Queue's chips are the four provisioning statuses, counted from the list's own
+Queue's chips are the four queue statuses, counted from the list's own
 counts, with Ready, Run now and Paused pressed by default and Removed a press
 away; the job filters it shares with the Jobs page (`JobFilters`: the search,
 the menus, the date range and the fold a phone gives them) stay in their bar
 above the card, and only the controls that are the page's alone, the branch
-field, the saved views, Reset and the hint on how filters combine, sit opposite
-its title.
+field, the saved views, Select all matching, Reset and the hint on how filters
+combine, sit opposite its title. The bar for a selection across pages is drawn
+only while there is one.
 
 Every list card's grid also has a **Focus** view: a link beside Columns, with
 the shared tooltip "Show only this table, full page", and `f` from the keyboard.

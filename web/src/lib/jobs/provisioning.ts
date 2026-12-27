@@ -1,7 +1,7 @@
 /**
  * The provisioning controls, in one place.
  *
- * Run now, Pause, Resume and Delete from queue are what the Queue page is
+ * Run now, Pause, Resume and Remove from queue are what the Queue page is
  * for, and the first three are offered again on the Workflows page -- on a
  * run's own row, for every queued job of it at once, and on each job inside
  * an opened run. Three pages naming one action three ways is how an operator
@@ -22,14 +22,13 @@ export interface ProvisioningActionMeta {
   id: ProvisioningAction;
   label: string;
   icon: typeof Zap;
-  danger?: boolean;
 }
 
 export const PROVISIONING_ACTIONS: readonly ProvisioningActionMeta[] = [
   { id: 'run_now', label: 'Run now', icon: Zap },
   { id: 'pause', label: 'Pause', icon: Pause },
   { id: 'resume', label: 'Resume', icon: Play },
-  { id: 'delete', label: 'Delete from queue', icon: Trash2, danger: true },
+  { id: 'delete', label: 'Remove from queue', icon: Trash2 },
 ];
 
 /** The three a run's row offers, in the same order the Queue page puts them. */
@@ -37,7 +36,7 @@ export const RUN_PROVISIONING_ACTIONS: readonly ProvisioningActionMeta[] =
   PROVISIONING_ACTIONS.filter((a) => a.id !== 'delete');
 
 export function provisioningActionLabel(action: ProvisioningAction | undefined): string {
-  return PROVISIONING_ACTIONS.find((a) => a.id === action)?.label ?? 'Update provisioning';
+  return PROVISIONING_ACTIONS.find((a) => a.id === action)?.label ?? 'Update the queue';
 }
 
 /**
@@ -47,7 +46,7 @@ export function provisioningActionLabel(action: ProvisioningAction | undefined):
 export const PROVISIONING_IN_FORCE: Record<ProvisioningAction, string> = {
   run_now: 'Already prioritised to run now.',
   pause: 'Already paused.',
-  resume: 'Already provisioning normally, with nothing to restore.',
+  resume: 'Already in the queue as normal, with nothing to restore.',
   delete: 'Already removed from the queue.',
 };
 
@@ -57,11 +56,11 @@ export function provisioningDescription(action: ProvisioningAction | undefined):
     case 'pause':
       return 'Hold new runner demand for these items until you resume them.';
     case 'delete':
-      return 'Remove these items from provisioning demand, so they stop counting as queued work anywhere. You can restore them from the Removed view.';
+      return 'Remove these items from the queue, so they stop counting as queued work anywhere. You can restore them from the Removed view.';
     case 'run_now':
       return 'Resume and prioritise these items within their pool priority, without waiting for the scale-up delay.';
     default:
-      return 'Restore normal provisioning demand and clear any Run now priority.';
+      return 'Put these items back in the queue as normal and clear any Run now priority.';
   }
 }
 
@@ -133,7 +132,6 @@ export function jobProvisioningActions(
       id: a.id,
       label: a.label,
       icon: a.icon,
-      danger: a.danger,
       disabled: Boolean(unavailable) || inForce,
       reason: unavailable ?? (inForce ? PROVISIONING_IN_FORCE[a.id] : undefined),
       onSelect: () => onSelect(a.id),

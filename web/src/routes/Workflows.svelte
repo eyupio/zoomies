@@ -328,7 +328,7 @@
           : undefined;
       default:
         return paused + expedited === 0
-          ? 'Every queued job of this run is already provisioning normally, with nothing to restore.'
+          ? 'Every queued job of this run is already in the queue as normal, with nothing to restore.'
           : undefined;
     }
   }

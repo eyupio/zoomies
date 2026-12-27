@@ -156,9 +156,7 @@ for (const width of [820, 1024]) {
 test('Eli and the queue agree with the page that 768 pixels is a phone', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await goto(page, '/queue', 'Queue');
-  const row = dataRows(page.getByRole('main')).first();
-  await expect(row).toBeVisible();
-  await row.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Select all matching', exact: true }).click();
   await expect(page.locator('.selection-bar')).toHaveCSS('position', 'static');
 
   await page.getByRole('button', { name: 'Ask Eli', exact: true }).click();

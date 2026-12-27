@@ -18,8 +18,8 @@
   const demand = provisioningDemand(() => poolId);
 </script>
 
-<div class="pulse" aria-label="Provisioning demand context">
-  <span>Provisioning demand</span>
+<div class="pulse" aria-label="Queued demand context">
+  <span>Queued demand</span>
   {#if queued !== undefined}<a
       class="queued"
       data-tone={queuedTone}
