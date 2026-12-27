@@ -107,6 +107,7 @@ export interface QueueListFilters {
   pool_id: readonly string[];
   repo: readonly string[];
   workflow: readonly string[];
+  branch: readonly string[];
   host_id: readonly string[];
   label: readonly string[];
   q: string;
@@ -139,6 +140,7 @@ export function queueWaitScope(
     f.pool_id.length > 1 ? 'pool' : '',
     f.repo.length ? 'repository' : '',
     f.workflow.length ? 'workflow' : '',
+    f.branch.length ? 'branch' : '',
     f.host_id.length ? 'host' : '',
     f.label.length ? 'label' : '',
     f.q.trim() ? 'search' : '',
@@ -174,6 +176,7 @@ export function recurringFailuresScope(f: QueueListFilters): {
     f.pool_id.length ? 'pool' : '',
     f.repo.length ? 'repository' : '',
     f.workflow.length ? 'workflow' : '',
+    f.branch.length ? 'branch' : '',
     f.host_id.length ? 'host' : '',
     f.label.length ? 'label' : '',
     f.q.trim() ? 'search' : '',

@@ -16,6 +16,8 @@
   import OffStatusIcon from '$lib/components/OffStatusIcon.svelte';
   import { formatDuration, NO_VALUE } from '$lib/format';
   import { queuedActivity } from '$lib/jobs/activity-status';
+  import { poolBlock } from '$lib/pools/block';
+  import { fleet } from '$lib/state/fleet.svelte';
   import { readableJobName } from '$lib/jobs/name';
   import { prefs } from '$lib/state/prefs.svelte';
   import { clock } from './clock.svelte';
@@ -60,7 +62,11 @@
   {:else}
     <ul>
       {#each shown as job (job.id)}
-        {@const activity = queuedActivity(job, prefs.quirkyStatus)}
+        {@const activity = queuedActivity(
+          job,
+          prefs.quirkyStatus,
+          poolBlock(job.pool_id, fleet.problems, fleet.runners),
+        )}
         <li>
           <Tooltip
             bare

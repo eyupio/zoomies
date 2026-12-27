@@ -128,6 +128,7 @@ func (c *Controller) workflowFailingProblems(ctx context.Context, out *[]Problem
 				len(p.jobs), failingWindow, where, workflowText(latest.Workflow)),
 			Fix:        fix,
 			TargetKind: "job", TargetID: latest.ID, Since: latest.CompletedAt,
+			about: "step " + digest(jobKey(latest), p.step),
 		})
 	}
 	return nil

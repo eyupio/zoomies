@@ -190,8 +190,12 @@ the pool or the runner it is about, each of which has one.
 ## The command palette
 
 `Ctrl+K` (`⌘K` on a Mac) jumps to any page, pool, runner or host by name, and
-runs the quick actions (drain a runner, cordon a host or uncordon it, create a
-pool) without leaving the keyboard.
+runs the quick actions (drain an idle runner, cordon a host or uncordon it,
+create a pool) without leaving the keyboard. Every page of Settings is in it by
+its own name and by the words that describe it, so *backups*, *tokens* and
+*password* each find the page they are on. One that needs a role you do not have
+is listed and says which. A runner that is running a job is drained from its own
+page, which asks about the job first.
 
 ![The command palette matching hosts, pools, runners and quick actions for the word "demo"](screenshots/command-palette-dark.webp#only-dark){ .zoomies-shot }
 ![The command palette matching hosts, pools, runners and quick actions for the word "demo"](screenshots/command-palette-light.webp#only-light){ .zoomies-shot }
@@ -203,7 +207,10 @@ stage: **Runners**, **Pools**, **Queue**, **Jobs**, **Workflows**, **Hosts** and
 **Providers**. Every page uses the one component, so they cannot drift apart. Each
 says one thing about its page in a sentence, from figures the page already holds
 ("3 hosts are connected. 9 of 12 slots in use."), and the list or grid under it is
-the evidence. A band is Zoomies Black in both themes and uses only neutral white and
+the evidence. Where a band draws the slots, an empty square is one a runner could
+have now and a bar is one that is closed, because its host is cordoned, throttled,
+holding new starts under pressure, not answering or running an agent this controller
+cannot place on. A band is Zoomies Black in both themes and uses only neutral white and
 the brand's blue.
 
 A band comes in four sizes, from **Slim** (the shortest)
@@ -291,6 +298,15 @@ pool that no host could run is refused with the reason before it is saved.
 ![The pool editor as a first pool meets it: the name and labels section open with the runs-on line it produces, and under it a row each for hosts, runner, size, scaling and speed-ups, every one already saying its answer](screenshots/pool-editor-dark.webp#only-dark){ .zoomies-shot }
 ![The pool editor as a first pool meets it: the name and labels section open with the runs-on line it produces, and under it a row each for hosts, runner, size, scaling and speed-ups, every one already saying its answer](screenshots/pool-editor-light.webp#only-light){ .zoomies-shot }
 
+A pool whose status is **Enabled** is switched on and able to run work. One that
+has jobs waiting and cannot start a runner for them says **Blocked** instead, on
+the list and on its own page, with the reason in its tooltip: no host can run it, or
+its runners keep failing to start. The pool's page opens with the whole of it, **What
+is stopping this pool**, and what to change. A pool with a runner idle or starting is
+not blocked, and neither is one waiting on something that lifts by itself, such as a
+full fleet, a busy host starting runners one at a time or GitHub's rate limit; the
+Queue gives that as the reason its jobs wait.
+
 A pool's own page shows its runners and recent jobs, the exact `runs-on:` line
 a workflow writes to land here, and its configuration with the warnings, if
 any, that the settings earn it. **Edit** reopens the same editor on the same
@@ -337,7 +353,11 @@ the scope line, the runner lifecycle (the controller's own state machine drawn
 out, provisioning, registering, idle, busy, draining, with how many runners are
 at each step this moment and a link into each, and under it a bar of the same
 states whose segments are links too) and the last day's activity. Age and CPU
-are a click away in Columns rather than on by default.
+are a click away in Columns rather than on by default. A pool's runners share the
+start of their names, so a name with no room is cut in the middle and keeps the
+end that tells one from another. A failed runner is tidied off the list after ten
+minutes; with **Include removed** on it is still there, marked **Had failed**, and
+its page still says what went wrong and what to do.
 
 When the state filter includes failed runners, a **What keeps failing to start**
 card above the grid names the host or pool that keeps failing to start runners
@@ -419,6 +439,11 @@ with it. Restoring it from the Removed view puts it back.
 ![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four provisioning statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-dark.webp#only-dark){ .zoomies-shot }
 ![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four provisioning statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-light.webp#only-light){ .zoomies-shot }
 
+Each row says why the job is waiting. **Waiting** is one that a runner should
+reach by itself; **No matching pool** is one whose labels no pool here carries;
+and **Pool blocked** is one whose pool cannot start a runner, with the reason in
+place of its priority.
+
 ## Workflows
 
 What GitHub's Actions tab lists, in this fleet's terms: one row per workflow
@@ -491,9 +516,20 @@ failures** counts, with room for the rest of it. **Our failures** is the half of
 **Failed** this fleet caused, a runner that never started or one that stopped
 under the job, which GitHub records as an ordinary failure.
 
-The rest of the filters (repository, workflow, pool, host, label, outcome, dates)
-live in the URL alongside it, so a view can be pasted into a chat. *Host* is the
+The rest of the filters (repository, workflow, branch, pool, host, label, outcome,
+dates) live in the URL alongside it, so a view can be pasted into a chat. *Host* is the
 host a job ran on, so it is not offered on the Queue, whose jobs have not run yet.
+
+The search box takes part of a repository, workflow, job, runner or branch name.
+It also takes a whole run number (`1009` or `#1009`), GitHub's run ID or job ID,
+or the ID Zoomies gave the job: numbers match whole, because part of one is part
+of thousands of others. Searching keeps the status that is pressed, so where it finds
+nothing the empty list offers **Search every status**.
+
+An open job is in the address too, as `?job=`, so it can be sent to somebody or
+bookmarked, and **Back** from the runner it links to opens the same job again,
+with its row in view when it is on the page. A job that is no longer kept says so
+rather than opening nothing.
 `hosted=false` in the address leaves out the jobs that ran on somebody else's hosted
 runners, GitHub's own or a vendor's, and says so in a chip; it is the scope the
 Overview's figures count in, so a link from one lists the jobs it counted.
@@ -660,9 +696,11 @@ Each of the two settings a host has is reached from the thing it describes.
 *Adjust*, beside the slot bar, owns the resources: how many runners the host may
 hold, and the reserve; the cores, memory and disk the scheduler leaves alone
 for the machine's own sake. Each sits on a slider with the recommendation marked
-on it, worked out from the machine's size and the largest ask across your enabled
-pools, and *Set to recommendations* puts all four back in one press; a setting
-past its mark warns rather than refuses. *Edit*, beside the tags, sets the
+on it, worked out from the machine's size and the largest ask across the enabled
+pools that can run there, and *Set to recommendations* puts all four back in one
+press; a setting past its mark warns rather than refuses. Whether Zoomies keeps the
+host at its recommendation is the first choice in the dialog, and while it does, a
+number that differs says beside it that it will be put back. *Edit*, beside the tags, sets the
 tags and nothing else. A cordoned host keeps its runners and takes no new
 ones. *Add a host* mints a join token and prints the one line to paste on the
 new machine.
@@ -771,14 +809,19 @@ line. The pill reads **Report stale** for a connected host with an old report,
 **Last known report** for one that is not connected, and **Partial report** for a
 container or a native report that skipped half or more of its checks, all
 neutral. The **Need attention** tile counts the hosts
-whose health pill reads warnings, errors or a pending reboot, and opens the
-cards filtered to them. The row above the cards (**All**, **Need attention**,
+something is wrong with (a warning or an error the problems list files against that
+host, an agent that has stopped answering or that this controller cannot place on, a
+throttle, or a health pill that reads warnings, errors or a pending reboot) and opens
+the cards filtered to them. An entry about several hosts at once, such as
+`host.version_behind`, is in the problems list and is not counted here, and neither is
+a retired host. The row above the cards (**All**, **Need attention**,
 **Report stale** and **No report**) is kept in the address as
 `?health=attention`, `?health=stale` or `?health=no-report`, so a view can be
 shared; it is not remembered, because a filter that came back by itself would
 hide hosts for no visible reason. **Report stale** also holds a host whose agent
-is not connected, and the three filters do not add up to **All**: a host with a
-current, clean report is in none of them.
+is not connected, and so does **Need attention**: the filters answer different
+questions and do not add up to **All**. A host with nothing against it and a current,
+clean report is in none of them.
 
 A host the controller has stepped down after sustained pressure wears a
 **Throttled** badge, with the step in its title, and its slots line reads
@@ -791,7 +834,11 @@ throttle by hand once the cause is fixed. The adjust dialog's note about the
 floors under a reserve names the CPU floor too: half a core, or a twentieth of
 the machine, held back for the daemon whatever the operator sets.
 
-A host's own page carries a **Whether its failures came under pressure** card:
+A host's own page opens on **Taking work**: the reason the host is holding back, if
+it is, its slots, and its CPU, memory and disk, in the same words as its card, so an
+alert that leads there explains itself.
+
+It also carries a **Whether its failures came under pressure** card:
 whether the failures, OOM kills and slow startups of the jobs it ran over the
 last day came in the minutes it was busy, and the line that separates them when
 one does. It is the answer

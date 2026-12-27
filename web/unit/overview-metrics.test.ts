@@ -40,7 +40,7 @@ test('the band carries the four figures the fleet is judged on', () => {
   );
   // The p95 is why the median is worth showing, and the slots explain a queue
   // that is not moving. Both are visible, not only in a tooltip.
-  assert.equal(figures[2]?.detail, '8 of 10 slots on 3 connected hosts');
+  assert.equal(figures[2]?.detail, '8 of 10 usable slots');
   assert.equal(figures[3]?.detail, 'p95 26s');
 });
 

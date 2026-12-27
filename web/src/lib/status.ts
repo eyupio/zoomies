@@ -871,7 +871,22 @@ export function machineStatus(state: MachineState | undefined, hasRunners = fals
 
 /* -- pools ---------------------------------------------------------------- */
 
-export function poolStatus(pool: Pick<Pool, 'enabled'>): StatusMeta {
+/** A pool with jobs waiting that it cannot start a runner for. */
+export const POOL_BLOCKED: StatusMeta = meta(
+  'blocked',
+  'Blocked',
+  'danger',
+  'triangle',
+  TriangleAlert,
+  'Jobs are waiting and this pool cannot start a runner for them.',
+);
+
+/**
+ * `blocked` is the caller's to decide, from the fleet's problems: a pool that is
+ * switched on and stuck is not well, and "Enabled" in the colour of well said it was.
+ */
+export function poolStatus(pool: Pick<Pool, 'enabled'>, blocked = false): StatusMeta {
+  if (blocked && pool.enabled !== false) return POOL_BLOCKED;
   return pool.enabled === false
     ? meta(
         'disabled',

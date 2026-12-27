@@ -171,3 +171,42 @@ test('a job somebody pressed Run now on is not drawn like the ready rows around 
   // Still queued, though: the tone says nothing is running yet.
   assert.equal(queuedActivity(PROVISIONING.expedited, false).status.tone, 'pending');
 });
+
+/*
+ * "Ready for normal provisioning" was said of a job no pool carries the labels
+ * for and of one whose pool has no usable host, which is the opposite of true,
+ * and it was all the Queue and the Command centre had to say about either.
+ */
+test('a queued job that nothing will start says so instead of Ready', () => {
+  const unclaimed = { matched: false, state: 'queued' } as const;
+  for (const quirky of [true, false]) {
+    const said = queuedActivity(unclaimed, quirky);
+    assert.equal(said.status.key, 'unmatched');
+    assert.equal(said.label, 'No matching pool');
+    assert.doesNotMatch(said.detail, /ready/i);
+  }
+  // Somebody else's runner may still take it, and Run now moves nothing.
+  assert.equal(queuedActivity({ ...unclaimed, hosted: true }).status.key, 'ready');
+  assert.equal(queuedActivity({ ...unclaimed, ...PROVISIONING.expedited }).status.key, 'unmatched');
+  // An operator's own decision is the nearer reason.
+  assert.equal(queuedActivity({ ...unclaimed, ...PROVISIONING.paused }).status.label, 'Paused');
+});
+
+test('a queued job whose pool cannot run it gives the pool its own words', () => {
+  const claimed = { matched: true, state: 'queued' } as const;
+  const block = {
+    code: 'pool.no_capacity',
+    severity: 'error',
+    title: 'pool arm has 1 job waiting and nowhere to run them',
+    detail: 'No host matches the selector.',
+  } as const;
+  const said = queuedActivity(claimed, true, block);
+  assert.equal(said.status.key, 'blocked');
+  assert.equal(said.label, 'Pool blocked');
+  assert.match(said.detail, /No host matches the selector\./);
+
+  // A full fleet is waiting, which is what the row already says; only the why changes.
+  const full = queuedActivity(claimed, false, { ...block, severity: 'warning' });
+  assert.equal(full.label, 'Waiting');
+  assert.match(full.detail, /No host matches the selector\./);
+});

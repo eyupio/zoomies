@@ -31,7 +31,18 @@ import (
 type Problem struct {
 	// Code is a stable identifier such as "host.unhealthy", suitable for
 	// grouping or suppressing in an alerting rule.
-	Code     string          `json:"code"`
+	Code string `json:"code"`
+	// Key is what makes this the same problem as the last report of it, whatever
+	// its counts and its example say now: see problemKey. Absent from a pool's own
+	// warnings, which are not on the list.
+	Key string `json:"key,omitempty"`
+	// RaisedAt is when it was raised this time round. The same Key with another
+	// RaisedAt is the same fault come back after it had cleared.
+	RaisedAt *time.Time `json:"raised_at,omitempty"`
+	// about is what the problem is filed under where its target is only an example:
+	// the newest of the runners that failed, the last job that was killed. Filed
+	// under the example, one more was a different problem.
+	about    string
 	Severity config.Severity `json:"severity"`
 	// Setting names the configuration key involved, when there is one.
 	Setting string `json:"setting,omitempty"`
@@ -260,6 +271,7 @@ var problemAudience = map[string]Audience{
 	"host.slots_below_capacity":                     AudienceFleet,
 	"pool.minimum_overcharges":                      AudienceFleet,
 	"pool.queue_wait_high":                          AudienceFleet,
+	"pool.at_maximum":                               AudienceFleet,
 	"jobs.workflow_failing":                         AudienceFleet,
 	"jobs.duration_regressed":                       AudienceFleet,
 	"pool.minimum_held_by_job":                      AudienceFleet,
@@ -309,6 +321,7 @@ var problemAudience = map[string]Audience{
 	"runners.not_progressing":                       AudienceFleet,
 	"webhook.never_received":                        AudienceFleet,
 	"webhook.failed":                                AudienceFleet,
+	"webhook.stopped":                               AudienceFleet,
 	"webhook.rejected":                              AudienceFleet,
 }
 
@@ -543,6 +556,7 @@ func (c *Controller) Problems(ctx context.Context) ([]Problem, error) {
 		}
 		return strings.Compare(a.Title, b.Title)
 	})
+	c.stampProblems(ctx, out, len(missing) == 0)
 	return out, nil
 }
 
@@ -1608,6 +1622,31 @@ func (c *Controller) webhookProblems(ctx context.Context, out *[]Problem) error 
 		}
 		*out = append(*out, p)
 	}
+	if last.IsZero() {
+		return nil
+	}
+	fix := fmt.Sprintf("open the App's Advanced page on GitHub and look at its recent deliveries: they should be going to %s, with a workflow_job delivery for each job. Check the tunnel or proxy in front of this controller, then redeliver one.",
+		c.webhookURLOrPath())
+	if rejected+failed > 0 {
+		// Those may be a stranger's, since anybody can post here, so they change the
+		// advice and never take the problem away.
+		fix = "read the refused and failed deliveries in the delivery log first: if they are this App's, its webhooks do arrive, and the webhook secret or the error beside them is the cause. If they are not, " + fix
+	}
+	for _, inst := range insts {
+		if !c.WebhooksStopped(inst.ID) {
+			continue
+		}
+		*out = append(*out, Problem{
+			Code:     "webhook.stopped",
+			Severity: config.SeverityWarning,
+			Setting:  "server.external_url",
+			Title:    fmt.Sprintf("webhooks for %s have stopped getting through, so its jobs start late", inst.Target),
+			Detail: fmt.Sprintf("GitHub has queued work for %s that no webhook Zoomies accepted told it about, and none has been accepted for it since. Polling is finding its jobs, up to %s after they are queued instead of within a second.",
+				inst.Target, c.pollInterval()),
+			Fix:        fix,
+			TargetKind: "installation", TargetID: inst.ID,
+		})
+	}
 	return nil
 }
 
@@ -1797,7 +1836,9 @@ func (c *Controller) PoolCapacityProblems() []Problem {
 			// listed under runners.failed with their messages; this entry is
 			// about the pool, and about the wait, which is otherwise invisible.
 			severity := config.SeverityWarning
-			if pp.QueuedMatched > 0 {
+			if pp.Unserved > 0 {
+				// Unserved and not merely queued: one failed start while
+				// another runner is on its way is a retry, not an outage.
 				severity = config.SeverityError
 			}
 			out = append(out, Problem{
@@ -1841,12 +1882,12 @@ func (c *Controller) PoolCapacityProblems() []Problem {
 		}
 		// Jobs already waiting make this an outage rather than a warning about
 		// a pool that is merely unable to reach its minimum -- unless the fleet
-		// is simply full, which is the system working and which the next
-		// finished job clears on its own.
+		// is simply full, or a busy host is pacing its starts, which is the
+		// system working and which clears on its own.
 		severity := config.SeverityWarning
 		title := fmt.Sprintf("pool %s cannot start the runners it wants", pp.PoolName)
 		switch {
-		case pp.BlockedAtCapacity && pp.QueuedMatched > 0:
+		case (pp.BlockedAtCapacity || pp.BlockedClearsItself) && pp.QueuedMatched > 0:
 			title = fmt.Sprintf("pool %s has %s waiting for a host with room",
 				pp.PoolName, plural(pp.QueuedMatched, "job"))
 		case pp.QueuedMatched > 0:
@@ -2286,6 +2327,7 @@ func (c *Controller) jobProblems(ctx context.Context, out *[]Problem) error {
 			workflowText(example.JobName), workflowText(example.Repo), labels, example.QueuedAt.UTC().Format(time.RFC3339), tail),
 		Fix:        fix,
 		TargetKind: "job", TargetID: example.ID, Since: &example.QueuedAt,
+		about: "labels " + digest(store.NormalizeLabels(example.Labels)...),
 	})
 	return nil
 }
@@ -2385,57 +2427,66 @@ func (c *Controller) lostRunnerProblems(ctx context.Context, out *[]Problem, fau
 		// is when the runner went, and the nearest stored stamp to that is
 		// the job's completion -- or, for a job GitHub still thinks is
 		// running, now.
-		if j.CompletedAt == nil || j.CompletedAt.After(since) {
+		//
+		// A job killed for memory is jobs.oom_killed, which names the host and
+		// the limit. Listed here as well it was one failure told twice, the
+		// second time as a runner that went missing.
+		if !j.OOMKilled && (j.CompletedAt == nil || j.CompletedAt.After(since)) {
 			recent = append(recent, j)
 		}
 	}
-	if len(recent) == 0 {
-		return nil
+	// One entry for each kind of fault, as runners.failed has. "Fourteen jobs lost
+	// their runners" is a bad afternoon; "twelve of them out of memory" is a memory
+	// limit to raise, and whoever has put those twelve away has not been told about
+	// the other two.
+	byFault := map[store.FaultKind][]*store.Job{}
+	for _, j := range recent {
+		byFault[j.FaultKind] = append(byFault[j.FaultKind], j)
 	}
-	example := recent[0]
-	at := example.StartedAt
-	if at == nil {
-		at = &example.QueuedAt
-	}
-	title := fmt.Sprintf("%d jobs lost the runners they were running on in the last hour", len(recent))
-	if len(recent) == 1 {
-		title = "1 job lost the runner it was running on in the last hour"
-	}
-	// The dominant category, which is the sentence an operator can act on.
-	// "Fourteen jobs lost their runners" is a bad afternoon; "fourteen, twelve
-	// of them out of memory" is a memory limit to raise, and the second is the
-	// whole reason the category exists.
-	detail := fmt.Sprintf("GitHub records these as ordinary failures. The most recent is %s in %s: %s.",
-		workflowText(example.JobName), workflowText(example.Repo), example.RunnerFault)
-	fix := "open the job for its timeline and the runner for its last output; a runner that dies mid-job has usually run out of memory or disk, or was removed with force. Re-run the workflow once the cause is fixed."
-	if kind, n := dominantFault(recent); n > 0 {
-		if n == len(recent) {
-			detail = fmt.Sprintf("Every one of them is the same fault. %s", detail)
-		} else {
-			detail = fmt.Sprintf("%d of them are the same fault. %s", n, detail)
+	for _, kind := range slices.Sorted(maps.Keys(byFault)) {
+		jobs := byFault[kind]
+		example := jobs[0]
+		at := example.StartedAt
+		if at == nil {
+			at = &example.QueuedAt
 		}
+		title := "1 job lost the runner it was running on in the last hour"
+		if len(jobs) > 1 {
+			title = fmt.Sprintf("%d jobs lost the runners they were running on in the last hour", len(jobs))
+		}
+		fix := "open the job for its timeline and the runner for its last output; a runner that dies mid-job has usually run out of memory or disk, or was removed with force. Re-run the workflow once the cause is fixed."
 		if f := kind.Fix(); f != "" {
 			fix = f + " Re-run the workflows once the cause is fixed."
 		}
+		*out = append(*out, Problem{
+			Code:     "jobs.runner_lost",
+			Severity: config.SeverityWarning,
+			Title:    title + inBrackets(kind),
+			Detail: fmt.Sprintf("GitHub records these as ordinary failures. The most recent is %s in %s: %s.",
+				workflowText(example.JobName), workflowText(example.Repo), example.RunnerFault),
+			Fix:        fix,
+			TargetKind: "job", TargetID: example.ID, Since: at,
+			about: "fault " + string(kind),
+		})
 	}
-	*out = append(*out, Problem{
-		Code:       "jobs.runner_lost",
-		Severity:   config.SeverityWarning,
-		Title:      title,
-		Detail:     detail,
-		Fix:        fix,
-		TargetKind: "job", TargetID: example.ID, Since: at,
-	})
 	return nil
+}
+
+// inBrackets is a kind of fault as the end of a title that counts what it did, or
+// nothing where the fault was never classified.
+func inBrackets(kind store.FaultKind) string {
+	if kind == "" {
+		return ""
+	}
+	return " (" + strings.ReplaceAll(string(kind), "_", " ") + ")"
 }
 
 // oomKilledProblems reports, host by host, the jobs the kernel killed
 // something in for memory in the last hour.
 //
-// jobs.runner_lost already counts a runner killed outright; this is its own
-// entry because the kill that matters most is the one that entry cannot see --
-// a step killed with exit 137 under a runner that lived on, which GitHub
-// records as a failed step like any test and no runner was lost for. It is per
+// It covers a runner killed outright and the kill nothing else can see: a step
+// killed with exit 137 under a runner that lived on, which GitHub records as a
+// failed step like any test and no runner was lost for. It is per
 // host because the fix is: a host that keeps killing jobs is too small for the
 // work its pools send it.
 func (c *Controller) oomKilledProblems(ctx context.Context, out *[]Problem, faulted []*store.Job) error {
@@ -2446,23 +2497,23 @@ func (c *Controller) oomKilledProblems(ctx context.Context, out *[]Problem, faul
 		if !j.OOMKilled || (j.CompletedAt != nil && !j.CompletedAt.After(since)) {
 			continue
 		}
-		host := j.HostID
-		if host == "" {
-			host = "an unrecorded host"
+		if byHost[j.HostID] == nil {
+			hosts = append(hosts, j.HostID)
 		}
-		if byHost[host] == nil {
-			hosts = append(hosts, host)
-		}
-		byHost[host] = append(byHost[host], j)
+		byHost[j.HostID] = append(byHost[j.HostID], j)
 	}
 	slices.Sort(hosts)
 	history := c.cfg().Scheduler.HistorySizing == scheduler.HistoryOn
-	for _, host := range hosts {
-		jobs := byHost[host]
+	for _, id := range hosts {
+		jobs := byHost[id]
 		example := jobs[0]
-		title := fmt.Sprintf("1 job was killed for memory on host %s in the last hour", host)
+		host := "an unrecorded host"
+		if id != "" {
+			host = "host " + c.hostName(ctx, id)
+		}
+		title := fmt.Sprintf("1 job was killed for memory on %s in the last hour", host)
 		if len(jobs) > 1 {
-			title = fmt.Sprintf("%d jobs were killed for memory on host %s in the last hour", len(jobs), host)
+			title = fmt.Sprintf("%d jobs were killed for memory on %s in the last hour", len(jobs), host)
 		}
 		detail := fmt.Sprintf("The most recent is %s in %s", workflowText(example.JobName), workflowText(example.Repo))
 		if example.PeakMemoryMB > 0 {
@@ -2480,36 +2531,10 @@ func (c *Controller) oomKilledProblems(ctx context.Context, out *[]Problem, faul
 			Detail:     detail,
 			Fix:        fix,
 			TargetKind: "job", TargetID: example.ID, Since: example.CompletedAt,
+			about: "host " + id,
 		})
 	}
 	return nil
-}
-
-// dominantFault names the category most of a set of failures share, and how
-// many share it, or an empty kind when no category has a majority.
-//
-// A majority rather than a mode: two out of nine is the commonest category and
-// says nothing, and a fix offered on that basis sends somebody to change a
-// setting that is not the problem. A category has to be most of what is
-// happening before the panel names a remedy for it.
-func dominantFault(jobs []*store.Job) (store.FaultKind, int) {
-	counts := map[store.FaultKind]int{}
-	for _, j := range jobs {
-		if j.FaultKind != "" {
-			counts[j.FaultKind]++
-		}
-	}
-	var best store.FaultKind
-	var n int
-	for kind, c := range counts {
-		if c > n {
-			best, n = kind, c
-		}
-	}
-	if n*2 <= len(jobs) {
-		return "", 0
-	}
-	return best, n
 }
 
 // startFailureFix is what to do about a pool whose runners will not start: the
@@ -2680,38 +2705,24 @@ func formatAge(d time.Duration) string {
 }
 
 func (c *Controller) runnerProblems(ctx context.Context, out *[]Problem) error {
-	// The count comes from the store's aggregate, not from a page of rows: a
-	// page is capped, and "100 runners in the failed state" on a fleet with
-	// four hundred understates the day it is having.
-	counts, err := c.st.CountRunnersByPool(ctx)
+	groups, err := c.st.FailedRunnersByFault(ctx)
 	if err != nil {
 		return fmt.Errorf("counting failed runners: %w", err)
 	}
-	total := 0
-	for _, pc := range counts {
-		total += pc.Failed
+	for _, g := range groups {
+		// One entry for each way they failed: an image that cannot be pulled and a
+		// registration GitHub refused are two faults, and whoever has put the first
+		// away has not been told about the second.
+		*out = append(*out, Problem{
+			Code:       "runners.failed",
+			Severity:   config.SeverityWarning,
+			Title:      plural(g.Count, "runner") + " in the failed state" + inBrackets(g.Kind),
+			Detail:     fmt.Sprintf("the most recent is %s: %s", g.Latest.Name, g.Latest.Message),
+			Fix:        "look at the runner's logs on the Runners page; failed runners are cleaned up automatically but the cause is not.",
+			TargetKind: "runner", TargetID: g.Latest.ID, Since: &g.Latest.CreatedAt,
+			about: "fault " + string(g.Kind),
+		})
 	}
-	if total == 0 {
-		return nil
-	}
-	failed, _, err := c.st.ListRunners(ctx, store.RunnerFilter{
-		States: []store.RunnerState{store.RunnerFailed},
-	}, store.Page{Limit: 1, Sort: "created_at", Desc: true})
-	if err != nil {
-		return fmt.Errorf("listing failed runners: %w", err)
-	}
-	if len(failed) == 0 {
-		return nil
-	}
-	example := failed[0]
-	*out = append(*out, Problem{
-		Code:       "runners.failed",
-		Severity:   config.SeverityWarning,
-		Title:      fmt.Sprintf("%s in the failed state", plural(total, "runner")),
-		Detail:     fmt.Sprintf("the most recent is %s: %s", example.Name, example.Message),
-		Fix:        "look at the runner's logs on the Runners page; failed runners are cleaned up automatically but the cause is not.",
-		TargetKind: "runner", TargetID: example.ID, Since: &example.CreatedAt,
-	})
 	return nil
 }
 
@@ -2729,9 +2740,26 @@ func (c *Controller) cleanupProblems(ctx context.Context, out *[]Problem) error 
 	if err != nil {
 		return fmt.Errorf("listing runners whose cleanup failed: %w", err)
 	}
-	if len(stuck) == 0 {
-		return nil
+	// One entry for each place something is left on. Every retry stamps its runner
+	// afresh, so filed under the newest of them two places took turns being the
+	// problem, and the one that was not named was nowhere to be read.
+	places := map[string][]*store.Runner{}
+	for _, r := range stuck {
+		place := "github"
+		if r.HostCleanupError != "" {
+			place = "host " + r.HostID
+		}
+		places[place] = append(places[place], r)
 	}
+	for _, place := range slices.Sorted(maps.Keys(places)) {
+		*out = append(*out, c.cleanupProblem(ctx, place, places[place]))
+	}
+	return nil
+}
+
+// cleanupProblem is cleanupProblems for one place, given its runners, the newest
+// failure first.
+func (c *Controller) cleanupProblem(ctx context.Context, place string, stuck []*store.Runner) Problem {
 	example := stuck[0]
 	// A registration left on GitHub and a container left on a host need
 	// different things done about them, so the fix says which this is -- and
@@ -2779,21 +2807,25 @@ func (c *Controller) cleanupProblems(ctx context.Context, out *[]Problem) error 
 	if onHost != "" && onGitHub != "" {
 		fix += " GitHub's side is rechecked on its own, and within a minute once the container has gone."
 	}
+	where := "GitHub"
+	if onHost != "" {
+		where = "host " + hostName
+	}
 	progress := "while waiting for cleanup"
 	if example.CleanupAttempts > 0 {
 		progress = "after " + plural(example.CleanupAttempts, "attempt")
 	}
-	*out = append(*out, Problem{
+	return Problem{
 		Code:     "runners.cleanup_failed",
 		Severity: config.SeverityWarning,
-		Title:    fmt.Sprintf("%s could not be cleaned up", plural(len(stuck), "runner")),
+		Title:    fmt.Sprintf("%s could not be cleaned up on %s", plural(len(stuck), "runner"), where),
 		Detail: fmt.Sprintf("%s, %s: %s. Something is left behind, a container on its host, or a "+
 			"registration on GitHub. Housekeeping will recheck and retry safe cleanup automatically.",
 			example.Name, progress, example.CleanupError),
 		Fix:        fix,
 		TargetKind: "runner", TargetID: example.ID, Since: example.CleanupFailedAt,
-	})
-	return nil
+		about: place,
+	}
 }
 
 // notProgressingSample bounds the page of starting runners the diagnosis is
@@ -2895,7 +2927,9 @@ func (c *Controller) notProgressingProblems(ctx context.Context, out *[]Problem)
 	// for something that is not there.
 	fix := "the container is up but the runner has not registered: look at its logs on the Runners page. " +
 		"The usual causes are the host being unable to reach github.com and a JIT configuration GitHub has already consumed."
+	stuckAt := "registering"
 	if oldest.ContainerStartedAt == nil {
+		stuckAt = "starting a container"
 		fix = "no agent has reported the workload started: check the agent log on the host, and that the pool's image exists and can be pulled. " +
 			"A first pull of a large image can legitimately take minutes."
 	}
@@ -2917,6 +2951,7 @@ func (c *Controller) notProgressingProblems(ctx context.Context, out *[]Problem)
 		Detail:     detail,
 		Fix:        fix,
 		TargetKind: "runner", TargetID: oldest.ID, Since: &since,
+		about: stuckAt,
 	})
 	return nil
 }

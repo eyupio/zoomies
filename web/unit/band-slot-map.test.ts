@@ -63,12 +63,9 @@ test('the busiest host comes first, and hosts past the limit become a count', ()
 
 test('the note says what the page asks: occupancy on Hosts, states on Runners, and health either way', () => {
   const slots = ['busy', 'idle', 'draining', 'free'] as const;
+  assert.equal(rowNote(slots, 'occupancy', 'cordoned'), '3 of 4 in use · cordoned');
   assert.equal(
-    rowNote(slots, 'occupancy', { unreachable: false, cordoned: true }),
-    '3 of 4 in use · cordoned',
-  );
-  assert.equal(
-    rowNote(slots, 'state', { unreachable: true, cordoned: true }),
+    rowNote(slots, 'state', 'unreachable'),
     '1 busy · 1 idle · 1 draining · not heard from',
   );
 });
@@ -77,5 +74,29 @@ test('a host that has stopped sending heartbeats is marked, and an empty fleet s
   const map = slotMap([host('a', 2, { healthy: false })], [], 'occupancy');
   assert.equal(map.rows[0]!.unreachable, true);
   assert.equal(map.rows[0]!.note, '0 of 2 in use · not heard from');
+  assert.equal(map.summary, '0 of 2 in use · 0 free · 2 closed');
   assert.equal(slotMap([], [], 'occupancy').summary, 'No hosts');
+});
+
+// The picture sat beside a tile counting the slots a runner can have, and the
+// two disagreed by every slot on a cordoned or throttled host.
+test('a slot no runner can have is closed, not free, and the row says why', () => {
+  const map = slotMap(
+    [
+      host('a', 4, { cordoned: true }),
+      host('b', 4, { throttle: { level: 2 }, effective_capacity: 2 }),
+      host('c', 2),
+      host('d', 3, { incompatible: true }),
+    ],
+    [runner('a', 'busy'), runner('b', 'busy'), runner('c', 'busy')],
+    'occupancy',
+  );
+  const row = (id: string) => map.rows.find((r) => r.id === id)!;
+  assert.deepEqual(row('a').slots, ['busy', 'closed', 'closed', 'closed']);
+  assert.equal(row('a').note, '1 of 4 in use · cordoned');
+  assert.deepEqual(row('b').slots, ['busy', 'free', 'closed', 'closed']);
+  assert.equal(row('b').note, '1 of 4 in use · throttled');
+  assert.deepEqual(row('d').slots, ['closed', 'closed', 'closed']);
+  assert.equal(row('d').note, '0 of 3 in use · agent too old');
+  assert.equal(map.summary, '3 of 13 in use · 2 free · 8 closed');
 });

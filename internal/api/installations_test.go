@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/store"
@@ -390,6 +391,67 @@ func TestWebhookProbeDoesNotFollowRedirects(t *testing.T) {
 	check.into(t, &verdict)
 	if !verdict.Reachable {
 		t.Errorf("the probe treated a 3xx response as unreachable; message=%q", verdict.Message)
+	}
+}
+
+// The check answered "deliveries reach this controller" for as long as one delivery
+// was on record, which is what an operator pressed it to find out about. And once a
+// job had been found by polling it stopped asking the address, so a tunnel that was
+// down was never named, and mending it changed nothing the check said.
+func TestTheWebhookCheckNamesWhatIsWrongWithTheAddressBesideTheDeliveries(t *testing.T) {
+	answering := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) }))
+	t.Cleanup(answering.Close)
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	h := newHarness(t)
+	now := time.Now().UTC()
+	hourAgo, polled := now.Add(-time.Hour), []string{"acme", "globex"}
+	for _, tc := range []struct {
+		name      string
+		url       string
+		last      time.Time
+		stopped   []string
+		reachable bool
+		says      []string
+		fix       string
+	}{
+		{"a delivery an hour ago is proof, and nothing is asked", gone.URL, hourAgo, nil, true, []string{"deliveries reach this controller", hourAgo.Format(time.RFC3339)}, ""},
+		{"a delivery two days ago is not", gone.URL, now.Add(-48 * time.Hour), nil, false, []string{"nothing answered at"}, "firewall"},
+		{"none, and the address answers", answering.URL, time.Time{}, nil, true, []string{"answered (HTTP 405)"}, ""},
+		{"jobs found by polling, and nothing at the address", gone.URL, hourAgo, polled, false, []string{"nothing answered at"}, "firewall"},
+		{"jobs found by polling, and the address answers", answering.URL, hourAgo, polled, false, []string{"acme, globex", "answered (HTTP 405)"}, "redeliver one"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reachable, message, fix := h.api.webhookVerdict(h.ctx, tc.url, tc.last, tc.stopped)
+			if reachable != tc.reachable || !strings.Contains(fix, tc.fix) || (fix == "") != reachable {
+				t.Errorf("reachable %v, %q / %q", reachable, message, fix)
+			}
+			for _, says := range tc.says {
+				if !strings.Contains(message, says) {
+					t.Errorf("message = %q, want it to say %q", message, says)
+				}
+			}
+		})
+	}
+}
+
+// An address that answers is not a webhook that works, so the check says how long
+// it has been since GitHub used it.
+func TestTheWebhookCheckSaysWhenGitHubLastDelivered(t *testing.T) {
+	answering := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) }))
+	t.Cleanup(answering.Close)
+	h := newHarness(t, func(c *config.Config) { c.Server.ExternalURL = answering.URL })
+	last := time.Now().UTC().Add(-72 * time.Hour)
+	if err := h.st.RecordDelivery(h.ctx, &store.WebhookDelivery{DeliveryID: "old", Event: "workflow_job", Repo: "acme/widgets", Status: "accepted", ReceivedAt: last}); err != nil {
+		t.Fatal(err)
+	}
+	operator, _ := h.user("operator", store.RoleOperator)
+	check := h.do(request{method: http.MethodPost, path: "/api/v1/webhook-test", cookie: h.session(operator)})
+	check.mustStatus(t, http.StatusOK, "webhook test")
+	var verdict webhookCheckResponse
+	check.into(t, &verdict)
+	if !verdict.Reachable || !strings.Contains(verdict.Message, "answered (HTTP 405)") || !strings.Contains(verdict.Message, last.Format(time.RFC3339)) {
+		t.Errorf("reachable %v, %q", verdict.Reachable, verdict.Message)
 	}
 }
 

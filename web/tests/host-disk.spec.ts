@@ -43,6 +43,10 @@ test('a disk-blocked host is red in its collapsed row and recovers without a cor
     'aria-expanded',
     'false',
   );
+  // The link names the panel with the fix, so that is where it goes.
+  await card.getByRole('link', { name: 'Disk requirements and next steps' }).click();
+  await expect(page.getByRole('region', { name: 'Disk admission' })).toBeFocused();
+  await goto(page, '/hosts?health=attention', 'Hosts');
   blocked = false;
   await reload(page, 'Hosts');
   await expect(page.getByText('No host needs attention', { exact: true })).toBeVisible();

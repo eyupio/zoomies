@@ -6,6 +6,7 @@
     q: string;
     repo: string[];
     workflow: string[];
+    branch: string[];
     pool_id: string[];
     /** The hosts the jobs ran on, as stamped when a runner took them: a queued job has none. */
     host_id: string[];
@@ -75,6 +76,7 @@
     q: '',
     repo: [],
     workflow: [],
+    branch: [],
     pool_id: [],
     host_id: [],
     label: [],
@@ -147,7 +149,12 @@
     said?: readonly Omit<FilterChip, 'focusOnly'>[];
     value: JobFilterState;
     /** Distinct values from GET /jobs/facets. */
-    facets: { repos?: string[]; workflows?: string[]; conclusions?: string[] };
+    facets: {
+      repos?: string[];
+      workflows?: string[];
+      branches?: string[];
+      conclusions?: string[];
+    };
     pools: readonly Pool[];
     /** The fleet's hosts, to offer by name. Omitted where a job cannot have run on one yet. */
     hosts?: readonly Host[];
@@ -185,6 +192,9 @@
   const workflowOptions = $derived<FacetOption[]>(
     (facets.workflows ?? []).map((w) => ({ value: w, label: w })),
   );
+  const branchOptions = $derived<FacetOption[]>(
+    (facets.branches ?? []).map((b) => ({ value: b, label: b })),
+  );
   const poolOptions = $derived<FacetOption[]>(
     pools.map((p) => ({
       value: p.id ?? '',
@@ -217,7 +227,7 @@
   const hostName = $derived(new Map(hosts.map((h) => [h.id ?? '', h.name ?? h.id ?? ''])));
 
   function listChip(
-    key: 'repo' | 'workflow' | 'pool_id' | 'host_id' | 'label' | 'conclusion' | 'state',
+    key: 'repo' | 'workflow' | 'branch' | 'pool_id' | 'host_id' | 'label' | 'conclusion' | 'state',
     label: string,
     display: (v: string) => string = (v) => v,
   ): FilterChip[] {
@@ -236,6 +246,7 @@
       : []),
     ...listChip('repo', 'Repository'),
     ...listChip('workflow', 'Workflow'),
+    ...listChip('branch', 'Branch'),
     ...listChip('pool_id', 'Pool', (v) => poolName.get(v) ?? v),
     ...listChip('host_id', 'Host', (v) => hostName.get(v) ?? v),
     ...listChip('label', 'Label'),
@@ -376,7 +387,7 @@
       type="search"
       size="sm"
       icon={Search}
-      placeholder="Search repository, workflow or job name"
+      placeholder="Search name, branch, run number or ID"
       ariaLabel="Search jobs"
       oninput={(event) => onchange({ q: (event.currentTarget as HTMLInputElement).value })}
     />
@@ -433,6 +444,16 @@
     emptyHint="No workflow has run a job here yet."
     onchange={(next) => onchange({ workflow: next })}
   />
+  {#if !queue}
+    <!-- The Queue has a field of its own for this, which takes an exact name. -->
+    <FacetMenu
+      label="Branch"
+      options={branchOptions}
+      selected={value.branch}
+      emptyHint="No branch has run a job here yet."
+      onchange={(next) => onchange({ branch: next })}
+    />
+  {/if}
   <FacetMenu
     label="Pool"
     options={poolOptions}

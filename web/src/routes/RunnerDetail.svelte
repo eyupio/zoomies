@@ -192,7 +192,14 @@
     else if (!diagnosticsOpen) shownLog = '';
     else if (readable) shownLog = 'diagnostics';
   });
-  const failureMessage = $derived(liveState === 'failed' ? (runner?.message ?? '') : '');
+  // A failed runner is tidied away after ten minutes and its page lives on, so
+  // the reason is shown for as long as the row carries a fault, not for as long
+  // as the state says Failed.
+  const failureMessage = $derived(
+    liveState === 'failed' || (liveState === 'removed' && runner?.fault_kind)
+      ? (runner?.message ?? '')
+      : '',
+  );
   // What the memory valve has done and which folders are in memory, as the same
   // cards the badges open, so the page says what the tooltip says.
   const memoryCards = $derived(runner ? memoryBadges(runner, { quiet: true }) : []);
@@ -316,7 +323,7 @@
           Failure: failureMessage || runner.message,
         },
         question:
-          liveState === 'failed'
+          failureMessage !== ''
             ? 'Help me diagnose this runner failure and plan a safe recovery.'
             : 'Explain this runner state and what I should check next.',
       }}

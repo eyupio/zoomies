@@ -36,13 +36,19 @@ async function triggeredBy(page: Page, events: (index: number) => string | undef
   });
 }
 
+/** Open the panel with its rows on the screen: whether Eli could help is only asked for those. */
+async function openFailures(page: Page): Promise<void> {
+  await page.locator('#failures > summary > .title').click();
+  await page.locator('#failures').getByRole('listitem').first().scrollIntoViewIfNeeded();
+}
+
 test('a failure of a push run is not offered to Eli, and a pull request failure is', async ({
   page,
 }) => {
   await signedInAs(page, 'operator');
   await triggeredBy(page, (i) => (i % 2 === 0 ? 'push' : 'pull_request'));
   await goto(page, '/', 'Overview');
-  await page.locator('#failures > summary > .title').click();
+  await openFailures(page);
 
   const failures = page.getByRole('region', { name: 'Recent failures', exact: true });
   const rows = failures.getByRole('listitem');
@@ -57,7 +63,7 @@ test('a failure whose trigger is not known yet stays visible without a repair ac
   await signedInAs(page, 'operator');
   await triggeredBy(page, () => undefined);
   await goto(page, '/', 'Overview');
-  await page.locator('#failures > summary > .title').click();
+  await openFailures(page);
 
   const failures = page.getByRole('region', { name: 'Recent failures', exact: true });
   await expect(failures.getByRole('listitem').first()).toBeVisible();
@@ -70,7 +76,7 @@ test("a push failure's own drawer does not offer Eli either, where a pull reques
   await signedInAs(page, 'operator');
   await triggeredBy(page, (i) => (i % 2 === 0 ? 'push' : 'pull_request'));
   await goto(page, '/', 'Overview');
-  await page.locator('#failures > summary > .title').click();
+  await openFailures(page);
 
   const rows = page
     .getByRole('region', { name: 'Recent failures', exact: true })
@@ -105,7 +111,7 @@ test('a blocked PR stays visible without a review action', async ({ page }) => {
   const checked = page.waitForResponse((response) =>
     response.url().includes('/repairs/readiness?'),
   );
-  await page.locator('#failures > summary > .title').click();
+  await openFailures(page);
   await checked;
   await expect(
     page.locator('#failures').getByRole('link', { name: 'Review with Eli' }),
@@ -122,7 +128,7 @@ test('two jobs in one run share a row and a review action', async ({ page }) => 
     route.fulfill({ json: readiness() }),
   );
   await goto(page, '/', 'Overview');
-  await page.locator('#failures > summary > .title').click();
+  await openFailures(page);
   const panel = page.locator('#failures');
   await expect(panel.getByRole('listitem')).toHaveCount(1);
   await expect(panel.getByRole('listitem')).toContainText('2 failed jobs');

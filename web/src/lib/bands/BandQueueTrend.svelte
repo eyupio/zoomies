@@ -17,14 +17,16 @@
   import { events } from '$lib/api/sse';
   import type { FleetSample, Stats } from '$lib/api/types';
   import { fleet } from '$lib/state/fleet.svelte';
-  import { onClockTick } from '$lib/format';
+  import { onClockTick, pluralise } from '$lib/format';
   import { sparkPath, trendPoints, trendWords, withNow, type TrendPoint } from './trend';
 
   interface Props {
-    /** Slots the fleet has, so running is read against something. */
+    /** Slots the fleet has, which the running line is drawn against. */
     slots?: number;
+    /** Slots with room for another runner, which is what a waiting job needs. */
+    open?: number;
   }
-  let { slots }: Props = $props();
+  let { slots, open }: Props = $props();
 
   const MINUTES = 60;
   const WIDTH = 240;
@@ -137,7 +139,9 @@
         <figcaption>
           <span>Running</span>
           <b
-            >{last?.running ?? 0}{#if slots}<small>of {slots} slots</small>{/if}</b
+            >{last?.running ?? 0}{#if open !== undefined}<small
+                >{pluralise(open, 'open slot')}</small
+              >{/if}</b
           >
         </figcaption>
         <svg

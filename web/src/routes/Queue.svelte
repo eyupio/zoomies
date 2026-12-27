@@ -3,6 +3,7 @@
   import type { BandStat } from '$lib/bands/stats';
   import { revealHash } from '$lib/bands/jump';
   import BandQueueTrend from '$lib/bands/BandQueueTrend.svelte';
+  import { openSlots } from '$lib/hosts/slots';
   import { queueLine } from '$lib/bands/lines';
   import { readableJobName, readableJobText } from '$lib/jobs/name';
   import ChartPanel from '$lib/components/ChartPanel.svelte';
@@ -27,6 +28,7 @@
   import { toasts } from '$lib/state/toasts.svelte';
   import ActivityStatus from '$lib/jobs/ActivityStatus.svelte';
   import { queuedActivity } from '$lib/jobs/activity-status';
+  import { blockSummary, isBlocked, poolBlock } from '$lib/pools/block';
   import { QUEUE_DEFAULT_QUERY } from '$lib/queue/default-query';
   import { prefs } from '$lib/state/prefs.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
@@ -417,7 +419,11 @@
 
 {#snippet statusCell(job: Job)}
   <ActivityStatus
-    activity={queuedActivity(job, prefs.quirkyStatus)}
+    activity={queuedActivity(
+      job,
+      prefs.quirkyStatus,
+      poolBlock(job.pool_id, fleet.problems, fleet.runners),
+    )}
     seed={job.id ?? `${job.repo}/${job.job_name}`}
   />
 {/snippet}
@@ -436,11 +442,16 @@
   />
 {/snippet}
 {#snippet poolCell(job: Job)}
+  {@const block = poolBlock(job.pool_id, fleet.problems, fleet.runners)}
   <div class="cell">
-    <span>{job.pool_name || 'Unclaimed'}</span><span
-      >{job.pool_id
-        ? `Priority ${fleet.pools.find((p) => p.id === job.pool_id)?.priority ?? 0}`
-        : 'Open for matching details'}</span
+    <span>{job.pool_name || 'Unclaimed'}</span>
+    <!-- A pool that is starting nothing has no order to say a place in. -->
+    <span class:danger={isBlocked(block)}
+      >{block
+        ? blockSummary(block)
+        : job.pool_id
+          ? `Priority ${fleet.pools.find((p) => p.id === job.pool_id)?.priority ?? 0}`
+          : 'Open for matching details'}</span
     >
   </div>
 {/snippet}
@@ -464,7 +475,10 @@
   <!-- The figures say how many are waiting; the hour beside them says which
        way that is going. -->
   {#snippet aside()}
-    {#if fleet.loaded}<BandQueueTrend slots={fleet.stats?.hosts?.capacity} />{/if}
+    {#if fleet.loaded}<BandQueueTrend
+        slots={fleet.stats?.hosts?.capacity}
+        open={fleet.hosts.reduce((sum, host) => sum + openSlots(host), 0)}
+      />{/if}
   {/snippet}
 </PageBand>
 
@@ -877,6 +891,9 @@
   }
   .cell .repo {
     color: var(--z-text);
+  }
+  .cell > .danger:last-child {
+    color: var(--z-danger);
   }
   form {
     display: flex;

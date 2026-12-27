@@ -365,7 +365,7 @@ Arguments:
 * `managed` (boolean): true: only runs Zoomies has a hand in
 * `ours` (boolean): only failures this fleet caused
 * `pool_id` (string): only runs with a job that ran, or was claimed, on this pool, starting pool_
-* `q` (string): substring match on repository, workflow or job name
+* `q` (string): substring match on repository, workflow, job name, runner or branch, or a whole run number, run ID or job ID
 * `repo` (string): only this repository, as owner/name
 * `run_id` (array): only these runs, by GitHub's run ID; send repo with it, because a run ID keys a run only within its repository
 * `runner_id` (string): only the run of the job that ran on this runner, starting run_
@@ -555,7 +555,7 @@ Arguments:
 * `managed` (boolean): true: only jobs Zoomies has a hand in: one an enabled pool claims, one that ran on a runner this fleet started, and queued jobs no pool claims
 * `ours` (boolean): only failures this fleet caused
 * `pool_id` (string): only jobs that ran, or were claimed, on this pool, starting pool_
-* `query` (string): substring match on repository, workflow or job name
+* `query` (string): substring match on repository, workflow, job name, runner or branch, or a whole run number, run ID or job ID
 * `repo` (string): only this repository, as owner/name
 * `run_id` (array): only the jobs of these workflow runs, by GitHub's run ID; send repo with it, because a run ID keys a run only within its repository
 * `runner_id` (string): only the job that ran on this runner, starting run_

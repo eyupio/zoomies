@@ -480,6 +480,16 @@ func HostFits(h *store.Host, p *store.Pool) bool {
 	return fits(whole, MinimumReserve(p, h), alloc)
 }
 
+// HostHasRoom reports whether what is left of a host, beside what its live runners
+// have been promised (Reserved), covers one more runner of the pool, at its minimum
+// where it has one. Slots, and whether the host is one for the pool at all, are
+// Free's and HostCanRun's to say.
+func HostHasRoom(h *store.Host, p *store.Pool, promised Reservation) bool {
+	alloc := h.Allocatable()
+	left := Reservation{CPUs: alloc.CPUs - promised.CPUs, MemoryMB: alloc.MemoryMB - promised.MemoryMB, DiskMB: alloc.DiskMB - promised.DiskMB}
+	return fits(left, MinimumReserve(p, h), alloc)
+}
+
 // ShareTooSmall names the field whose slot share is below what a runner needs
 // to be a runner, and is empty when the host can back this pool.
 //

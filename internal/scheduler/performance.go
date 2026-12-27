@@ -180,8 +180,8 @@ func RecommendPerformance(e PerformanceEvidence) PerformanceRecommendation {
 		// pool types its own size, the fleet default is not what sets the count and
 		// changing it would resize nothing.
 		rec.Verdict = PerformanceKeep
-		rec.Reason = fmt.Sprintf("Pool %s sets its own size, %s CPU and %s memory, and the largest size any pool asks for is what decides how many runners a host holds. The fleet default would change nothing here; change that pool's size instead.",
-			e.Ask.Pool, formatCPUs(e.Ask.CPUs), formatMB(e.Ask.MemoryMB))
+		rec.Reason = fmt.Sprintf("The largest size any pool asks for (%s CPU and %s memory, from %s) is what decides how many runners a host holds. The fleet default would change nothing here; change the size set there instead.",
+			formatCPUs(e.Ask.CPUs), formatMB(e.Ask.MemoryMB), e.Ask.Pool)
 		return rec
 	case samples < PerformanceMinSamples:
 		rec.Reason = fmt.Sprintf("Only %d minutes of load have been measured on these hosts, and %d are needed before a size is recommended. Check again after the fleet has run for a while.",

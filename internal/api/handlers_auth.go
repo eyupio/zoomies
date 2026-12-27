@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -9,10 +10,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/eyupio/zoomies/internal/auth"
+	"github.com/eyupio/zoomies/internal/controller"
 	"github.com/eyupio/zoomies/internal/store"
 )
 
@@ -414,11 +417,23 @@ func (s *Server) handlePutPreferences(w http.ResponseWriter, r *http.Request) {
 // problems than this has bigger things to read than a drawer.
 const maxProblemDismissals = 1000
 
+// maxDismissalTitle is how much of a problem's title is kept to name a snooze by.
+const maxDismissalTitle = 300
+
+func clipTitle(s string) string {
+	if r := []rune(s); len(r) > maxDismissalTitle {
+		return string(r[:maxDismissalTitle])
+	}
+	return s
+}
+
 type problemDismissal struct {
 	Key      string     `json:"key"`
 	Severity string     `json:"severity"`
 	At       *time.Time `json:"at,omitempty"`
 	Until    *time.Time `json:"until,omitempty"`
+	RaisedAt *time.Time `json:"raised_at,omitempty"`
+	Title    string     `json:"title,omitempty"`
 }
 
 type problemDismissalsView struct {
@@ -442,6 +457,48 @@ func accountID(r *http.Request) (string, bool) {
 	return id.ID, true
 }
 
+// settlesDismissals reads the marker a client sends to say that it leaves
+// forgetting a dismissal to the controller, so that everything it removes is
+// something a person asked for.
+//
+// A client without it is a browser tab still running the UI from before problems
+// had a raised_at, and a tab like that can stay open for days after an upgrade. It
+// sweeps: whatever it holds with no end, and does not see on its own list, it
+// removes from the account, although the problem may be standing under a name that
+// tab cannot work out, or be missing for a minute, or the list be last night's.
+func settlesDismissals(r *http.Request) bool {
+	return queryBool(r, "controller_settles", false)
+}
+
+// noEnd is how far off a dismissal with no end is said to run, to a client that
+// sweeps. A snooze is the one thing such a tab never sweeps before its time, and it
+// can still be restored there.
+const noEnd = 365 * 24 * time.Hour
+
+// deliberate is what of a sweeping client's removals to honour: a snooze, or a
+// dismissal of something on the list now, which is what a restore is of. Of
+// anything else it may only be a sweep, and the controller forgets the dismissal
+// itself once the problem is over.
+func (s *Server) deliberate(ctx context.Context, userID string, remove []string) ([]string, error) {
+	rows, err := s.ctrl.Store().ProblemDismissals(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	plain := map[string]bool{}
+	for _, d := range rows {
+		plain[d.Key] = d.Until == nil
+	}
+	if !slices.ContainsFunc(remove, func(key string) bool { return plain[key] }) {
+		return remove, nil
+	}
+	problems, err := s.ctrl.SharedProblems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	listed := controller.DismissalKeys(problems)
+	return slices.DeleteFunc(remove, func(key string) bool { return plain[key] && !listed[key] }), nil
+}
+
 func (s *Server) problemDismissals(w http.ResponseWriter, r *http.Request, userID string) {
 	rows, err := s.ctrl.Store().ProblemDismissals(r.Context(), userID)
 	if err != nil {
@@ -451,7 +508,12 @@ func (s *Server) problemDismissals(w http.ResponseWriter, r *http.Request, userI
 	view := problemDismissalsView{Stored: true, Items: make([]problemDismissal, 0, len(rows))}
 	for _, d := range rows {
 		dismissedAt := d.DismissedAt
-		view.Items = append(view.Items, problemDismissal{Key: d.Key, Severity: d.Severity, At: &dismissedAt, Until: d.Until})
+		if d.Until == nil && !settlesDismissals(r) {
+			far := s.ctrl.Store().Now().Add(noEnd)
+			d.Until = &far
+		}
+		view.Items = append(view.Items, problemDismissal{Key: d.Key, Severity: d.Severity, At: &dismissedAt, Until: d.Until,
+			RaisedAt: d.RaisedAt, Title: d.Title})
 	}
 	writeJSON(w, http.StatusOK, view)
 }
@@ -503,7 +565,8 @@ func (s *Server) handlePatchProblemDismissals(w http.ResponseWriter, r *http.Req
 		if d.At != nil {
 			dismissedAt = *d.At
 		}
-		set = append(set, store.ProblemDismissal{Key: d.Key, Severity: d.Severity, DismissedAt: dismissedAt, Until: d.Until})
+		set = append(set, store.ProblemDismissal{Key: d.Key, Severity: d.Severity, DismissedAt: dismissedAt, Until: d.Until,
+			RaisedAt: d.RaisedAt, Title: clipTitle(d.Title)})
 	}
 	for _, key := range patch.Remove {
 		if key == "" || len(key) > 300 {
@@ -511,7 +574,15 @@ func (s *Server) handlePatchProblemDismissals(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	err := s.ctrl.Store().ApplyProblemDismissals(r.Context(), userID, set, patch.Remove, maxProblemDismissals)
+	remove := patch.Remove
+	if len(remove) > 0 && !settlesDismissals(r) {
+		var err error
+		if remove, err = s.deliberate(r.Context(), userID, remove); err != nil {
+			s.internal(w, r, "reading problem dismissals", err)
+			return
+		}
+	}
+	err := s.ctrl.Store().ApplyProblemDismissals(r.Context(), userID, set, remove, maxProblemDismissals)
 	if errors.Is(err, store.ErrTooManyDismissals) {
 		unprocessable(w, "this account has dismissed more problems than can be kept; restore some first", nil)
 		return

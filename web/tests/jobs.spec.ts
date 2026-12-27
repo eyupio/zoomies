@@ -278,6 +278,14 @@ test('the unmatched filter finds the job no pool claims and explains it', async 
 
   const row = dataRows(jobs(page)).first();
   await expect(row).toContainText('Unmatched');
+  // Told apart by eye, not only in the markup: the column used to be too
+  // narrow for its own badge, and none of it showed.
+  const badge = row.getByText('Unmatched', { exact: true });
+  const shown = await badge.boundingBox();
+  const cell = await badge.locator('xpath=ancestor::td').boundingBox();
+  expect((shown?.x ?? 0) + (shown?.width ?? 0), 'the badge is inside its cell').toBeLessThanOrEqual(
+    (cell?.x ?? 0) + (cell?.width ?? 0),
+  );
   // The seeded job asks for labels no pool answers, so nothing claims it.
   await expect(row).toContainText('Unclaimed');
 
@@ -599,7 +607,7 @@ test("a job whose runner died under it is called the fleet's failure", async ({ 
   await expect(drawer).toBeHidden();
   await page.getByRole('button', { name: /^Problems\./ }).click();
   const problems = page.getByRole('dialog', { name: 'Problems' });
-  await expect(problems).toContainText('lost the runner it was running on');
+  await expect(problems).toContainText('was killed for memory');
   await expect(problems.getByRole('link', { name: 'Open failed jobs' })).toBeVisible();
 });
 

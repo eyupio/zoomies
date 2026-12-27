@@ -359,6 +359,11 @@ func (f *FakeGitHub) Runners() []Runner {
 // AddQueuedJob queues a job on repo ("owner/name") and returns it as the API
 // will report it. The repository becomes visible to the installation.
 func (f *FakeGitHub) AddQueuedJob(repo, workflow, jobName string, labels []string) QueuedJob {
+	return f.AddQueuedJobAt(repo, workflow, jobName, labels, time.Now())
+}
+
+// AddQueuedJobAt is AddQueuedJob for a test that keeps its own clock.
+func (f *FakeGitHub) AddQueuedJobAt(repo, workflow, jobName string, labels []string, queuedAt time.Time) QueuedJob {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.addRepoLocked(repo)
@@ -373,7 +378,7 @@ func (f *FakeGitHub) AddQueuedJob(repo, workflow, jobName string, labels []strin
 			WorkflowName: workflow,
 			JobName:      jobName,
 			Labels:       slices.Clone(labels),
-			QueuedAt:     time.Now().UTC(),
+			QueuedAt:     queuedAt.UTC(),
 			HTMLURL:      fmt.Sprintf("https://github.com/%s/actions/runs/%d/job/%d", repo, f.nextRunID, f.nextJobID),
 			Status:       string(store.JobQueued),
 		},

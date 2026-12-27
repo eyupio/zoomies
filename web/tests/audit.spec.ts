@@ -43,7 +43,8 @@ test('the log lists what was done, by whom, newest first', async ({ page }) => {
   // writes to it just by doing its job -- so whether a seeded row is on page
   // one is a fact about how many specs ran before this one, not about the page.
   for (const entry of SEEDED) {
-    await goto(page, `/audit?action=${entry.action}`, 'Audit');
+    // Its actor is asked for too: every host another spec joined is a `host.join` as well.
+    await goto(page, `/audit?action=${entry.action}&q=${entry.actor}`, 'Audit');
     const seeded = rows(page).filter({ hasText: entry.action }).filter({ hasText: entry.actor });
     if (entry.kind === 'system') {
       // The controller's rows are taken one at a time: the hosts specs leave

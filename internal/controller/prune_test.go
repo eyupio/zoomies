@@ -32,11 +32,13 @@ func TestPruningHonoursEachWindowAndKeepsEverythingWhenOneIsZero(t *testing.T) {
 		if err := h.st.RecordSample(h.ctx, store.FleetSample{At: now.Add(-48 * time.Hour), TotalRunners: 1}); err != nil {
 			t.Fatalf("RecordSample: %v", err)
 		}
-		if err := h.st.RecordDelivery(h.ctx, &store.WebhookDelivery{
-			DeliveryID: "old", Event: "workflow_job", Status: "accepted",
-			ReceivedAt: now.Add(-48 * time.Hour),
-		}); err != nil {
-			t.Fatalf("RecordDelivery: %v", err)
+		for id, ago := range map[string]time.Duration{"older": 72 * time.Hour, "newest": 48 * time.Hour} {
+			if err := h.st.RecordDelivery(h.ctx, &store.WebhookDelivery{
+				DeliveryID: id, Event: "workflow_job", Status: "accepted",
+				ReceivedAt: now.Add(-ago),
+			}); err != nil {
+				t.Fatalf("RecordDelivery: %v", err)
+			}
 		}
 	}
 
@@ -60,12 +62,14 @@ func TestPruningHonoursEachWindowAndKeepsEverythingWhenOneIsZero(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListDeliveries: %v", err)
 	}
-	if len(events) != 1 || len(samples) != 1 || len(deliveries) != 1 {
-		t.Fatalf("a zero window deleted history: %d scaling events, %d samples, %d deliveries left, want 1 of each",
+	if len(events) != 1 || len(samples) != 1 || len(deliveries) != 2 {
+		t.Fatalf("a zero window deleted history: %d scaling events, %d samples, %d deliveries left, want 1, 1 and 2",
 			len(events), len(samples), len(deliveries))
 	}
 
-	// And a window that is set takes exactly what is older than it.
+	// And a window that is set takes exactly what is older than it, all but the
+	// newest accepted delivery: it is the only record that a webhook has ever
+	// arrived, and without it a quiet week reads as a webhook that never worked.
 	h.c.UpdateConfig(func(c *config.Config) {
 		c.Retention = config.Retention{
 			ScalingEvents: 24 * time.Hour, Samples: 24 * time.Hour, Webhooks: 24 * time.Hour,
@@ -80,8 +84,8 @@ func TestPruningHonoursEachWindowAndKeepsEverythingWhenOneIsZero(t *testing.T) {
 	if samples, err = h.st.ListSamples(h.ctx, now.Add(-72*time.Hour)); err != nil || len(samples) != 0 {
 		t.Errorf("samples after the prune = %d (err %v), want none", len(samples), err)
 	}
-	if deliveries, err = h.st.ListDeliveries(h.ctx, "", 10); err != nil || len(deliveries) != 0 {
-		t.Errorf("deliveries after the prune = %d (err %v), want none", len(deliveries), err)
+	if deliveries, err = h.st.ListDeliveries(h.ctx, "", 10); err != nil || len(deliveries) != 1 || deliveries[0].DeliveryID != "newest" {
+		t.Errorf("deliveries after the prune = %+v (err %v), want the newest accepted one alone", deliveries, err)
 	}
 }
 

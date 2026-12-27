@@ -292,3 +292,26 @@ func TestABatchedPruneStopsAtTheBoundAndWhenTheContextEnds(t *testing.T) {
 		})
 	}
 }
+
+// "No webhook has ever arrived" is read from this table, so a fleet that had a
+// quiet week was told its webhooks had never worked.
+func TestPruningDeliveriesKeepsTheNewestAcceptedOne(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	for id, d := range map[string]struct {
+		status string
+		ago    time.Duration
+	}{"older": {"accepted", 72 * time.Hour}, "newest": {"accepted", 48 * time.Hour}, "refused": {"rejected", 36 * time.Hour}} {
+		if err := s.RecordDelivery(ctx, &WebhookDelivery{DeliveryID: id, Event: "workflow_job", Status: d.status, ReceivedAt: now.Add(-d.ago)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := s.PruneDeliveries(ctx, now.Add(-24*time.Hour)); err != nil || n != 2 {
+		t.Fatalf("PruneDeliveries = %d, %v; want 2", n, err)
+	}
+	left, err := s.ListDeliveries(ctx, "", 10)
+	if err != nil || len(left) != 1 || left[0].DeliveryID != "newest" {
+		t.Fatalf("left %+v, %v", left, err)
+	}
+}

@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Host } from '../src/lib/api/types.ts';
 import {
   DEFAULT_ASK,
   capacityCeiling,
   diskNotches,
   memoryNotches,
   overcommit,
+  putBackWhen,
   recommendedCapacity,
   recommendedReserveCores,
   recommendedReserveDiskMb,
@@ -70,6 +72,66 @@ test('a docker-in-docker pool asks for both of its containers when it sized them
     ),
     5,
   );
+});
+
+// The same cases as the controller's: a figure typed for the pair is split
+// between the two containers, so doubling it charged the host twice.
+test('a docker-in-docker pool whose size is already the pair is counted once', () => {
+  assert.deepEqual(
+    runnerAsk([
+      {
+        enabled: true,
+        docker_mode: 'dind',
+        resources: { cpus: 4, memory_mb: 8192, pair_size: true },
+      },
+    ]),
+    { cpus: 4, memoryMb: 8192, source: 'pools', pair: false },
+  );
+});
+
+// The CPU's pool was named for both figures, so an operator who opened it to lower
+// the memory found a smaller number there.
+test('an ask made of two pools names both, and a tie names the one that explains it all', () => {
+  const pool = (name: string, cpus: number, memory_mb: number) => ({
+    name,
+    enabled: true,
+    resources: { cpus, memory_mb },
+  });
+  const named = (...pools: ReturnType<typeof pool>[]) => runnerAsk(pools).pool;
+  assert.equal(
+    named(pool('cpuheavy', 6, 4096), pool('memheavy', 2, 12288)),
+    'cpuheavy and memheavy',
+  );
+  assert.equal(
+    named(pool('memheavy', 2, 12288), pool('cpuheavy', 6, 4096)),
+    'cpuheavy and memheavy',
+  );
+  assert.equal(named(pool('a', 2, 8192), pool('b', 4, 8192)), 'b');
+  assert.equal(named(pool('a', 4, 4096), pool('b', 4, 8192)), 'b');
+  assert.equal(named(pool('a', 0, 8192)), 'a');
+  assert.equal(named(pool('a', 4, 0)), 'a');
+});
+
+// The controller leaves a host alone while it is out of service, so "within
+// minutes" was untrue of one cordoned to be resized.
+test('figures are put back within minutes only on a host that is taking work', () => {
+  assert.equal(putBackWhen({ healthy: true }), 'within minutes');
+  assert.equal(putBackWhen(null), 'within minutes');
+  for (const out of [{ cordoned: true }, { incompatible: true }, { healthy: false }])
+    assert.equal(putBackWhen(out), 'once it is taking work again', JSON.stringify(out));
+});
+
+test('a host is sized only by the pools that can run on it', () => {
+  const host = { os: 'linux', arch: 'amd64', size_class: { class: 'small' } } as Host;
+  const small = { name: 'small', enabled: true, resources: { cpus: 2, memory_mb: 4096 } };
+  const big = { enabled: true, resources: { cpus: 8, memory_mb: 32768 } };
+  const arm = { ...big, name: 'arm', host_selector: { arch: 'arm64' } };
+  assert.equal(runnerAsk([small, arm], null, host).pool, 'small');
+  assert.equal(runnerAsk([small, arm], null, host).cpus, 2);
+  // The size class is an answer the controller matches on as well.
+  const sized = { ...big, name: 'sized', host_selector: { size: 'small' } };
+  assert.equal(runnerAsk([small, sized], null, host).pool, 'sized');
+  assert.equal(runnerAsk([arm], { cpus: 3, memory_mb: 6144 }, host).cpus, 3);
 });
 
 test('the reserve keeps a core and a tenth of memory, and never the whole machine', () => {

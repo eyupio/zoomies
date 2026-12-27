@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eyupio/zoomies/internal/agent"
+	"github.com/eyupio/zoomies/internal/events"
 	"github.com/eyupio/zoomies/internal/store"
 )
 
@@ -470,5 +471,116 @@ func TestAcknowledgingAFailureIsRecordedOnceWithTheFirstName(t *testing.T) {
 	}
 	if _, _, err := h.c.AcknowledgeJob(h.ctx, queued.ID, "alice"); !errors.Is(err, ErrJobDidNotFail) {
 		t.Fatalf("acknowledging a queued job: %v, want ErrJobDidNotFail", err)
+	}
+}
+
+// The Jobs page and the Queue read the claim off the job's row, and GitHub sends
+// nothing when an operator changes a pool. The row went on saying "No matching
+// pool" over a job whose runner was already starting, and "waiting" over one
+// whose pool had been switched off.
+func TestAWaitingJobFollowsItsPoolsWithoutAnotherDelivery(t *testing.T) {
+	h := newHarness(t)
+	inst, _, _ := h.fleet()
+	labels := []string{"self-hosted", "linux", "gpu"}
+	h.deliverJob(jobEvent{Action: "queued", JobID: 8009, Labels: labels})
+	stored := func() *store.Job {
+		t.Helper()
+		if err := h.c.Reconcile(h.ctx); err != nil {
+			t.Fatalf("Reconcile: %v", err)
+		}
+		job, err := h.st.GetJobByGitHubID(h.ctx, 8009)
+		if err != nil {
+			t.Fatalf("GetJobByGitHubID: %v", err)
+		}
+		return job
+	}
+	if job := stored(); job.Matched {
+		t.Fatalf("job = %+v, want it unclaimed before any pool answers it", job)
+	}
+
+	gpu := h.pool(inst, "gpu", labels...)
+	job := stored()
+	if !job.Matched || job.PoolID != gpu.ID {
+		t.Fatalf("matched=%v pool=%q after a pool appeared, want it claimed by %s", job.Matched, job.PoolID, gpu.ID)
+	}
+	if job.EligibleAt == nil {
+		t.Error("the job became this fleet's to run and nothing says when, so its scheduling delay cannot be measured")
+	}
+
+	// A delivery that finds the row already claimed adds no second line.
+	h.deliverJob(jobEvent{Action: "queued", JobID: 8009, Labels: labels})
+
+	gpu.Enabled = false
+	if err := h.st.UpdatePool(h.ctx, gpu); err != nil {
+		t.Fatalf("UpdatePool: %v", err)
+	}
+	job = stored()
+	if job.Matched || job.PoolID != "" {
+		t.Fatalf("matched=%v pool=%q after the pool was switched off, want no pool", job.Matched, job.PoolID)
+	}
+	// The timeline says each change too, or the job's history goes on saying that
+	// nothing here will start it while its runner does.
+	if got := kindsOfEvents(h.timeline(job.ID)); !slices.Equal(got, []store.JobEventKind{
+		store.JobEventQueued, store.JobEventUnmatched, store.JobEventClaimed, store.JobEventUnmatched,
+	}) {
+		t.Errorf("timeline = %v, want the claim and its loss each said once", got)
+	}
+}
+
+// A pool can be switched off in the moment between GitHub handing a job to its
+// runner and the delivery that says so. The pass in between takes the claim off
+// the row, and nothing put it back: usage and the pool's history filed a job the
+// pool had run under no pool for good.
+func TestAJobASwitchedOffPoolsRunnerHadAlreadyTakenIsFiledUnderThatPool(t *testing.T) {
+	h := newHarness(t)
+	_, pool, host := h.fleet()
+	labels := []string{"self-hosted", "linux", "x64", "demo"}
+	runner := h.seedRunner(t, pool, host, store.RunnerIdle)
+	h.deliverJob(jobEvent{Action: "queued", JobID: 8010, Labels: labels})
+	pool.Enabled = false
+	if err := h.st.UpdatePool(h.ctx, pool); err != nil {
+		t.Fatalf("UpdatePool: %v", err)
+	}
+	if err := h.c.Reconcile(h.ctx); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	for _, e := range []jobEvent{
+		{Action: "in_progress", JobID: 8010, Labels: labels, RunnerName: runner.Name},
+		{Action: "completed", JobID: 8010, Labels: labels, RunnerName: runner.Name, Conclusion: "success"},
+	} {
+		h.deliverJob(e)
+		job, err := h.st.GetJobByGitHubID(h.ctx, 8010)
+		if err != nil {
+			t.Fatalf("GetJobByGitHubID: %v", err)
+		}
+		if !job.Matched || job.PoolID != pool.ID {
+			t.Errorf("after %s: matched=%v pool=%q, want the pool whose runner took it, %s", e.Action, job.Matched, job.PoolID, pool.ID)
+		}
+	}
+}
+
+// Every waiting job of a pool changes hands at once when the pool is switched
+// off. A frame for each fills a subscriber's queue, and the bus cuts off every
+// open tab that falls behind.
+func TestSwitchingOffAPoolWithALongQueueAnnouncesOnce(t *testing.T) {
+	h := newHarness(t)
+	_, pool, _ := h.fleet()
+	for range announceEach + 5 {
+		h.queuedJob(t, pool, pool.Labels)
+	}
+	pool.Enabled = false
+	if err := h.st.UpdatePool(h.ctx, pool); err != nil {
+		t.Fatalf("UpdatePool: %v", err)
+	}
+	sub := h.listen(events.KindJobUpdated, events.KindResync)
+	if err := h.c.Reconcile(h.ctx); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	var got []events.Kind
+	for len(sub.C) > 0 {
+		got = append(got, (<-sub.C).Kind)
+	}
+	if !slices.Equal(got, []events.Kind{events.KindResync}) {
+		t.Fatalf("%d frames were sent, want one resync: %v", len(got), got)
 	}
 }

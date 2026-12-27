@@ -71,7 +71,7 @@ export function statusLine(input: StatusInput): StatusLine {
   return {
     headline: 'Everything is running.',
     accent: jobs(input.running),
-    lede: `${input.slotsUsed} of ${input.slots} host slots are in use. ${attentionSentence(input.problems, input.dismissed)}`,
+    lede: `${input.slotsUsed} of ${input.slots} usable slots are in use. ${attentionSentence(input.problems, input.dismissed)}`,
     needsYou: false,
   };
 }

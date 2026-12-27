@@ -86,7 +86,12 @@
 
   /* -- facets and live rows -------------------------------------------------- */
 
-  let facets = $state<{ repos?: string[]; workflows?: string[]; conclusions?: string[] }>({});
+  let facets = $state<{
+    repos?: string[];
+    workflows?: string[];
+    branches?: string[];
+    conclusions?: string[];
+  }>({});
   let liveKey = $state(0);
 
   async function loadFacets(signal: AbortSignal): Promise<void> {
@@ -181,6 +186,7 @@
         q: filters.q || undefined,
         repo: filters.repo,
         workflow: filters.workflow,
+        branch: filters.branch,
         pool_id: filters.pool_id,
         label: filters.label,
         conclusion: filters.conclusion,
@@ -726,6 +732,11 @@
     >
       {#snippet emptyAction()}
         {#if narrowed}
+          {#if view !== '' && view !== 'all'}
+            <!-- Most jobs somebody looks up by ID or branch have finished, and
+       the page opens on what is running. -->
+            <Button onclick={() => setView('all')}>Search every status</Button>
+          {/if}
           <Button variant="secondary" onclick={clearFilters}>Clear filters</Button>
         {:else if view !== '' && view !== 'all'}
           <Button variant="secondary" onclick={() => setView('all')}>Show every status</Button>

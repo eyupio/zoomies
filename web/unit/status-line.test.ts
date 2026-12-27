@@ -15,7 +15,7 @@ test('a fleet with nothing wrong says everything is running, with the real numbe
   const line = statusLine(calm);
   assert.equal(line.headline, 'Everything is running.');
   assert.equal(line.accent, '4 jobs are running.');
-  assert.match(line.lede, /^9 of 22 host slots are in use/);
+  assert.match(line.lede, /^9 of 22 usable slots are in use/);
   assert.equal(line.needsYou, false);
 });
 

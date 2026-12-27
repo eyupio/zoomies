@@ -470,23 +470,23 @@ var (
 	descHosts = prometheus.NewDesc("zoomies_hosts",
 		"Agent hosts by state.", []string{"state"}, nil)
 	descHostCapacity = prometheus.NewDesc("zoomies_host_capacity",
-		"Total configured runner slots across healthy, uncordoned hosts.", nil, nil)
+		"Total configured runner slots across healthy, uncordoned, compatible hosts.", nil, nil)
 	// Configured and effective are kept apart rather than one replacing the
 	// other: the gap between them is the throttle, and an operator alerting
 	// on "the fleet shrank" needs to tell a host somebody resized from a host
 	// the controller stepped down.
 	descHostEffectiveCapacity = prometheus.NewDesc("zoomies_host_effective_capacity",
-		"Runner slots across healthy, uncordoned hosts as their throttles leave them; equals zoomies_host_capacity while no host is throttled.", nil, nil)
+		"Runner slots across healthy, uncordoned, compatible hosts as their throttles leave them; equals zoomies_host_capacity while no host is throttled.", nil, nil)
 	descHostCapacityUsed = prometheus.NewDesc("zoomies_host_capacity_used",
-		"Runner slots currently occupied on healthy, uncordoned hosts: the same hosts zoomies_host_capacity counts, so the ratio of the two is utilisation.", nil, nil)
+		"Runner slots currently occupied on healthy, uncordoned, compatible hosts: the same hosts zoomies_host_capacity counts, so the ratio of the two is utilisation.", nil, nil)
 	// Slots say how many runners a fleet will take; these say whether the
 	// machines can carry them. A fleet with slots free and no memory left is
 	// the case the slot gauges cannot describe, and it is the one an operator
 	// is looking for when the queue is not draining.
 	descAllocatableCPUs = prometheus.NewDesc("zoomies_host_allocatable_cpus",
-		"CPUs across healthy, uncordoned hosts, less each host's reserve.", nil, nil)
+		"CPUs across healthy, uncordoned, compatible hosts, less each host's reserve.", nil, nil)
 	descAllocatableMemory = prometheus.NewDesc("zoomies_host_allocatable_memory_bytes",
-		"Memory across healthy, uncordoned hosts, less each host's reserve.", nil, nil)
+		"Memory across healthy, uncordoned, compatible hosts, less each host's reserve.", nil, nil)
 	descReservedCPUs = prometheus.NewDesc("zoomies_host_reserved_cpus",
 		"CPUs the live runners on those hosts have promised away, as of the last scheduling pass.", nil, nil)
 	descReservedMemory = prometheus.NewDesc("zoomies_host_reserved_memory_bytes",
@@ -819,7 +819,7 @@ func (f *fleetCollector) Collect(ch chan<- prometheus.Metric) {
 		default:
 			healthy++
 		}
-		if h.Healthy(now) && !h.Cordoned {
+		if scheduler.HostPresent(h, now) {
 			capacity += h.Slots()
 			effective += h.EffectiveCapacity()
 			// The same hosts as the capacity it is divided by; see Stats.
@@ -832,7 +832,7 @@ func (f *fleetCollector) Collect(ch chan<- prometheus.Metric) {
 	var allocCPUs, reservedCPUs float64
 	var allocMemory, reservedMemory int64
 	for _, h := range hosts {
-		if !h.Healthy(now) || h.Cordoned {
+		if !scheduler.HostPresent(h, now) {
 			continue
 		}
 		a := h.Allocatable()

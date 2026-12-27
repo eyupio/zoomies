@@ -259,6 +259,104 @@ func TestPanelLayoutsRefuseAPageOrPanelThisBuildDoesNotHave(t *testing.T) {
 	}
 }
 
+// Which time round a problem was dismissed, and what it was called, have to come
+// back from the account, or another browser would hide the fault's next outbreak
+// and could not name a snooze whose problem has cleared.
+func TestADismissalKeepsWhenItsProblemWasRaised(t *testing.T) {
+	h := newHarness(t)
+	_, cookie := h.user("alice", store.RoleViewer)
+	raised := time.Now().Add(-time.Hour).UTC().Truncate(time.Millisecond)
+	patch := h.do(request{method: http.MethodPatch, path: "/api/v1/auth/problem-dismissals", cookie: cookie,
+		body: map[string]any{"set": []map[string]any{
+			{"key": "k", "severity": "warning", "raised_at": raised, "title": strings.Repeat("é", 400)},
+		}}})
+	patch.mustStatus(t, http.StatusOK, "dismiss a problem")
+	var view problemDismissalsView
+	patch.into(t, &view)
+	if len(view.Items) != 1 || view.Items[0].RaisedAt == nil || !view.Items[0].RaisedAt.Equal(raised) || view.Items[0].Title != strings.Repeat("é", 300) {
+		t.Fatalf("held %+v", view.Items)
+	}
+}
+
+// A tab left open across the upgrade runs the UI that forgets a dismissal the
+// moment its own list does not have the problem, and tells the account to forget it
+// too. These are the requests that UI makes, with no marker, and none of them may
+// cost the account a dismissal of a problem that is still standing.
+func TestATabStillRunningThePreviousUIDoesNotLoseTheAccountsDismissals(t *testing.T) {
+	const path, marked = "/api/v1/auth/problem-dismissals", "/api/v1/auth/problem-dismissals?controller_settles=true"
+	h := newHarness(t)
+	_, cookie := h.user("alice", store.RoleViewer)
+	inst := h.installation()
+	if err := h.st.SetInstallationHealth(h.ctx, inst.ID, "gone"); err != nil {
+		t.Fatal(err)
+	}
+	listed := "installation.unhealthy|installation|" + inst.ID + "||"
+	renamed, blip := "runners.failed|about|fault image||", "host.unhealthy|host|h1||"
+	until := time.Now().Add(time.Hour)
+
+	held := func(path string) map[string]problemDismissal {
+		t.Helper()
+		var view problemDismissalsView
+		got := h.do(request{method: http.MethodGet, path: path, cookie: cookie})
+		got.mustStatus(t, http.StatusOK, "read dismissals")
+		got.into(t, &view)
+		out := map[string]problemDismissal{}
+		for _, d := range view.Items {
+			out[d.Key] = d
+		}
+		return out
+	}
+	patch := func(path string, body map[string]any) *response {
+		t.Helper()
+		got := h.do(request{method: http.MethodPatch, path: path, cookie: cookie, body: body})
+		got.mustStatus(t, http.StatusOK, "change dismissals")
+		return got
+	}
+	patch(marked, map[string]any{"set": []map[string]any{
+		{"key": listed, "severity": "error"}, {"key": renamed, "severity": "warning"},
+		{"key": blip, "severity": "error"}, {"key": "snoozed", "severity": "error", "until": until},
+	}})
+
+	// The previous UI never sweeps a snooze before its time, so that is what every
+	// dismissal is to it, whether it reads the list or the answer to a change.
+	var answer problemDismissalsView
+	patch(path, map[string]any{}).into(t, &answer)
+	if len(answer.Items) != 4 {
+		t.Fatalf("answered %+v, want all four", answer.Items)
+	}
+	for _, d := range answer.Items {
+		if d.Until == nil {
+			t.Errorf("a change is answered with %s as a dismissal that tab will sweep", d.Key)
+		}
+	}
+	for key, d := range held(path) {
+		if d.Until == nil || (key != "snoozed" && d.Until.Before(time.Now().Add(300*24*time.Hour))) {
+			t.Errorf("%s is given as %+v, which that tab will sweep", key, d)
+		}
+	}
+	for key, d := range held(marked) {
+		if (d.Until == nil) != (key != "snoozed") {
+			t.Errorf("%s is given to the current UI as %+v", key, d)
+		}
+	}
+
+	// Its sweep of what it held before it read any of that.
+	patch(path, map[string]any{"remove": []string{renamed, blip}})
+	if got := held(marked); len(got) != 4 {
+		t.Fatalf("a sweep left the account holding %+v, want all four", got)
+	}
+	// What a person restores there is a problem on the list, or a snooze.
+	patch(path, map[string]any{"remove": []string{listed, "snoozed"}})
+	if got := held(marked); len(got) != 2 || got[renamed].Key == "" || got[blip].Key == "" {
+		t.Fatalf("after two were restored in the old tab the account holds %+v", got)
+	}
+	// The current UI removes only what somebody asked it to.
+	patch(marked, map[string]any{"remove": []string{renamed, blip}})
+	if got := held(marked); len(got) != 0 {
+		t.Fatalf("after a restore the account still holds %+v", got)
+	}
+}
+
 // A snooze made in one browser has to hold in the next. The decision belongs to
 // the account, so a second session for the same person sees it and a different
 // person does not.

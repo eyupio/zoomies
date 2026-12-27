@@ -7,7 +7,8 @@
  * places by fit, and a host above its recommendation is one where jobs can
  * wait on slots that read as free.
  */
-import type { Pool } from '../api/types';
+import type { Host, Pool } from '../api/types';
+import { hostMatchesSelector } from '../pools/hostSelector';
 
 /** The machine, as the host reported it. Zero means it has not said. */
 export interface HostShape {
@@ -15,14 +16,15 @@ export interface HostShape {
   memoryMb: number;
 }
 
-/** What one runner asks for: the largest ask across the enabled pools. */
+/** What one runner asks for: the largest ask across the enabled pools that can run on the host. */
 export interface RunnerAsk {
   cpus: number;
   memoryMb: number;
   /** Where the ask came from, for the sentence under the slider. */
   source: 'pools' | 'default';
   /**
-   * The pool whose figures won, when one did. It is the other half of the
+   * The pool whose figures won, when one did, or the two joined with "and" when
+   * one set the cores and the other the memory. It is the other half of the
    * sentence: an operator told a runner here asks for eight cores can go and
    * look at the pool that says so.
    */
@@ -46,11 +48,22 @@ export interface RunnerAsk {
  */
 export const DEFAULT_ASK: RunnerAsk = { cpus: 2, memoryMb: 4096, source: 'default', pair: false };
 
+/**
+ * The ask for one host. The controller works out the same thing and its answer
+ * wins once it arrives (HostCapacityDialog); this is the first paint, and what
+ * stands where that call failed. Like the controller it leaves out a pool whose
+ * selector rules the host out. The platform a pool's image is built for, and
+ * whether the machine is big enough for the pool at all, are the controller's
+ * alone to judge: both follow rules (its names for a platform, a pool's and the
+ * fleet's minimum size) this would have to say a second time. So a pool too big
+ * for the host is counted here until the controller answers.
+ */
 export function runnerAsk(
   // Only what the ask is made of, so a caller (and a test) hands over those
-  // four fields and not a whole pool it would have to invent a priority for.
-  pools: readonly Pick<Pool, 'name' | 'enabled' | 'docker_mode' | 'resources'>[],
+  // fields and not a whole pool it would have to invent a priority for.
+  pools: readonly Pick<Pool, 'name' | 'enabled' | 'docker_mode' | 'resources' | 'host_selector'>[],
   fleetDefault?: { cpus?: number; memory_mb?: number } | null,
+  host?: Host | null,
 ): RunnerAsk {
   const fallbackCPUs =
     fleetDefault?.cpus && fleetDefault.cpus > 0 ? fleetDefault.cpus : DEFAULT_ASK.cpus;
@@ -60,37 +73,40 @@ export function runnerAsk(
       : DEFAULT_ASK.memoryMb;
   let cpus = 0;
   let memoryMb = 0;
-  let winner = '';
+  let cpuPool = '';
+  let memoryPool = '';
   // Whether the figure that won is a pair's, which is the only thing the
-  // sentence has to explain. A dind pool that does not win says nothing here:
-  // this function has no host in hand, so it cannot know whether that pool
-  // places on the machine being adjusted, and inflating every host in the
-  // fleet for one pool would be a recommendation nobody could act on.
-  // `host.overprovisioned` is the half that does know, host by host.
+  // sentence has to explain. A dind pool that does not win says nothing here.
   let cpuPair = false;
   let memoryPair = false;
   let anyPair = false;
   for (const pool of pools) {
     if (pool.enabled !== true) continue;
+    if (host && !hostMatchesSelector(host, pool.host_selector ?? {})) continue;
     // A docker-in-docker slot is two containers where the pool typed its own
     // limits: the daemon runs the build, so it is given what the job was
     // promised and the machine carries both. A pool that leaves its size to
-    // the host puts the pair in one slot between them and asks for no more
-    // than anybody else.
+    // the host, or typed a figure that is already the pair's (pair_size), puts
+    // the pair in one slot between them and asks for no more than anybody else.
     const typed = (pool.resources?.cpus ?? 0) > 0 || (pool.resources?.memory_mb ?? 0) > 0;
-    const containers = pool.docker_mode === 'dind' && typed ? 2 : 1;
+    const containers =
+      pool.docker_mode === 'dind' && typed && pool.resources?.pair_size !== true ? 2 : 1;
     anyPair = anyPair || containers > 1;
     const wantCpus = (pool.resources?.cpus ?? 0) * containers;
     const wantMemoryMb = (pool.resources?.memory_mb ?? 0) * containers;
-    if (wantCpus > cpus) {
+    // A tie goes to the pool that sets the other figure, so a pool that explains
+    // both is named alone.
+    const moreCpus = wantCpus > cpus || (wantCpus === cpus && wantMemoryMb > memoryMb);
+    const moreMemory = wantMemoryMb > memoryMb || (wantMemoryMb === memoryMb && wantCpus > cpus);
+    if (moreCpus) {
       cpus = wantCpus;
       cpuPair = containers > 1;
-      winner = pool.name ?? winner;
+      cpuPool = pool.name ?? '';
     }
-    if (wantMemoryMb > memoryMb) {
+    if (moreMemory) {
       memoryMb = wantMemoryMb;
       memoryPair = containers > 1;
-      if (winner === '') winner = pool.name ?? '';
+      memoryPool = pool.name ?? '';
     }
   }
   if (cpus <= 0 && memoryMb <= 0) {
@@ -113,8 +129,21 @@ export function runnerAsk(
     source: 'pools',
     pair: cpuPair || memoryPair,
   };
-  if (winner !== '') ask.pool = winner;
+  const named = [...new Set([cpuPool, memoryPool])].filter(Boolean);
+  if (named.length > 0) ask.pool = named.join(' and ');
   return ask;
+}
+
+/**
+ * When the controller puts back a figure typed on a host it keeps at its
+ * recommendation. It leaves a host alone while that host is out of service.
+ */
+export function putBackWhen(
+  host: Pick<Host, 'cordoned' | 'incompatible' | 'healthy'> | null,
+): string {
+  return host?.cordoned || host?.incompatible || host?.healthy === false
+    ? 'once it is taking work again'
+    : 'within minutes';
 }
 
 /**

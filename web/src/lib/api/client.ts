@@ -287,11 +287,21 @@ export const getOwnPreferences = (signal?: AbortSignal) =>
 export const replaceOwnPreferences = (body: Body<'replaceOwnPreferences'>) =>
   api.put<Result<'replaceOwnPreferences'>>('/auth/preferences', { body });
 
+/** Says that this UI leaves forgetting a dismissal to the controller. A tab still
+ * running the one before it does not, and is answered so that it cannot. */
+const DISMISSALS_QUERY: Query<'getProblemDismissals'> = { controller_settles: true };
+
 export const getProblemDismissals = (signal?: AbortSignal) =>
-  api.get<Result<'getProblemDismissals'>>('/auth/problem-dismissals', { signal });
+  api.get<Result<'getProblemDismissals'>>('/auth/problem-dismissals', {
+    query: DISMISSALS_QUERY,
+    signal,
+  });
 
 export const patchProblemDismissals = (body: Body<'patchProblemDismissals'>) =>
-  api.patch<Result<'patchProblemDismissals'>>('/auth/problem-dismissals', { body });
+  api.patch<Result<'patchProblemDismissals'>>('/auth/problem-dismissals', {
+    query: DISMISSALS_QUERY,
+    body,
+  });
 
 /**
  * Sign in. A 200 is the identity; a 202 is a sign-in still waiting for its

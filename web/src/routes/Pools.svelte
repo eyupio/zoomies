@@ -41,6 +41,7 @@
   import { registerSearch } from '$lib/keys';
   import { navigate, router } from '$lib/router';
   import { poolStatus } from '$lib/status';
+  import { isBlocked, poolBlock } from '$lib/pools/block';
   import FilterChips from '$lib/components/FilterChips.svelte';
   import Panel from '$lib/components/Panel.svelte';
   import { parseStatus, pickStatus, poolStatusChips, poolsEyebrow } from '$lib/pools/status-chips';
@@ -573,8 +574,13 @@
         id: 'enabled',
         header: 'Status',
         sortable: true,
-        width: '8rem',
-        value: (row) => (row.enabled === false ? 'Disabled' : 'Enabled'),
+        width: '9rem',
+        // The reason is in both: the grid's own tooltip opens over the cell's
+        // wherever the column is too narrow for the word.
+        value: (row) => {
+          const block = poolBlock(row.id, fleet.problems, fleet.runners);
+          return isBlocked(block) ? `Blocked: ${block?.detail ?? ''}` : poolStatus(row).label;
+        },
         cell: statusCell,
       },
     ];
@@ -659,7 +665,10 @@
 {/snippet}
 
 {#snippet statusCell(pool: Pool)}
-  <StateCell status={poolStatus(pool)} />
+  {@const block = poolBlock(pool.id, fleet.problems, fleet.runners)}
+  <Tooltip bare text={isBlocked(block) ? (block?.detail ?? '') : ''}>
+    <StateCell status={poolStatus(pool, isBlocked(block))} />
+  </Tooltip>
 {/snippet}
 
 {#snippet actionsCell(pool: Pool)}

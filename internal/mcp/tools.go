@@ -181,7 +181,7 @@ func tools() []*tool {
 				"until":              str("only jobs queued before then, in the same forms as since. The end is exclusive, so a window cut at one instant loses and repeats nothing"),
 				"before":             str("continue after the previous page: the next value it returned, unchanged"),
 				"include_steps":      boolean("include each job's steps; a page of jobs with steps is many times larger (default false)"),
-				"query":              str("substring match on repository, workflow or job name"),
+				"query":              str("substring match on repository, workflow, job name, runner or branch, or a whole run number, run ID or job ID"),
 				"pool_id":            str("only jobs that ran, or were claimed, on this pool, starting pool_"),
 				"runner_id":          str("only the job that ran on this runner, starting run_"),
 				"branch":             stringArray("only jobs of runs on these branches", 20),

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -217,6 +218,44 @@ func TestJobNameFilterIsExactAndKeepsItsCommas(t *testing.T) {
 	}
 	if err := json.Unmarshal(resp.body, &body); err != nil || len(body.Items) != 1 || body.Items[0].JobName != name {
 		t.Fatalf("job_name=%q returned %s", name, resp.body)
+	}
+}
+
+// Git allows a comma in a branch name, and the branch menu and a job's own link
+// both send the name whole: cut in two it lists nothing, or another branch's jobs.
+func TestTheBranchFilterKeepsItsCommas(t *testing.T) {
+	h := newHarness(t)
+	pool := h.pool(h.installation(), "linux")
+	_, cookie := h.user("viewer", store.RoleViewer)
+	for i, branch := range []string{"fix/a,b", "fix/a", "main"} {
+		if _, err := h.st.UpsertJob(h.ctx, &store.Job{GitHubJobID: int64(600 + i), JobName: "build", HeadBranch: branch,
+			State: store.JobQueued, Labels: store.StringSlice{"self-hosted"}, PoolID: pool.ID, Matched: true, QueuedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(query string) []string {
+		t.Helper()
+		resp := h.do(request{method: http.MethodGet, path: "/api/v1/jobs?" + query, cookie: cookie})
+		var body struct {
+			Items []struct {
+				HeadBranch string `json:"head_branch"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(resp.body, &body); err != nil {
+			t.Fatalf("%s returned %s", query, resp.body)
+		}
+		out := []string{}
+		for _, j := range body.Items {
+			out = append(out, j.HeadBranch)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := list("branch=" + url.QueryEscape("fix/a,b")); !slices.Equal(got, []string{"fix/a,b"}) {
+		t.Errorf("the branch with a comma listed %v", got)
+	}
+	if got := list("branch=main&branch=" + url.QueryEscape("fix/a,b")); !slices.Equal(got, []string{"fix/a,b", "main"}) {
+		t.Errorf("two branches listed %v", got)
 	}
 }
 

@@ -290,9 +290,19 @@ func classifyQueued(s whySnapshot, v *whyVerdict) {
 	// runner at the ceiling is the job's, and GitHub is about to hand it over.
 	case s.Counts != nil && s.Pool != nil && s.Pool.MaxRunners > 0 && s.Counts.Idle == 0 && s.Counts.Live() >= s.Pool.MaxRunners:
 		v.Class = WhyQueuedCapacity
-		v.ProblemCode = "pool.no_capacity"
+		v.ProblemCode = "pool.at_maximum"
+		step := "Raise this pool's max_runners if a host has room for more; if none has, or the maximum is there on purpose, the job takes its turn."
+		switch {
+		case heldByCap(s.Pool):
+			step = "Raise or remove this pool's cap if a host has room for more; if none has, or the cap is there on purpose, the job takes its turn."
+		case s.Pool.FromHosts():
+			// The API refuses max_runners on this pool: its hosts' slots are its
+			// maximum, and they are all taken.
+			v.ProblemCode = "pool.no_capacity"
+			step = "Wait for a runner to finish, or add a host or raise a host's capacity: this pool has a runner on every slot its hosts give it."
+		}
 		v.Evidence = append(v.Evidence, Evidence{Kind: "plan_reason", Label: "pool", Value: fmt.Sprintf("at its ceiling of %s, all busy", plural(s.Pool.MaxRunners, "runner"))})
-		v.NextSteps = []NextStep{{Text: "Raise this pool's max_runners if the fleet has room for more.", Kind: "change", Link: poolLink}}
+		v.NextSteps = []NextStep{{Text: step, Kind: "change", Link: poolLink}}
 
 	case s.Counts != nil && s.Counts.Provisioning+s.Counts.Registering > 0:
 		v.Class = WhyQueuedCapacity

@@ -523,6 +523,7 @@ func TestJobsListAndFacets(t *testing.T) {
 	h.job(pool, store.JobQueued)
 	done := h.job(pool, store.JobCompleted)
 	done.Conclusion = "success"
+	done.HeadBranch = "main"
 	if _, err := h.st.UpsertJob(h.ctx, done); err != nil {
 		t.Fatalf("UpsertJob: %v", err)
 	}
@@ -564,6 +565,9 @@ func TestJobsListAndFacets(t *testing.T) {
 	}
 	if len(f.Conclusions) == 0 {
 		t.Errorf("conclusions = %v, want the one that exists", f.Conclusions)
+	}
+	if !slices.Contains(f.Branches, "main") {
+		t.Errorf("branches = %v, want the one the jobs ran on", f.Branches)
 	}
 }
 

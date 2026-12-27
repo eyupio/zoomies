@@ -388,7 +388,10 @@ test.describe('what focus keeps, says and does with the keyboard', () => {
     ).toBe(false);
 
     // And an address naming no table here is the ordinary page.
-    await goto(page, '/runners?focus=nothing-here', 'Runners');
+    // Not `goto`: until the page has drawn without that table the bar still holds its
+    // place, and for that frame there are two headings of the same name.
+    await page.goto('/runners?focus=nothing-here', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#page-heading')).toHaveText('Runners');
     await expect(nav(page)).toBeVisible();
     await expect(focusBar(page)).toHaveCount(0);
   });

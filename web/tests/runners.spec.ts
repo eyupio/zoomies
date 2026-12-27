@@ -166,15 +166,23 @@ test('two chips are two states in the address, and All clears them', async ({ pa
 });
 
 test('a state the product does not have is ignored, with All pressed', async ({ page }) => {
+  // The questions are compared, not the rows: another spec's runner can leave between the two.
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/v1/runners') asked.push(url.search);
+  });
   await goto(page, '/runners', 'Runners');
-  const all = await (await runnerRows(page)).count();
+  await runnerRows(page);
+  const plain = asked[0];
+  asked.length = 0;
   await goto(page, '/runners?state=bogus', 'Runners');
   await runnerRows(page);
+  expect(asked[0]).toBe(plain);
   await expect(stateChips(page).getByRole('button', { name: /^All/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await expect(dataRows(runners(page))).toHaveCount(all);
 });
 
 test('the chips drop their counts while a pool filter is in force', async ({ page }) => {
@@ -630,4 +638,70 @@ test('a runner that could not be loaded is only called not found when the contro
 
   await page.goto('/runners/run_never_existed', { waitUntil: 'domcontentloaded' });
   await expect(pageHeading(page, 'Runner not found')).toBeVisible();
+});
+
+/*
+ * Every runner of a pool starts the same way. Cut at the end, nine rows read as
+ * one runner nine times over.
+ */
+test("a runner's name that does not fit keeps the end that tells it apart", async ({ page }) => {
+  await goto(page, '/runners', 'Runners');
+  const rows = dataRows(grid(page, 'Runners'));
+  await expect(rows.first()).toBeVisible();
+  const names = await page.locator('.runner-name').all();
+  expect(names.length).toBeGreaterThan(1);
+  const seen = new Set<string>();
+  for (const name of names) {
+    // What is on show at the end of the row, which is where a runner is told apart.
+    const end = await name.evaluate((el) => {
+      const tail = el.querySelector('.tail');
+      const room = el.getBoundingClientRect().right + 1;
+      return tail && tail.getBoundingClientRect().right <= room ? tail.textContent : '';
+    });
+    expect(end, 'the end is shown whole').not.toBe('');
+    seen.add(end ?? '');
+  }
+  expect(seen.size, 'and no two rows read the same').toBe(names.length);
+
+  // Cut on screen only: a copy, a screen reader and the tooltip have all of it.
+  const link = rows.first().getByRole('link').first();
+  const whole = await link.innerText();
+  expect(whole).toMatch(/^\S+$/);
+  await expect(link).toHaveAccessibleName(whole);
+  await link.hover();
+  await expect(page.locator('.bubble:popover-open')).toHaveText(whole);
+});
+
+/*
+ * A failed runner is tidied away after ten minutes. Its reason used to go with
+ * it, and the row read as one that had finished its work.
+ */
+test('a runner removed after it failed still says so, and why', async ({ page }) => {
+  await withoutTheStream(page);
+  const why = 'GitHub would not register it: 403 Resource not accessible by integration';
+  const { items } = (await (await page.request.get('/api/v1/runners?limit=100')).json()) as {
+    items: { id: string; name: string }[];
+  };
+  const failed = items[0];
+  const gone = { state: 'removed', fault_kind: 'registration', message: why };
+  await page.route('**/api/v1/runners?*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    read.body.items = read.body.items.map((r: { id: string }) =>
+      r.id === failed?.id ? { ...r, ...gone } : r,
+    );
+    return route.fulfill({ response: read.response, json: read.body });
+  });
+  await page.route(`**/api/v1/runners/${failed?.id}`, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    return route.fulfill({ response: read.response, json: { ...read.body, ...gone } });
+  });
+  await goto(page, '/runners?include_removed=1', 'Runners');
+  const row = dataRows(grid(page, 'Runners')).filter({
+    has: page.locator(`a[href="/runners/${failed?.id}"]`),
+  });
+  await expect(row.getByText('Had failed')).toBeVisible();
+  await goto(page, `/runners/${failed?.id}`, failed?.name ?? '');
+  await expect(page.getByText(why).first()).toBeVisible();
 });

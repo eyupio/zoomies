@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/eyupio/zoomies/internal/scheduler"
 	"github.com/eyupio/zoomies/internal/store"
 )
 
@@ -262,7 +263,9 @@ func (c *Controller) Stats(ctx context.Context, window time.Duration) (*Stats, e
 		// counting it made "used of capacity" read as full, or over full,
 		// while the healthy hosts beside it sat free. Runners.Total still
 		// counts every live runner.
-		if h.Healthy(now) && !h.Cordoned {
+		// A host whose agent speaks a protocol this controller does not is
+		// left out as well: it is given no new runner either.
+		if scheduler.HostPresent(h, now) {
 			out.Hosts.Capacity += h.EffectiveCapacity()
 			out.Hosts.Used += h.ActiveRunners
 		}

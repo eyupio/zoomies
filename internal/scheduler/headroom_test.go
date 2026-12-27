@@ -176,6 +176,9 @@ func TestAHostStartingAllItMayUnderPressureSaysHowMany(t *testing.T) {
 			if got := hs.why(p).what; !strings.Contains(got, tc.want) {
 				t.Fatalf("why = %q, want it to say %q", got, tc.want)
 			}
+			if !hs.why(p).clearsItself {
+				t.Error("the hold lifts as the starts finish, and the blockage does not say so")
+			}
 		})
 	}
 }
@@ -311,5 +314,40 @@ func TestCPUHoldReasonAndPacedStartsFollowTheSettings(t *testing.T) {
 	h.Usage.CPU = store.CPUThresholds{}
 	if hostUnderCPUPressure(h, now) {
 		t.Fatal("75% CPU paced starts under the default 85% line")
+	}
+}
+
+// A hold clears by itself only where what raised it is a load that ends and the
+// machine could run the pool once it does. Memory taken by something that is not
+// a runner of ours, and a machine too small for the pool, wait for an operator,
+// and a pool said to be waiting for either was never shown as blocked.
+func TestAHoldClearsItselfOnlyWhereItsEndWouldLetTheRunnerStart(t *testing.T) {
+	small, large := limited("build", 1, 1024), limited("build", 64, 1024)
+	for _, tc := range []struct {
+		name             string
+		pool             *store.Pool
+		memoryMB         int64
+		cpuHeld, busy    bool
+		wantClearsItself bool
+	}{
+		{"sustained CPU", small, 28000, true, false, true},
+		{"memory a runner of ours may return", small, 100, false, true, true},
+		{"memory with no runner of ours", small, 100, false, false, false},
+		{"CPU over memory with no runner of ours", small, 100, true, false, false},
+		{"a pool too large for the held machine", large, 28000, true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := withUsage(sized("host_a", 8, 16, 32768, 100000), 50, tc.memoryMB)
+			h.Usage.CPUHeld = tc.cpuHeld
+			var runners []*store.Runner
+			if tc.busy {
+				runners = append(runners, testRunner("busy", small, store.RunnerBusy, time.Minute))
+			}
+			job := queued("job-1", 10*time.Hour, "build")
+			plan := Decide(snap([]*store.Pool{tc.pool}, runners, []*store.Job{job}, []*store.Host{h})).Pools[0]
+			if plan.Blocked == "" || plan.BlockedClearsItself != tc.wantClearsItself {
+				t.Fatalf("clears itself = %v, want %v (blocked: %q)", plan.BlockedClearsItself, tc.wantClearsItself, plan.Blocked)
+			}
+		})
 	}
 }

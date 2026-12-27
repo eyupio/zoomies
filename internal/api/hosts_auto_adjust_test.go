@@ -58,6 +58,9 @@ func TestTheRecommendationRouteSaysWhatAdjustWouldSetAndWhyDiskLimitedIt(t *test
 	if !rec.Available || rec.LimitedBy != "disk" || rec.Capacity < 1 || rec.Capacity >= 16 || rec.Reason == "" || rec.ReserveDiskMB == 0 {
 		t.Fatalf("a 40 GB disk should limit the runners: %+v", rec)
 	}
+	if !rec.FleetAutoAdjust {
+		t.Fatal("the dialog has to know what following the fleet would mean, and the fleet keeps hosts at their recommendation by default")
+	}
 	assertShape(t, loadSpec(t), "HostRecommendation", resp.body)
 
 	bare := h.host("vm-2")

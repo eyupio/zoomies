@@ -848,9 +848,13 @@ tab, as does every link to GitHub or to the documentation from a dialog,
 somebody who cannot see it happen is disorienting rather than helpful.
 
 A **command palette** on `Cmd/Ctrl+K` jumps to any page, any pool, any runner by
-ID or name, and runs quick actions (drain a runner, cordon a host or uncordon
-it, create a pool). It is the fastest path to everything and is discoverable from a hint in
-the top bar.
+ID or name, and runs quick actions (drain an idle runner, cordon a host or
+uncordon it, create a pool). It is the fastest path to everything and is
+discoverable from a hint in the top bar. A page of Settings is an entry of its
+own, above the reader's role or not, and so is Comparisons, which the sidebar
+does not name. An entry may carry a sentence (`about`), which is matched by whole pieces
+and never letter by letter, below anything named for what was typed. An action
+the controller would refuse, or would want confirmed, is not offered here.
 
 ### Overview
 
@@ -1019,19 +1023,24 @@ decision is the operator's own, kept on their account in the database
 holds on another browser, another device and a second tab, and is never fleet
 state: `GET /api/v1/problems`, `zoomies status` and any alerting rule still see
 everything. An identity with no account behind it, such as an auth-disabled
-instance, keeps them in `localStorage` instead. Three rules stop a dismissal
+instance, keeps them in `localStorage` instead. On an account a browser removes
+only what a person restored: the controller forgets a dismissal whose problem is
+over, because a tab's own list may be hours old. Three rules stop a dismissal
 from hiding a real fault:
 
-- a plain dismissal is forgotten the moment the controller stops reporting that
-  problem, so the same fault happening again is news again, except while the
-  controller says its list is incomplete, when nothing is forgotten;
+- a plain dismissal covers the problem as it was raised that time (`key` and
+  `raised_at`, both the controller's), so the same fault happening again is news
+  again, whether or not a browser was open to see it clear. A gap of under five
+  minutes is the same time, and so is a list the controller could not finish;
 - a snooze is not: it ends when its own clock does, so a problem that clears for
   one pass and comes back inside the window stays put away; and
 - it only covers the severity it was made at, so a warning that becomes an
   error comes back.
 
 Dismissed entries stay listed at the bottom of the drawer, dated, and can be
-restored one at a time or all at once.
+restored one at a time or all at once. A snooze that is hiding nothing just now
+is listed there too, with when it ends and a button to end it: it still decides
+whether the next problem reaches the bell.
 
 The bell, the drawer, the Overview, the Command centre and the palette answer
 "does anything need me" with the same rules, from `lib/problems/attention.ts`.
@@ -1645,7 +1654,8 @@ Five things make it fit, in this order:
   than from its content. A declared `width` is the useful measure when all the
   useful measures fit, and a share of the frame when they do not. A cell too
   small for its content truncates and keeps the whole value in a tooltip, which
-  opens only on a cell that is actually cut off.
+  opens only on a cell that is actually cut off. A runner's name goes through
+  `RunnerName`, which cuts the middle: a pool's runners differ only at the end.
 - **A deliberate layout stays deliberate.** Every heading has a drag handle and
   a resize edge. The handle also moves with left/right arrow keys and the edge
   resizes in eight-pixel keyboard steps; double-clicking an edge restores that
