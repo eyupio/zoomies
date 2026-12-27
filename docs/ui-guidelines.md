@@ -848,9 +848,13 @@ tab, as does every link to GitHub or to the documentation from a dialog,
 somebody who cannot see it happen is disorienting rather than helpful.
 
 A **command palette** on `Cmd/Ctrl+K` jumps to any page, any pool, any runner by
-ID or name, and runs quick actions (drain a runner, cordon a host or uncordon
-it, create a pool). It is the fastest path to everything and is discoverable from a hint in
-the top bar.
+ID or name, and runs quick actions (drain an idle runner, cordon a host or
+uncordon it, create a pool). It is the fastest path to everything and is
+discoverable from a hint in the top bar. A page of Settings is an entry of its
+own, above the reader's role or not, and so is Comparisons, which the sidebar
+does not name. An entry may carry a sentence (`about`), which is matched by whole pieces
+and never letter by letter, below anything named for what was typed. An action
+the controller would refuse, or would want confirmed, is not offered here.
 
 ### Overview
 

@@ -289,7 +289,7 @@ func windowTools() []*tool {
 				"state":           enum("only runs in this state", "waiting", "queued", "in_progress", "completed"),
 				"conclusion":      enum("only runs that finished this way", "success", "failure", "cancelled", "skipped"),
 				"since":           str("only runs queued at or after then: a duration such as 24h or 30d, or an RFC 3339 timestamp"),
-				"q":               str("substring match on repository, workflow or job name"),
+				"q":               str("substring match on repository, workflow, job name, runner or branch, or a whole run number, run ID or job ID"),
 				"until":           str("only runs queued before then, in the same forms as since. The end is exclusive"),
 				"pool_id":         str("only runs with a job that ran, or was claimed, on this pool, starting pool_"),
 				"runner_id":       str("only the run of the job that ran on this runner, starting run_"),

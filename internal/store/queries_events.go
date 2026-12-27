@@ -1016,9 +1016,18 @@ func jobWhere(f JobFilter, now time.Time) (string, []any) {
 		cond = append(cond, `fault_kind IN (`+strings.Join(placeholders, ",")+`)`)
 	}
 	if q := strings.TrimSpace(f.Search); q != "" {
-		cond = append(cond, `(repo LIKE ? ESCAPE '\' OR workflow LIKE ? ESCAPE '\' OR job_name LIKE ? ESCAPE '\' OR runner_name LIKE ? ESCAPE '\')`)
 		like := likePattern(q)
-		args = append(args, like, like, like, like)
+		match := []string{`repo LIKE ? ESCAPE '\'`, `workflow LIKE ? ESCAPE '\'`, `job_name LIKE ? ESCAPE '\'`,
+			`runner_name LIKE ? ESCAPE '\'`, `head_branch LIKE ? ESCAPE '\'`, `id = ?`}
+		args = append(args, like, like, like, like, like, q)
+		// A number is one run or one job and is matched whole: as text, 10
+		// would be found in every run from 1000 to 1099. The # is GitHub's own
+		// way of writing a run number, so a pasted one is taken with it.
+		if n, err := strconv.ParseInt(strings.TrimPrefix(q, "#"), 10, 64); err == nil && n > 0 {
+			match = append(match, `run_number = ?`, `github_job_id = ?`, `github_run_id = ?`)
+			args = append(args, n, n, n)
+		}
+		cond = append(cond, `(`+strings.Join(match, " OR ")+`)`)
 	}
 	if len(cond) == 0 {
 		return "", args
@@ -1190,6 +1199,32 @@ func (s *Store) JobDistinct(ctx context.Context, column string, limit int) ([]st
 	}
 	rows, err := s.read.QueryContext(ctx,
 		`SELECT DISTINCT `+column+` FROM jobs WHERE `+column+` != '' ORDER BY 1 LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// branchMenuJobs is how many of the newest jobs the branch menu is read from. A
+// fleet makes branches for as long as it runs, so reading every job to list them
+// all would cost more each week and offer more of what nobody is working on.
+const branchMenuJobs = 5000
+
+// RecentJobBranches returns the branches the newest jobs ran on, the most
+// recently used first. An older one is still found by the search.
+func (s *Store) RecentJobBranches(ctx context.Context, limit int) ([]string, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT head_branch FROM (
+		SELECT head_branch, queued_at FROM jobs ORDER BY queued_at DESC LIMIT ?
+	) WHERE head_branch != '' GROUP BY head_branch ORDER BY MAX(queued_at) DESC LIMIT ?`, branchMenuJobs, limit)
 	if err != nil {
 		return nil, err
 	}

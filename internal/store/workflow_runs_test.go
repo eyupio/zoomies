@@ -453,6 +453,13 @@ func TestEveryViewAnswersExactlyWhatSummingEveryJobWould(t *testing.T) {
 		"a failed conclusion":        {Conclusions: []string{"failure", "cancelled"}},
 		"a passing conclusion":       {Conclusions: []string{"success"}, ManagedOnly: true},
 		"all, as the page asks":      {States: every, ManagedOnly: true},
+		// Run 17 is one row and "test" is every run: the search narrows the first
+		// and must not change the second. The last is a job of a superseded
+		// attempt, which keeps its run without being one of the jobs it is summed from.
+		"one run by its number":       {States: every, ManagedOnly: true, Search: "17"},
+		"a word every run has":        {States: every, Search: "test"},
+		"one finished run by its ID":  {States: []JobState{JobCompleted}, Search: "9003"},
+		"an old attempt's own job ID": {Search: "1000002"},
 	} {
 		for _, p := range []Page{{Limit: 50}, {Limit: 25, Offset: 25}} {
 			want, wantTotal := slow(f, p)

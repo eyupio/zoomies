@@ -190,8 +190,12 @@ the pool or the runner it is about, each of which has one.
 ## The command palette
 
 `Ctrl+K` (`⌘K` on a Mac) jumps to any page, pool, runner or host by name, and
-runs the quick actions (drain a runner, cordon a host or uncordon it, create a
-pool) without leaving the keyboard.
+runs the quick actions (drain an idle runner, cordon a host or uncordon it,
+create a pool) without leaving the keyboard. Every page of Settings is in it by
+its own name and by the words that describe it, so *backups*, *tokens* and
+*password* each find the page they are on. One that needs a role you do not have
+is listed and says which. A runner that is running a job is drained from its own
+page, which asks about the job first.
 
 ![The command palette matching hosts, pools, runners and quick actions for the word "demo"](screenshots/command-palette-dark.webp#only-dark){ .zoomies-shot }
 ![The command palette matching hosts, pools, runners and quick actions for the word "demo"](screenshots/command-palette-light.webp#only-light){ .zoomies-shot }
@@ -512,9 +516,20 @@ failures** counts, with room for the rest of it. **Our failures** is the half of
 **Failed** this fleet caused, a runner that never started or one that stopped
 under the job, which GitHub records as an ordinary failure.
 
-The rest of the filters (repository, workflow, pool, host, label, outcome, dates)
-live in the URL alongside it, so a view can be pasted into a chat. *Host* is the
+The rest of the filters (repository, workflow, branch, pool, host, label, outcome,
+dates) live in the URL alongside it, so a view can be pasted into a chat. *Host* is the
 host a job ran on, so it is not offered on the Queue, whose jobs have not run yet.
+
+The search box takes part of a repository, workflow, job, runner or branch name.
+It also takes a whole run number (`1009` or `#1009`), GitHub's run ID or job ID,
+or the ID Zoomies gave the job: numbers match whole, because part of one is part
+of thousands of others. Searching keeps the status that is pressed, so where it finds
+nothing the empty list offers **Search every status**.
+
+An open job is in the address too, as `?job=`, so it can be sent to somebody or
+bookmarked, and **Back** from the runner it links to opens the same job again,
+with its row in view when it is on the page. A job that is no longer kept says so
+rather than opening nothing.
 `hosted=false` in the address leaves out the jobs that ran on somebody else's hosted
 runners, GitHub's own or a vendor's, and says so in a chip; it is the scope the
 Overview's figures count in, so a link from one lists the jobs it counted.

@@ -3391,7 +3391,14 @@ paths:
       description: Always restricted to queued jobs belonging to this fleet. Counts respect all filters except provisioning status.
       x-zoomies-role: viewer
       parameters:
-        - { name: branch, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
+        - name: branch
+          in: query
+          description: >-
+            Only jobs of exactly this branch. Repeat the parameter for several; commas are
+            not separators, because Git allows one in a branch name.
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
         - { name: provisioning, in: query, schema: { type: array, items: { type: string, enum: [ready, expedited, paused, deleted] } }, style: form, explode: true }
         - { name: repo, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: workflow, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
@@ -3400,7 +3407,12 @@ paths:
         - { name: state, in: query, schema: { type: array, items: { $ref: "#/components/schemas/JobState" } }, style: form, explode: true }
         - { name: conclusion, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: label, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
-        - { name: q, in: query, schema: { type: string } }
+        - name: q
+          in: query
+          description: >-
+            Text to find in the repository, workflow, job name, runner name or branch, or a
+            whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID.
+          schema: { type: string }
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - { name: until, in: query, schema: { type: string, format: date-time } }
         - name: unmatched
@@ -3455,7 +3467,14 @@ paths:
       summary: Snapshot all matching queued item IDs, capped at 5000
       x-zoomies-role: viewer
       parameters:
-        - { name: branch, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
+        - name: branch
+          in: query
+          description: >-
+            Only jobs of exactly this branch. Repeat the parameter for several; commas are
+            not separators, because Git allows one in a branch name.
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
         - { name: provisioning, in: query, schema: { type: array, items: { type: string, enum: [ready, expedited, paused, deleted] } }, style: form, explode: true }
         - { name: repo, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: workflow, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
@@ -3464,7 +3483,12 @@ paths:
         - { name: state, in: query, schema: { type: array, items: { $ref: "#/components/schemas/JobState" } }, style: form, explode: true }
         - { name: conclusion, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: label, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
-        - { name: q, in: query, schema: { type: string } }
+        - name: q
+          in: query
+          description: >-
+            Text to find in the repository, workflow, job name, runner name or branch, or a
+            whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID.
+          schema: { type: string }
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - { name: until, in: query, schema: { type: string, format: date-time } }
         - name: unmatched
@@ -3552,7 +3576,14 @@ paths:
       summary: Job history
       x-zoomies-role: viewer
       parameters:
-        - { name: branch, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
+        - name: branch
+          in: query
+          description: >-
+            Only jobs of exactly this branch. Repeat the parameter for several; commas are
+            not separators, because Git allows one in a branch name.
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
         - { name: provisioning, in: query, schema: { type: array, items: { type: string, enum: [ready, expedited, paused, deleted] } }, style: form, explode: true }
         - { name: repo, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: workflow, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
@@ -3570,7 +3601,12 @@ paths:
         - { name: state, in: query, schema: { type: array, items: { $ref: "#/components/schemas/JobState" } }, style: form, explode: true }
         - { name: conclusion, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: label, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
-        - { name: q, in: query, schema: { type: string } }
+        - name: q
+          in: query
+          description: >-
+            Text to find in the repository, workflow, job name, runner name or branch, or a
+            whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID.
+          schema: { type: string }
         - name: since
           in: query
           description: Only jobs queued at or after this instant. The start is included.
@@ -4099,6 +4135,10 @@ paths:
                   repos: { type: array, items: { type: string } }
                   workflows: { type: array, items: { type: string } }
                   conclusions: { type: array, items: { type: string } }
+                  branches:
+                    type: array
+                    items: { type: string }
+                    description: The branches the newest 5,000 jobs ran on, most recently used first, at most 500.
 
   /workflow-runs:
     get:
@@ -4118,7 +4158,14 @@ paths:
         than reduced to the job that matched.
       x-zoomies-role: viewer
       parameters:
-        - { name: branch, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
+        - name: branch
+          in: query
+          description: >-
+            Only jobs of exactly this branch. Repeat the parameter for several; commas are
+            not separators, because Git allows one in a branch name.
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
         - { name: provisioning, in: query, schema: { type: array, items: { type: string, enum: [ready, expedited, paused, deleted] } }, style: form, explode: true }
         - { name: repo, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: workflow, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
@@ -4138,7 +4185,12 @@ paths:
           style: form
           explode: true
         - { name: label, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
-        - { name: q, in: query, schema: { type: string } }
+        - name: q
+          in: query
+          description: >-
+            Text to find in the repository, workflow, job name, runner name or branch, or a
+            whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID.
+          schema: { type: string }
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - { name: until, in: query, schema: { type: string, format: date-time } }
         - name: completed_since

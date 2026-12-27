@@ -24,6 +24,7 @@ const FILTER_KEYS = [
   'q',
   'repo',
   'workflow',
+  'branch',
   'pool_id',
   'host_id',
   'label',
@@ -123,6 +124,7 @@ export function jobFilterState(): JobFilterHandle {
     q: router.param('q'),
     repo: router.paramList('repo'),
     workflow: router.paramList('workflow'),
+    branch: router.paramList('branch'),
     pool_id: router.paramList('pool_id'),
     host_id: router.paramList('host_id'),
     label: router.paramList('label'),
@@ -173,6 +175,7 @@ export function jobFilterState(): JobFilterHandle {
     Boolean(filters.q) ||
       filters.repo.length > 0 ||
       filters.workflow.length > 0 ||
+      filters.branch.length > 0 ||
       filters.pool_id.length > 0 ||
       filters.host_id.length > 0 ||
       filters.label.length > 0 ||

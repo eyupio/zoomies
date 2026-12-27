@@ -18527,6 +18527,7 @@ export interface operations {
     listProvisioning: {
         parameters: {
             query?: {
+                /** @description Only jobs of exactly this branch. Repeat the parameter for several; commas are not separators, because Git allows one in a branch name. */
                 branch?: string[];
                 provisioning?: ("ready" | "expedited" | "paused" | "deleted")[];
                 repo?: string[];
@@ -18536,6 +18537,7 @@ export interface operations {
                 state?: components["schemas"]["JobState"][];
                 conclusion?: string[];
                 label?: string[];
+                /** @description Text to find in the repository, workflow, job name, runner name or branch, or a whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID. */
                 q?: string;
                 since?: string;
                 until?: string;
@@ -18576,6 +18578,7 @@ export interface operations {
     selectProvisioning: {
         parameters: {
             query?: {
+                /** @description Only jobs of exactly this branch. Repeat the parameter for several; commas are not separators, because Git allows one in a branch name. */
                 branch?: string[];
                 provisioning?: ("ready" | "expedited" | "paused" | "deleted")[];
                 repo?: string[];
@@ -18585,6 +18588,7 @@ export interface operations {
                 state?: components["schemas"]["JobState"][];
                 conclusion?: string[];
                 label?: string[];
+                /** @description Text to find in the repository, workflow, job name, runner name or branch, or a whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID. */
                 q?: string;
                 since?: string;
                 until?: string;
@@ -18656,6 +18660,7 @@ export interface operations {
     listJobs: {
         parameters: {
             query?: {
+                /** @description Only jobs of exactly this branch. Repeat the parameter for several; commas are not separators, because Git allows one in a branch name. */
                 branch?: string[];
                 provisioning?: ("ready" | "expedited" | "paused" | "deleted")[];
                 repo?: string[];
@@ -18667,6 +18672,7 @@ export interface operations {
                 state?: components["schemas"]["JobState"][];
                 conclusion?: string[];
                 label?: string[];
+                /** @description Text to find in the repository, workflow, job name, runner name or branch, or a whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID. */
                 q?: string;
                 /** @description Only jobs queued at or after this instant. The start is included. */
                 since?: string;
@@ -19066,6 +19072,8 @@ export interface operations {
                         repos?: string[];
                         workflows?: string[];
                         conclusions?: string[];
+                        /** @description The branches the newest 5,000 jobs ran on, most recently used first, at most 500. */
+                        branches?: string[];
                     };
                 };
             };
@@ -19074,6 +19082,7 @@ export interface operations {
     listWorkflowRuns: {
         parameters: {
             query?: {
+                /** @description Only jobs of exactly this branch. Repeat the parameter for several; commas are not separators, because Git allows one in a branch name. */
                 branch?: string[];
                 provisioning?: ("ready" | "expedited" | "paused" | "deleted")[];
                 repo?: string[];
@@ -19086,6 +19095,7 @@ export interface operations {
                 /** @description The run's own conclusion, worst outcome of its jobs first. */
                 conclusion?: string[];
                 label?: string[];
+                /** @description Text to find in the repository, workflow, job name, runner name or branch, or a whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID. */
                 q?: string;
                 since?: string;
                 until?: string;

@@ -28,6 +28,8 @@ test('everything under a hidden page is hidden too, and nothing that only shares
   assert.ok(hiddenFromVisitors('/settings/account'));
   assert.ok(hiddenFromVisitors('/kennel/ai-context'));
   assert.ok(hiddenFromVisitors('/ai-context/setup'));
+  // Not in the sidebar, but the command palette offers it by the same rule.
+  assert.ok(hiddenFromVisitors('/comparisons'));
   assert.ok(!hiddenFromVisitors('/kennel'));
   assert.ok(!hiddenFromVisitors('/auditorium'));
 });

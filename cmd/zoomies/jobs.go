@@ -50,7 +50,7 @@ func jobsList(ctx context.Context, e *env, args []string) error {
 	fs.Var(pools, "pool", "only jobs that ran in this pool (repeatable)")
 	fs.Var(states, "state", "waiting, queued, in_progress or completed (repeatable)")
 	fs.Var(conclusions, "conclusion", "success, failure, cancelled or skipped (repeatable)")
-	query := fs.String("q", "", "substring match on repository, workflow or job name")
+	query := fs.String("q", "", "substring match on repository, workflow, job name, runner or branch, or a whole run number, run ID or job ID")
 	since := fs.String("since", "", "only jobs queued since then: a duration like 24h, or an RFC 3339 timestamp")
 	until := fs.String("until", "", "only jobs queued before then")
 	unmatched := fs.Bool("unmatched", false, "only jobs no enabled pool claims; these will never run")

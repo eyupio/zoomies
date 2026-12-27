@@ -200,6 +200,7 @@ const HIDDEN_FROM_VISITORS: readonly string[] = [
   '/kennel/ai-context',
   '/ai-context',
   '/audit',
+  '/comparisons',
   '/settings',
 ];
 

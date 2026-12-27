@@ -51,10 +51,13 @@
   import { viewport } from '$lib/state/viewport.svelte';
   import JobsInsights from '$lib/insights/JobsInsights.svelte';
   import FleetHistory from '$lib/insights/FleetHistory.svelte';
+  import { tick, untrack } from 'svelte';
   import {
+    ApiError,
     acknowledgeJob,
     analyseQueueWait,
     analyseRecurringFailures,
+    getJob,
     getJobFacets,
     listJobs,
     reopenJobAttention,
@@ -150,7 +153,12 @@
 
   /* -- facets and live rows -------------------------------------------------- */
 
-  let facets = $state<{ repos?: string[]; workflows?: string[]; conclusions?: string[] }>({});
+  let facets = $state<{
+    repos?: string[];
+    workflows?: string[];
+    branches?: string[];
+    conclusions?: string[];
+  }>({});
   let pageRows = $state<Job[]>([]);
   let liveKey = $state(0);
 
@@ -178,6 +186,7 @@
     events.subscribe('job.updated', (job) => {
       liveKey += 1;
       if (selected && job.id === selected.id) selected = job;
+      else if (job.id === arriving) heard = job;
     }),
   );
   $effect(() => events.subscribe('resync', () => (liveKey += 1)));
@@ -400,6 +409,7 @@
         q: filters.q || undefined,
         repo: filters.repo,
         workflow: filters.workflow,
+        branch: filters.branch,
         pool_id: filters.pool_id,
         host_id: filters.host_id,
         label: filters.label,
@@ -462,8 +472,91 @@
   let drawerOpen = $state(false);
 
   function open(job: Job): void {
+    rowDue = false;
     selected = job;
     drawerOpen = true;
+    router.setQuery({ job: job.id });
+  }
+
+  /*
+   * The open job is in the address as `job=`, so a copied link shows the job and
+   * not only the list it was in, and Back from the runner it ran on returns to
+   * it. It replaces the entry, as a filter does: a drawer is not a page, and
+   * Back should not have to be pressed once for every job somebody looked at.
+   *
+   * `arriving` is a job the address named and a click did not. Its row has never
+   * had the keyboard and may be far down a list drawn from its top, so the page
+   * brings the row into view behind the drawer and gives it the focus on close.
+   */
+  const addressed = $derived(router.param('job'));
+  let arriving = '';
+  /** What the stream said of it while it was being read, which is newer than the read. */
+  let heard: Job | null = null;
+  let rowDue = false;
+
+  $effect(() => {
+    const id = addressed;
+    if (id === untrack(() => selected?.id ?? '')) return;
+    if (!id) {
+      rowDue = false;
+      drawerOpen = false;
+      selected = null;
+      return;
+    }
+    const controller = new AbortController();
+    arriving = id;
+    heard = null;
+    rowDue = true;
+    void (async () => {
+      try {
+        const job = await getJob(id, controller.signal);
+        if (controller.signal.aborted) return;
+        selected = heard ?? job;
+        drawerOpen = true;
+        showArriving();
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        if (cause instanceof ApiError && cause.status === 404) {
+          toasts.warning(
+            'That job is not here',
+            'The link names a job this controller has no record of. Its history may have been cleared since.',
+          );
+          router.setQuery({ job: null });
+        } else toasts.fromError(cause, 'Could not open the job this link names');
+      }
+    })();
+    return () => controller.abort();
+  });
+
+  /** The arriving job's row, on this page of the list, once the grid has drawn it. */
+  function toRow(then: (row: HTMLElement) => void): boolean {
+    const index = pageRows.findIndex((job) => job.id === arriving);
+    if (index < 0) return false;
+    // A frame on: the drawer's own hand-back of the focus runs in the first one.
+    void tick().then(() =>
+      requestAnimationFrame(() => {
+        const row = document.querySelector<HTMLElement>(`#jobs-list tr[data-row="${index}"]`);
+        if (row) then(row);
+      }),
+    );
+    return true;
+  }
+
+  /** Once, and only while the job is open: nothing may pull the list back under somebody reading it. */
+  function showArriving(): void {
+    if (rowDue && toRow((row) => row.scrollIntoView({ block: 'center' }))) rowDue = false;
+  }
+
+  function closed(): void {
+    rowDue = false;
+    if (selected?.id === arriving) {
+      toRow((row) => {
+        row.focus({ preventScroll: true });
+        row.scrollIntoView({ block: 'center' });
+      });
+    }
+    selected = null;
+    router.setQuery({ job: null });
   }
 
   /** The job whose triage action is in flight, so its button cannot be pressed twice. */
@@ -531,6 +624,7 @@
   // in response to its own results.
   function takePage(rows: Job[]): void {
     pageRows = rows;
+    showArriving();
   }
 
   function rowId(job: Job): string {
@@ -937,6 +1031,11 @@
           >
             {#snippet emptyAction()}
               {#if narrowed}
+                {#if view !== '' && view !== 'all'}
+                  <!-- Most jobs somebody looks up by ID or branch have finished, and
+       the page opens on what is running. -->
+                  <Button onclick={() => setView('all')}>Search every status</Button>
+                {/if}
                 <Button variant="secondary" onclick={clearFilters}>Clear filters</Button>
               {:else if view !== '' && view !== 'all'}
                 <!--
@@ -1144,7 +1243,7 @@
   </details>
   <SizeAdvice refresh={adviceKey} />
 {/snippet}
-<JobDrawer bind:open={drawerOpen} bind:job={selected} onclose={() => (selected = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={selected} onclose={closed} />
 
 <style>
   .jump-target {

@@ -252,10 +252,8 @@
     router.param('order', defaultOrder) === 'asc' ? 'asc' : 'desc',
   );
 
-  const request = $derived({
-    query: { limit, offset, sort, order } satisfies GridQuery,
-    filterKey: JSON.stringify(filters ?? null),
-  });
+  /** The filters by value: a page rebuilds the object whenever any part of the address changes. */
+  const filterKey = $derived(JSON.stringify(filters ?? null));
 
   let rows = $state<T[]>([]);
   let total = $state(0);
@@ -355,7 +353,9 @@
   }
 
   $effect(() => {
-    const { query, filterKey } = request;
+    // Built here, from values, so that a change to the address that is not about
+    // this list (the job that is open) is not taken for a new question.
+    const query: GridQuery = { limit, offset, sort, order };
     // A filter change means the operator is looking at a different set: page
     // one, and nothing selected from the old set still ticked out of sight.
     if (lastFilterKey && lastFilterKey !== filterKey) {
