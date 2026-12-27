@@ -19,8 +19,8 @@ export function isAutomatic(pool: Pick<Pool, 'auto'> | null | undefined): boolea
 }
 
 /**
- * Off because none of its hosts is left, and not because anybody paused it. The
- * controller puts it back itself when one returns, so it is not called Paused.
+ * Off because its hosts went, and not because anybody paused it, so it is not
+ * called Paused. The controller puts it back itself, if it is still keeping it.
  */
 export function isOutOfUse(pool: Pick<Pool, 'enabled' | 'auto'>): boolean {
   return pool.enabled === false && isAutomatic(pool) && pool.auto?.paused !== true;

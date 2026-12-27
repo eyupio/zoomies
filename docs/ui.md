@@ -310,7 +310,7 @@ full fleet, a busy host starting runners one at a time or GitHub's rate limit; t
 Queue gives that as the reason its jobs wait. A pool you hold with **Pause** says
 **Paused** until **Resume**: its runners finish and no new ones are made. The CLI and
 the API call the same thing `disable` and `enable`. An automatic pool none of whose
-hosts counts any more is **Out of use** instead, and comes back by itself.
+hosts counts any more is **Out of use** instead, and comes back by itself when one does.
 
 A pool's own page shows its runners and recent jobs, the exact `runs-on:` line
 a workflow writes to land here, and its configuration with the warnings, if

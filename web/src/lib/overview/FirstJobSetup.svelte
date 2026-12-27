@@ -28,7 +28,7 @@
     !pool
       ? 'Choose a pool that still exists.'
       : isOutOfUse(pool)
-        ? 'This pool is out of use: none of its hosts counts now. Review its hosts before running the test.'
+        ? 'This pool is out of use, so no runner would take the test. Its own page says why.'
         : pool.enabled === false
           ? 'This pool is paused. Resume it on the Pools page before running the test.'
           : (pool.max_runners ?? 0) < 1

@@ -36,6 +36,11 @@ test('an automatic pool its hosts left is Out of use, not Paused: nobody paused 
   assert.equal(poolStatus(left).label, 'Out of use');
   assert.equal(poolStatus(held).label, 'Paused');
   assert.equal(poolStatus({ enabled: false }).label, 'Paused');
+  // With automatic pools off, nobody is looking at its hosts, so no return is promised.
+  const leftover = { enabled: false, auto: { ...auto, kept: false } };
+  assert.equal(poolStatus(leftover).label, 'Out of use');
+  assert.match(poolStatus(left).hint ?? '', /It comes back by itself/);
+  assert.doesNotMatch(poolStatus(leftover).hint ?? '', /It comes back by itself|keeps this pool/);
   assert.deepEqual(poolStatusChips([...pools, left, held], true), [
     { value: 'enabled', label: 'Enabled', count: 3 },
     { value: 'disabled', label: 'Paused', count: 2 },

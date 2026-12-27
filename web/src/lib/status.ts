@@ -895,7 +895,9 @@ export function poolStatus(pool: Pick<Pool, 'enabled' | 'auto'>, blocked = false
       'draining',
       'slash',
       CircleSlash,
-      'The controller keeps this pool and none of its hosts counts now. It comes back by itself when one does.',
+      pool.auto?.kept
+        ? 'The controller keeps this pool and none of its hosts counts now. It comes back by itself when one does.'
+        : 'The controller made this pool and is not keeping it now, so it does not come back by itself.',
     );
   }
   return pool.enabled === false
