@@ -59,7 +59,12 @@ test('a switch that is on, the choice in force and the current page are filled i
   ];
   expect((await colours(page, chosen))[0]).not.toBe((await colours(page, other))[0]);
 
-  for (const links of [nav(page), page.getByRole('navigation', { name: 'Settings' })]) {
+  // A phone lists neither menu; its More button has a test of its own below.
+  const menus =
+    (page.viewportSize()?.width ?? 0) < 769
+      ? []
+      : [nav(page), page.getByRole('navigation', { name: 'Settings' })];
+  for (const links of menus) {
     const here = links.locator('a[aria-current]').first();
     const elsewhere = links.locator('a:not([aria-current])').first();
     const fill = (await colours(page, here))[0];
@@ -74,6 +79,7 @@ test('a switch that is on, the choice in force and the current page are filled i
 test('the squares in Runners by host keep the colours their legend gives them', async ({
   page,
 }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone does not draw the band picture');
   await goto(page, '/runners', 'Runners');
   const map = page.getByTestId('band-slot-map');
   const [busy, idle] = [
@@ -115,6 +121,7 @@ test('the keyboard can be seen on the command centre and in a row of choices', a
 // paw followed the chosen theme: white on white once the system's own ground was light.
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the logo is on the page when the system's ground is ${colorScheme}`, async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone has no side menu to carry it');
     await page.emulateMedia({ colorScheme, forcedColors: 'active' });
     await goto(page, '/runners', 'Runners');
     const logo = page.locator('.sidebar, nav').locator('.logo').first();
@@ -162,6 +169,7 @@ test('a pressed series keeps the colour of its line in sight', async ({ page }) 
 });
 
 test('a pool shows how far it is from its ceiling', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone does not draw the band picture');
   await goto(page, '/pools', 'Pools');
   const track = page.getByTestId('band-pools').locator('.track').last();
   await expect(track).toBeVisible();
@@ -187,6 +195,7 @@ test.describe('with a light system and the dark theme', () => {
   );
 
   test('a free slot is the quietest mark, and a bar shows what is busy', async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone does not draw the band picture');
     await goto(page, '/hosts', 'Hosts');
     const map = page.getByTestId('band-slot-map');
     const free = map.locator('.slots .sq[data-kind="free"]').first();
