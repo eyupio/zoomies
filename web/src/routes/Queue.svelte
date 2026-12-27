@@ -27,6 +27,7 @@
   import { toasts } from '$lib/state/toasts.svelte';
   import ActivityStatus from '$lib/jobs/ActivityStatus.svelte';
   import { queuedActivity } from '$lib/jobs/activity-status';
+  import { blockSummary, isBlocked, poolBlock } from '$lib/pools/block';
   import { QUEUE_DEFAULT_QUERY } from '$lib/queue/default-query';
   import { prefs } from '$lib/state/prefs.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
@@ -417,7 +418,7 @@
 
 {#snippet statusCell(job: Job)}
   <ActivityStatus
-    activity={queuedActivity(job, prefs.quirkyStatus)}
+    activity={queuedActivity(job, prefs.quirkyStatus, poolBlock(job.pool_id, fleet.problems))}
     seed={job.id ?? `${job.repo}/${job.job_name}`}
   />
 {/snippet}
@@ -436,11 +437,16 @@
   />
 {/snippet}
 {#snippet poolCell(job: Job)}
+  {@const block = poolBlock(job.pool_id, fleet.problems)}
   <div class="cell">
-    <span>{job.pool_name || 'Unclaimed'}</span><span
-      >{job.pool_id
-        ? `Priority ${fleet.pools.find((p) => p.id === job.pool_id)?.priority ?? 0}`
-        : 'Open for matching details'}</span
+    <span>{job.pool_name || 'Unclaimed'}</span>
+    <!-- A pool that is starting nothing has no order to say a place in. -->
+    <span class:danger={isBlocked(block)}
+      >{block
+        ? blockSummary(block)
+        : job.pool_id
+          ? `Priority ${fleet.pools.find((p) => p.id === job.pool_id)?.priority ?? 0}`
+          : 'Open for matching details'}</span
     >
   </div>
 {/snippet}
@@ -877,6 +883,9 @@
   }
   .cell .repo {
     color: var(--z-text);
+  }
+  .cell > .danger:last-child {
+    color: var(--z-danger);
   }
   form {
     display: flex;

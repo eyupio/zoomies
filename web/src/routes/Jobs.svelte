@@ -561,7 +561,9 @@
       id: 'state',
       header: 'State',
       sortable: true,
-      width: '7rem',
+      // The width of the longest badge, which wraps under the word beside it: at
+      // the word's own width "Unmatched" and "Runner lost" were cut away whole.
+      width: '8.5rem',
       hideable: false,
       value: (job) => {
         const queue = queueStatus(job);
@@ -1203,8 +1205,9 @@
   }
   .state {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--z-space-2);
+    gap: var(--z-space-1) var(--z-space-2);
     white-space: nowrap;
   }
   a {

@@ -1543,7 +1543,10 @@ func (s *Store) transitionRunner(ctx context.Context, id string, to RunnerState,
 		now := s.Now()
 		prev := r.State
 		r.State = to
-		if message != "" {
+		// A failed runner keeps its own message when it is tidied away: it is the
+		// only record of why the runner failed, and the row outlives the tidying.
+		keepsFailure := prev == RunnerFailed && to == RunnerRemoved && r.Message != ""
+		if message != "" && !keepsFailure {
 			r.Message = message
 		}
 		// A transition to the state the runner is already in is legal and

@@ -296,7 +296,8 @@
 
   /** Whether anything inside is cut off by its own edge: an ellipsis, or a clipped line. */
   function cutShort(root: HTMLElement): boolean {
-    for (const el of root.children) {
+    // A name cut in its middle clips a part of itself, which nothing around it shows.
+    for (const el of [...root.children, ...root.querySelectorAll('[data-tip-cut]')]) {
       if (el.hasAttribute('data-tip-skip')) continue;
       if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) return true;
     }

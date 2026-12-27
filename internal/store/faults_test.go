@@ -331,3 +331,52 @@ func TestTheLastTimelineEntryIsWhatTheDedupeReads(t *testing.T) {
 		t.Fatalf("LastJobEventKind for a job that does not exist = %q (%v), want empty and no error", kind, err)
 	}
 }
+
+// A failed runner is tidied away after ten minutes, and its message is the only
+// record of why it failed. Overwriting it with the reason for the tidying threw
+// that record away for good while the row itself was kept for days.
+func TestRemovingAFailedRunnerKeepsWhyItFailed(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	_, pool, host := seedPool(t, s)
+	mk := func(id string) {
+		t.Helper()
+		if err := s.CreateRunner(ctx, &Runner{ID: id, PoolID: pool.ID, HostID: host.ID, Name: id, State: RunnerProvisioning}); err != nil {
+			t.Fatalf("CreateRunner: %v", err)
+		}
+	}
+
+	const why = "pulling ghcr.io/acme/runner:v9: manifest unknown"
+	mk("run_failed")
+	if _, err := s.FailRunner(ctx, "run_failed", why, FaultImage); err != nil {
+		t.Fatalf("FailRunner: %v", err)
+	}
+	got, err := s.TransitionRunner(ctx, "run_failed", RunnerRemoved, "runner failed 10m ago")
+	if err != nil {
+		t.Fatalf("TransitionRunner: %v", err)
+	}
+	if got.State != RunnerRemoved || got.Message != why || got.FaultKind != FaultImage {
+		t.Errorf("removed runner = %s, %q, %q; want removed with the failure's own message and category", got.State, got.Message, got.FaultKind)
+	}
+
+	// A failure that said nothing leaves room for the reason it went.
+	mk("run_silent")
+	if _, err := s.FailRunner(ctx, "run_silent", "", FaultRunnerExited); err != nil {
+		t.Fatalf("FailRunner: %v", err)
+	}
+	if got, err = s.TransitionRunner(ctx, "run_silent", RunnerRemoved, "runner failed 10m ago"); err != nil {
+		t.Fatalf("TransitionRunner: %v", err)
+	}
+	if got.Message != "runner failed 10m ago" {
+		t.Errorf("message = %q, want the removal's reason where the failure had none", got.Message)
+	}
+
+	// And a runner that never failed says why it was taken away.
+	mk("run_idle")
+	if got, err = s.TransitionRunner(ctx, "run_idle", RunnerRemoved, "idle for 6m, over the 5m idle timeout"); err != nil {
+		t.Fatalf("TransitionRunner: %v", err)
+	}
+	if got.Message != "idle for 6m, over the 5m idle timeout" {
+		t.Errorf("message = %q, want the reason it was removed", got.Message)
+	}
+}

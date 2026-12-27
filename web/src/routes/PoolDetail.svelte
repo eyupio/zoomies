@@ -27,6 +27,7 @@
   import { formatNumber, pluralise } from '$lib/format';
   import { router } from '$lib/router';
   import { poolStatus } from '$lib/status';
+  import { isBlocked, poolBlock } from '$lib/pools/block';
   import { fleet } from '$lib/state/fleet.svelte';
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
@@ -103,6 +104,18 @@
   );
   const runners = $derived(fleet.runnersInPool(id));
   const counts = $derived(pool?.counts ?? {});
+  // What is stopping the pool, from the live list and not from the pool's own
+  // copy, which is only sent again when somebody changes the pool.
+  const faults = $derived(
+    fleet.problems.filter(
+      (p) => p.target_kind === 'pool' && p.target_id === id && p.severity === 'error',
+    ),
+  );
+  const otherWarnings = $derived(
+    (pool?.warnings ?? []).filter(
+      (w) => w.severity !== 'error' && !faults.some((fault) => fault.code === w.code),
+    ),
+  );
   // Only where a runner's size is somebody's choice per host: a pool that takes
   // its size from each host, or a fleet where some host has been given a size or
   // a minimum. A fleet that has set none sees the page it always has.
@@ -327,7 +340,7 @@
 >
   {#snippet meta()}
     {#if pool}
-      <Badge status={poolStatus(pool)} size="sm" />
+      <Badge status={poolStatus(pool, isBlocked(poolBlock(id, fleet.problems)))} size="sm" />
       <Badge tone="neutral" size="sm" dot={false} label={backendLabel(pool.backend)} />
       {#if pool.auto}
         <Badge tone="accent" size="sm" dot={false} label="Automatic" help={pool.auto.summary} />
@@ -388,6 +401,14 @@
     <PoolEditor {pool} oncancel={stopEditing} ondone={stopEditing} />
   {/key}
 {:else}
+  {#if faults.length > 0}
+    <section class="panel faults" aria-labelledby="faults-heading">
+      <div class="panel-head">
+        <h2 id="faults-heading">What is stopping this pool</h2>
+      </div>
+      <PoolWarnings warnings={faults} bare action={warningAction} />
+    </section>
+  {/if}
   <RunnerInsights poolId={pool.id ?? ''} />
   <div class="layout">
     <div class="main">
@@ -407,7 +428,12 @@
             label="Runners in {pool.name ?? 'this pool'}"
           />
         </div>
-        <PoolRunners {runners} loading={!fleet.loaded} allHref="/runners?pool_id={pool.id}" />
+        <PoolRunners
+          {runners}
+          queued={pool.queued_jobs}
+          loading={!fleet.loaded}
+          allHref="/runners?pool_id={pool.id}"
+        />
       </section>
 
       <section class="panel" aria-labelledby="jobs-heading">
@@ -469,7 +495,14 @@
         <div class="panel-head">
           <h2 id="warnings-heading">Warnings</h2>
         </div>
-        <PoolWarnings warnings={pool.warnings ?? []} bare action={warningAction} />
+        <PoolWarnings
+          warnings={otherWarnings}
+          okMessage={faults.length > 0
+            ? 'Nothing else. The error is at the top of this page.'
+            : undefined}
+          bare
+          action={warningAction}
+        />
       </section>
 
       <section class="panel" aria-labelledby="config-heading">
@@ -562,6 +595,10 @@
     border: var(--z-border-width) solid var(--z-border);
     border-radius: var(--z-radius-md);
     background: var(--z-surface);
+  }
+  .faults {
+    margin-bottom: var(--z-space-6);
+    border-color: var(--z-danger);
   }
   .panel-body {
     display: flex;

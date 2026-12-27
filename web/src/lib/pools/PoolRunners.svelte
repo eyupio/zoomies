@@ -10,10 +10,15 @@
   import EmptyState from '$lib/components/EmptyState.svelte';
   import RelativeTime from '$lib/components/RelativeTime.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
+  import Tooltip from '$lib/components/Tooltip.svelte';
+  import { pluralise } from '$lib/format';
+  import RunnerName from '$lib/runners/RunnerName.svelte';
   import RunnerStatus from '$lib/runners/RunnerStatus.svelte';
 
   interface Props {
     runners: readonly Runner[];
+    /** Jobs waiting on the pool, which make an empty list anything but normal. */
+    queued?: number;
     loading?: boolean;
     /** How many to list before linking to the full grid. */
     max?: number;
@@ -22,7 +27,14 @@
     class?: string;
   }
 
-  let { runners, loading = false, max = 12, allHref, class: className = '' }: Props = $props();
+  let {
+    runners,
+    queued = 0,
+    loading = false,
+    max = 12,
+    allHref,
+    class: className = '',
+  }: Props = $props();
 
   const shown = $derived(runners.slice(0, max));
   const hidden = $derived(Math.max(0, runners.length - shown.length));
@@ -40,14 +52,18 @@
       compact
       icon={Cpu}
       title="No runners right now"
-      description="That is normal when nothing is queued, runners are created on demand."
+      description={queued > 0
+        ? `${pluralise(queued, 'job')} ${queued === 1 ? 'is' : 'are'} waiting for one.`
+        : 'That is normal when nothing is queued, runners are created on demand.'}
     />
   {:else}
     <ul class="list">
       {#each shown as runner (runner.id)}
         <li class="row">
-          <a class="name" href="/runners/{runner.id}">
-            <span class="mono">{runner.name ?? runner.id}</span>
+          <a class="name" href="/runners/{runner.id}" aria-label={runner.name ?? runner.id}>
+            <Tooltip bare whenTruncated text={runner.name ?? runner.id ?? ''}>
+              <span class="mono"><RunnerName name={runner.name ?? runner.id ?? ''} /></span>
+            </Tooltip>
           </a>
           <span class="state"><RunnerStatus {runner} /></span>
           <span class="job">

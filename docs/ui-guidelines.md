@@ -1645,7 +1645,8 @@ Five things make it fit, in this order:
   than from its content. A declared `width` is the useful measure when all the
   useful measures fit, and a share of the frame when they do not. A cell too
   small for its content truncates and keeps the whole value in a tooltip, which
-  opens only on a cell that is actually cut off.
+  opens only on a cell that is actually cut off. A runner's name goes through
+  `RunnerName`, which cuts the middle: a pool's runners differ only at the end.
 - **A deliberate layout stays deliberate.** Every heading has a drag handle and
   a resize edge. The handle also moves with left/right arrow keys and the edge
   resizes in eight-pixel keyboard steps; double-clicking an edge restores that

@@ -79,7 +79,9 @@
   import RunnerConfirm from '$lib/runners/RunnerConfirm.svelte';
   import { AFTER_GRACE } from '$lib/runners/grace';
   import RunnerMemoryBadges from '$lib/runners/RunnerMemoryBadges.svelte';
+  import RunnerName from '$lib/runners/RunnerName.svelte';
   import RunnerStatus from '$lib/runners/RunnerStatus.svelte';
+  import Badge from '$lib/components/Badge.svelte';
   import { runnerDisplayStatus } from '$lib/runners/runner-status';
   import FilterChips from '$lib/components/FilterChips.svelte';
   import Panel from '$lib/components/Panel.svelte';
@@ -524,7 +526,15 @@
 
 {#snippet stateCell(runner: Runner)}
   <!-- One cache snapshot supplies both lifecycle and CPU allocation. -->
-  <RunnerStatus runner={fleet.runner(runner.id) ?? runner} />
+  {@const now = fleet.runner(runner.id) ?? runner}
+  <span class="state-cell">
+    <RunnerStatus runner={now} />
+    <!-- Tidied away after ten minutes, and otherwise the same grey word as a
+         runner that finished its job. -->
+    {#if now.state === 'removed' && now.fault_kind}
+      <Badge tone="danger" label="Had failed" size="sm" help={now.message} />
+    {/if}
+  </span>
 {/snippet}
 
 {#snippet memoryCell(runner: Runner)}
@@ -541,8 +551,8 @@
 {#snippet nameCell(runner: Runner)}
   <div class="name-cell">
     <Tooltip bare whenTruncated text={runner.name ?? ''}>
-      <a class="name mono" href="/runners/{runner.id}">
-        {runner.name ?? 'unnamed'}
+      <a class="name mono" href="/runners/{runner.id}" aria-label={runner.name}>
+        <RunnerName name={runner.name ?? 'unnamed'} />
       </a>
     </Tooltip>
     <span class="copy" role="presentation" onclick={stopRowClick}>
@@ -874,6 +884,13 @@
   }
   .picker {
     width: 11rem;
+  }
+  .state-cell {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--z-space-1);
+    max-width: 100%;
   }
   .name-cell {
     display: flex;

@@ -1,0 +1,45 @@
+/**
+ * Why a pool is starting nothing, from the problems the fleet cache keeps live.
+ *
+ * A pool's own `warnings` carry the same sentences, but a pool is only sent
+ * again when somebody changes it, so a row read from them would keep saying a
+ * pool is stuck after the host came back.
+ */
+import type { Problem } from '../api/types';
+
+/** Nearest cause first: a pool with nowhere to run has no runner to fail. */
+const BLOCKS: Record<string, string> = {
+  'pool.no_capacity': 'No host can run it',
+  'pool.runners_failing': 'Runners are failing to start',
+  'pool.github_rate_limited': "Waiting on GitHub's rate limit",
+};
+
+type Block = Pick<Problem, 'code' | 'severity'>;
+
+export function poolBlock(
+  poolId: string | undefined,
+  problems: readonly Problem[],
+): Problem | undefined {
+  if (!poolId) return undefined;
+  const own = problems.filter((p) => p.target_kind === 'pool' && p.target_id === poolId);
+  for (const code of Object.keys(BLOCKS)) {
+    const found = own.find((p) => p.code === code);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Whether the pool has work it cannot start at all. The controller raises these
+ * as errors only with jobs waiting, and as a warning when the fleet is merely
+ * full, which the next finished job clears.
+ */
+export function isBlocked(block: Block | undefined): boolean {
+  return block?.severity === 'error';
+}
+
+/** The reason in the few words a table cell has room for. */
+export function blockSummary(block: Block): string {
+  if (block.code === 'pool.no_capacity' && !isBlocked(block)) return 'Waiting for a host with room';
+  return BLOCKS[block.code ?? ''] ?? '';
+}

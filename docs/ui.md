@@ -291,6 +291,12 @@ pool that no host could run is refused with the reason before it is saved.
 ![The pool editor as a first pool meets it: the name and labels section open with the runs-on line it produces, and under it a row each for hosts, runner, size, scaling and speed-ups, every one already saying its answer](screenshots/pool-editor-dark.webp#only-dark){ .zoomies-shot }
 ![The pool editor as a first pool meets it: the name and labels section open with the runs-on line it produces, and under it a row each for hosts, runner, size, scaling and speed-ups, every one already saying its answer](screenshots/pool-editor-light.webp#only-light){ .zoomies-shot }
 
+A pool whose status is **Enabled** is switched on and able to run work. One that
+has jobs waiting and cannot start a runner for them says **Blocked** instead, on
+the list and on its own page, with the reason in its tooltip: no host can run it,
+its runners keep failing to start, or GitHub is limiting the App. The pool's page
+opens with the whole of it, **What is stopping this pool**, and what to change.
+
 A pool's own page shows its runners and recent jobs, the exact `runs-on:` line
 a workflow writes to land here, and its configuration with the warnings, if
 any, that the settings earn it. **Edit** reopens the same editor on the same
@@ -337,7 +343,11 @@ the scope line, the runner lifecycle (the controller's own state machine drawn
 out, provisioning, registering, idle, busy, draining, with how many runners are
 at each step this moment and a link into each, and under it a bar of the same
 states whose segments are links too) and the last day's activity. Age and CPU
-are a click away in Columns rather than on by default.
+are a click away in Columns rather than on by default. A pool's runners share the
+start of their names, so a name with no room is cut in the middle and keeps the
+end that tells one from another. A failed runner is tidied off the list after ten
+minutes; with **Include removed** on it is still there, marked **Had failed**, and
+its page still says what went wrong and what to do.
 
 When the state filter includes failed runners, a **What keeps failing to start**
 card above the grid names the host or pool that keeps failing to start runners
@@ -418,6 +428,11 @@ with it. Restoring it from the Removed view puts it back.
 
 ![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four provisioning statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-dark.webp#only-dark){ .zoomies-shot }
 ![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four provisioning statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-light.webp#only-light){ .zoomies-shot }
+
+Each row says why the job is waiting. **Waiting** is one that a runner should
+reach by itself; **No matching pool** is one whose labels no pool here carries;
+and **Pool blocked** is one whose pool cannot start a runner, with the reason in
+place of its priority.
 
 ## Workflows
 
