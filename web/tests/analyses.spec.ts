@@ -505,7 +505,8 @@ for (const [path, name, title] of [
     // The card used to open above the list, and took the filter just pressed and
     // every row off the screen with it.
     await goto(page, path, name);
-    const chip = page.locator('.list-card').getByRole('button', { name: /^Failed/ });
+    // The chip alone: a failed runner's own status button starts with the word too.
+    const chip = page.locator('.list-card').getByRole('button', { name: /^Failed( \d+)?$/ });
     await expect(chip).toBeVisible();
     const before = await top(chip);
     await chip.click();
