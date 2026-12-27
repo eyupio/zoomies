@@ -88,6 +88,10 @@ export function problemTarget(p: Problem): Target | null {
         // be the one it is talking about.
         if (p.code === 'jobs.runner_lost')
           return { href: '/jobs?faulted=true', label: 'Open failed jobs' };
+        // Not the same half: a kill can take one step and leave the runner to
+        // finish, and that job is an ordinary failure.
+        if (p.code === 'jobs.oom_killed')
+          return { href: '/jobs?failed=true', label: 'Open failed jobs' };
         if (p.code === 'jobs.unmatched')
           return { href: '/jobs?unmatched=true', label: 'Open unmatched jobs' };
         return { href: '/jobs', label: 'Open jobs' };

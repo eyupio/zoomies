@@ -607,7 +607,7 @@ test("a job whose runner died under it is called the fleet's failure", async ({ 
   await expect(drawer).toBeHidden();
   await page.getByRole('button', { name: /^Problems\./ }).click();
   const problems = page.getByRole('dialog', { name: 'Problems' });
-  await expect(problems).toContainText('lost the runner it was running on');
+  await expect(problems).toContainText('was killed for memory');
   await expect(problems.getByRole('link', { name: 'Open failed jobs' })).toBeVisible();
 });
 
