@@ -13,6 +13,7 @@
   import { listWebhookDeliveries, testWebhookReachability } from '$lib/api/client';
   import { events } from '$lib/api/sse';
   import type { WebhookCheck, WebhookDelivery } from '$lib/api/types';
+  import { needsRole } from '$lib/roles';
   import { deliveryStatus, reachabilityStatus } from '$lib/status';
   import type { DeliveryStatus } from '$lib/status';
   import { session } from '$lib/state/session.svelte';
@@ -119,6 +120,8 @@
       icon={RefreshCw}
       loading={checking}
       disabled={!canOperate}
+      reason={canOperate ? undefined : needsRole('operator')}
+      lock
       onclick={runCheck}
     >
       Check reachability
