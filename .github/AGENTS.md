@@ -71,9 +71,11 @@ has a CI job that diffs them:
   `github.event.action != 'closed'`, inside parentheses around any `||` the
   condition already had. Closing or merging a pull request starts a run whose
   only purpose is to take over the group and cancel the one in flight, so
-  nothing may start for it. `internal/docs` tests all of it;
-  `cancel-merged-checks.yml` is the one exemption, because it is the closed
-  handler and a guard on its job would switch it off.
+  nothing may start for it. `internal/docs` tests all of it, with two
+  exemptions. `ci.yml` must not list `closed`: its run would skip `CI gate`, the
+  check `main` requires, and GitHub counts skipped as passed.
+  `cancel-merged-checks.yml` is the closed handler: it takes over `ci.yml`'s
+  group instead, so a workflow whose check becomes required needs the same.
 * `mkdocs build --strict`: a docs link that points nowhere fails the build. The
   site workflow also checks that `sitemap.xml` and `llms.txt` came out of it,
   both generated (by `overrides/sitemap.xml` and `hooks/seo.py`) rather than

@@ -429,9 +429,10 @@ func TestMainPublishingRunsCannotCancelOneAnother(t *testing.T) {
 // on every job.
 //
 // cancel-merged-checks.yml is the closed handler itself, so a guard on its job
-// would switch it off.
+// would switch it off. ci.yml leaves its closed run to that workflow, which
+// TestClosingAPullRequestReportsNoCIGate holds it to.
 func TestAClosedPullRequestStopsItsOwnChecksAndStartsNothing(t *testing.T) {
-	handlers := map[string]bool{"cancel-merged-checks.yml": true}
+	handlers := map[string]bool{"cancel-merged-checks.yml": true, "ci.yml": true}
 	const (
 		wantGroup  = "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
 		wantCancel = "${{ github.event_name == 'pull_request' }}"
@@ -489,6 +490,75 @@ func TestAClosedPullRequestStopsItsOwnChecksAndStartsNothing(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no workflow runs on pull_request; this test is looking at the wrong thing")
+	}
+}
+
+// CI gate is the check main requires, and GitHub counts a skipped check as
+// passed. When ci.yml ran for `closed`, the run that closing started skipped
+// every job, so closing a pull request in the middle of its checks replaced the
+// gate's cancelled result with a skipped one on the same commit. Reopened, the
+// pull request could be merged before its new run had tested anything.
+//
+// So ci.yml must not run for `closed`, and cancel-merged-checks.yml, which has no
+// gate, takes over the group that ci.yml's run is holding.
+func TestClosingAPullRequestReportsNoCIGate(t *testing.T) {
+	type workflow struct {
+		Name        string    `yaml:"name"`
+		On          yaml.Node `yaml:"on"`
+		Concurrency struct {
+			Group            string `yaml:"group"`
+			CancelInProgress string `yaml:"cancel-in-progress"`
+		} `yaml:"concurrency"`
+		Jobs map[string]struct {
+			Name string `yaml:"name"`
+		} `yaml:"jobs"`
+	}
+	read := func(name string) (wf workflow, types []string) {
+		t.Helper()
+		if err := yaml.Unmarshal([]byte(workflowFiles(t)[name]), &wf); err != nil {
+			t.Fatalf("parsing %s: %v", name, err)
+		}
+		types, found := pullRequestTypes(wf.On)
+		if !found {
+			t.Fatalf("%s does not run on pull_request", name)
+		}
+		return wf, types
+	}
+
+	ci, types := read("ci.yml")
+	if slices.Contains(types, "closed") {
+		t.Error("ci.yml runs for a closed pull request, which leaves a skipped CI gate on its commit, and GitHub counts skipped as passed")
+	}
+	for _, want := range []string{"opened", "synchronize", "reopened"} {
+		// No types at all means GitHub's defaults, which are these three.
+		if len(types) > 0 && !slices.Contains(types, want) {
+			t.Errorf("ci.yml: pull_request does not list %q, so its checks do not run for it", want)
+		}
+	}
+	if want := "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"; ci.Concurrency.Group != want {
+		t.Errorf("ci.yml: concurrency group is %q, want %q, or the closed run below does not join it", ci.Concurrency.Group, want)
+	}
+
+	closed, types := read("cancel-merged-checks.yml")
+	if !slices.Equal(types, []string{"closed"}) {
+		t.Errorf("cancel-merged-checks.yml runs for %v, want closed alone: any other event would cancel CI's run and put nothing in its place", types)
+	}
+	if want := ci.Name + "-${{ github.event.pull_request.number }}"; closed.Concurrency.Group != want {
+		t.Errorf("cancel-merged-checks.yml: concurrency group is %q, want %q, the group ci.yml's run holds; in any other, "+
+			"closing a pull request leaves its checks running", closed.Concurrency.Group, want)
+	}
+	if closed.Concurrency.CancelInProgress != "true" {
+		t.Errorf("cancel-merged-checks.yml: cancel-in-progress is %q, so the closed run waits for CI instead of cancelling it",
+			closed.Concurrency.CancelInProgress)
+	}
+	gate := ci.Jobs["ci-gate"].Name
+	if gate == "" {
+		t.Fatal("ci.yml has no named ci-gate job; this test is looking at the wrong thing")
+	}
+	for id, job := range closed.Jobs {
+		if job.Name == gate || id == gate {
+			t.Errorf("cancel-merged-checks.yml: job %s reports as %q, the check main requires", id, gate)
+		}
 	}
 }
 
@@ -726,7 +796,7 @@ func TestCIDogfoodsZoomiesWithRecoveryForEveryJob(t *testing.T) {
 	if strings.Contains(ci, "useblacksmith/") {
 		t.Error("CI still depends on Blacksmith-specific builders")
 	}
-	if !strings.Contains(ci, "if: ${{ !cancelled() && github.event.action != 'closed' && (github.event_name == 'pull_request'") {
+	if !strings.Contains(ci, "if: ${{ !cancelled() && (github.event_name == 'pull_request'") {
 		t.Error("Images must respect cancellation while allowing skipped PR publishing dependencies")
 	}
 }
