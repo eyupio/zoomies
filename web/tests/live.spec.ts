@@ -192,20 +192,30 @@ test('a row stays put for a moment under a mouse aimed at its tick box', async (
   await rewriteRunners(page, (body) => {
     if (turned) body.items.reverse();
   });
+  // The page's own clock, so a slow machine cannot use the hold up.
+  await page.clock.install();
   await goto(page, '/runners', 'Runners');
   const rows = dataRows(grid(page, 'Runners'));
   await expect(rows.first()).toBeVisible();
   const first = rows.first().getByRole('checkbox');
   const name = (await first.getAttribute('aria-label'))!;
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000);
 
   turned = true;
   await first.hover();
   await page.keyboard.press('r');
-  // Longer than a refresh takes, shorter than the hold.
-  await page.waitForTimeout(900);
+  // Longer than a refresh waits, shorter than the hold. In steps, because the page
+  // asks the server first and only then sets its timer.
+  for (let step = 0; step < 9; step += 1) {
+    await page.clock.runFor(100);
+    await page.waitForTimeout(100);
+  }
   await expect(first).toHaveAttribute('aria-label', name, { timeout: 1 });
   // It is a hold and not a stop: the order arrives with the mouse still there.
-  await expect(first).not.toHaveAttribute('aria-label', name);
+  await expect(async () => {
+    await page.clock.runFor(200);
+    await expect(first).not.toHaveAttribute('aria-label', name, { timeout: 100 });
+  }).toPass();
 });
 
 test('a pool edited from elsewhere changes in the Pools grid', async ({ page }) => {
