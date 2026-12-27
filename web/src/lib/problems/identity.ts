@@ -58,3 +58,27 @@ export function rowKeys(problems: readonly Problem[]): string[] {
     return n === 1 ? key : `${key}|#${n}`;
   });
 }
+
+/** Two of a kind are read faster than they are opened. */
+const FOLD_AT = 3;
+
+/**
+ * A list with the problems that are alike put together: three or more of one
+ * severity and code become one entry, where the first of them stood. For the
+ * lists people read only. Each keeps its own identity and dismissal, and the
+ * counts stay whole, because fifty-seven silent hosts really are fifty-seven.
+ */
+export function foldLike(problems: readonly Problem[]): Problem[][] {
+  const kinds = new Map<string, Problem[]>();
+  const kindOf = (problem: Problem) => `${problem.severity}|${problem.code}`;
+  for (const problem of problems) {
+    const like = kinds.get(kindOf(problem));
+    if (like) like.push(problem);
+    else kinds.set(kindOf(problem), [problem]);
+  }
+  return problems.flatMap((problem) => {
+    const like = kinds.get(kindOf(problem)) ?? [];
+    if (like.length < FOLD_AT) return [[problem]];
+    return like[0] === problem ? [like] : [];
+  });
+}

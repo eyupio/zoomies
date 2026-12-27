@@ -245,11 +245,7 @@ test('the Overview says what needs a person in three rows at most, and the rest 
   // The fix is on the row now, where the drawer had it alone.
   await expect(rows.first().locator('.fix')).not.toBeEmpty();
   // The rest are behind the drawer, which the card's own action opens.
-  const problems = await page.request.get('/api/v1/problems').then((r) => r.json());
-  const active = (problems.items ?? []).length;
-  const action = page.locator('#attention').getByRole('button', {
-    name: active > 3 ? `and ${active - 3} more` : 'Open the drawer',
-  });
+  const action = page.locator('#attention').getByRole('button', { name: 'Open the drawer' });
   await expect(action).toBeVisible();
   await action.click();
   await expect(page.getByRole('dialog', { name: 'Problems' })).toBeVisible();
@@ -280,6 +276,15 @@ test('the top bar carries the count on every page and opens the list', async ({ 
   await page.goto('/runners');
   await expect(bell, 'the count follows the operator off the Overview').toBeVisible();
   await openProblems(page);
+});
+
+// One number in the colour of the worst made two errors and seven warnings a red nine.
+test('the bell counts errors and warnings apart', async ({ page }) => {
+  const counts = page.getByRole('button', { name: /^Problems\./ }).locator('.count');
+  await withProblems(page, [ODD, SETTING_A, SETTING_C]);
+  await expect(counts).toHaveText(['1', '2']);
+  await withProblems(page, [SETTING_A, SETTING_C]);
+  await expect(counts).toHaveText(['2']);
 });
 
 test('the problems drawer names the seeded faults, with a fix for each', async ({ page }) => {
@@ -423,6 +428,47 @@ test('dismissing by keyboard moves on to the problem that took its place', async
   // With none left the drawer has nothing to stay open for.
   await putAway(names[0]!);
   await expect(problems).toHaveCount(0);
+});
+
+// A network fault over many hosts is a card for each of them, all alike, and the one
+// different thing wrong was after the last.
+test('many problems of a kind are one entry that opens', async ({ page }) => {
+  const silent = Array.from({ length: 57 }, (_, i) => ({
+    ...ODD,
+    code: 'host.unhealthy',
+    title: `host h${i} is silent`,
+    target_kind: 'host',
+    target_id: `h${i}`,
+  }));
+  await withProblems(page, [...silent, ODD]);
+  if ((page.viewportSize()?.width ?? 0) >= 769) {
+    const card = page.getByRole('region', { name: 'Needs attention', exact: true });
+    await expect(card.getByRole('listitem')).toHaveCount(2);
+    await expect(card).toContainText('and 56 more like this');
+    await expect(card).toContainText('the controller is odd');
+  }
+  const problems = await openProblems(page);
+  await expect(problems.getByRole('heading', { name: '58 errors' })).toBeVisible();
+  const dismiss = (title: string) =>
+    problems.getByRole('button', { name: `Dismiss or snooze: ${title}`, exact: true });
+  await expect(dismiss('host h0 is silent')).toBeVisible();
+  await expect(dismiss('host h1 is silent')).toBeHidden();
+  await expect(dismiss('the controller is odd')).toBeVisible();
+
+  // The next of the kind takes the first one's place, and the keyboard goes to it
+  // rather than to one nobody can see.
+  await dismiss('host h0 is silent').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss('host h1 is silent')).toBeFocused();
+
+  // Opened, it stays open while it is worked through.
+  await problems.getByText('and 55 more like this').click();
+  await dismiss('host h1 is silent').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss('host h2 is silent')).toBeFocused();
+  await dismiss('host h30 is silent').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss('host h31 is silent')).toBeFocused();
 });
 
 test('putting a whole kind away by keyboard skips none of the problems left', async ({ page }) => {
@@ -1552,12 +1598,13 @@ const SETTING_A = {
   audience: 'fleet',
 };
 const SETTING_C = { ...SETTING_A, setting: 'c.d' };
-const SETTING_E = { ...SETTING_A, setting: 'e.f' };
+/** Of a kind of its own: a third like the two above would be folded in with them. */
+const SETTING_E = { ...SETTING_A, code: 'config.strange', setting: 'e.f' };
 
 // Two problems can share a code and a title and differ only in the setting they
 // name, and a problem can be about something with no page of its own: the card
 // draws both without a row going missing or an Open link going nowhere.
-test('a problem with no page has no Open link, and exactly three is the drawer alone', async ({
+test('a problem with no page has no Open link, and the card names its way into the drawer', async ({
   page,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone keeps the summary line');
@@ -1573,16 +1620,13 @@ test('a problem with no page has no Open link, and exactly three is the drawer a
   ).toBeVisible();
 });
 
-test('a fourth problem is counted on the card, and none at all is one quiet line', async ({
+test('a fourth problem is left to the drawer, and none at all is one quiet line', async ({
   page,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone keeps the summary line');
   await withProblems(page, [ODD, SETTING_A, SETTING_C, SETTING_E]);
   const card = page.getByRole('region', { name: 'Needs attention', exact: true });
   await expect(card.getByRole('listitem')).toHaveCount(3);
-  await expect(
-    page.locator('#attention').getByRole('button', { name: 'and 1 more' }),
-  ).toBeVisible();
   await withProblems(page, []);
   await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toHaveCount(0);
   await expect(page.getByText('No fleet problems need your attention.')).toBeVisible();
@@ -1609,9 +1653,11 @@ test('the card opens shut with its counts and the worst problem in its header', 
   const header = disclosure.locator('> summary');
   await expect(header).toContainText('Needs attention');
   await expect(header).toContainText('1 error and 3 warnings · the controller is odd');
+  // It names one of the four, so a count of "more" beside it read as another sum.
+  await expect(header).not.toContainText('more');
   // The way to the rest is in the header, so it is there shut or open, and
   // pressing it opens the drawer rather than the card.
-  await header.getByRole('button', { name: 'and 1 more' }).click();
+  await header.getByRole('button', { name: 'Open the drawer' }).click();
   await expect(page.getByRole('dialog', { name: 'Problems' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(disclosure).not.toHaveAttribute('open');

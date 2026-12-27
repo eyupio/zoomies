@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { problemKey, rowKeys } from '../src/lib/problems/identity.ts';
+import { foldLike, problemKey, rowKeys } from '../src/lib/problems/identity.ts';
 import type { Problem } from '../src/lib/api/types.ts';
 
 const problem = (over: Partial<Problem> = {}): Problem => ({
@@ -47,4 +47,19 @@ test('a list is drawn whole even when two problems share an identity', () => {
   assert.equal(new Set(keys).size, 3);
   // The first keeps the plain key, so a row that was alone is not redrawn.
   assert.equal(keys[0], problemKey(problem()));
+});
+
+// A network fault over 57 hosts was 57 cards, and the one different thing wrong
+// came after them. Two of a kind are not worth a press to read the second.
+test('three or more of a kind are one entry, where the first of them stood', () => {
+  const host = (id: string, over: Partial<Problem> = {}) =>
+    problem({ code: 'host.unhealthy', target_kind: 'host', target_id: id, ...over });
+  const [a, b, c] = [host('a'), host('b'), host('c')];
+  const other = problem();
+  assert.deepEqual(foldLike([a, other, b, c]), [[a, b, c], [other]]);
+  assert.deepEqual(foldLike([a, other, b]), [[a], [other], [b]]);
+  // A warning is not the thing the errors are.
+  const milder = host('d', { severity: 'warning' });
+  assert.deepEqual(foldLike([a, b, milder]), [[a], [b], [milder]]);
+  assert.deepEqual(foldLike([]), []);
 });

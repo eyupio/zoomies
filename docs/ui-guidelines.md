@@ -1007,9 +1007,10 @@ The one page that has to earn the second monitor.
   or 24 hours, or dismiss it all until resolved), whether the card is shut or
   open; pressing it does not toggle the card. A toast then says how many went
   and names the errors among them, with an _Undo_ that brings back those and
-  nothing put away before them. The card's own line ("and N more", or "Open the
-  drawer") opens the problems drawer for the rest; everything past three stays
-  the drawer's. Whether the section is open is remembered like the other
+  nothing put away before them. The card's own _Open the drawer_ is the way to
+  the rest; everything past three stays the drawer's, and the counts in the
+  header are the only ones on the card. Three or more problems of one severity
+  and code share a row, which says how many more there are like it. Whether the section is open is remembered like the other
   sections' choices. **When everything is fine it is a single quiet line, not an
   empty box and not a green celebration.** A phone keeps the one-line summary
   with its _Review_ button, as before, under the slim band that carries the
@@ -1040,7 +1041,14 @@ hosts, failed registrations, webhook delivery failures, unmatched queued jobs,
 jobs whose runner stopped under them in the last hour, and every dangerous
 configuration setting the validator flagged) worst first,
 each entry saying what is true, why it matters and what to change, with a link
-to the pool, host, runner or installation it is about.
+to the pool, host, runner or installation it is about. Three or more of one
+severity and code are drawn as the first of them and an "and N more like this"
+that opens the rest (`foldLike`), so a network fault over many hosts cannot bury
+the one thing that is different. The counts stay whole, and each keeps its own
+dismissal.
+
+The bell draws a number for the errors and one for the warnings, each in its own
+colour, and leaves out the one that is zero.
 
 Every entry can be **dismissed** or **snoozed** for 15 minutes, an hour, four
 hours or a day, for that one problem, or for every problem of its kind. A

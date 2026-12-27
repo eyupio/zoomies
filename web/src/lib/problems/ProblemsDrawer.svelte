@@ -12,13 +12,14 @@
 
   Nothing is hidden by moving it: the drawer holds the same four sentences per
   problem, worst first, and what an operator has put away is still listed at the
-  bottom, with the date the decision was made.
+  bottom, with the date the decision was made. A run of problems alike is the
+  first of them and a way to open the rest, so it cannot bury a different one.
 -->
 <script lang="ts">
   import { tick } from 'svelte';
-  import { pluralise } from '$lib/format';
+  import { formatNumber, pluralise } from '$lib/format';
   import { severityStatus } from '$lib/status';
-  import { rowKeys } from './identity';
+  import { foldLike, problemTypeKey, rowKeys } from './identity';
   import type { Problem } from '$lib/api/types';
   import { notifications, SEVERITY_NOUN } from '$lib/state/notifications.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -56,23 +57,26 @@
     ];
     const list = `[data-list='${kind}']`;
     // Putting a whole kind away takes others with it, above this one as well as below, so
-    // its place says little about what is left: the buttons themselves do.
-    const was = buttons(list);
+    // its place says little about what is left: how many of those above it stayed does.
+    const above = buttons(list).slice(0, at);
     act();
     await tick();
     // The menu hands focus back to its own button first, which by now has gone.
     requestAnimationFrame(() => {
-      (
-        was.slice(at).find((button) => button.isConnected) ??
-        buttons(list).at(-1) ??
-        buttons()[0]
-      )?.focus();
+      const from = above.filter((button) => button.isConnected).length;
+      // One in a shut fold is on the page and cannot be seen or focused.
+      const seen = (button: HTMLElement) => !button.closest('details:not([open])');
+      const left = buttons(list);
+      (left.slice(from).find(seen) ?? left.filter(seen).at(-1) ?? buttons()[0])?.focus();
     });
   }
-  const placeOf = (list: typeof groups, problem: Problem): number =>
-    list.flatMap((group) => group.items).indexOf(problem);
+  // In the order drawn, which puts a kind together.
   const putAway = (problem: Problem, act: () => void): void =>
-    void andMoveOn(act, placeOf(groups, problem), 'active');
+    void andMoveOn(
+      act,
+      groups.flatMap((group) => foldLike(group.items).flat()).indexOf(problem),
+      'active',
+    );
 </script>
 
 <Drawer
@@ -90,22 +94,43 @@
       </div>
     {/if}
 
+    {#snippet listed(problem: Problem)}
+      <ProblemItem
+        {problem}
+        onask={() => (notifications.open = false)}
+        ondismiss={(p) => putAway(p, () => notifications.dismiss(p))}
+        onsnooze={(p, ms) => putAway(p, () => notifications.snooze(p, ms))}
+        onsnoozetype={(p, ms) => putAway(p, () => notifications.snoozeType(p, ms))}
+      />
+    {/snippet}
+
     {#each groups as group (group.severity)}
-      {@const keys = rowKeys(group.items)}
+      {@const folds = foldLike(group.items)}
+      {@const keys = rowKeys(folds.flatMap((fold) => fold.slice(0, 1)))}
       {@const status = severityStatus(group.severity)}
       <h3 class="group" data-severity={group.severity}>
         <StatusDot {status} size="sm" />
         {pluralise(group.items.length, SEVERITY_NOUN[group.severity])}
       </h3>
       <ul class="items" data-list="active">
-        {#each group.items as problem, i (keys[i])}
-          <ProblemItem
-            {problem}
-            onask={() => (notifications.open = false)}
-            ondismiss={(p) => putAway(p, () => notifications.dismiss(p))}
-            onsnooze={(p, ms) => putAway(p, () => notifications.snooze(p, ms))}
-            onsnoozetype={(p, ms) => putAway(p, () => notifications.snoozeType(p, ms))}
-          />
+        <!-- A fold goes by its kind, so it stays open when its first problem is put away. -->
+        {#each folds as fold, i (fold.length > 1 ? problemTypeKey(fold[0]!) : keys[i])}
+          {@const rows = rowKeys(fold)}
+          {#key rows[0]}
+            {@render listed(fold[0]!)}
+          {/key}
+          {#if fold.length > 1}
+            <li>
+              <details>
+                <summary class="toggle">and {formatNumber(fold.length - 1)} more like this</summary>
+                <ul class="items">
+                  {#each fold.slice(1) as problem, j (rows[j + 1])}
+                    {@render listed(problem)}
+                  {/each}
+                </ul>
+              </details>
+            </li>
+          {/if}
         {/each}
       </ul>
     {/each}
@@ -145,7 +170,7 @@
                   onrestore={(p) =>
                     void andMoveOn(
                       () => notifications.restore(p),
-                      placeOf(dismissedGroups, p),
+                      dismissedGroups.flatMap((g) => g.items).indexOf(p),
                       'dismissed',
                     )}
                   dismissedAt={notifications.dismissedAt(problem)}
@@ -247,6 +272,11 @@
     font-size: var(--z-text-sm);
     text-align: left;
     cursor: pointer;
+  }
+  summary.toggle {
+    display: list-item;
+    list-style-position: inside;
+    border-bottom: var(--z-border-width) solid var(--z-border);
   }
   .toggle:hover {
     color: var(--z-text);
