@@ -54,6 +54,30 @@ func TestAcceptingACheckStoresTheReportsValueAndPublishesTheHost(t *testing.T) {
 	}
 }
 
+// The Hosts page counts a machine as needing attention while a problem names it, so
+// accepting the warning behind that problem has to bring the problems up to date.
+// Left to the next routine pass, the card said it was well and the count beside it
+// did not for as long as that took.
+func TestAcceptingOrRevokingACheckBringsTheProblemsUpToDateAtOnce(t *testing.T) {
+	h := newHarness(t)
+	host := h.host("accept-nudges")
+	h.reports(t, host, report(h.c.Now(), check("docker.logs", hosttune.Safe, hosttune.Warn, false)))
+
+	h.c.derivedPace.owed.Store(false)
+	if _, _, err := h.c.AcceptHostCheck(h.ctx, host.ID, h.acceptIn("docker.logs", "AGENT CURRENT docker.logs"), sam); err != nil {
+		t.Fatalf("AcceptHostCheck: %v", err)
+	}
+	if !h.c.derivedPace.owed.Swap(false) {
+		t.Error("accepting a check left the problems to the next routine pass")
+	}
+	if _, _, err := h.c.RevokeHostCheck(h.ctx, host.ID, "docker.logs"); err != nil {
+		t.Fatalf("RevokeHostCheck: %v", err)
+	}
+	if !h.c.derivedPace.owed.Swap(false) {
+		t.Error("revoking an acceptance left the problems to the next routine pass")
+	}
+}
+
 // Everything wrong that can be said without the host is said at once, so a form
 // does not send a person round it three times.
 func TestAcceptingReportsEveryFieldErrorAtOnce(t *testing.T) {

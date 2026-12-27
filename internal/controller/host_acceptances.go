@@ -163,11 +163,16 @@ func (c *Controller) RevokeHostCheck(ctx context.Context, hostID, checkID string
 // hostAfterAcceptance re-reads the host so the frame and the answer carry the
 // acceptances as they now stand, and announces it: every open page repaints from
 // the same payload the person who decided gets.
+//
+// The problem the check raised is worked out by the next pass, and the Hosts page
+// counts a machine by its problems too, so the pass is asked for now: the card was
+// well while the count beside it still said otherwise.
 func (c *Controller) hostAfterAcceptance(ctx context.Context, hostID string) (HostView, error) {
 	h, err := c.st.GetHost(ctx, hostID)
 	if err != nil {
 		return HostView{}, err
 	}
 	c.publishHost(h)
+	c.NudgeOperator()
 	return c.HostView(h), nil
 }
