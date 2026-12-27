@@ -1498,7 +1498,7 @@ test('the host page title names the host and large check values have separators'
       }),
     ]);
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    await expect(page).toHaveTitle(`${name} · Host health · Zoomies`);
+    await expect(page).toHaveTitle(new RegExp(`^(\\(\\d+\\) )?${name} · Host health · Zoomies$`));
     const row = page.locator('tr[id="inotify.watches"]');
     await expect(row).toContainText('65,536');
     await expect(row).toContainText('524,288');

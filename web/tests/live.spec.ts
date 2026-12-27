@@ -20,6 +20,7 @@ import {
   grid,
   openEventsFeed,
   plantMarker,
+  withoutTheStream,
 } from './support/fixtures';
 
 interface Named {
@@ -411,4 +412,23 @@ test('a runner that comes up ready is a line of its own, and the states on the w
   await expect(ready).toContainText(runner.name);
   await expect(feed.getByRole('listitem').filter({ hasText: 'Provisioning' })).toHaveCount(0);
   await expectNoReload(page);
+});
+
+// Only the Overview said it in words. Every other page went on showing rows that
+// looked current, under a small word in the top bar.
+test('a page whose live updates have stopped says so, once, wherever it is', async ({ page }) => {
+  const notice = page.getByText('Live updates are interrupted. What is shown may be out of date.');
+  await withoutTheStream(page);
+  await goto(page, '/runners', 'Runners');
+  await expect(notice).toBeVisible();
+  await goto(page, '/', 'Overview');
+  await expect(notice).toHaveCount(1);
+});
+
+test('a connection that is only slow to open is not reported as a fault', async ({ page }) => {
+  await page.route('**/api/v1/events*', () => new Promise(() => {}));
+  await goto(page, '/', 'Overview');
+  // How the top bar draws `slow`, which it stays in while no answer comes.
+  await expect(page.locator('.connection')).toHaveAttribute('data-state', 'reconnecting');
+  await expect(page.getByText(/Live updates are interrupted/)).toHaveCount(0);
 });

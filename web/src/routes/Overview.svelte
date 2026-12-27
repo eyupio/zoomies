@@ -279,8 +279,8 @@
     <!--
       The connection used to be said here as well as in the top bar's dot,
       which is 100px above it and says the same thing in the vocabulary every
-      other page uses. One status, said once; the stale banner below is what
-      raises its voice when it matters.
+      other page uses. One status, said once; the shell's line under the top bar
+      is what raises its voice when it matters.
     -->
     <span bind:this={arrangeButton} class="arrange-toggle">
       <Button variant="secondary" pressed={arranging} onclick={() => void arrange()}>Arrange</Button
@@ -354,13 +354,6 @@
     <div class="stack">
       <section id="now" tabindex="-1" aria-label="Fleet now" class="now">
         <FirstRun onpending={(pending) => (setupPending = pending)} />
-        {#if fleet.loaded && ((fleet.connection !== 'live' && fleet.connection !== 'connecting') || fleet.error)}<p
-            class="stale"
-            role="status"
-          >
-            {fleet.error ? 'The last refresh failed.' : 'Live updates are interrupted.'} Showing the last
-            known figures; they may be out of date.
-          </p>{/if}
       </section>
       <!--
         One grid, drawn from the list: a full panel spans both columns, and a
@@ -634,13 +627,6 @@
   .now {
     min-width: 0;
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-control-touch) + var(--z-space-3));
-  }
-  .stale {
-    margin: 0;
-    padding: var(--z-space-2) var(--z-space-3);
-    border-left: var(--z-border-width-rail) solid var(--z-pending);
-    color: var(--z-text-muted);
-    font-size: var(--z-text-sm);
   }
   @media (pointer: coarse) {
     .scope :global(select) {

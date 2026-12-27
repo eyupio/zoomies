@@ -1291,7 +1291,9 @@ sends `Last-Event-ID` and the server replays what it buffered, then the page
 does one reconciling fetch; frames that land while that fetch is in flight are
 held and applied on top of its result, because they are newer than it. The
 connection state is visible in the top bar: a quiet dot when live, an explicit
-"reconnecting…" when not, never a silent stall.
+"reconnecting…" when not, never a silent stall. While it is `reconnecting` or
+`offline`, or the last refresh failed, a line under the bar says on every page
+that what is shown may be out of date; the Command centre says it in its own way.
 
 A tab nobody can see holds no stream. Over plain HTTP a browser allows six
 connections to one address and shares them between its tabs, so a few left in
@@ -1299,6 +1301,10 @@ the background would stop the next one loading. `lib/api/sight.ts` lets go five
 seconds after a tab is hidden and opens again when it is looked at. That is not
 a fault: the state reads `connecting`, then `slow` if no answer comes in three
 seconds, and only `reconnecting` and `offline` say the controller has gone.
+
+A tab's title carries the errors its reader has not put away, "(2) Runners ·
+Zoomies", and nothing else that can be counted. A hidden tab reads the problems
+once a minute to keep that number true, which holds no connection open.
 
 `resync` is how the stream says a tab has missed something. Whoever follows the
 stream reads again on it, and a read that fails then leaves what is on the page.

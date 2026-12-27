@@ -69,6 +69,41 @@ test('a tab picks up its streams again when it is looked at, and raises no alarm
   expect(said).not.toMatch(/interrupted|Reconnecting|Offline/);
 });
 
+// A tab in the background is a word in a row of tabs, and it holds no stream, so a
+// fault raised after it was left was not on it until somebody looked.
+test('a tab in the background goes on counting errors, in its title', async ({ page }) => {
+  let reads = 0;
+  let errors = 1;
+  await page.route(/\/api\/v1\/problems$/, (route) => {
+    reads += 1;
+    const items = Array.from({ length: errors }, (_, i) => ({
+      code: `x.${i}`,
+      severity: 'error',
+      title: `it is odd ${i}`,
+      audience: 'fleet',
+    }));
+    return route.fulfill({ json: { ok: false, items } });
+  });
+  await silence(page);
+  await page.clock.install();
+  await goto(page, '/runners', 'Runners');
+  await expect(page).toHaveTitle('(1) Runners · Zoomies');
+
+  // One that can be seen has the stream for this.
+  const before = reads;
+  await page.clock.fastForward(61_000);
+  expect(reads).toBe(before);
+
+  await see(page, 'hidden');
+  errors = 3;
+  await page.clock.fastForward(61_000);
+  await expect(page).toHaveTitle('(3) Runners · Zoomies');
+  // Not an answer to forget what was known.
+  await page.route(/\/api\/v1\/problems$/, (route) => route.abort('connectionfailed'));
+  await page.clock.fastForward(61_000);
+  await expect(page).toHaveTitle('(3) Runners · Zoomies');
+});
+
 test('a log let go in the background is attached again, once', async ({ page }) => {
   const open = openStreams(page);
   const logs: string[] = [];

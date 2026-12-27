@@ -38,7 +38,7 @@ test('the entry after Overview opens a page of its own, with no navigation aroun
   await navEntry(page, '/command').click();
   await expect(page).toHaveURL(/\/command$/);
   await expect(pageHeading(page, 'Command centre')).toBeVisible();
-  await expect(page).toHaveTitle('Command centre · Zoomies');
+  await expect(page).toHaveTitle(/^(\(\d+\) )?Command centre · Zoomies$/);
   // The keyboard lands on the page's own heading, as on every other page.
   expect(await isFocused(pageHeading(page, 'Command centre'))).toBe(true);
   await expect(page.getByRole('navigation')).toHaveCount(0);
