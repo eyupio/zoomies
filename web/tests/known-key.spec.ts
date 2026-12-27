@@ -221,7 +221,7 @@ test('a refusal does not take the keyboard from somebody who has gone to the sea
   await expect(search).toBeFocused();
 });
 
-test('M is a letter in a field, nothing in a dialog or with a modifier, and still half of g m', async ({
+test('M is a letter in a field, nothing in a menu, a dialog or with a modifier, and still half of g m', async ({
   page,
   isMobile,
 }) => {
@@ -237,6 +237,15 @@ test('M is a letter in a field, nothing in a dialog or with a modifier, and stil
     .focus();
   await page.keyboard.press('m');
 
+  // An open menu has it, wherever the focus has gone since.
+  const columns = page.getByRole('button', { name: 'Columns' });
+  await columns.click();
+  await rows(page).first().focus();
+  await page.keyboard.press('m');
+  await columns.click();
+  await expect(columns).toHaveAttribute('aria-expanded', 'false');
+  await expect(rows(page)).toHaveCount(2);
+
   if (!isMobile) {
     await rows(page).first().focus();
     await page.keyboard.press('/');
@@ -250,6 +259,8 @@ test('M is a letter in a field, nothing in a dialog or with a modifier, and stil
   await page.keyboard.press('?');
   const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(sheet.locator('.row', { hasText: 'as known' }).locator('kbd')).toHaveText('M');
+  // M works in one view, so the sheet may not promise every key everywhere.
+  await expect(sheet).toContainText('from any page unless it says where');
   await page.keyboard.press('m');
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();

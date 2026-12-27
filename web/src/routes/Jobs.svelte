@@ -570,11 +570,8 @@
   /** The jobs whose triage action is in flight, so none can be sent twice. */
   let acking = $state<string[]>([]);
 
-  /*
-   * M marks the focused failure and moves on. Its row leaves at once rather than
-   * with the next refetch, which is up to a second behind: somebody working down
-   * the list would otherwise read on through rows they had already dealt with.
-   */
+  // A row M marked leaves at once, not with the refetch up to a second behind, or
+  // somebody working down the list would read on through rows they had dealt with.
   const canMark = $derived(filters.attention && session.can('operator'));
   let marked = $state<string[]>([]);
   /** The rows the grid is showing, which is what a row's number counts. */

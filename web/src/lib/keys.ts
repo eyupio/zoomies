@@ -316,7 +316,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
       { keys: ['Shift', '↑/↓'], description: 'Extend the selection' },
       { keys: ['Home', 'End'], description: 'Jump to the first or last row' },
       { keys: ['F'], description: 'Show only this table, full page, or go back' },
-      { keys: ['M'], description: 'Mark the focused failure as known, in Needs attention' },
+      { keys: ['M'], description: 'In Jobs, Needs attention: mark the focused failure as known' },
     ],
   },
 ];
