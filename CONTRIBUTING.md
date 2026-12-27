@@ -141,6 +141,10 @@ make test           # every Go test with the race detector
 so when it is not; CI always runs it, so installing it
 (`go install honnef.co/go/tools/cmd/staticcheck@latest`) saves a round trip.
 
+On a pull request CI prints `(cached)` beside a package whose code, dependencies
+and files are as they were when it last passed, and replays that pass instead of
+running it. A run on `main` tests everything.
+
 A change made for speed is held to a number. Run the benchmarks of the package
 it touches before the change and after it, and put the comparison in the commit
 message:
