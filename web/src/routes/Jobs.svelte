@@ -1025,6 +1025,8 @@
           patch({
             since: '',
             until: '',
+            running_since: '',
+            running_until: '',
             completed_since: localMoment(at),
             completed_until: localMoment(new Date(at.getTime() + 59 * 60_000)),
           });
