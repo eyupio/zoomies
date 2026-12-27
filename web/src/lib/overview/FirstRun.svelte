@@ -96,6 +96,10 @@
   );
 
   const hasInstallation = $derived((installations?.length ?? 0) > 0);
+  // Without an address the connect dialog can only refuse, so the step offers the setting first.
+  const needsAddress = $derived(
+    canAdmin && !hasInstallation && Boolean(session.meta) && !session.meta?.external_url,
+  );
   const pools = $derived(fleet.pools);
   const hasPool = $derived(pools.length > 0);
   /**
@@ -296,6 +300,10 @@
           <p class="why">
             Zoomies authenticates as a GitHub App: it is how the controller sees queued jobs and
             registers runners. Nothing can run until one is installed.
+            {#if needsAddress}
+              GitHub needs an address for Zoomies first, and none is set. Set it, then restart the
+              controller.
+            {/if}
           </p>
         </div>
         <div class="action">
@@ -308,10 +316,12 @@
             <Button
               variant={current === 'github' ? 'primary' : 'secondary'}
               size="sm"
-              href="/installations?connect=1"
+              href={needsAddress
+                ? '/settings/configuration?setting=server.external_url'
+                : '/installations?connect=1'}
               iconAfter={ArrowRight}
             >
-              Connect GitHub
+              {needsAddress ? 'Set the external URL' : 'Connect GitHub'}
             </Button>
           {:else}
             <p class="blocked">An administrator connects this.</p>

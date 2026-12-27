@@ -98,6 +98,11 @@ test('the page comes filled in and hands over a command carrying the token', asy
   await page.getByRole('button', { name: 'Get the command' }).click();
   await expect(page.getByRole('heading', { name: 'Run this on the new host' })).toBeVisible();
   const command = installCommand(page);
+  // The address is a loopback one, so the command only works on this machine.
+  // The first step says so beside the field; the screen it is copied from says it too.
+  await expect(
+    page.getByText(/which only the controller's own machine can reach/).first(),
+  ).toBeVisible();
   // The command is shown in the window the operator will run it in: the
   // terminal on the dark stage, with the copy control inside it.
   const terminal = page

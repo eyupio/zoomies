@@ -661,14 +661,6 @@
           Continue without signing in
         </Button>
       {/if}
-
-      <details class="account-help">
-        <summary>Need help signing in?</summary>
-        <p>
-          <strong>Forgotten your password?</strong> An administrator of this instance can reset it.
-        </p>
-        <p><strong>Need an account?</strong> Ask an administrator of this instance to add you.</p>
-      </details>
     {/if}
   </div>
 {/snippet}
@@ -802,40 +794,5 @@
     outline: var(--z-focus-width) solid var(--z-focus-colour);
     outline-offset: var(--z-focus-offset);
     border-radius: var(--z-radius-sm);
-  }
-
-  .account-help {
-    border-top: var(--z-border-width) solid var(--z-border);
-    margin-top: var(--z-space-6);
-    padding-top: var(--z-space-4);
-    color: var(--z-text-muted);
-    font-size: var(--z-text-xs);
-    line-height: var(--z-leading-base);
-  }
-  .account-help summary {
-    cursor: pointer;
-    min-height: var(--z-control-touch);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    list-style: none;
-  }
-  .account-help summary::-webkit-details-marker {
-    display: none;
-  }
-  .account-help summary::after {
-    content: '+';
-    font-size: var(--z-text-lg);
-  }
-  .account-help[open] summary::after {
-    content: '−';
-  }
-  .account-help summary:focus-visible {
-    outline: var(--z-focus-width) solid var(--z-focus-colour);
-    outline-offset: var(--z-focus-offset);
-    border-radius: var(--z-radius-sm);
-  }
-  .account-help p {
-    margin: var(--z-space-3) 0 0;
   }
 </style>

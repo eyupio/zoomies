@@ -214,7 +214,9 @@ test('a wrong setup token is refused, and nobody is created', async ({ page }) =
   await page.getByRole('button', { name: 'Create the account' }).click();
 
   // The refusal lands on the field it is about and says where the real one is.
-  await expect(page.getByText(/is not this controller's setup token/i).first()).toBeVisible();
+  // Once: the same sentence used to stand in a banner above the form as well.
+  await expect(page.getByText(/is not this controller's setup token/i)).toHaveCount(1);
+  await expect(page.getByLabel('Setup token')).toBeFocused();
   // Still on the first-run form: the route has not closed, so the operator who
   // does have the token can still use it. The test after this one does.
   await expect(page.getByRole('heading', { name: 'Create the first account' })).toBeVisible();
@@ -233,7 +235,14 @@ test('creating the administrator lands somewhere that names the next step', asyn
   // can actually be completed, and it is not "Create a pool".
   const checklist = page.getByRole('region', { name: 'Finish setting up' });
   await expect(checklist).toBeVisible();
-  await expect(checklist.getByRole('link', { name: /Connect GitHub/ })).toBeVisible();
+  // Here that is the address: this fixture has no external URL, and "Connect
+  // GitHub" would open a dialog that can only refuse.
+  await expect(checklist.getByRole('link', { name: 'Set the external URL' })).toHaveAttribute(
+    'href',
+    '/settings/configuration?setting=server.external_url',
+  );
+  await expect(checklist.getByText('then restart the controller')).toBeVisible();
+  await expect(checklist.getByRole('link', { name: /Connect GitHub/ })).toHaveCount(0);
   // A pool is impossible without an installation, so it is not offered as one.
   await expect(checklist.getByText('After GitHub is connected.')).toBeVisible();
 });
@@ -312,6 +321,16 @@ test('signing out and back in reports the three kinds of failure differently', a
 test('the checklist button opens the connect dialog instead of a page that asks again', async ({
   page,
 }) => {
+  // With an address set, GitHub is the step's own action again.
+  await page.route('**/api/v1/meta', async (route) => {
+    const read = await readThrough<Record<string, unknown>>(route);
+    if (!read) return;
+    const { response, body } = read;
+    await route.fulfill({
+      response,
+      json: { ...body, external_url: 'https://zoomies.example.com' },
+    });
+  });
   await signIn(page);
   const checklist = page.getByRole('region', { name: 'Finish setting up' });
   await checklist.getByRole('link', { name: /Connect GitHub/ }).click();

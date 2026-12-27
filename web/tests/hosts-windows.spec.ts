@@ -78,6 +78,7 @@ test('Linux stays the default away from Windows, and the Windows tab shows the P
 
   await expect(page.getByRole('radio', { name: 'Linux or macOS' })).toBeChecked();
   await expect(page.locator('pre').filter({ hasText: 'zoomies.sh/install.sh' })).toBeVisible();
+  await expect(page.getByText(/only the controller's own machine can reach/)).toHaveCount(0);
   await expect(page.getByText('Run this in PowerShell as administrator.')).toHaveCount(0);
 
   await page.getByRole('radio', { name: 'Windows' }).check({ force: true });
