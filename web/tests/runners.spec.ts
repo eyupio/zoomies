@@ -255,6 +255,8 @@ test('Age and CPU are a click away rather than on by default, and a choice to sh
   // label is why the match is case-sensitive.
   await expect(runners(page).getByRole('columnheader', { name: /\bAge\b|\bCPU\b/ })).toHaveCount(0);
   await expect(runners(page).getByRole('columnheader', { name: /\bMemory\b/ })).toHaveCount(1);
+  // The list is in order of age all the same, with no heading to say so.
+  await expect(page.locator('.list-card').getByText('Sorted by Age ↓')).toBeVisible();
   await page.getByRole('button', { name: 'Columns' }).click();
   await page
     .getByRole('group', { name: 'Column layout' })
@@ -262,6 +264,7 @@ test('Age and CPU are a click away rather than on by default, and a choice to sh
     .check();
   await page.keyboard.press('Escape');
   await expect(runners(page).getByRole('columnheader', { name: /\bAge\b/ })).toBeVisible();
+  await expect(page.getByText('Sorted by Age')).toHaveCount(0);
   await reload(page, 'Runners');
   await runnerRows(page);
   await expect(runners(page).getByRole('columnheader', { name: /\bAge\b/ })).toBeVisible();

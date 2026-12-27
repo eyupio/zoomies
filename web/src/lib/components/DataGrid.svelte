@@ -591,6 +591,7 @@
   const phoneRows = $derived(viewport.phone && view === 'rows');
 
   const byId = $derived(new Map(orderedColumns.map((c) => [c.id, c])));
+  const sortColumn = $derived(columns.find((c) => c.id === sort));
   const visibleColumns = $derived(
     table
       .getVisibleLeafColumns()
@@ -1197,6 +1198,10 @@
           onchange={(next) => prefs.setGridView(gridId, next as GridView)}
         />
       {/if}
+      {#if sortColumn && !visibleColumns.includes(sortColumn)}
+        <!-- The heading that would say so is hidden or folded away. -->
+        <span class="sorted-by">Sorted by {sortColumn.header} {order === 'asc' ? '↑' : '↓'}</span>
+      {/if}
       {#if tableFocus.shell && !inFocus}
         <!-- A link, because it goes somewhere: the same page, with this table alone. -->
         <Button
@@ -1609,6 +1614,11 @@
     gap: var(--z-space-2);
   }
 
+  .sorted-by {
+    font-size: var(--z-text-xs);
+    color: var(--z-text-muted);
+    white-space: nowrap;
+  }
   .bulk-count {
     font-size: var(--z-text-xs);
     font-weight: var(--z-weight-medium);
@@ -1618,6 +1628,7 @@
   .tools {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--z-space-1);
     margin-left: auto;
   }
@@ -2329,8 +2340,15 @@
       them side by side once rows are selected. They wrap instead of pushing
       the Columns button off the edge.
     */
-    .toolbar {
+    .toolbar,
+    .tools {
       flex-wrap: wrap;
+    }
+    /* The layout choice and both buttons fill a phone's line already. */
+    .sorted-by {
+      order: 1;
+      flex-basis: 100%;
+      text-align: right;
     }
     /*
       A phone in focus: the card's search, menus and chips take most of a
