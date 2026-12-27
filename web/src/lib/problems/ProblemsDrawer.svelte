@@ -38,7 +38,9 @@
   const dismissedGroups = $derived(notifications.group(dismissed));
 
   const description = $derived(
-    active.length === 0 ? undefined : 'Worst first, with the fix the controller suggests.',
+    active.length === 0
+      ? undefined
+      : 'Worst first, with the fix the controller suggests. What you dismiss is hidden only for you.',
   );
 
   let lists = $state<HTMLElement>();

@@ -606,7 +606,7 @@
       liveKey += 1;
       toasts.success(
         'Marked as known',
-        'The failure stays in the failed view; a re-run that passes is what settles it.',
+        'Off the list for everybody. The failure stays in the failed view; a re-run that passes is what settles it.',
         { label: 'Undo', run: () => void reopen(job) },
       );
     } catch (cause) {
