@@ -376,6 +376,14 @@ func TestSlotsUsedAreCountedOnTheHostsCapacityCounts(t *testing.T) {
 		t.Fatalf("UpdateHost: %v", err)
 	}
 
+	// Nothing is placed on an agent this controller cannot talk to, so its slots
+	// are no more usable than a cordoned host's.
+	old := h.host("vm-old-agent")
+	old.Incompatible = true
+	if err := h.st.UpdateHost(h.ctx, old); err != nil {
+		t.Fatalf("UpdateHost: %v", err)
+	}
+
 	s, err := h.c.Stats(h.ctx, time.Hour)
 	if err != nil {
 		t.Fatalf("Stats: %v", err)

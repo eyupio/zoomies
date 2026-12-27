@@ -3,6 +3,7 @@
   import type { BandStat } from '$lib/bands/stats';
   import { revealHash } from '$lib/bands/jump';
   import BandQueueTrend from '$lib/bands/BandQueueTrend.svelte';
+  import { openSlots } from '$lib/hosts/slots';
   import { queueLine } from '$lib/bands/lines';
   import { readableJobName, readableJobText } from '$lib/jobs/name';
   import ChartPanel from '$lib/components/ChartPanel.svelte';
@@ -474,7 +475,10 @@
   <!-- The figures say how many are waiting; the hour beside them says which
        way that is going. -->
   {#snippet aside()}
-    {#if fleet.loaded}<BandQueueTrend slots={fleet.stats?.hosts?.capacity} />{/if}
+    {#if fleet.loaded}<BandQueueTrend
+        slots={fleet.stats?.hosts?.capacity}
+        open={fleet.hosts.reduce((sum, host) => sum + openSlots(host), 0)}
+      />{/if}
   {/snippet}
 </PageBand>
 

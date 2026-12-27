@@ -189,7 +189,7 @@ test('the Overview carries the four figures in one strip, each a way into its re
   // The p95 and the capacity are context the figure cannot carry in its number,
   // and they are on the page rather than only in the tooltip.
   await expect(figures).toContainText(/p95/);
-  await expect(figures).toContainText(/slots on/);
+  await expect(figures).toContainText(/\d+ of \d+ usable slots/);
 });
 
 /** Open the problems drawer the way an operator does: from the top bar. */

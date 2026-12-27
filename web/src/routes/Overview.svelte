@@ -10,7 +10,7 @@
   import { ApiError } from '$lib/api/client';
   import { navigate } from '$lib/router';
   import { fleet } from '$lib/state/fleet.svelte';
-  import { formatDuration, pluralise } from '$lib/format';
+  import { formatDuration } from '$lib/format';
   import { prefs } from '$lib/state/prefs.svelte';
   import ActiveJobs from '$lib/overview/ActiveJobs.svelte';
   import FirstRun from '$lib/overview/FirstRun.svelte';
@@ -141,7 +141,7 @@
       ? 'Loading capacity'
       : !capacity
         ? 'Capacity unavailable'
-        : `${pluralise(capacity.healthy ?? 0, 'connected host')} · ${capacity.used ?? 0} of ${capacity.capacity ?? 0} slots used`,
+        : `${capacity.used ?? 0} of ${capacity.capacity ?? 0} usable slots in use`,
   );
   const timingSummary = $derived(
     !fleet.loaded

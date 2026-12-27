@@ -819,7 +819,7 @@ func (f *fleetCollector) Collect(ch chan<- prometheus.Metric) {
 		default:
 			healthy++
 		}
-		if h.Healthy(now) && !h.Cordoned {
+		if scheduler.HostPresent(h, now) {
 			capacity += h.Slots()
 			effective += h.EffectiveCapacity()
 			// The same hosts as the capacity it is divided by; see Stats.
@@ -832,7 +832,7 @@ func (f *fleetCollector) Collect(ch chan<- prometheus.Metric) {
 	var allocCPUs, reservedCPUs float64
 	var allocMemory, reservedMemory int64
 	for _, h := range hosts {
-		if !h.Healthy(now) || h.Cordoned {
+		if !scheduler.HostPresent(h, now) {
 			continue
 		}
 		a := h.Allocatable()

@@ -197,13 +197,23 @@ function taking(host: Host): TipRow[] {
   ];
 }
 
+/**
+ * What is held of all the slots the host has. The lane's own count leaves out
+ * the ones it is not giving away now, and a cordoned host is not a host of none.
+ */
+function inUse({ host, slots, free }: Pick<Lane, 'host' | 'slots' | 'free'>): [number, number] {
+  const held = slots - free;
+  return [held, Math.max(slotsOf(host), held)];
+}
+
 /** The free cell: how much room is left, and what decides how much room there is. */
 export function freeTip(lane: Pick<Lane, 'host' | 'slots' | 'free'>): TipDetail {
-  const { host, slots, free } = lane;
+  const { host, free } = lane;
+  const [held, slots] = inUse(lane);
   return {
     title: freeSlots(free),
     rows: [
-      { label: 'In use', value: `${formatNumber(slots - free)} of ${pluralise(slots, 'slot')}` },
+      { label: 'In use', value: `${formatNumber(held)} of ${pluralise(slots, 'slot')}` },
       ...row('Limited by', host.slots_limited_by ? LIMITED_BY[host.slots_limited_by] : undefined),
       ...row('Throttle', throttleWords(host)),
       ...taking(host),
@@ -236,14 +246,15 @@ export function hostText(host: Host): string {
  * figure on a wall display reads as the host being calm.
  */
 export function hostTip(lane: Pick<Lane, 'host' | 'slots' | 'free'>): TipDetail {
-  const { host, slots, free } = lane;
+  const { host } = lane;
+  const [held, slots] = inUse(lane);
   const usage = host.usage_fresh ? host.usage : undefined;
   const load = usage?.load_average_1m;
   return {
     title: host.name || host.id || 'Host',
     rows: [
       { label: 'Status', value: hostState(host) },
-      { label: 'Slots', value: `${formatNumber(slots - free)} of ${formatNumber(slots)} in use` },
+      { label: 'Slots', value: `${formatNumber(held)} of ${formatNumber(slots)} in use` },
       ...taking(host),
       ...row('CPU', percent(usage?.cpu_percent)),
       ...row('Load average', load === undefined ? undefined : load.toFixed(2)),

@@ -791,14 +791,16 @@ line. The pill reads **Report stale** for a connected host with an old report,
 **Last known report** for one that is not connected, and **Partial report** for a
 container or a native report that skipped half or more of its checks, all
 neutral. The **Need attention** tile counts the hosts
-whose health pill reads warnings, errors or a pending reboot, and opens the
-cards filtered to them. The row above the cards (**All**, **Need attention**,
+something is wrong with (a warning or an error in the problems list, an agent that
+has stopped answering, a throttle, or a health pill that reads warnings, errors or a
+pending reboot) and opens the cards filtered to them. The row above the cards (**All**, **Need attention**,
 **Report stale** and **No report**) is kept in the address as
 `?health=attention`, `?health=stale` or `?health=no-report`, so a view can be
 shared; it is not remembered, because a filter that came back by itself would
 hide hosts for no visible reason. **Report stale** also holds a host whose agent
-is not connected, and the three filters do not add up to **All**: a host with a
-current, clean report is in none of them.
+is not connected, and so does **Need attention**: the filters answer different
+questions and do not add up to **All**. A host with nothing against it and a current,
+clean report is in none of them.
 
 A host the controller has stepped down after sustained pressure wears a
 **Throttled** badge, with the step in its title, and its slots line reads

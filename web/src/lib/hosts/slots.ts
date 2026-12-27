@@ -14,3 +14,29 @@ import type { Host } from '../api/types';
 export function slotsOf(host: Pick<Host, 'slots' | 'capacity'>): number {
   return host.slots ?? host.capacity ?? 0;
 }
+
+type Placing = Pick<
+  Host,
+  'slots' | 'capacity' | 'effective_capacity' | 'healthy' | 'cordoned' | 'incompatible' | 'retired'
+>;
+
+/**
+ * How many slots a runner could have here now: none on a host that is taking no
+ * work, and what the throttle left on one that has been stepped down.
+ */
+export function usableSlots(host: Placing): number {
+  if (host.healthy === false || host.cordoned || host.incompatible || host.retired) return 0;
+  return host.effective_capacity ?? slotsOf(host);
+}
+
+/**
+ * The slots with room for another runner. Everything that offers a slot as free
+ * asks this, because a slot on a cordoned or throttled host is not one: a wall
+ * that counted it said "Busy and healthy" over jobs with nowhere to go.
+ *
+ * `held` is what the caller counts as holding a slot, for a picture drawn from
+ * the runners it has; without it the controller's own count answers.
+ */
+export function openSlots(host: Placing & Pick<Host, 'active_runners'>, held?: number): number {
+  return Math.max(0, usableSlots(host) - (held ?? host.active_runners ?? 0));
+}

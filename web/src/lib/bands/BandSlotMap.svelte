@@ -4,7 +4,7 @@
   Hosts and Runners are the same fourteen slots seen from two sides, so this is
   one picture with two colourings. On Hosts the question is how much of each
   machine is taken: a held slot is solid, a starting one half-shade, a free one
-  empty. On Runners the question is what the runners are doing: busy solid, idle
+  empty, and one the host will not give a runner now a bar. On Runners the question is what the runners are doing: busy solid, idle
   faint, starting half-shade, draining hollow. Both in the brand's blue, as every
   picture on the stage is, and a host that has stopped sending heartbeats is
   drawn dashed and says so, since colour is never the only carrier.
@@ -36,6 +36,9 @@
           { kind: 'busy', label: 'In use' },
           { kind: 'starting', label: 'Starting' },
           { kind: 'free', label: 'Free' },
+          ...(map.rows.some((row) => row.slots.includes('closed'))
+            ? [{ kind: 'closed', label: 'Closed' }]
+            : []),
         ]
       : [
           { kind: 'busy', label: 'Busy' },
@@ -64,7 +67,10 @@
             {#each row.slots as kind, i (i)}
               <i
                 class="sq"
-                data-kind={detail === 'occupancy' && kind !== 'free' && kind !== 'starting'
+                data-kind={detail === 'occupancy' &&
+                kind !== 'free' &&
+                kind !== 'closed' &&
+                kind !== 'starting'
                   ? 'busy'
                   : kind}
               ></i>
@@ -188,6 +194,13 @@
   .sq[data-kind='draining'] {
     background: transparent;
     box-shadow: inset 0 0 0 var(--z-border-width) var(--z-brand-runner-blue);
+  }
+  /* Nothing holds it and nothing can: half the height of a free square, so the
+     two are told apart by shape. */
+  .sq[data-kind='closed'] {
+    background: linear-gradient(var(--z-panel-border), var(--z-panel-border)) center / 100%
+      var(--z-nudge-2) no-repeat;
+    box-shadow: none;
   }
   /* A host no heartbeat has come from: its squares are outlines, whatever they hold. */
   .unreachable .sq,

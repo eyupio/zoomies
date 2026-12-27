@@ -244,3 +244,20 @@ test('a host is compact while nothing holds a slot on it, whatever its state', (
   assert.equal(starting!.compact, false);
   assert.equal(down!.compact, true);
 });
+
+// A cordoned host's empty slots take nothing, so a wall that counted them said
+// "Busy and healthy" over jobs that had nowhere to go.
+test('a host taking no work has no free cell, and a throttled one offers what the throttle left', () => {
+  const free = (extra: Partial<Host>, held: Runner[] = []) =>
+    lanes([host('a', 4, extra)], held, [])[0]!;
+  assert.equal(free({ cordoned: true }).free, 0);
+  assert.equal(free({ healthy: false }).free, 0);
+  assert.equal(free({ incompatible: true }).free, 0);
+  assert.equal(free({ throttle: { level: 2 }, effective_capacity: 2 }).free, 2);
+  const cordoned = free({ cordoned: true }, [runner('a', 'busy')]);
+  assert.equal(cordoned.slots, 1);
+  assert.deepEqual(
+    cordoned.cells.map((c) => c.kind),
+    ['runner'],
+  );
+});
