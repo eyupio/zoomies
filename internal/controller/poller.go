@@ -398,6 +398,25 @@ func (c *Controller) noteUnannounced(ctx context.Context, j *store.Job) {
 	c.unannounced.LoadOrStore(j.InstallationID, c.Now())
 }
 
+// noteDelivered forgets a mark noteUnannounced left, now that a delivery for the
+// repository has been accepted. A sweep forgets it too, for a mark left just after
+// the delivery was recorded, but a sweep sees only the last two intervals and can be
+// longer than that in coming.
+//
+// The installation is the one covering the repository, as it is for the mark, and
+// not the one whose secret verified the delivery, which may be another.
+func (c *Controller) noteDelivered(ctx context.Context, repo string) {
+	marked := false
+	c.unannounced.Range(func(any, any) bool { marked = true; return false })
+	if !marked {
+		// The ordinary case, on the busiest path there is.
+		return
+	}
+	if owner, err := c.st.FindInstallationByTarget(ctx, repo); err == nil {
+		c.unannounced.Delete(owner.ID)
+	}
+}
+
 // WebhooksStopped reports whether an installation's jobs are reaching this
 // controller by polling alone, having had time to arrive the other way.
 func (c *Controller) WebhooksStopped(installationID string) bool {

@@ -380,3 +380,51 @@ func TestRemovingAFailedRunnerKeepsWhyItFailed(t *testing.T) {
 		t.Errorf("message = %q, want the reason it was removed", got.Message)
 	}
 }
+
+// A runner the kernel killed is told as the job it was running, by jobs.oom_killed.
+// Counted here as well, one kill was two alerts to put away.
+func TestARunnerWhoseJobIsMarkedKilledForMemoryIsNotCountedAsFailedAgain(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	_, pool, host := seedPool(t, s)
+	jobs := 0
+	fail := func(kind FaultKind, job, killed bool) *Runner {
+		t.Helper()
+		r := &Runner{PoolID: pool.ID, HostID: host.ID, Name: NewRunnerName(pool), State: RunnerProvisioning, Ephemeral: true}
+		if err := s.CreateRunner(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+		if job {
+			jobs++
+			usageJob(t, s, jobs, "build", pool.ID, r.ID, JobInProgress, versionsEpoch)
+		}
+		if killed {
+			if _, marked, err := s.MarkJobOOMKilled(ctx, r.ID, "killed"); err != nil || !marked {
+				t.Fatalf("MarkJobOOMKilled = %v, %v", marked, err)
+			}
+		}
+		if _, err := s.FailRunner(ctx, r.ID, "it stopped", kind); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	alone := fail(FaultOutOfMemory, false, false)
+	// A step was killed first, and then the host went: that is another fault.
+	lost := fail(FaultHostLost, true, true)
+	fail(FaultOutOfMemory, true, true)
+
+	groups, err := s.FailedRunnersByFault(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[FaultKind]string{}
+	for _, g := range groups {
+		if g.Count != 1 {
+			t.Errorf("%d runners failed by %q, want 1", g.Count, g.Kind)
+		}
+		got[g.Kind] = g.Latest.ID
+	}
+	if len(got) != 2 || got[FaultOutOfMemory] != alone.ID || got[FaultHostLost] != lost.ID {
+		t.Errorf("failed runners = %v; want %s and %s", got, alone.ID, lost.ID)
+	}
+}

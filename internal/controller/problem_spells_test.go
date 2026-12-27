@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -252,6 +253,117 @@ func TestAnotherExampleOfTheSameFaultIsTheSameProblem(t *testing.T) {
 	seedJob(t, h, inst.ID, 200, "generate", "failure", time.Minute, 20*time.Second, "upload")
 	if again := look(t, h, h.c, "jobs.workflow_failing"); failing == nil || again == nil || again.Key != failing.Key {
 		t.Errorf("one more failed run changed the problem from %+v to %+v", failing, again)
+	}
+}
+
+// Five jobs losing their runners one way stood in front of three losing them another:
+// the entry was filed under the commonest fault, so whoever had put that one away
+// was never told about the second.
+func TestJobsThatLostTheirRunnersToDifferentFaultsAreDifferentProblems(t *testing.T) {
+	h := newHarness(t)
+	inst := h.installation()
+	id := int64(0)
+	lose := func(n int, kind store.FaultKind) *store.Job {
+		t.Helper()
+		var last *store.Job
+		for range n {
+			id++
+			queued := h.c.Now().Add(-10*time.Minute + time.Duration(id)*time.Second)
+			j, err := h.st.UpsertJob(h.ctx, &store.Job{
+				GitHubJobID: id, GitHubRunID: id, Repo: "acme/widgets", Workflow: "ci", JobName: "build", Labels: store.StringSlice{"linux"},
+				State: store.JobInProgress, Matched: true, InstallationID: inst.ID, QueuedAt: queued, StartedAt: &queued,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := h.st.SetJobRunnerFault(h.ctx, j.ID, "its runner stopped", kind); err != nil {
+				t.Fatal(err)
+			}
+			last = j
+		}
+		return last
+	}
+	newest := lose(5, store.FaultHostLost)
+	u := h.account("alice")
+	if err := h.st.ApplyProblemDismissals(h.ctx, u.ID, []store.ProblemDismissal{
+		{Key: "jobs.runner_lost|job|" + newest.ID + "||", Severity: "warning", DismissedAt: h.c.Now()},
+	}, nil, 100); err != nil {
+		t.Fatal(err)
+	}
+	first := look(t, h, h.c, "jobs.runner_lost")
+	if held := h.dismissals(u); len(held) != 1 || held[0].Key != first.Key {
+		t.Errorf("a dismissal made under the newest job's name is now %+v, want it under %q", held, first.Key)
+	}
+
+	// An agent may name the fault of a job nothing marked as killed for memory: it is
+	// not jobs.oom_killed, so it has to be here.
+	lose(1, store.FaultOutOfMemory)
+	if h.problemOrNil("jobs.oom_killed") != nil || !slices.ContainsFunc(h.problemsOf(t, "jobs.runner_lost"), func(p Problem) bool { return strings.Contains(p.Title, "(out of memory)") }) {
+		t.Errorf("a job lost to memory and not marked as killed is on neither list: %+v", h.problemsOf(t, "jobs.runner_lost"))
+	}
+
+	lose(3, store.FaultRunnerExited)
+	got := map[string]string{}
+	for _, p := range h.problemsOf(t, "jobs.runner_lost") {
+		got[p.Key] = p.Title
+	}
+	if len(got) != 3 || !strings.HasPrefix(got[first.Key], "5 jobs") {
+		t.Fatalf("problems = %q; want the first five still under %q and one more for each fault", got, first.Key)
+	}
+	delete(got, first.Key)
+	delete(got, "jobs.runner_lost|about|fault out_of_memory||")
+	for _, title := range got {
+		if !strings.HasPrefix(title, "3 jobs") || !strings.Contains(title, "runner exited") {
+			t.Errorf("title = %q, want it to count and name the second fault", title)
+		}
+	}
+}
+
+// Each retry stamps a stuck runner afresh, so a container left on a host and a
+// registration left on GitHub took turns being the newest. Filed under whichever
+// that was, the alert came back every ten minutes though neither had cleared.
+func TestEveryPlaceSomethingIsLeftBehindIsAProblemOfItsOwn(t *testing.T) {
+	h := newHarness(t)
+	_, pool, host := h.fleet()
+	onHost, onGitHub := h.runnerRow(pool, host, store.RunnerRemoved), h.runnerRow(pool, host, store.RunnerRemoved)
+	left := func(hostLast bool) map[string]time.Time {
+		t.Helper()
+		steps := []func() error{
+			func() error { return h.st.RecordCleanupFailure(h.ctx, onHost.ID, "container is in use") },
+			func() error {
+				return h.st.RecordRegistrationCleanupFailure(h.ctx, onGitHub.ID, "the registration could not be deleted")
+			},
+		}
+		if hostLast {
+			slices.Reverse(steps)
+		}
+		for _, step := range steps {
+			if err := step(); err != nil {
+				t.Fatal(err)
+			}
+			// The store keeps the stamp to the millisecond.
+			time.Sleep(2 * time.Millisecond)
+		}
+		out := map[string]time.Time{}
+		for _, p := range h.problemsOf(t, "runners.cleanup_failed") {
+			out[p.Key] = *p.RaisedAt
+			place, runner := "GitHub", onGitHub
+			if p.TargetID == onHost.ID {
+				place, runner = host.Name, onHost
+			}
+			if !strings.HasPrefix(p.Title, "1 runner") || !strings.Contains(p.Title, place) || !strings.Contains(p.Detail, runner.Name) {
+				t.Errorf("%q / %q does not name what is left on %s", p.Title, p.Detail, place)
+			}
+		}
+		return out
+	}
+	first := left(false)
+	if len(first) != 2 {
+		t.Fatalf("problems = %v, want one for the host and one for GitHub", first)
+	}
+	watch(t, h, h.c, 20*time.Minute)
+	if again := left(true); !maps.Equal(first, again) {
+		t.Errorf("neither had cleared, and the problems went from %v to %v", first, again)
 	}
 }
 

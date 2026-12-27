@@ -37,12 +37,21 @@ const (
 	queueCeilingWait = 15 * time.Minute
 )
 
+// heldByCap reports whether a pool the controller keeps has the maximum an operator
+// capped it at. Any other maximum of such a pool is its hosts' slots, which nobody
+// chose and nobody can raise.
+func heldByCap(p *store.Pool) bool {
+	return p.FromHosts() && p.AutoCap > 0 && p.MaxRunners >= p.AutoCap
+}
+
 // poolsAtMaximum is pool.at_maximum: a pool with every runner it may have, a job
 // that has been waiting behind them, and a host that would take another. The
 // plan calls that pool satisfied, so nothing else says why the job is waiting. It
-// is not raised when no host has a slot, because then the fleet is busy and a
-// higher maximum would change nothing. There is no remedy to apply: somebody chose
-// the maximum, and it may be there for the bill or for what the jobs share.
+// is not raised when no host has a slot and the room for one more runner, because
+// then the fleet is busy and a higher maximum would change nothing. There is no
+// remedy to apply: somebody chose the maximum, and it may be there for the bill or
+// for what the jobs share. A pool the controller keeps is left out unless its cap
+// is what holds it.
 //
 // It returns the pools it raised one for.
 func (c *Controller) poolsAtMaximum(ctx context.Context, out *[]Problem, pools []*store.Pool) (map[string]bool, error) {
@@ -75,7 +84,8 @@ func (c *Controller) poolsAtMaximum(ctx context.Context, out *[]Problem, pools [
 	raised := map[string]bool{}
 	for _, p := range pools {
 		pp, ok := full[p.ID]
-		if !ok || !p.Enabled || p.FromHosts() || pp.Current < p.MaxRunners {
+		capped := heldByCap(p)
+		if !ok || !p.Enabled || (p.FromHosts() && !capped) || pp.Current < p.MaxRunners {
 			continue
 		}
 		var oldest *store.Job
@@ -89,10 +99,16 @@ func (c *Controller) poolsAtMaximum(ctx context.Context, out *[]Problem, pools [
 		}
 		sized := sizingPool(p, c.cfg().Runners)
 		at := slices.IndexFunc(hosts, func(h *store.Host) bool {
-			return scheduler.HostCanRun(h, sized, now) && h.ActiveRunners < scheduler.HostRoomFor(h, sized).Room
+			promised, ok := c.reservedOn(h.ID)
+			return ok && h.Free() > 0 && scheduler.HostCanRun(h, sized, now) && scheduler.HostHasRoom(h, sized, promised)
 		})
 		if at < 0 {
 			continue
+		}
+		// The CLI and the API name a pool by its ID.
+		raise := fmt.Sprintf("raise the maximum (the pool editor's Scale step, or zoomies pools edit %s --max %d)", p.ID, p.MaxRunners+1)
+		if capped {
+			raise = fmt.Sprintf("raise or remove the pool's cap (in the pool's own settings, or zoomies pools edit %s --cap %d, where 0 is no cap)", p.ID, p.AutoCap+1)
 		}
 		raised[p.ID] = true
 		*out = append(*out, Problem{
@@ -101,27 +117,26 @@ func (c *Controller) poolsAtMaximum(ctx context.Context, out *[]Problem, pools [
 			Title:    fmt.Sprintf("pool %s is at its maximum with %s waiting", p.Name, plural(pp.QueuedMatched, "job")),
 			Detail: fmt.Sprintf("it has all %s its maximum allows, and the oldest job has waited %s. Host %s could take another runner of this pool now.",
 				plural(p.MaxRunners, "runner"), analysis.Words(now.Sub(oldest.QueuedAt)), naming.ForSentence(hosts[at].Name)),
-			Fix: fmt.Sprintf("raise the maximum (the pool editor's Scale step, or zoomies pools edit %s --max-runners %d). If it is there on purpose, nothing is wrong: the jobs take turns.",
-				p.Name, p.MaxRunners+1),
+			Fix:        raise + ". If it is there on purpose, nothing is wrong: the jobs take turns.",
 			TargetKind: "pool", TargetID: p.ID,
 		})
 	}
 	return raised, nil
 }
 
-// heldAtMaximum reports whether a pool spent long enough of the period with every
-// runner it may have for that to be what its slowest jobs waited on.
+// heldAtMaximum reports whether a pool's jobs spent more of their waiting behind its
+// maximum than on anything else. That the pool was at it is not enough: a burst that
+// exactly fills the maximum is, for as long as its own runners take to start.
 func (c *Controller) heldAtMaximum(ctx context.Context, p *store.Pool, since time.Time) (bool, error) {
-	w := AnalysisWindow{Since: since, Until: c.Now()}
-	spans, _, err := c.st.RunnerSpans(ctx, store.RunnerSpanFilter{Since: w.Since, Until: w.Until, PoolID: p.ID}, analysis.MaxReadJobs)
+	now := c.Now()
+	// limits.job_stats_window may be shorter than the period, and is a refusal to a
+	// caller that can ask again for less.
+	since = later(since, now.Add(-c.cfg().Limits.JobStatsSpan()))
+	f, err := c.AnalyseQueueWait(ctx, AnalysisWindow{Since: since, Until: now}, p.ID)
 	if err != nil {
-		return false, fmt.Errorf("reading pool %s's runners: %w", p.Name, err)
+		return false, fmt.Errorf("working out what pool %s's jobs waited for: %w", p.Name, err)
 	}
-	var held time.Duration
-	for _, i := range atCeiling(spans, p.MaxRunners, w) {
-		held += i.To.Sub(i.From)
-	}
-	return held >= queueTailWait, nil
+	return f.Dominant == string(analysis.CausePoolCeiling), nil
 }
 
 // poolQueueWaitProblems is pool.queue_wait_high: a pool whose tail waited for a
@@ -188,7 +203,7 @@ func (c *Controller) poolQueueWaitProblems(ctx context.Context, out *[]Problem) 
 		if held {
 			// Keeping a runner warm takes one of the places the pool had run out of.
 			problem.Title = fmt.Sprintf("pool %s: one job in twenty waited %s or more behind its maximum", p.Name, tail.Round(time.Second))
-			problem.Detail = fmt.Sprintf("over the last %s, %d jobs waited a median of %s but the slowest twentieth waited %s. The pool was at its maximum of %d for part of that time, so those jobs waited for others to finish.",
+			problem.Detail = fmt.Sprintf("over the last %s, %d jobs waited a median of %s but the slowest twentieth waited %s. Most of that waiting was while the pool was at its maximum of %d, for other jobs to finish.",
 				pressureWindow, w.Samples, median, tail.Round(time.Second), p.MaxRunners)
 			problem.Fix = fmt.Sprintf("raise the pool's maximum: its hosts have room for %s.", plural(room.Runners, "runner"))
 			if room.Runners <= p.MaxRunners {
@@ -197,8 +212,8 @@ func (c *Controller) poolQueueWaitProblems(ctx context.Context, out *[]Problem) 
 			*out = append(*out, problem)
 			continue
 		}
-		problem.Fix = fmt.Sprintf("keep %d warm (the pool editor's Scale step, or zoomies pools edit %s --min-runners %d). A warm runner is idle capacity held for the pool, so this trades a little of the hosts' room for the first jobs of a burst starting at once.",
-			warm, p.Name, warm)
+		problem.Fix = fmt.Sprintf("keep %d warm (the pool editor's Scale step, or zoomies pools edit %s --min %d). A warm runner is idle capacity held for the pool, so this trades a little of the hosts' room for the first jobs of a burst starting at once.",
+			warm, p.ID, warm)
 		problem.Remedy = newRemedy(RemedyPoolUpdate, p.ID, fmt.Sprintf("Keep %s warm", plural(warm, "runner")),
 			fmt.Sprintf("the pool's hosts have room for %s, and the first %d jobs of a burst start without waiting", plural(room.Runners, "runner"), warm),
 			map[string]any{"min_runners": warm}, nil)

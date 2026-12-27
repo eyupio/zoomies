@@ -678,6 +678,9 @@ func (c *Controller) recordDelivery(ctx context.Context, d *store.WebhookDeliver
 	if err := c.st.RecordDelivery(context.WithoutCancel(ctx), d); err != nil {
 		c.log.Error("could not record a webhook delivery", "delivery", d.DeliveryID, "error", err)
 	}
+	if status == "accepted" && d.Repo != "" {
+		c.noteDelivered(context.WithoutCancel(ctx), d.Repo)
+	}
 	c.metrics.webhookDeliveries.WithLabelValues(status).Inc()
 	c.publish(events.KindWebhook, "webhook:"+d.ID, d)
 }

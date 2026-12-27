@@ -309,10 +309,50 @@ func TestWebhooksThatStopArrivingForAnInstallationAreReported(t *testing.T) {
 		t.Errorf("the webhook check is told %v, %v; want acme", got, err)
 	}
 
+	// Deliveries that arrive and are refused are not a tunnel that is down, and
+	// "nothing has arrived" beside webhook.rejected was one fault with two cures.
+	if !strings.HasPrefix(p.Fix, "open the App's Advanced page") || strings.Contains(p.Detail, "nothing has arrived") {
+		t.Errorf("with no delivery refused the advice is %s / %s", p.Detail, p.Fix)
+	}
+	if err := h.st.RecordDelivery(h.ctx, &store.WebhookDelivery{
+		DeliveryID: "refused", Event: "workflow_job", Repo: "acme/widgets", Status: "rejected", ReceivedAt: h.c.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p := h.problemOrNil("webhook.stopped"); p == nil || !strings.HasPrefix(p.Fix, "read the refused and failed deliveries") || !strings.Contains(p.Fix, "webhook secret") {
+		t.Errorf("with a delivery refused the problem is %+v; want the secret named first", p)
+	}
+
 	deliver("back", "acme/widgets")
 	h.c.pollOnce(h.ctx)
 	if p := h.problemOrNil("webhook.stopped"); p != nil {
 		t.Fatalf("still raised after a delivery arrived: %+v", p)
+	}
+}
+
+// The poller wins the race for a job and the delivery lands two seconds later. The
+// next sweep can be minutes off (one that walks a large organisation, a fence, a long
+// poll interval), and it looks for deliveries over the last two intervals only.
+func TestADeliveryIsHeardHoweverLongTheNextSweepTakes(t *testing.T) {
+	h := newHarness(t)
+	_, pool, _ := h.fleet()
+	h.deliverJob(jobEvent{Action: "queued", JobID: 5001, Labels: pool.Labels})
+	h.advance(time.Hour)
+	raced := h.gh.AddQueuedJobAt("acme/widgets", "CI", "raced", pool.Labels, h.c.Now())
+	h.c.pollOnce(h.ctx)
+	installations, err := h.st.ListInstallations(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It verified against acme's secret, and is another organisation's delivery.
+	h.deliverJob(jobEvent{Action: "queued", JobID: 5002, Repo: "globex/anvils", Labels: pool.Labels})
+	h.advance(6 * time.Minute)
+	if !h.c.WebhooksStopped(installations[0].ID) {
+		t.Fatal("another organisation's delivery was taken for this one's")
+	}
+	h.deliverJob(jobEvent{Action: "queued", JobID: raced.ID, Labels: pool.Labels, QueuedAt: raced.QueuedAt})
+	if p := h.problemOrNil("webhook.stopped"); p != nil {
+		t.Errorf("the job's webhook arrived, and the problem still stands: %+v", p)
 	}
 }
 

@@ -35,6 +35,10 @@ func whyCases(now time.Time) []whyCase {
 		return &store.Job{ID: "job_1", State: store.JobQueued, QueuedAt: now.Add(-3 * time.Minute), Labels: store.StringSlice{"self-hosted", "linux"}, PoolID: "pool_1", Matched: true}
 	}
 	pool := &store.Pool{ID: "pool_1", Name: "zoomies-linux", MaxRunners: 2}
+	// A pool the controller keeps takes its maximum from its hosts' slots, unless an
+	// operator's cap is what holds it.
+	kept, capped := *pool, *pool
+	kept.AutoKey, capped.AutoKey, capped.AutoCap = "amd64/medium", "amd64/medium", 2
 	oom := faulted(store.FaultOutOfMemory, "runner exited with code 137: the container was killed for exceeding its memory limit")
 	oom.OOMKilled, oom.PeakMemoryMB, oom.GrantedMemoryMB = true, 7900, 8192
 	tolerated := completed("success")
@@ -72,7 +76,9 @@ func whyCases(now time.Time) []whyCase {
 		{"a pool with no eligible host names that code", whySnapshot{Job: queued(), Now: now, Pool: pool, PlanAt: now, PoolPlan: &scheduler.PoolPlan{PoolID: "pool_1", Blocked: "no host matches zone=nowhere", BlockedNoEligibleHost: true}}, WhyQueuedBlocked, WhyHigh, "pool.no_eligible_host", "change"},
 		{"a stale plan lowers the confidence", whySnapshot{Job: queued(), Now: now, Pool: pool, PlanAt: stale, PoolPlan: &scheduler.PoolPlan{PoolID: "pool_1", Blocked: "no host has 8 GB free"}}, WhyQueuedBlocked, WhyMedium, "pool.no_capacity", "change"},
 		{"a pool whose runners keep failing to start", whySnapshot{Job: queued(), Now: now, Pool: pool, PlanAt: now, PoolPlan: &scheduler.PoolPlan{PoolID: "pool_1", Failing: "3 runners failed to register", FailingFault: store.FaultRegistration}}, WhyRunnerStartupFailure, WhyHigh, "pool.runners_failing", "change"},
-		{"a pool at its ceiling", whySnapshot{Job: queued(), Now: now, Pool: pool, PlanAt: now, Counts: &store.PoolCounts{Busy: 2}}, WhyQueuedCapacity, WhyHigh, "pool.no_capacity", "change"},
+		{"a pool at its ceiling", whySnapshot{Job: queued(), Now: now, Pool: pool, PlanAt: now, Counts: &store.PoolCounts{Busy: 2}}, WhyQueuedCapacity, WhyHigh, "pool.at_maximum", "change"},
+		{"an automatic pool with every slot of its hosts taken", whySnapshot{Job: queued(), Now: now, Pool: &kept, PlanAt: now, Counts: &store.PoolCounts{Busy: 2}}, WhyQueuedCapacity, WhyHigh, "pool.no_capacity", "change"},
+		{"an automatic pool held by its cap", whySnapshot{Job: queued(), Now: now, Pool: &capped, PlanAt: now, Counts: &store.PoolCounts{Busy: 2}}, WhyQueuedCapacity, WhyHigh, "pool.at_maximum", "change"},
 		{"a runner starting", whySnapshot{Job: queued(), Now: now, Pool: pool, PlanAt: now, Counts: &store.PoolCounts{Provisioning: 1}}, WhyQueuedCapacity, WhyHigh, "", "read"},
 		{"a runner idle and waiting", whySnapshot{Job: queued(), Now: now, Pool: pool, PlanAt: now, Counts: &store.PoolCounts{Idle: 1}}, WhyQueued, WhyHigh, "", "read"},
 		{"a pool at its ceiling with a runner idle is not at capacity", whySnapshot{Job: queued(), Now: now, Pool: pool, PlanAt: now, Counts: &store.PoolCounts{Idle: 1, Busy: 1}}, WhyQueued, WhyHigh, "", "read"},

@@ -1768,9 +1768,14 @@ type FailedRunners struct {
 // FailedRunnersByFault groups the runners in the failed state by what went wrong,
 // the kinds in name order. The counts are the store's own and not a page's, which
 // said a hundred on the day there were four hundred.
+//
+// A runner killed for memory under a job that is marked for it is left out: that
+// job is where the kill is told, and one kill is not two faults.
 func (s *Store) FailedRunnersByFault(ctx context.Context) ([]FailedRunners, error) {
+	const failed = `state = 'failed' AND NOT (fault_kind = 'out_of_memory' AND EXISTS (
+		SELECT 1 FROM jobs j WHERE j.runner_id = runners.id AND j.oom_killed = 1))`
 	rows, err := s.read.QueryContext(ctx, `SELECT fault_kind, COUNT(*) FROM runners
-		WHERE state = 'failed' GROUP BY fault_kind ORDER BY fault_kind`)
+		WHERE `+failed+` GROUP BY fault_kind ORDER BY fault_kind`)
 	if err != nil {
 		return nil, err
 	}
@@ -1788,7 +1793,7 @@ func (s *Store) FailedRunnersByFault(ctx context.Context) ([]FailedRunners, erro
 	}
 	for i := range out {
 		r, err := scanRunner(s.read.QueryRowContext(ctx, `SELECT `+runnerCols+` FROM runners
-			WHERE state = 'failed' AND fault_kind = ? ORDER BY created_at DESC, id LIMIT 1`, out[i].Kind))
+			WHERE `+failed+` AND fault_kind = ? ORDER BY created_at DESC, id LIMIT 1`, out[i].Kind))
 		if errors.Is(err, ErrNotFound) {
 			// Cleaned up between the two reads, which leaves the count a moment old.
 			continue

@@ -146,7 +146,7 @@ Conventions:
 | POST | `/api/v1/installations/manifest/handoff` | admin | A browser navigation, not a JSON call: the setup page submits GitHub's manifest back here as a form and is answered with a `307` to GitHub, so the POST body is carried on unchanged. The controller checks the pending handshake, the manifest and the destination first, because the redirect is what decides where a credential-creating form is posted. The state is spent by the exchange below, not by this. |
 | POST | `/api/v1/installations/manifest/exchange` | admin | Exchanges the manifest `code` for App credentials and creates the installation. |
 | GET | `/api/v1/webhook-deliveries` | viewer | Recent deliveries. `?status=rejected`. Each carries `installation_id`: the installation whose webhook secret verified the delivery, which is not necessarily the one covering the repository; when none does, every configured secret is tried and this says which one answered. |
-| POST | `/api/v1/webhook-test` | operator | Reports whether webhooks reach this controller, with the specific fix when they do not. Jobs that only polling has found say they do not; an accepted delivery in the last day says they do; otherwise the configured URL is asked, and the answer says when GitHub last delivered. |
+| POST | `/api/v1/webhook-test` | operator | Reports whether webhooks reach this controller, with the specific fix when they do not. An accepted delivery in the last day says they do, unless there are jobs that only polling has found; otherwise the configured URL is asked, and the answer names what is wrong with it and says when GitHub last delivered. With such jobs an address that answers is still not enough: the answer stays no until a delivery is accepted. |
 
 ## Pools
 

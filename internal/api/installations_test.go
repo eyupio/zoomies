@@ -395,28 +395,41 @@ func TestWebhookProbeDoesNotFollowRedirects(t *testing.T) {
 }
 
 // The check answered "deliveries reach this controller" for as long as one delivery
-// was on record, which is what an operator pressed it to find out about.
-func TestTheWebhookCheckDoesNotCallAnOldDeliveryProof(t *testing.T) {
-	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+// was on record, which is what an operator pressed it to find out about. And once a
+// job had been found by polling it stopped asking the address, so a tunnel that was
+// down was never named, and mending it changed nothing the check said.
+func TestTheWebhookCheckNamesWhatIsWrongWithTheAddressBesideTheDeliveries(t *testing.T) {
+	answering := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) }))
+	t.Cleanup(answering.Close)
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	h := newHarness(t)
+	now := time.Now().UTC()
+	hourAgo, polled := now.Add(-time.Hour), []string{"acme", "globex"}
 	for _, tc := range []struct {
-		name             string
-		last             time.Time
-		stopped          []string
-		known, reachable bool
-		says             string
+		name      string
+		url       string
+		last      time.Time
+		stopped   []string
+		reachable bool
+		says      []string
+		fix       string
 	}{
-		{"one an hour ago", now.Add(-time.Hour), nil, true, true, "2026-12-27T11:00:00Z"},
-		{"one two days ago", now.Add(-48 * time.Hour), nil, false, false, ""},
-		{"none", time.Time{}, nil, false, false, ""},
-		{"jobs found by polling since", now.Add(-time.Hour), []string{"acme", "globex"}, true, false, "acme, globex"},
+		{"a delivery an hour ago is proof, and nothing is asked", gone.URL, hourAgo, nil, true, []string{"deliveries reach this controller", hourAgo.Format(time.RFC3339)}, ""},
+		{"a delivery two days ago is not", gone.URL, now.Add(-48 * time.Hour), nil, false, []string{"nothing answered at"}, "firewall"},
+		{"none, and the address answers", answering.URL, time.Time{}, nil, true, []string{"answered (HTTP 405)"}, ""},
+		{"jobs found by polling, and nothing at the address", gone.URL, hourAgo, polled, false, []string{"nothing answered at"}, "firewall"},
+		{"jobs found by polling, and the address answers", answering.URL, hourAgo, polled, false, []string{"acme, globex", "answered (HTTP 405)"}, "redeliver one"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			known, reachable, message, fix := deliveryEvidence(tc.last, now, tc.stopped)
-			if known != tc.known || reachable != tc.reachable || !strings.Contains(message, tc.says) {
-				t.Errorf("known %v, reachable %v, %q", known, reachable, message)
+			reachable, message, fix := h.api.webhookVerdict(h.ctx, tc.url, tc.last, tc.stopped)
+			if reachable != tc.reachable || !strings.Contains(fix, tc.fix) || (fix == "") != reachable {
+				t.Errorf("reachable %v, %q / %q", reachable, message, fix)
 			}
-			if known && !reachable && fix == "" {
-				t.Error("nothing says what to do about it")
+			for _, says := range tc.says {
+				if !strings.Contains(message, says) {
+					t.Errorf("message = %q, want it to say %q", message, says)
+				}
 			}
 		})
 	}
