@@ -90,7 +90,7 @@ func seed() error {
 		}
 		r := &store.EliRepair{
 			DedupKey: fmt.Sprintf("screenshots:%d", sample.pull), InstallationID: inst.ID,
-			Repo: "acme/widgets", PullNumber: sample.pull, RunID: run, UserID: user.ID,
+			Repo: "acme/widgets", PullNumber: sample.pull, RunID: run, HeadSHA: sampleHead(sample.pull), UserID: user.ID,
 			GitHubLogin: "alice", Trigger: "manual", CommitSHA: sample.commit,
 			Details: store.EliRepairDetails{Model: "demo (sample history)", Stage: sample.stage, FailureCode: sample.failure, Case: kept},
 		}
@@ -122,6 +122,12 @@ func seed() error {
 		}
 	}
 	return seedAutomatic(ctx, st, inst.ID, &clock)
+}
+
+// sampleHead is a commit that looks like one: forty hex digits with no run of zeros
+// at the front.
+func sampleHead(pull int) string {
+	return fmt.Sprintf("%016x%016x%08x", uint64(pull)*0x9e3779b97f4a7c15, uint64(pull)*0xc2b2ae3d27d4eb4f, uint32(pull)*0x85ebca6b)
 }
 
 // seedAutomatic makes two repositories repair themselves, with an installation
@@ -156,8 +162,7 @@ func seedAutomatic(ctx context.Context, st *store.Store, installation string, cl
 			"", "Fix the broken link check on the install page", "docs/fix-link-check", "Docs build", "mkdocs build --strict"},
 	} {
 		const run = 5210
-		// A commit that looks like one: forty hex digits with no run of zeros at the front.
-		head := fmt.Sprintf("%016x%016x%08x", uint64(sample.pull)*0x9e3779b97f4a7c15, uint64(sample.pull)*0xc2b2ae3d27d4eb4f, uint32(sample.pull)*0x85ebca6b)
+		head := sampleHead(sample.pull)
 		kept := &store.EliRepairCase{
 			PullTitle: sample.title,
 			PullURL:   fmt.Sprintf("https://github.com/%s/pull/%d", sample.repo, sample.pull),

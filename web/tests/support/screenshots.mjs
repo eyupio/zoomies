@@ -119,8 +119,15 @@ const SHOTS = [
   },
   // The command centre is an immersive page, so the shot is the whole screen
   // it would fill on a second monitor, bar included. `noRows` because it has no
-  // table: its hosts are lanes.
-  { name: 'command', path: '/command', heading: 'Command centre', noRows: true },
+  // table: its hosts are lanes. A little taller than a laptop, because at 900
+  // pixels the rail's foot cuts the link under its last problem in half.
+  {
+    name: 'command',
+    path: '/command',
+    heading: 'Command centre',
+    noRows: true,
+    device: { viewport: { width: DESKTOP.width, height: 960 }, deviceScaleFactor: SCALE },
+  },
   {
     name: 'command-phone-375',
     path: '/command',
@@ -142,11 +149,18 @@ const SHOTS = [
     path: '/',
     heading: 'Overview',
     noRows: true,
-    // Zero managed jobs, and no stream: the checklist is what a fleet that has
-    // run nothing here shows, and cutting the stream keeps a live event from
-    // retiring it while the shot is taken.
+    // Its own context: the checklist retires for good in a browser that has
+    // seen a job of this fleet's, and the shared one has by now.
+    device: { viewport: DESKTOP, deviceScaleFactor: SCALE },
+    // No job in the counters and none on record, because the checklist asks both
+    // before it says a fleet has run nothing. The stream is held rather than
+    // refused: nothing arrives to retire the checklist, and the page does not
+    // add that its live updates are interrupted.
     stub: async (page) => {
-      await page.route('**/api/v1/events*', (route) => route.abort());
+      await page.route('**/api/v1/events*', () => {});
+      await page.route('**/api/v1/jobs?*', (route) =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+      );
       await page.route('**/api/v1/stats*', async (route) => {
         const response = await route.fetch();
         const stats = await response.json();
@@ -154,12 +168,17 @@ const SHOTS = [
           response,
           json: {
             ...stats,
-            fleet: { ...stats.fleet, running_jobs: 0, completed: 0 },
+            fleet: { ...stats.fleet, queued_jobs: 0, running_jobs: 0, completed: 0 },
             // The Overview's running figure is this fleet's busy runners.
             runners: { ...stats.runners, busy: 0 },
           },
         });
       });
+    },
+    // The ordinary Overview has the same <h1>, so without this the shot goes
+    // wrong and nothing says so.
+    async prepare(page) {
+      await page.getByRole('heading', { name: 'Finish setting up', exact: true }).waitFor();
     },
   },
   {
@@ -219,7 +238,10 @@ const SHOTS = [
     // page is taller than the fold, so the shot is taken where the empty
     // result is rather than of the metrics above it.
     async prepare(page) {
-      await page.getByText('No jobs match these filters', { exact: true }).scrollIntoViewIfNeeded();
+      // Centred, because the sentence saying what to do next is under it.
+      await page
+        .getByText('No jobs match these filters', { exact: true })
+        .evaluate((el) => el.scrollIntoView({ block: 'center' }));
     },
   },
   {
@@ -404,6 +426,17 @@ const SHOTS = [
         await page.getByRole('button', { name: 'Next' }).click();
       }
       await page.getByRole('heading', { level: 2, name: 'Review' }).waitFor();
+      // The demo's App was not made with the migration option, so the step opens
+      // on a notice as tall as half the screen. Scrolled past it, the count, the
+      // whole of the first diff and the job left alone under it are in view.
+      await page
+        .getByText(/left alone in this repository/)
+        .first()
+        .click();
+      await page.getByText(/jobs\s+across/).evaluate((el) => {
+        window.scrollBy(0, el.getBoundingClientRect().top - 66);
+      });
+      await page.mouse.move(0, 0);
     },
   },
   {
@@ -493,7 +526,8 @@ const SHOTS = [
     },
   },
   {
-    // The hub: what needs the person, and the history with what each repair was about.
+    // The hub as it opens: what needs the person, over the two sections that stay
+    // one line each until they are asked for.
     name: 'eli-repairs',
     path: '/repairs',
     heading: 'Eli repairs',
@@ -501,22 +535,7 @@ const SHOTS = [
     device: { viewport: { width: DESKTOP.width, height: 1200 }, deviceScaleFactor: SCALE },
     async prepare(page) {
       await page.getByRole('region', { name: 'Needs you' }).waitFor();
-      const automatic = page.getByRole('region', { name: 'Automatic repairs' });
-      await automatic
-        .locator('details')
-        .first()
-        .evaluate((el) => {
-          el.open = true;
-        });
-      await automatic.getByRole('article').first().waitFor();
-      const history = page.getByRole('region', { name: 'History' });
-      await history
-        .locator('details')
-        .first()
-        .evaluate((el) => {
-          el.open = true;
-        });
-      await history.getByText('Checks passed', { exact: true }).first().waitFor();
+      await page.getByRole('region', { name: 'Automatic repairs' }).waitFor();
     },
   },
   {
@@ -726,9 +745,9 @@ const SHOTS = [
     heading: 'Create a pool',
     // Tall enough for the whole page. At the usual 900 pixels the open section
     // is cut off below its name and the bar lies across the last row, which is
-    // the opposite of what the shot is for: one section to read, five rows that
+    // the opposite of what the shot is for: one section to read, six rows that
     // already say their answer.
-    device: { viewport: { width: DESKTOP.width, height: 1750 }, deviceScaleFactor: SCALE },
+    device: { viewport: { width: DESKTOP.width, height: 2000 }, deviceScaleFactor: SCALE },
   },
   {
     name: 'add-host',
@@ -834,9 +853,10 @@ const SHOTS = [
       await dialog.waitFor();
       await dialog.getByRole('textbox', { name: 'Work folder size (MB)' }).fill('16384');
       await dialog.getByRole('textbox', { name: 'Largest folder (MB)' }).fill('20000');
+      // The first size, not the section's heading: the explanation between them
+      // fills the dialog, and the fields typed into would be under its foot.
       await dialog
-        .getByText('In-memory folders')
-        .first()
+        .getByRole('textbox', { name: 'Work folder size (MB)' })
         .evaluate((el) => el.scrollIntoView({ block: 'center' }));
     },
   },
@@ -1031,10 +1051,15 @@ async function joinHostsBehind(api) {
  * A browser override for sandboxes where Playwright's own Chromium download is
  * absent and a compatible build sits somewhere else. Same variable as the
  * suite's fixtures.ts.
+ *
+ * LANGUAGE is what a native date input takes its order from on Linux. It is
+ * drawn in the browser's own language, which neither a context's `locale` nor
+ * `--lang` changes.
  */
-const launchOptions = process.env.PLAYWRIGHT_CHROMIUM
-  ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM }
-  : {};
+const launchOptions = {
+  ...(process.env.PLAYWRIGHT_CHROMIUM && { executablePath: process.env.PLAYWRIGHT_CHROMIUM }),
+  env: { ...process.env, LANGUAGE: 'en_GB' },
+};
 
 /**
  * Saved AI Context drafts for the named demo repositories, through the API the
@@ -1249,11 +1274,11 @@ async function capture(browser, scheme, pngDir, shots, { updates = false, repair
   const dir = mkdtempSync(join(tmpdir(), 'zoomies-screenshots-'));
   let { child, setupToken } = await bootController(dir, updates ? updatesEnv(dir) : {});
   const baseURL = `http://127.0.0.1:${PORT}`;
-  // en-GB, and a fixed one. Native date inputs render in the browser's locale,
-  // and a runner with none set takes the machine's -- so the shipped
-  // documentation showed `mm/dd/yyyy` placeholders to a project whose prose is
-  // British throughout. The timezone is pinned for the same reason: a
-  // screenshot of "3 minutes ago" should not depend on where CI is.
+  // en-GB, and a fixed one: a runner with none set takes the machine's, and
+  // this project's prose is British throughout. It settles the dates the page
+  // writes; the ones in a native date input are settled by `launchOptions`. The
+  // timezone is pinned for the same reason: a screenshot of "3 minutes ago"
+  // should not depend on where CI is.
   const common = {
     baseURL,
     colorScheme: scheme,
