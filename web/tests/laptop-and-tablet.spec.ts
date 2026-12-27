@@ -38,7 +38,8 @@ test('Settings and Audit stay in view on a laptop, and Tab never stops under the
   await goto(page, '/pools', 'Pools');
   const pinned = nav(page).getByRole('link', { name: /^(Audit|Settings)/ });
   await expect(pinned).toHaveCount(2);
-  for (const link of await pinned.all()) await expect(link).toBeInViewport({ ratio: 1 });
+  // They sit on the edge of what scrolls, which a machine's fonts can put on part of a pixel.
+  for (const link of await pinned.all()) await expect(link).toBeInViewport({ ratio: 0.99 });
 
   await nav(page)
     .getByRole('link', { name: /^Overview/ })
