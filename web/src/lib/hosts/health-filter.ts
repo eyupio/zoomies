@@ -153,7 +153,7 @@ export function filterSentence(filter: HealthFilter, shown: number, total: numbe
 }
 
 /**
- * What the band's "Need attention" figure says when it is hovered or focused.
+ * What the band's "Need attention" figure says beside its number.
  *
  * Zero beside hosts that have said nothing is not a clean bill of health, and a
  * figure that read "0" with the usual line beside it would be the false calm the

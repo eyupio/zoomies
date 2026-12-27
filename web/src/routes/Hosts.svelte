@@ -586,7 +586,10 @@
           {
             label: 'Need attention',
             value: formatNumber(counts.attention),
-            hint: attentionDetail(counts),
+            // A 0 beside hosts nobody has heard from is qualified on the page, not in a tooltip.
+            ...(counts.attention === 0 && counts.stale + counts['no-report'] > 0
+              ? { detail: attentionDetail(counts) }
+              : { hint: attentionDetail(counts) }),
             href: href('/hosts', { health: 'attention' }),
             ...(counts.attention > 0 ? { tone: 'warning' as const } : {}),
           },
@@ -780,7 +783,7 @@
     </div>
     <!-- The heading is in the toolbar so that a phone can set Expand all on its
          line; on a wider screen it takes a line of its own, as it always did. -->
-    <div class="toolbar" id="hosts-list">
+    <div class="toolbar jump-target" id="hosts-list" tabindex="-1">
       <h2 class="controls-heading">Host controls and configuration</h2>
       <div class="filters" role="group" aria-label="Show hosts by OS health">
         {#each HEALTH_FILTERS as option (option.value)}
@@ -932,6 +935,9 @@
 />
 
 <style>
+  .jump-target {
+    scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));
+  }
   .capacity-map {
     margin-bottom: var(--z-space-5);
   }

@@ -551,6 +551,36 @@ test('a throttled or held host offers no slot in the band, where its runners cou
   ).toHaveText('3');
 });
 
+test('no host needing attention is not a clean bill of health while some have not reported', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  await page.route(/\/api\/v1\/problems(\?.*)?$/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await page.route(/\/api\/v1\/hosts(\?.*)?$/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const silent = { ...read.body.items[0], healthy: true, incompatible: false };
+    delete silent.doctor;
+    delete silent.throttle;
+    await route.fulfill({ response: read.response, json: { ...read.body, items: [silent] } });
+  });
+  await goto(page, '/hosts', 'Hosts');
+  // On the page, and not only in a tooltip that nobody has a reason to open over a 0.
+  const figures = page.getByRole('list', { name: 'Key figures' });
+  await expect(figures.getByRole('link', { name: /^Need attention/ })).toContainText(
+    '1 without a current OS report',
+  );
+  // A figure is a way into the cards under it, clear of the bar that stays on top.
+  await figures.getByRole('link', { name: /^Cordoned/ }).click();
+  const list = page.locator('#hosts-list');
+  await expect(list).toBeFocused();
+  expect(
+    await list.evaluate((node) => parseFloat(getComputedStyle(node).scrollMarginTop)),
+  ).toBeGreaterThan((await page.locator('.topbar').boundingBox())?.height ?? 0);
+});
+
 // The Hosts page counts the hosts whose health pill is amber or red, and the tile,
 // the chip and the cards are three views of one number. They are checked against
 // each other, against the page's own live updates, and by pressing the chip and
