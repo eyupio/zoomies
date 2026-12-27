@@ -65,7 +65,7 @@
         {@const activity = queuedActivity(
           job,
           prefs.quirkyStatus,
-          poolBlock(job.pool_id, fleet.problems),
+          poolBlock(job.pool_id, fleet.problems, fleet.stats?.pools),
         )}
         <li>
           <Tooltip

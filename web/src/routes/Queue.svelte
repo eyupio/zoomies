@@ -418,7 +418,11 @@
 
 {#snippet statusCell(job: Job)}
   <ActivityStatus
-    activity={queuedActivity(job, prefs.quirkyStatus, poolBlock(job.pool_id, fleet.problems))}
+    activity={queuedActivity(
+      job,
+      prefs.quirkyStatus,
+      poolBlock(job.pool_id, fleet.problems, fleet.stats?.pools),
+    )}
     seed={job.id ?? `${job.repo}/${job.job_name}`}
   />
 {/snippet}
@@ -437,7 +441,7 @@
   />
 {/snippet}
 {#snippet poolCell(job: Job)}
-  {@const block = poolBlock(job.pool_id, fleet.problems)}
+  {@const block = poolBlock(job.pool_id, fleet.problems, fleet.stats?.pools)}
   <div class="cell">
     <span>{job.pool_name || 'Unclaimed'}</span>
     <!-- A pool that is starting nothing has no order to say a place in. -->

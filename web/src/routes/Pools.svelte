@@ -578,7 +578,7 @@
         // The reason is in both: the grid's own tooltip opens over the cell's
         // wherever the column is too narrow for the word.
         value: (row) => {
-          const block = poolBlock(row.id, fleet.problems);
+          const block = poolBlock(row.id, fleet.problems, fleet.stats?.pools);
           return isBlocked(block) ? `Blocked: ${block?.detail ?? ''}` : poolStatus(row).label;
         },
         cell: statusCell,
@@ -665,7 +665,7 @@
 {/snippet}
 
 {#snippet statusCell(pool: Pool)}
-  {@const block = poolBlock(pool.id, fleet.problems)}
+  {@const block = poolBlock(pool.id, fleet.problems, fleet.stats?.pools)}
   <Tooltip bare text={isBlocked(block) ? (block?.detail ?? '') : ''}>
     <StateCell status={poolStatus(pool, isBlocked(block))} />
   </Tooltip>

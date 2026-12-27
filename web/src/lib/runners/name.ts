@@ -1,5 +1,8 @@
-/** Longer than any discriminator the controller writes, so it is somebody's own text. */
-const TAIL_MAX = 24;
+/**
+ * The longest end the controller writes: a host's name (naming.MaxHostSegment,
+ * 20), the token's 8 characters and two hyphens. Longer is somebody's own text.
+ */
+const TAIL_MAX = 30;
 
 /**
  * A runner's name in two: its pool's shape, and the last two parts.

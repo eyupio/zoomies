@@ -1797,7 +1797,9 @@ func (c *Controller) PoolCapacityProblems() []Problem {
 			// listed under runners.failed with their messages; this entry is
 			// about the pool, and about the wait, which is otherwise invisible.
 			severity := config.SeverityWarning
-			if pp.QueuedMatched > 0 {
+			if pp.Unserved > 0 {
+				// Unserved and not merely queued: one failed start while
+				// another runner is on its way is a retry, not an outage.
 				severity = config.SeverityError
 			}
 			out = append(out, Problem{
@@ -1841,12 +1843,12 @@ func (c *Controller) PoolCapacityProblems() []Problem {
 		}
 		// Jobs already waiting make this an outage rather than a warning about
 		// a pool that is merely unable to reach its minimum -- unless the fleet
-		// is simply full, which is the system working and which the next
-		// finished job clears on its own.
+		// is simply full, or a busy host is pacing its starts, which is the
+		// system working and which clears on its own.
 		severity := config.SeverityWarning
 		title := fmt.Sprintf("pool %s cannot start the runners it wants", pp.PoolName)
 		switch {
-		case pp.BlockedAtCapacity && pp.QueuedMatched > 0:
+		case (pp.BlockedAtCapacity || pp.BlockedClearsItself) && pp.QueuedMatched > 0:
 			title = fmt.Sprintf("pool %s has %s waiting for a host with room",
 				pp.PoolName, plural(pp.QueuedMatched, "job"))
 		case pp.QueuedMatched > 0:

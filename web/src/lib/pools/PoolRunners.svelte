@@ -99,7 +99,8 @@
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 14rem) minmax(0, 1.4fr) auto;
+    /* The first is wide enough for the end of a name, which tells it from the rest. */
+    grid-template-columns: minmax(14rem, 1.2fr) minmax(0, 14rem) minmax(0, 1.4fr) auto;
     align-items: center;
     gap: var(--z-space-3);
     padding: var(--z-space-2) 0;
@@ -155,10 +156,14 @@
   }
   @media (max-width: 768px) {
     .row {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: var(--z-space-1);
     }
     .job {
       display: none;
+    }
+    .name {
+      grid-column: 1 / -1;
     }
   }
 </style>

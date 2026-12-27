@@ -25,6 +25,7 @@
   .runner-name {
     display: block;
     overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .head {

@@ -1573,3 +1573,46 @@ func TestTheNewReleaseNoticeNamesSettingsOnlyWhereTheUpdateCanBeStarted(t *testi
 		})
 	}
 }
+
+// One runner that failed while another is already on its way is a retry, not an
+// outage: the job that is waiting has its runner. Raised as an error it turned
+// the pool and every job in it red.
+func TestAFailedStartIsAWarningWhileTheWaitingJobsHaveARunnerComing(t *testing.T) {
+	h := newHarness(t)
+	severity := func(unserved int) config.Severity {
+		h.c.setLastPlan(scheduler.Plan{Pools: []scheduler.PoolPlan{{
+			PoolID: "pool_a", PoolName: "a", QueuedMatched: 1, Unserved: unserved,
+			Failing: "the last runner failed to start, trying again in 8s",
+		}}})
+		ps := h.c.PoolCapacityProblems()
+		if len(ps) != 1 || ps[0].Code != "pool.runners_failing" {
+			t.Fatalf("problems = %+v, want the failing pool alone", ps)
+		}
+		return ps[0].Severity
+	}
+	if got := severity(0); got != config.SeverityWarning {
+		t.Errorf("severity = %q with a runner coming for every job, want a warning", got)
+	}
+	if got := severity(1); got != config.SeverityError {
+		t.Errorf("severity = %q with a job no runner is coming for, want an error", got)
+	}
+}
+
+// A busy host lets runners start one at a time, and that hold lifts by itself.
+// Called an outage, it told somebody with a burst of jobs that no host could run
+// the pool while the pool's first runner was starting.
+func TestAPoolWhoseHostsArePacingStartsIsAWarning(t *testing.T) {
+	h := newHarness(t)
+	h.c.setLastPlan(scheduler.Plan{Pools: []scheduler.PoolPlan{{
+		PoolID: "pool_a", PoolName: "a", QueuedMatched: 4, Unserved: 3,
+		Blocked:             "no host can take a new docker runner (1 starting one runner at a time while CPU is busy)",
+		BlockedClearsItself: true,
+	}}})
+	ps := h.c.PoolCapacityProblems()
+	if len(ps) != 1 || ps[0].Severity != config.SeverityWarning {
+		t.Fatalf("problems = %+v, want one warning", ps)
+	}
+	if strings.Contains(ps[0].Title, "nowhere to run") {
+		t.Errorf("title = %q, but the jobs do have somewhere to run", ps[0].Title)
+	}
+}

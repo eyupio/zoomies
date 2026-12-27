@@ -176,6 +176,9 @@ func TestAHostStartingAllItMayUnderPressureSaysHowMany(t *testing.T) {
 			if got := hs.why(p).what; !strings.Contains(got, tc.want) {
 				t.Fatalf("why = %q, want it to say %q", got, tc.want)
 			}
+			if !hs.why(p).clearsItself {
+				t.Error("the hold lifts as the starts finish, and the blockage does not say so")
+			}
 		})
 	}
 }

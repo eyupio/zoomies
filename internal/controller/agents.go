@@ -1965,7 +1965,7 @@ func (c *Controller) reconcileLateReport(ctx context.Context, r *store.Runner, r
 // without the guard a runner that takes ten minutes to finish would write the
 // same line into its job's timeline forty times.
 func (c *Controller) noteRunnerReturned(ctx context.Context, r *store.Runner, running []*store.Job) {
-	message := fmt.Sprintf("host %s returned with this runner still running; it was given up as lost, and its job is being left to finish", c.hostName(ctx, r.HostID))
+	message := fmt.Sprintf("host %s went quiet long enough for this runner to be given up as lost; the host then came back with the runner still running, and its job was left to finish", c.hostName(ctx, r.HostID))
 	if r.Message != message {
 		if updated, err := c.st.TransitionRunner(ctx, r.ID, r.State, message); err == nil {
 			c.publishRunner(ctx, events.KindRunnerUpdated, updated)

@@ -451,6 +451,36 @@ func (c *Controller) reclaim(ctx context.Context, pools []*store.Pool, j *store.
 	return j
 }
 
+// syncClaims writes the pass's answer to which pool runs each waiting job back to
+// the jobs whose rows say something else.
+//
+// A row is claimed when its delivery arrives, and GitHub sends nothing when an
+// operator adds a pool, changes its labels or switches it off. Without this a job
+// went on saying that no pool matches it while its runner was starting, and one
+// whose pool had been switched off went on saying that it was waiting for one.
+func (c *Controller) syncClaims(ctx context.Context, snap scheduler.Snapshot, plan scheduler.Plan) {
+	if !c.mayAct() {
+		return
+	}
+	put := func(j *store.Job) {
+		if fresh := c.reclaim(ctx, snap.Pools, j); fresh != j {
+			c.publishJob(ctx, fresh)
+		}
+	}
+	for poolID, jobs := range plan.Claimed {
+		for _, j := range jobs {
+			if !j.Matched || j.PoolID != poolID {
+				put(j)
+			}
+		}
+	}
+	for _, u := range plan.Unmatched {
+		if u.Job.Matched || u.Job.PoolID != "" {
+			put(u.Job)
+		}
+	}
+}
+
 // appendJobEvent adds a line to a job's timeline from the controller itself.
 func (c *Controller) appendJobEvent(ctx context.Context, j *store.Job, kind store.JobEventKind, message string) {
 	e := &store.JobEvent{JobID: j.ID, Kind: kind, Source: "controller", Message: message, At: c.Now()}

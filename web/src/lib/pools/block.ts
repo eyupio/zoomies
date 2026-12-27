@@ -5,7 +5,7 @@
  * again when somebody changes it, so a row read from them would keep saying a
  * pool is stuck after the host came back.
  */
-import type { Problem } from '../api/types';
+import type { Problem, Stats } from '../api/types';
 
 /** Nearest cause first: a pool with nowhere to run has no runner to fail. */
 const BLOCKS: Record<string, string> = {
@@ -16,15 +16,24 @@ const BLOCKS: Record<string, string> = {
 
 type Block = Pick<Problem, 'code' | 'severity'>;
 
+/**
+ * `pools` is the fleet's live counts. A pool with a runner idle or on its way is
+ * not stopped, so its error is eased to a warning: one arm64 job that no host can
+ * serve used to turn every x64 job of the pool red while their runners started.
+ */
 export function poolBlock(
   poolId: string | undefined,
   problems: readonly Problem[],
+  pools?: readonly Pick<NonNullable<Stats['pools']>[number], 'pool_id' | 'live' | 'busy'>[],
 ): Problem | undefined {
   if (!poolId) return undefined;
   const own = problems.filter((p) => p.target_kind === 'pool' && p.target_id === poolId);
   for (const code of Object.keys(BLOCKS)) {
     const found = own.find((p) => p.code === code);
-    if (found) return found;
+    if (!found) continue;
+    const row = pools?.find((p) => p.pool_id === poolId);
+    const coming = (row?.live ?? 0) > (row?.busy ?? 0);
+    return coming && found.severity === 'error' ? { ...found, severity: 'warning' } : found;
   }
   return undefined;
 }
@@ -40,6 +49,6 @@ export function isBlocked(block: Block | undefined): boolean {
 
 /** The reason in the few words a table cell has room for. */
 export function blockSummary(block: Block): string {
-  if (block.code === 'pool.no_capacity' && !isBlocked(block)) return 'Waiting for a host with room';
+  if (block.code === 'pool.no_capacity' && !isBlocked(block)) return 'No host can take it now';
   return BLOCKS[block.code ?? ''] ?? '';
 }

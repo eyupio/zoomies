@@ -472,3 +472,45 @@ func TestAcknowledgingAFailureIsRecordedOnceWithTheFirstName(t *testing.T) {
 		t.Fatalf("acknowledging a queued job: %v, want ErrJobDidNotFail", err)
 	}
 }
+
+// The Jobs page and the Queue read the claim off the job's row, and GitHub sends
+// nothing when an operator changes a pool. The row went on saying "No matching
+// pool" over a job whose runner was already starting, and "waiting" over one
+// whose pool had been switched off.
+func TestAWaitingJobFollowsItsPoolsWithoutAnotherDelivery(t *testing.T) {
+	h := newHarness(t)
+	inst, _, _ := h.fleet()
+	labels := []string{"self-hosted", "linux", "gpu"}
+	h.deliverJob(jobEvent{Action: "queued", JobID: 8009, Labels: labels})
+	stored := func() *store.Job {
+		t.Helper()
+		if err := h.c.Reconcile(h.ctx); err != nil {
+			t.Fatalf("Reconcile: %v", err)
+		}
+		job, err := h.st.GetJobByGitHubID(h.ctx, 8009)
+		if err != nil {
+			t.Fatalf("GetJobByGitHubID: %v", err)
+		}
+		return job
+	}
+	if job := stored(); job.Matched {
+		t.Fatalf("job = %+v, want it unclaimed before any pool answers it", job)
+	}
+
+	gpu := h.pool(inst, "gpu", labels...)
+	job := stored()
+	if !job.Matched || job.PoolID != gpu.ID {
+		t.Fatalf("matched=%v pool=%q after a pool appeared, want it claimed by %s", job.Matched, job.PoolID, gpu.ID)
+	}
+	if job.EligibleAt == nil {
+		t.Error("the job became this fleet's to run and nothing says when, so its scheduling delay cannot be measured")
+	}
+
+	gpu.Enabled = false
+	if err := h.st.UpdatePool(h.ctx, gpu); err != nil {
+		t.Fatalf("UpdatePool: %v", err)
+	}
+	if job := stored(); job.Matched || job.PoolID != "" {
+		t.Fatalf("matched=%v pool=%q after the pool was switched off, want no pool", job.Matched, job.PoolID)
+	}
+}

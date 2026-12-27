@@ -104,6 +104,12 @@
   );
   const runners = $derived(fleet.runnersInPool(id));
   const counts = $derived(pool?.counts ?? {});
+  // A pool is only sent again when somebody changes it, so its own count of the
+  // jobs waiting is as old as that.
+  const queued = $derived(
+    fleet.stats?.pools?.find((s) => s.pool_id === id)?.queued ?? pool?.queued_jobs ?? 0,
+  );
+  const blocked = $derived(isBlocked(poolBlock(id, fleet.problems, fleet.stats?.pools)));
   // What is stopping the pool, from the live list and not from the pool's own
   // copy, which is only sent again when somebody changes the pool.
   const faults = $derived(
@@ -340,7 +346,7 @@
 >
   {#snippet meta()}
     {#if pool}
-      <Badge status={poolStatus(pool, isBlocked(poolBlock(id, fleet.problems)))} size="sm" />
+      <Badge status={poolStatus(pool, blocked)} size="sm" />
       <Badge tone="neutral" size="sm" dot={false} label={backendLabel(pool.backend)} />
       {#if pool.auto}
         <Badge tone="accent" size="sm" dot={false} label="Automatic" help={pool.auto.summary} />
@@ -350,7 +356,7 @@
       {/if}
       <span class="counts tabular">
         {formatNumber(counts.live ?? 0)} live · {formatNumber(counts.busy ?? 0)} busy ·
-        {formatNumber(pool.queued_jobs ?? 0)} queued
+        {formatNumber(queued)} queued
       </span>
     {/if}
   {/snippet}
@@ -404,7 +410,9 @@
   {#if faults.length > 0}
     <section class="panel faults" aria-labelledby="faults-heading">
       <div class="panel-head">
-        <h2 id="faults-heading">What is stopping this pool</h2>
+        <h2 id="faults-heading">
+          {blocked ? 'What is stopping this pool' : 'What is wrong with this pool'}
+        </h2>
       </div>
       <PoolWarnings warnings={faults} bare action={warningAction} />
     </section>
@@ -430,7 +438,7 @@
         </div>
         <PoolRunners
           {runners}
-          queued={pool.queued_jobs}
+          {queued}
           loading={!fleet.loaded}
           allHref="/runners?pool_id={pool.id}"
         />

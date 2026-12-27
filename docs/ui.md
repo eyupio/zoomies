@@ -293,9 +293,12 @@ pool that no host could run is refused with the reason before it is saved.
 
 A pool whose status is **Enabled** is switched on and able to run work. One that
 has jobs waiting and cannot start a runner for them says **Blocked** instead, on
-the list and on its own page, with the reason in its tooltip: no host can run it,
-its runners keep failing to start, or GitHub is limiting the App. The pool's page
-opens with the whole of it, **What is stopping this pool**, and what to change.
+the list and on its own page, with the reason in its tooltip: no host can run it, or
+its runners keep failing to start. The pool's page opens with the whole of it, **What
+is stopping this pool**, and what to change. A pool with a runner idle or starting is
+not blocked, and neither is one waiting on something that lifts by itself, such as a
+full fleet, a busy host starting runners one at a time or GitHub's rate limit; the
+Queue gives that as the reason its jobs wait.
 
 A pool's own page shows its runners and recent jobs, the exact `runs-on:` line
 a workflow writes to land here, and its configuration with the warnings, if
