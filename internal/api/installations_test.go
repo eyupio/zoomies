@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/store"
@@ -390,6 +391,54 @@ func TestWebhookProbeDoesNotFollowRedirects(t *testing.T) {
 	check.into(t, &verdict)
 	if !verdict.Reachable {
 		t.Errorf("the probe treated a 3xx response as unreachable; message=%q", verdict.Message)
+	}
+}
+
+// The check answered "deliveries reach this controller" for as long as one delivery
+// was on record, which is what an operator pressed it to find out about.
+func TestTheWebhookCheckDoesNotCallAnOldDeliveryProof(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name             string
+		last             time.Time
+		stopped          []string
+		known, reachable bool
+		says             string
+	}{
+		{"one an hour ago", now.Add(-time.Hour), nil, true, true, "2026-12-27T11:00:00Z"},
+		{"one two days ago", now.Add(-48 * time.Hour), nil, false, false, ""},
+		{"none", time.Time{}, nil, false, false, ""},
+		{"jobs found by polling since", now.Add(-time.Hour), []string{"acme", "globex"}, true, false, "acme, globex"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			known, reachable, message, fix := deliveryEvidence(tc.last, now, tc.stopped)
+			if known != tc.known || reachable != tc.reachable || !strings.Contains(message, tc.says) {
+				t.Errorf("known %v, reachable %v, %q", known, reachable, message)
+			}
+			if known && !reachable && fix == "" {
+				t.Error("nothing says what to do about it")
+			}
+		})
+	}
+}
+
+// An address that answers is not a webhook that works, so the check says how long
+// it has been since GitHub used it.
+func TestTheWebhookCheckSaysWhenGitHubLastDelivered(t *testing.T) {
+	answering := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) }))
+	t.Cleanup(answering.Close)
+	h := newHarness(t, func(c *config.Config) { c.Server.ExternalURL = answering.URL })
+	last := time.Now().UTC().Add(-72 * time.Hour)
+	if err := h.st.RecordDelivery(h.ctx, &store.WebhookDelivery{DeliveryID: "old", Event: "workflow_job", Repo: "acme/widgets", Status: "accepted", ReceivedAt: last}); err != nil {
+		t.Fatal(err)
+	}
+	operator, _ := h.user("operator", store.RoleOperator)
+	check := h.do(request{method: http.MethodPost, path: "/api/v1/webhook-test", cookie: h.session(operator)})
+	check.mustStatus(t, http.StatusOK, "webhook test")
+	var verdict webhookCheckResponse
+	check.into(t, &verdict)
+	if !verdict.Reachable || !strings.Contains(verdict.Message, "answered (HTTP 405)") || !strings.Contains(verdict.Message, last.Format(time.RFC3339)) {
+		t.Errorf("reachable %v, %q", verdict.Reachable, verdict.Message)
 	}
 }
 

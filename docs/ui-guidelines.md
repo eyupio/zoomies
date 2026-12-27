@@ -1022,16 +1022,19 @@ everything. An identity with no account behind it, such as an auth-disabled
 instance, keeps them in `localStorage` instead. Three rules stop a dismissal
 from hiding a real fault:
 
-- a plain dismissal is forgotten the moment the controller stops reporting that
-  problem, so the same fault happening again is news again, except while the
-  controller says its list is incomplete, when nothing is forgotten;
+- a plain dismissal covers the problem as it was raised that time (`key` and
+  `raised_at`, both the controller's), so the same fault happening again is news
+  again, whether or not a browser was open to see it clear. A gap of under five
+  minutes is the same time, and so is a list the controller could not finish;
 - a snooze is not: it ends when its own clock does, so a problem that clears for
   one pass and comes back inside the window stays put away; and
 - it only covers the severity it was made at, so a warning that becomes an
   error comes back.
 
 Dismissed entries stay listed at the bottom of the drawer, dated, and can be
-restored one at a time or all at once.
+restored one at a time or all at once. A snooze that is hiding nothing just now
+is listed there too, with when it ends and a button to end it: it still decides
+whether the next problem reaches the bell.
 
 The bell, the drawer, the Overview, the Command centre and the palette answer
 "does anything need me" with the same rules, from `lib/problems/attention.ts`.

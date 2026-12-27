@@ -11507,6 +11507,20 @@ components:
       required: [code, severity, title, audience]
       properties:
         code: { type: string, examples: [bind.public_no_tls] }
+        key:
+          type: string
+          description: >-
+            What makes this the same problem as an earlier report of it, whatever its counts
+            and its example say now. At most 300 characters. Absent from a pool's own
+            `warnings`.
+          examples: ["pool.no_capacity|pool|pool_x64||"]
+        raised_at:
+          type: string
+          format: date-time
+          description: >-
+            When the controller raised it this time round. It survives a restart, and a gap of
+            less than five minutes. The same `key` with another `raised_at` is the same fault
+            come back after it had cleared. Absent when the controller could not keep it.
         severity: { $ref: "#/components/schemas/Severity" }
         audience:
           type: string
@@ -18013,8 +18027,7 @@ components:
           minLength: 1
           maxLength: 300
           description: >-
-            The UI's identity for one problem, or `type:<code>` for every problem of one
-            kind. Opaque to the controller.
+            The problem's own `key`, or `type:<code>` for every problem of one kind.
         severity:
           type: string
           enum: [error, warning, info]
@@ -18027,6 +18040,19 @@ components:
           type: [string, "null"]
           format: date-time
           description: When a snooze ends. Absent or null is a dismissal until the problem resolves.
+        raised_at:
+          type: [string, "null"]
+          format: date-time
+          description: >-
+            The `raised_at` of the problem that was dismissed. The same problem with another
+            one has cleared and come back since, and is not covered. A snooze needs none. The
+            controller fills it in on a dismissal sent without one, and drops the dismissal
+            once its problem is over.
+        title:
+          type: string
+          description: >-
+            What the problem was called, to name a snooze by once its problem has cleared.
+            Kept to 300 characters.
 
     ProblemDismissals:
       type: object

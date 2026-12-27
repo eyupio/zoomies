@@ -290,7 +290,7 @@ func classifyQueued(s whySnapshot, v *whyVerdict) {
 	// runner at the ceiling is the job's, and GitHub is about to hand it over.
 	case s.Counts != nil && s.Pool != nil && s.Pool.MaxRunners > 0 && s.Counts.Idle == 0 && s.Counts.Live() >= s.Pool.MaxRunners:
 		v.Class = WhyQueuedCapacity
-		v.ProblemCode = "pool.no_capacity"
+		v.ProblemCode = "pool.at_maximum"
 		v.Evidence = append(v.Evidence, Evidence{Kind: "plan_reason", Label: "pool", Value: fmt.Sprintf("at its ceiling of %s, all busy", plural(s.Pool.MaxRunners, "runner"))})
 		v.NextSteps = []NextStep{{Text: "Raise this pool's max_runners if the fleet has room for more.", Kind: "change", Link: poolLink}}
 

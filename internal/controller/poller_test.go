@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -249,5 +250,86 @@ func TestPollerListsTheQueueWhileDeliveriesAreBeingLost(t *testing.T) {
 	h.c.pollOnce(h.ctx)
 	if known(third.ID) {
 		t.Fatal("the poller kept listing the queue after deliveries had stopped being lost")
+	}
+}
+
+// Webhooks that worked once and stopped raised nothing until the last delivery
+// was pruned, a week later; jobs only started one polling interval late. The
+// evidence is a job GitHub queued while this controller was listening that only
+// the poller knows about.
+func TestWebhooksThatStopArrivingForAnInstallationAreReported(t *testing.T) {
+	h := newHarness(t)
+	h.fleet()
+	labels := []string{"self-hosted", "linux", "x64", "demo"}
+	deliver := func(id, repo string) {
+		t.Helper()
+		if err := h.st.RecordDelivery(h.ctx, &store.WebhookDelivery{
+			DeliveryID: id, Event: "workflow_job", Repo: repo, Status: "accepted", ReceivedAt: h.c.Now(),
+		}); err != nil {
+			t.Fatalf("RecordDelivery: %v", err)
+		}
+	}
+	queue := func(name string) {
+		h.gh.AddQueuedJobAt("acme/widgets", "CI", name, labels, h.c.Now())
+	}
+	deliver("first", "acme/widgets")
+
+	// A quiet day is not a fault: nothing was queued, so nothing was missed.
+	h.advance(24 * time.Hour)
+	h.c.pollOnce(h.ctx)
+	if p := h.problemOrNil("webhook.stopped"); p != nil {
+		t.Fatalf("a quiet fleet was told its webhooks had stopped: %+v", p)
+	}
+
+	// The poller and the webhook race for every job, and the poller sometimes wins.
+	queue("raced")
+	h.c.pollOnce(h.ctx)
+	deliver("second", "acme/widgets")
+	h.advance(30 * time.Second)
+	h.c.pollOnce(h.ctx)
+	h.advance(10 * time.Minute)
+	if p := h.problemOrNil("webhook.stopped"); p != nil {
+		t.Fatalf("a job the poller saw first was taken for a lost webhook: %+v", p)
+	}
+
+	queue("unannounced")
+	h.c.pollOnce(h.ctx)
+	if p := h.problemOrNil("webhook.stopped"); p != nil {
+		t.Fatalf("raised before the delivery had time to arrive: %+v", p)
+	}
+	h.advance(10 * time.Minute)
+	// Another organisation's deliveries say nothing about this one's.
+	deliver("elsewhere", "globex/anvils")
+	h.c.pollOnce(h.ctx)
+	p := h.problemOrNil("webhook.stopped")
+	if p == nil || p.TargetKind != "installation" || !strings.Contains(p.Title, "acme") {
+		t.Fatalf("problem = %+v; want one naming the installation", p)
+	}
+	if got, err := h.c.StoppedWebhooks(h.ctx); err != nil || len(got) != 1 || got[0] != "acme" {
+		t.Errorf("the webhook check is told %v, %v; want acme", got, err)
+	}
+
+	deliver("back", "acme/widgets")
+	h.c.pollOnce(h.ctx)
+	if p := h.problemOrNil("webhook.stopped"); p != nil {
+		t.Fatalf("still raised after a delivery arrived: %+v", p)
+	}
+}
+
+// GitHub does not send a delivery twice, so the ones it sent while the controller
+// was down for an upgrade are gone, and say nothing about the webhook.
+func TestAJobQueuedWhileTheControllerWasDownIsNotALostWebhook(t *testing.T) {
+	h := newHarness(t)
+	h.fleet()
+	if err := h.st.RecordDelivery(h.ctx, &store.WebhookDelivery{
+		DeliveryID: "first", Event: "workflow_job", Repo: "acme/widgets", Status: "accepted", ReceivedAt: h.c.Now().Add(-time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.gh.AddQueuedJobAt("acme/widgets", "CI", "build", []string{"self-hosted", "linux", "x64", "demo"}, h.c.Now().Add(-10*time.Minute))
+	h.c.pollOnce(h.ctx)
+	h.advance(10 * time.Minute)
+	if p := h.problemOrNil("webhook.stopped"); p != nil {
+		t.Errorf("an upgrade was taken for a broken webhook: %+v", p)
 	}
 }

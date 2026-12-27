@@ -1757,6 +1757,50 @@ func (s *Store) SetRunnerCreateTaskIssued(ctx context.Context, id string, issued
 	return err
 }
 
+// FailedRunners is the runners in the failed state that failed one way: how many,
+// and the newest of them.
+type FailedRunners struct {
+	Kind   FaultKind
+	Count  int
+	Latest *Runner
+}
+
+// FailedRunnersByFault groups the runners in the failed state by what went wrong,
+// the kinds in name order. The counts are the store's own and not a page's, which
+// said a hundred on the day there were four hundred.
+func (s *Store) FailedRunnersByFault(ctx context.Context) ([]FailedRunners, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT fault_kind, COUNT(*) FROM runners
+		WHERE state = 'failed' GROUP BY fault_kind ORDER BY fault_kind`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []FailedRunners
+	for rows.Next() {
+		var f FailedRunners
+		if err := rows.Scan(&f.Kind, &f.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		r, err := scanRunner(s.read.QueryRowContext(ctx, `SELECT `+runnerCols+` FROM runners
+			WHERE state = 'failed' AND fault_kind = ? ORDER BY created_at DESC, id LIMIT 1`, out[i].Kind))
+		if errors.Is(err, ErrNotFound) {
+			// Cleaned up between the two reads, which leaves the count a moment old.
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[i].Latest = r
+	}
+	return slices.DeleteFunc(out, func(f FailedRunners) bool { return f.Latest == nil }), nil
+}
+
 // RunnersWithFailedCleanup returns the rows still complaining, newest failure
 // first, so the problems pass can name them without reading the whole table.
 func (s *Store) RunnersWithFailedCleanup(ctx context.Context) ([]*Runner, error) {

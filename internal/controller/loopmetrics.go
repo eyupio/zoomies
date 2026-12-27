@@ -35,6 +35,7 @@ const (
 	stepExpireQueued  = "expire_queued"
 	stepExpireRunning = "expire_running"
 	stepExpireMerges  = "expire_merges"
+	stepLook          = "look_for_problems"
 	stepSample        = "sample"
 	stepMachine       = "machine"
 	stepPrune         = "prune"

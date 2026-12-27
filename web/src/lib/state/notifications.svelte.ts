@@ -10,9 +10,10 @@
  *
  * Three rules keep a dismissal from becoming a way to hide a real fault:
  *
- *  * A plain dismissal is forgotten the moment the controller stops reporting
- *    the problem, so the same fault happening again is news again. A list the
- *    controller could not finish forgets nothing: it may only be unread.
+ *  * A plain dismissal covers the problem as it was raised that time. The
+ *    controller says when each one was raised, and it is watching when nobody
+ *    is, so the same fault happening again is news again. A gap of a few minutes
+ *    is not a new one, and neither is a list the controller could not finish.
  *  * A dismissal only covers the severity it was made at. A warning that
  *    becomes an error comes back, because it is not the thing that was read.
  *  * A snooze is a dismissal with an expiry the operator picks -- 15 minutes,
@@ -37,6 +38,7 @@ import type { Problem, ProblemDismissal, Severity } from '../api/types';
 import { onClockTick } from '../format';
 import { attentionSentence } from '../problems/attention';
 import {
+  adopted,
   carriedOver,
   covers,
   fromServer,
@@ -46,8 +48,10 @@ import {
   SEVERITY_NOUN,
   SEVERITY_ORDER,
   spentKeys,
+  standingSnoozes,
   toServer,
   type Dismissals,
+  type StandingSnooze,
 } from '../problems/dismissals';
 import { problemKey, problemTypeKey } from '../problems/identity';
 import { fleet } from './fleet.svelte';
@@ -120,11 +124,10 @@ class Notifications {
   #syncGen = 0;
 
   constructor() {
-    // A dismissal outlives nothing it was not meant to. Once the controller
-    // stops reporting a problem a plain dismissal is spent, so the fault
-    // recurring is reported again rather than being silently swallowed by a
-    // click somebody made last week; a snooze is spent when its own clock runs
-    // out. Sweeping here -- rather than at dismissal time -- is what makes both
+    // A dismissal outlives nothing it was not meant to. Once its problem has been
+    // raised again a plain dismissal is spent, so the fault recurring is reported
+    // rather than being silently swallowed by a click somebody made last week; a
+    // snooze is spent when its own clock runs out. Sweeping here -- rather than at dismissal time -- is what makes both
     // true without any bookkeeping at the call sites.
     $effect.root(() => {
       $effect(() => onClockTick((now) => (this.#now = now)));
@@ -324,7 +327,7 @@ class Notifications {
 
   dismiss(problem: Problem): void {
     const key = problemKey(problem);
-    this.#apply({ [key]: { severity: severity(problem), at: new Date().toISOString() } }, []);
+    this.#apply({ [key]: this.#read(problem, new Date().toISOString()) }, []);
   }
 
   /** Put this one away for a fixed while rather than until it resolves. */
@@ -355,7 +358,7 @@ class Notifications {
     const at = new Date().toISOString();
     const set: Dismissals = {};
     for (const problem of this.active) {
-      set[problemKey(problem)] = { severity: severity(problem), at };
+      set[problemKey(problem)] = this.#read(problem, at);
     }
     this.#apply(set, []);
   }
@@ -373,6 +376,16 @@ class Notifications {
 
   restoreAll(): void {
     this.#apply({}, Object.keys(this.#dismissals));
+  }
+
+  /** The snoozes that are hiding nothing just now, and would hide the next one. */
+  get standing(): readonly StandingSnooze[] {
+    return standingSnoozes(this.#dismissals, fleet.problems, this.#now);
+  }
+
+  /** End one of those early. */
+  lift(snooze: StandingSnooze): void {
+    this.#apply({}, [snooze.key]);
   }
 
   /* -- internals ------------------------------------------------------------ */
@@ -395,12 +408,22 @@ class Notifications {
     return undefined;
   }
 
+  /** A plain dismissal of a problem as it stands: this severity, this time round. */
+  #read(problem: Problem, at: string): Dismissals[string] {
+    return {
+      severity: severity(problem),
+      at,
+      ...(problem.raised_at ? { raisedAt: problem.raised_at } : {}),
+    };
+  }
+
   #snoozed(problem: Problem, ms: number): Dismissals[string] {
     const now = new Date();
     return {
       severity: severity(problem),
       at: now.toISOString(),
       until: new Date(now.getTime() + ms).toISOString(),
+      title: problem.title,
     };
   }
 
@@ -408,12 +431,13 @@ class Notifications {
     return covers(record, problem, this.#now);
   }
 
-  /** Drops what has been spent: a plain dismissal whose problem is no longer
-   * reported, and a snooze whose clock has run out. See `spentKeys` for why a
-   * snooze is not dropped with its problem. */
+  /** Drops what has been spent, as `spentKeys` has it, once a dismissal from
+   * before problems were stamped has been given its problem's stamp. */
   #sweep(problems: readonly Problem[], now: number): void {
-    const spent = spentKeys(this.#dismissals, reportedKeys(problems), now);
-    if (spent.length > 0) this.#apply({}, spent);
+    const stamped = adopted(this.#dismissals, problems);
+    const onAccount = this.#account !== null;
+    const spent = spentKeys(this.#dismissals, reportedKeys(problems), now, onAccount);
+    if (spent.length > 0 || Object.keys(stamped).length > 0) this.#apply(stamped, spent);
   }
 
   /** The one place a decision changes: in memory and in the browser at once,

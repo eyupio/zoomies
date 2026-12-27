@@ -10,55 +10,17 @@
 import type { Problem } from '../api/types';
 
 /**
- * A pool.dangerous problem is raised once per weakened setting on the same
- * pool -- persistent runners, the host docker socket, docker-in-docker, root
- * -- so it shares a code and a target across genuinely different problems,
- * with the title the only thing that separates them. The two host codes below
- * are raised once per container backend on the same host (docker and podman)
- * and name the backend in the title for the same reason. The rest are raised
- * once per entry of a list that is one setting: a backup destination, a trusted
- * proxy, an allowed origin, a pool the fleet could not make. Every one of those
- * titles is a fixed sentence naming what it is about, never one built from a
- * count that changes between reconciliation passes. A code raised several times
- * with such a count in its title is given a target instead, as
- * controller.loop_panicked and jobs.duration_regressed are.
- */
-const CODES_DISTINGUISHED_BY_TITLE: ReadonlySet<string> = new Set([
-  'pool.dangerous',
-  'host.limits_unenforceable',
-  'host.shared_folder_unmounted',
-  'pool.auto_blocked',
-  'proxy.trust_everyone',
-  'origins.insecure',
-  'egress.private_target',
-  'backup.remote_insecure',
-  'backup.remote_plaintext',
-  'backup.remote_passphrase_short',
-  'backup.remote_shadowed',
-  'backup.remote_unreadable',
-  'backup.remote_failed',
-]);
-
-/**
- * The identity of a problem across refreshes.
+ * The identity of a problem across refreshes: the controller's own `key`.
  *
- * Deliberately built from what the problem is *about* rather than from its
- * prose: "5 webhook deliveries were rejected" becoming "6 webhook deliveries
- * were rejected" is the same fault, and re-asking about it every minute is the
- * nagging the dismissals exist to stop. That is why the title only joins the
- * key for the handful of codes that need it to tell two simultaneous problems
- * apart -- folding it in for every pool-targeted problem would make
- * "21 jobs waiting" and "22 jobs waiting" different faults, undoing a
- * dismissal every time the queue length moved.
+ * It is built there from what the problem is about rather than from its prose, so
+ * "5 webhook deliveries were rejected" becoming "6" is the same fault; see
+ * problemKey in internal/controller/problem_spells.go. The fallback is for the
+ * problems it does not name, which are a pool's own warnings.
  */
 export function problemKey(problem: Problem): string {
-  return [
-    problem.code,
-    problem.target_kind ?? '',
-    problem.target_id ?? '',
-    problem.setting ?? '',
-    CODES_DISTINGUISHED_BY_TITLE.has(problem.code) ? (problem.title ?? '') : '',
-  ].join('|');
+  if (problem.key) return problem.key;
+  const { code, target_kind = '', target_id = '', setting = '' } = problem;
+  return [code, target_kind, target_id, setting, ''].join('|');
 }
 
 /**

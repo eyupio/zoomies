@@ -182,3 +182,25 @@ func TestTheDismissalLimitIsCheckedOnTheRowsLeftAfterTheChange(t *testing.T) {
 		t.Fatalf("replacing what is held within the limit: %v", err)
 	}
 }
+
+// The stamp is what tells the fault somebody read from the same fault coming back,
+// and the title is what the drawer shows for a snooze whose problem has cleared.
+func TestADismissalKeepsWhichTimeItWasAndWhatItWasCalled(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	s := newTestStoreAt(t, func() time.Time { return now })
+	u := &User{Username: "alice", Role: RoleViewer}
+	if err := s.CreateUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	raised := now.Add(-time.Hour)
+	if err := s.ApplyProblemDismissals(ctx, u.ID, []ProblemDismissal{
+		{Key: "k", Severity: "error", Title: "host a is silent", DismissedAt: now, RaisedAt: &raised},
+	}, nil, 100); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ProblemDismissals(ctx, u.ID)
+	if err != nil || len(got) != 1 || got[0].RaisedAt == nil || !got[0].RaisedAt.Equal(raised) || got[0].Title != "host a is silent" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}

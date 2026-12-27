@@ -20,7 +20,10 @@
   import { rowKeys } from './identity';
   import { notifications, SEVERITY_NOUN } from '$lib/state/notifications.svelte';
   import Button from '$lib/components/Button.svelte';
+  import { Undo2 } from '@lucide/svelte';
   import Drawer from '$lib/components/Drawer.svelte';
+  import IconButton from '$lib/components/IconButton.svelte';
+  import RelativeTime from '$lib/components/RelativeTime.svelte';
   import StatusDot from '$lib/components/StatusDot.svelte';
   import AutoApplied from './AutoApplied.svelte';
   import BulkDismiss from './BulkDismiss.svelte';
@@ -28,6 +31,7 @@
 
   const active = $derived(notifications.active);
   const dismissed = $derived(notifications.dismissed);
+  const standing = $derived(notifications.standing);
   const groups = $derived(notifications.groups);
   const dismissedGroups = $derived(notifications.group(dismissed));
 
@@ -91,9 +95,9 @@
       </button>
       {#if notifications.showDismissed}
         <p class="note">
-          A dismissal is forgotten once a complete check no longer finds the problem, so the same
-          fault happening again is news again. A snoozed one also comes back on its own once its
-          time is up.
+          A dismissal lasts until the problem has cleared for five minutes. If the same fault
+          happens again after that it is listed again, even if no browser was open to see it clear.
+          A snoozed one comes back on its own once its time is up.
         </p>
         {#each dismissedGroups as group (group.severity)}
           {@const keys = rowKeys(group.items)}
@@ -117,6 +121,35 @@
         </div>
       {/if}
     </div>
+  {/if}
+
+  <!--
+    A snooze goes on deciding what the bell says after its problem has cleared, so it
+    is listed for as long as it runs, not only while there is something behind it.
+  -->
+  {#if standing.length > 0}
+    <section class="standing" aria-labelledby="standing-snoozes">
+      <h3 id="standing-snoozes" class="group">
+        {pluralise(standing.length, 'snooze')} still running
+      </h3>
+      <p class="note">Nothing is hidden by these now. The next problem they cover will be.</p>
+      <ul class="items">
+        {#each standing as snooze (snooze.key)}
+          <li>
+            <span class="what">
+              {#if snooze.kind}Every <code>{snooze.label}</code> problem{:else}{snooze.label}{/if}
+              <RelativeTime value={snooze.until} prefix="ends " />
+            </span>
+            <IconButton
+              icon={Undo2}
+              label="End the snooze: {snooze.label}"
+              size="sm"
+              onclick={() => notifications.lift(snooze)}
+            />
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 
   {#if notifications.open}
@@ -172,6 +205,25 @@
   }
   .toggle:hover {
     color: var(--z-text);
+  }
+  .standing .note {
+    padding-top: var(--z-space-3);
+  }
+  .standing li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--z-space-3);
+    padding: var(--z-space-2) var(--z-space-4);
+    border-top: var(--z-border-width) solid var(--z-border);
+    font-size: var(--z-text-sm);
+  }
+  .what {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--z-space-1) var(--z-space-3);
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .note {
     margin: 0;

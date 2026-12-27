@@ -259,6 +259,25 @@ func TestPanelLayoutsRefuseAPageOrPanelThisBuildDoesNotHave(t *testing.T) {
 	}
 }
 
+// Which time round a problem was dismissed, and what it was called, have to come
+// back from the account, or another browser would hide the fault's next outbreak
+// and could not name a snooze whose problem has cleared.
+func TestADismissalKeepsWhenItsProblemWasRaised(t *testing.T) {
+	h := newHarness(t)
+	_, cookie := h.user("alice", store.RoleViewer)
+	raised := time.Now().Add(-time.Hour).UTC().Truncate(time.Millisecond)
+	patch := h.do(request{method: http.MethodPatch, path: "/api/v1/auth/problem-dismissals", cookie: cookie,
+		body: map[string]any{"set": []map[string]any{
+			{"key": "k", "severity": "warning", "raised_at": raised, "title": strings.Repeat("é", 400)},
+		}}})
+	patch.mustStatus(t, http.StatusOK, "dismiss a problem")
+	var view problemDismissalsView
+	patch.into(t, &view)
+	if len(view.Items) != 1 || view.Items[0].RaisedAt == nil || !view.Items[0].RaisedAt.Equal(raised) || view.Items[0].Title != strings.Repeat("é", 300) {
+		t.Fatalf("held %+v", view.Items)
+	}
+}
+
 // A snooze made in one browser has to hold in the next. The decision belongs to
 // the account, so a second session for the same person sees it and a different
 // person does not.

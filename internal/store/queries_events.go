@@ -1984,10 +1984,15 @@ func (s *Store) lastDeliveryAt(ctx context.Context, status string) (time.Time, e
 	return at(v.Int64), nil
 }
 
-// PruneDeliveries deletes webhook history older than the cutoff.
+// PruneDeliveries deletes webhook history older than the cutoff, all but the
+// newest accepted delivery: that one is how anything here knows that a webhook
+// has ever arrived, and a quiet week is not the same as never.
 func (s *Store) PruneDeliveries(ctx context.Context, before time.Time) (int64, error) {
 	return pruneInBatches(ctx, pruneRowBatch, pruneMaxBatches, func(ctx context.Context) (int64, error) {
-		res, err := s.exec(ctx, `DELETE FROM webhook_deliveries WHERE rowid IN (SELECT rowid FROM webhook_deliveries WHERE received_at < ? LIMIT 1000)`, ms(before))
+		res, err := s.exec(ctx, `DELETE FROM webhook_deliveries WHERE rowid IN (
+			SELECT rowid FROM webhook_deliveries WHERE received_at < ?
+				AND rowid IS NOT (SELECT rowid FROM webhook_deliveries WHERE status = 'accepted' ORDER BY received_at DESC LIMIT 1)
+			LIMIT 1000)`, ms(before))
 		if err != nil {
 			return 0, err
 		}

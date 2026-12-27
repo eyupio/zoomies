@@ -7381,6 +7381,16 @@ export interface components {
         Problem: {
             /** @example bind.public_no_tls */
             code: string;
+            /**
+             * @description What makes this the same problem as an earlier report of it, whatever its counts and its example say now. At most 300 characters. Absent from a pool's own `warnings`.
+             * @example pool.no_capacity|pool|pool_x64||
+             */
+            key?: string;
+            /**
+             * Format: date-time
+             * @description When the controller raised it this time round. It survives a restart, and a gap of less than five minutes. The same `key` with another `raised_at` is the same fault come back after it had cleared. Absent when the controller could not keep it.
+             */
+            raised_at?: string;
             severity: components["schemas"]["Severity"];
             /**
              * @description Whose problem this is. `platform` is the process's own -- its lease, its loops, its backups, the release it could be running -- and reaches only a caller at the `platform` role. `fleet` is what the fleet's own pools, hosts, runners and jobs are doing wrong, and reaches everyone who can read the list. `both` is for the ones genuinely both people's: a list that could not be fully gathered has to say so to whoever is reading it.
@@ -12995,7 +13005,7 @@ export interface components {
          */
         BandCut: "slim" | "compact" | "standard" | "expanded";
         ProblemDismissal: {
-            /** @description The UI's identity for one problem, or `type:<code>` for every problem of one kind. Opaque to the controller. */
+            /** @description The problem's own `key`, or `type:<code>` for every problem of one kind. */
             key: string;
             /**
              * @description The severity that was read. A problem that has become worse is not covered.
@@ -13012,6 +13022,13 @@ export interface components {
              * @description When a snooze ends. Absent or null is a dismissal until the problem resolves.
              */
             until?: string | null;
+            /**
+             * Format: date-time
+             * @description The `raised_at` of the problem that was dismissed. The same problem with another one has cleared and come back since, and is not covered. A snooze needs none. The controller fills it in on a dismissal sent without one, and drops the dismissal once its problem is over.
+             */
+            raised_at?: string | null;
+            /** @description What the problem was called, to name a snooze by once its problem has cleared. Kept to 300 characters. */
+            title?: string;
         };
         ProblemDismissals: {
             /** @description Whether this identity has an account to keep dismissals on. */

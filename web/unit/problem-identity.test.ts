@@ -13,53 +13,15 @@ const problem = (over: Partial<Problem> = {}): Problem => ({
   ...over,
 });
 
-// The count in the title moves every reconciliation pass. If it were part of
-// the key, a snooze made at 21 jobs would stop covering the same outage the
-// moment a 22nd job queued -- the exact nagging the dismissals exist to stop.
-test('a pool.no_capacity problem keeps its identity as the queue length changes', () => {
-  const before = problemKey(
-    problem({ title: 'pool zoomies-linux-x64 has 21 jobs waiting and nowhere to run them' }),
+// The controller names each problem, so that every client agrees on what is the same
+// fault. A pool's own warnings come without a name and are told apart by what they
+// are about.
+test("a problem goes by the controller's name for it", () => {
+  assert.equal(
+    problemKey(problem({ key: 'runners.failed|about|fault image||' })),
+    'runners.failed|about|fault image||',
   );
-  const after = problemKey(
-    problem({ title: 'pool zoomies-linux-x64 has 22 jobs waiting and nowhere to run them' }),
-  );
-  assert.equal(before, after);
-});
-
-// pool.dangerous is raised once per weakened setting on the same pool, so two
-// of them share a code and a target and the title is the only thing telling
-// them apart -- folding the title out of the key entirely would collapse
-// "host docker socket mounted" and "runners execute as root" into one problem.
-test('two pool.dangerous problems on the same pool keep separate identities', () => {
-  const socket = problemKey(
-    problem({
-      code: 'pool.dangerous',
-      title: 'pool spaniel: host docker socket mounted: any job on this pool can become root',
-    }),
-  );
-  const root = problemKey(
-    problem({
-      code: 'pool.dangerous',
-      title: 'pool spaniel: runners execute as root inside the container',
-    }),
-  );
-  assert.notEqual(socket, root);
-});
-
-// A host with both a docker and a podman daemon that cannot apply limits (or
-// cannot mount the shared folder) raises the same code twice against one host.
-// The backend in the title is all that separates them, so muting docker's must
-// not mute podman's.
-test('the same host problem raised for two backends keeps separate identities', () => {
-  for (const code of ['host.limits_unenforceable', 'host.shared_folder_unmounted']) {
-    const docker = problemKey(
-      problem({ code, target_kind: 'host', target_id: 'host_a', title: 'a docker problem' }),
-    );
-    const podman = problemKey(
-      problem({ code, target_kind: 'host', target_id: 'host_a', title: 'a podman problem' }),
-    );
-    assert.notEqual(docker, podman, code);
-  }
+  assert.equal(problemKey(problem()), 'pool.no_capacity|pool|pool_x64||');
 });
 
 test('two problems for different pools never collide regardless of code', () => {
@@ -78,22 +40,6 @@ test('every problem of one code shares a type key that no problem key equals', a
   assert.equal(problemTypeKey(a), problemTypeKey(b));
   assert.notEqual(problemTypeKey(a), problemTypeKey(problem({ code: 'host.unhealthy' })));
   assert.notEqual(problemTypeKey(a), problemKey(a));
-});
-
-// Two offsite destinations without a passphrase are two problems. As one key
-// they were a bell that counted both and opened nothing, and a dismissal of
-// either was a dismissal of both.
-test('two backup destinations in the same state are two problems', () => {
-  const remote = (name: string) =>
-    problem({
-      code: 'backup.remote_plaintext',
-      severity: 'warning',
-      title: `the backup remote ${name} is sent the backup unencrypted`,
-      setting: 'backup.remotes',
-      target_kind: undefined,
-      target_id: undefined,
-    });
-  assert.notEqual(problemKey(remote('minio')), problemKey(remote('r2')));
 });
 
 test('a list is drawn whole even when two problems share an identity', () => {

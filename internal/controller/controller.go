@@ -141,6 +141,8 @@ type Controller struct {
 	// problemsFlight shares one computation of the problems list between
 	// callers that overlap; see problems_flight.go.
 	problemsFlight problemsFlight
+	// spells is when each problem on that list began.
+	spells problemSpells
 	// slower is what the slower-job check last found, reused for a minute; see
 	// jobtrends.go.
 	slower slowerMemo
@@ -284,6 +286,9 @@ type Controller struct {
 	// says out loud because a fleet scaling on the poller looks healthy until
 	// somebody wonders why it is slow.
 	pollingOnly atomic.Bool
+	// unannounced is when the poller first found a job for each installation that
+	// no webhook had told this controller about; see noteUnannounced.
+	unannounced sync.Map // installation ID -> time.Time
 
 	// profiling is set while a CPU profile is being taken. The runtime has one
 	// profiler, so this is what lets a second request be refused rather than

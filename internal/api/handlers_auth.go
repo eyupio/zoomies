@@ -414,11 +414,23 @@ func (s *Server) handlePutPreferences(w http.ResponseWriter, r *http.Request) {
 // problems than this has bigger things to read than a drawer.
 const maxProblemDismissals = 1000
 
+// maxDismissalTitle is how much of a problem's title is kept to name a snooze by.
+const maxDismissalTitle = 300
+
+func clipTitle(s string) string {
+	if r := []rune(s); len(r) > maxDismissalTitle {
+		return string(r[:maxDismissalTitle])
+	}
+	return s
+}
+
 type problemDismissal struct {
 	Key      string     `json:"key"`
 	Severity string     `json:"severity"`
 	At       *time.Time `json:"at,omitempty"`
 	Until    *time.Time `json:"until,omitempty"`
+	RaisedAt *time.Time `json:"raised_at,omitempty"`
+	Title    string     `json:"title,omitempty"`
 }
 
 type problemDismissalsView struct {
@@ -451,7 +463,8 @@ func (s *Server) problemDismissals(w http.ResponseWriter, r *http.Request, userI
 	view := problemDismissalsView{Stored: true, Items: make([]problemDismissal, 0, len(rows))}
 	for _, d := range rows {
 		dismissedAt := d.DismissedAt
-		view.Items = append(view.Items, problemDismissal{Key: d.Key, Severity: d.Severity, At: &dismissedAt, Until: d.Until})
+		view.Items = append(view.Items, problemDismissal{Key: d.Key, Severity: d.Severity, At: &dismissedAt, Until: d.Until,
+			RaisedAt: d.RaisedAt, Title: d.Title})
 	}
 	writeJSON(w, http.StatusOK, view)
 }
@@ -503,7 +516,8 @@ func (s *Server) handlePatchProblemDismissals(w http.ResponseWriter, r *http.Req
 		if d.At != nil {
 			dismissedAt = *d.At
 		}
-		set = append(set, store.ProblemDismissal{Key: d.Key, Severity: d.Severity, DismissedAt: dismissedAt, Until: d.Until})
+		set = append(set, store.ProblemDismissal{Key: d.Key, Severity: d.Severity, DismissedAt: dismissedAt, Until: d.Until,
+			RaisedAt: d.RaisedAt, Title: clipTitle(d.Title)})
 	}
 	for _, key := range patch.Remove {
 		if key == "" || len(key) > 300 {

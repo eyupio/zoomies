@@ -101,9 +101,12 @@ func TestAJobKilledForMemoryIsRecordedExplainedAndReported(t *testing.T) {
 	}
 	found := false
 	for _, p := range problems {
+		if p.Code == "jobs.runner_lost" {
+			t.Errorf("one kill is listed a second time, as a lost runner: %q", p.Title)
+		}
 		if p.Code == "jobs.oom_killed" {
 			found = true
-			if !strings.Contains(p.Title, host.ID) {
+			if !strings.Contains(p.Title, host.Name) || strings.Contains(p.Title, host.ID) {
 				t.Errorf("the problem does not name the host: %q", p.Title)
 			}
 		}

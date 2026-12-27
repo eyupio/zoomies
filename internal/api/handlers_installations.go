@@ -1094,21 +1094,49 @@ func (s *Server) handleWebhookTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	stopped, err := s.ctrl.StoppedWebhooks(r.Context())
+	if err != nil {
+		s.internal(w, r, "reading the installations", err)
+		return
+	}
+	known, reachable, message, fix := deliveryEvidence(accepted, s.ctrl.Now(), stopped)
+
 	switch {
 	case s.cfg().Server.ExternalURL == "":
 		out.Message = "server.external_url is not set, so Zoomies cannot tell GitHub where to deliver webhooks and cannot test the address."
 		out.Fix = "set server.external_url to the address GitHub should reach this controller on, then restart."
-	case !accepted.IsZero():
-		out.Reachable = true
-		out.Message = fmt.Sprintf("GitHub last delivered a webhook at %s, so deliveries reach this controller.", accepted.Format(time.RFC3339))
+	case known:
+		out.Reachable, out.Message, out.Fix = reachable, message, fix
 	default:
 		out.Reachable, out.Message, out.Fix = s.probeWebhookURL(r.Context(), out.URL)
+		if !accepted.IsZero() {
+			out.Message += " GitHub last delivered a webhook at " + accepted.Format(time.RFC3339) + "."
+		}
 	}
 
 	s.auth.Auditor().Act(r.Context(), Identity(r.Context()), "webhook.test", "webhook", "", map[string]any{
 		"url": out.URL, "reachable": out.Reachable, "message": out.Message,
 	})
 	writeJSON(w, http.StatusOK, out)
+}
+
+// deliveryProofFor is how long one delivery goes on showing that the webhook works.
+// A fleet with a job a day renews it; past that, asking the address says more.
+const deliveryProofFor = 24 * time.Hour
+
+// deliveryEvidence is what the deliveries themselves say about the webhook, and
+// known is false when they say nothing either way. Jobs only the poller has found
+// outweigh any delivery: they are the ones that should have been announced.
+func deliveryEvidence(last, now time.Time, stopped []string) (known, reachable bool, message, fix string) {
+	if len(stopped) > 0 {
+		return true, false,
+			"Jobs for " + strings.Join(stopped, ", ") + " are being found by polling GitHub: no webhook has announced them.",
+			"open the App's Advanced tab on GitHub, look at Recent Deliveries for an error, and check that the webhook is active and its address is the one shown here."
+	}
+	if last.IsZero() || now.Sub(last) > deliveryProofFor {
+		return false, false, "", ""
+	}
+	return true, true, fmt.Sprintf("GitHub last delivered a webhook at %s, so deliveries reach this controller.", last.Format(time.RFC3339)), ""
 }
 
 // probeWebhookURL asks the external URL for the webhook path and reports what
