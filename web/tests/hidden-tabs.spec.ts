@@ -168,8 +168,8 @@ async function hear(page: Page, frames: [kind: string, data: unknown][]): Promis
     await page.evaluate((mark) => {
       const Real = window.EventSource;
       window.EventSource = class extends Real {
-        constructor(url: string) {
-          super(`${url}${url.includes('?') ? '&' : '?'}${mark}`);
+        constructor(url: string | URL) {
+          super(`${url}${String(url).includes('?') ? '&' : '?'}${mark}`);
         }
       };
       window.dispatchEvent(new Event('focus'));
