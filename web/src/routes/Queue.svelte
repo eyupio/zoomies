@@ -475,7 +475,7 @@
     >
   </div>
 {/snippet}
-{#snippet labelsCell(job: Job)}<JobLabels labels={job.labels} />{/snippet}
+{#snippet labelsCell(job: Job)}<JobLabels labels={job.labels} max={compact ? 0 : 1} />{/snippet}
 {#snippet waitCell(job: Job)}<Duration from={job.queued_at} live />{/snippet}
 {#snippet actionCell(job: Job)}
   <RowActions actions={rowActions(job)} subject={subjectOf(job)} />

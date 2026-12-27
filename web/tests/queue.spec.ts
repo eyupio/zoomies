@@ -403,6 +403,29 @@ test('Labels is hidden by default and a click away in Columns', async ({ page })
   await expect(queueGrid(page).getByRole('columnheader', { name: /\bLabels\b/ })).toBeVisible();
 });
 
+// Three chips squeezed into the column read "l… x… z…", which names no label at all.
+for (const { path, heading, table } of [
+  { path: '/queue', heading: 'Queue', table: 'Queued jobs' },
+  { path: '/jobs', heading: 'Jobs', table: 'Jobs' },
+])
+  test(`a label shown on ${heading} is one that can be read`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone lists every label in the card');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await goto(page, path, heading);
+    await page.getByRole('button', { name: 'Columns' }).click();
+    await page
+      .getByRole('group', { name: 'Column layout' })
+      .getByRole('checkbox', { name: 'Labels' })
+      .check();
+    await page.keyboard.press('Escape');
+    const label = page
+      .getByRole('grid', { name: table, exact: true })
+      .getByText('linux', { exact: true })
+      .first();
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
 test('a confirmation for several items names them', async ({ page }) => {
   // "2 queued jobs" cannot be checked against what somebody meant to tick.
   await goto(page, '/queue?provisioning=ready', 'Queue');

@@ -873,7 +873,8 @@
 {/snippet}
 
 {#snippet labelsCell(job: Job)}
-  <JobLabels labels={job.labels} />
+  <!-- As on Pools: the column has room for one label whole and the count. -->
+  <JobLabels labels={job.labels} max={compact ? 0 : 1} />
 {/snippet}
 
 {#snippet poolCell(job: Job)}
