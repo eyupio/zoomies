@@ -407,9 +407,8 @@ cards or navigation. A card is a rounded rectangle, not a lozenge.
 
 ### Metric tile
 - **Shape:** 14px radius, 16px padding, 1px hairline, deep deck ground.
-- **Content:** a 13px/500 muted label, a 28px/34px bold tabular value with a
-  small unit, then a wrapping foot with a delta, a one-line hint and an inline
-  sparkline. Hover is for the linked variant only: a border step and the hover
+- **Content:** a muted label, a bold tabular value with its unit, then a line of
+  detail. Hover is for the linked variant only: a border step and the hover
   surface, never a lift.
 
 ## Do's and Don'ts

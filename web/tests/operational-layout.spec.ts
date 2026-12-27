@@ -37,8 +37,8 @@ test('Mission Control shows current work before activity history and retains tim
   const timing = page.locator('details.performance');
   await expect(timing).not.toHaveAttribute('open');
   await timing.locator('summary').click();
-  await expect(page.getByText('Runner startup p50', { exact: true })).toBeVisible();
-  await expect(page.getByText('Registration p50', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Runner startup p50:/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Registration p50:/ })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 900 });
   const active = page.getByRole('heading', { name: 'Active jobs', exact: true });
   const events = page.getByRole('heading', { name: 'Recent events', exact: true });

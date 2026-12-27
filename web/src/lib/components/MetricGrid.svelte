@@ -183,7 +183,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
   }
   .links {
     margin: var(--z-space-2) 0 0;

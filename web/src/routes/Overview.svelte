@@ -451,7 +451,7 @@
                     title="Startup and registration"
                     icon={Gauge}
                     summary={timingSummary}
-                    class="performance"><StartupTimings {loading} /></OverviewDisclosure
+                    class="performance"><StartupTimings /></OverviewDisclosure
                   >
                 </section>
               {/if}

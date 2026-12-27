@@ -122,7 +122,7 @@ test('a bookmarked diagnostic opens and a closed history summary remains live', 
 }) => {
   await goto(page, '/#startup', 'Overview');
   await expect(page.locator('#startup')).toHaveAttribute('open');
-  await expect(page.getByText('Runner startup p50', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Runner startup p50:/ })).toBeVisible();
   await expect(page.locator('#history')).not.toHaveAttribute('open');
   await expect(page.locator('#history > summary')).toContainText('finished');
   await page.getByRole('combobox', { name: 'Overview scope' }).selectOption('all');
