@@ -13,12 +13,8 @@
   readout shows, so the two never disagree.
 -->
 <script lang="ts">
-  interface Mark {
-    value: number;
-    label: string;
-    /** The notch the recommendation sits on, drawn with a ring. */
-    recommended?: boolean;
-  }
+  import { placeMarks, share, type SliderMark } from './slider-marks';
+
   interface Props {
     values: readonly number[];
     value: number;
@@ -26,7 +22,7 @@
     label: string;
     /** The words for a value, on the readout and for assistive technology. */
     valuetext: (value: number) => string;
-    marks?: readonly Mark[];
+    marks?: readonly SliderMark[];
     /** The control's tone: `warning` past the recommendation. */
     tone?: 'accent' | 'warning';
     id?: string;
@@ -59,29 +55,9 @@
     });
     return best;
   });
-  const share = (i: number) => (values.length > 1 ? (100 * i) / (values.length - 1) : 0);
-
-  /**
-   * Where each mark's words go. Two marks a few percent apart -- "none" and
-   * "recommended" on an eight-core machine -- would print over each other,
-   * so a mark too close to the one before it drops to a second row.
-   */
-  const placed = $derived.by(() => {
-    const out: { value: number; label: string; recommended?: boolean; at: number; row: number }[] =
-      [];
-    let lastAt = -Infinity;
-    let lastRow = 0;
-    for (const mark of [...marks].sort((a, b) => a.value - b.value)) {
-      const i = values.indexOf(mark.value);
-      if (i === -1) continue;
-      const at = share(i);
-      const row = at - lastAt < 18 && lastRow === 0 ? 1 : 0;
-      out.push({ ...mark, at, row });
-      lastAt = at;
-      lastRow = row;
-    }
-    return out;
-  });
+  /** As wide as the notches are drawn; the desktop's until it has been measured. */
+  let width = $state(320);
+  const placed = $derived(placeMarks(marks, values, width));
 
   function move(event: Event): void {
     const next = values[Number((event.currentTarget as HTMLInputElement).value)];
@@ -104,13 +80,18 @@
       aria-label={label}
       aria-valuetext={valuetext(values[index] ?? 0)}
       aria-describedby={describedBy}
-      style:--fill="{share(index)}%"
+      style:--fill="{share(index, values.length)}%"
       oninput={move}
     />
     {#if readout}<output aria-hidden="true">{valuetext(values[index] ?? 0)}</output>{/if}
   </div>
   {#if placed.length > 0}
-    <div class="marks" class:two-rows={placed.some((m) => m.row === 1)} aria-hidden="true">
+    <div
+      class="marks"
+      class:two-rows={placed.some((m) => m.row === 1)}
+      bind:clientWidth={width}
+      aria-hidden="true"
+    >
       {#each placed as mark (mark.value)}
         <span
           class="mark"
@@ -122,7 +103,7 @@
           style:left="{mark.at}%"
         >
           <span class="notch"></span>
-          <span class="text">{mark.label}</span>
+          {#if mark.text}<span class="text">{mark.label}</span>{/if}
         </span>
       {/each}
     </div>

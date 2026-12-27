@@ -630,7 +630,7 @@
      and the way to the rest is beside it. -->
 <PageBand
   page="runners"
-  stats={viewport.phone ? bandFigures.slice(0, 1) : bandFigures}
+  stats={viewport.phone || viewport.short ? bandFigures.slice(0, 1) : bandFigures}
   more={demandMore(poolId)}
   line={fleet.stats?.runners
     ? runnersLine({

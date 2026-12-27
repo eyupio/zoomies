@@ -57,6 +57,37 @@ test('the dialog uses the controller recommendation, says when the disk sets it,
   await expect(dialog).toBeHidden();
 });
 
+test('the words under a slider do not run into each other on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await goto(page, '/hosts', 'Hosts');
+  const card = page.getByRole('article', { name: 'demo-builder-1', exact: true });
+  await card.getByRole('button', { name: 'Adjust', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Adjust demo-builder-1' });
+  await expect(dialog.locator('.marks').first()).toBeAttached();
+  const touching = () =>
+    dialog.evaluate((node) =>
+      [...node.querySelectorAll('.marks')].flatMap((marks) => {
+        const words = [...marks.querySelectorAll('.text')].map((text) => ({
+          said: text.textContent,
+          box: text.getBoundingClientRect(),
+        }));
+        return words.flatMap((a, i) =>
+          words
+            .slice(i + 1)
+            .filter(
+              (b) =>
+                a.box.left < b.box.right &&
+                b.box.left < a.box.right &&
+                a.box.top < b.box.bottom &&
+                b.box.top < a.box.bottom,
+            )
+            .map((b) => `${a.said} over ${b.said}`),
+        );
+      }),
+    );
+  await expect.poll(touching).toEqual([]);
+});
+
 test('a host that has not said how big it is gets no disk note and the browser figures stand', async ({
   page,
 }) => {

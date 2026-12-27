@@ -1291,7 +1291,7 @@ local-only switches remain administrator settings.
 
 **Ask Eli** opens the conversation from the top bar of every page. The command
 centre, which has no top bar, keeps the circular dog button on a desktop and
-offers the same button in its own bar on a phone. Compact, Default, Expanded and
+offers the same button in its own bar on a phone or in a short window. Compact, Default, Expanded and
 fullscreen are one click away, with left or right placement and a resize handle. Drafts and conversation history survive minimisation and navigation;
 conversation text is held in memory and cleared on sign-out. The fullscreen and
 mobile panels keep keyboard focus inside and restore it on close.

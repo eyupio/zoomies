@@ -17,10 +17,16 @@
 const PHONE = '(max-width: 768px)';
 /** Between the two thresholds: a desktop, but not one with room to spare. */
 const NARROW = '(min-width: 769px) and (max-width: 1180px)';
+/**
+ * A phone on its side: wider than a phone counts as, and with less height than a
+ * band and a list's head take. The band and Eli's round button give way there.
+ */
+const SHORT = '(max-height: 500px)';
 
 class Viewport {
   #phone = $state(false);
   #narrow = $state(false);
+  #short = $state(false);
 
   constructor() {
     // Absent in a non-browser build, and jsdom's is not complete; neither is
@@ -29,6 +35,7 @@ class Viewport {
     if (typeof matchMedia !== 'function') return;
     this.#watch(PHONE, (on) => (this.#phone = on));
     this.#watch(NARROW, (on) => (this.#narrow = on));
+    this.#watch(SHORT, (on) => (this.#short = on));
   }
 
   #watch(media: string, set: (on: boolean) => void): void {
@@ -54,6 +61,11 @@ class Viewport {
    */
   get narrow(): boolean {
     return this.#narrow;
+  }
+
+  /** True when the window is no taller than a phone on its side. */
+  get short(): boolean {
+    return this.#short;
   }
 }
 

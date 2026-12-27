@@ -105,8 +105,10 @@
 
   const shown = $derived(prefs.bandShown(page));
   const size = $derived(prefs.bandSize(page));
-  // A list on a phone: the band is its sentence, and the rows follow it.
-  const sentenceOnly = $derived(viewport.phone && PHONE_SENTENCE_PAGES.has(page));
+  // A list on a phone, either way up: the band is its sentence, and the rows follow it.
+  const sentenceOnly = $derived(
+    (viewport.phone || viewport.short) && PHONE_SENTENCE_PAGES.has(page),
+  );
   // Whether the band carries a picture: the page gave one and the operator has not
   // switched it off.
   const pictureShown = $derived(
@@ -544,7 +546,7 @@
   }
 
   /*
-    A phone draws the band slim, with the figures in their own panel under it
+    A phone, either way up, draws the band slim, with the figures in their own panel under it
     (the cut and the dismiss are for a screen with the room, and Appearance has
     the switches). On a list it is the sentence alone, so the rows are on the
     first screen; elsewhere the picture follows it at the full width, and a band
@@ -552,7 +554,7 @@
     It has no eyebrow there and the least air the stage reads well with: the
     sentence is the first thing in it and the picture follows a line below.
   */
-  @media (max-width: 768px) {
+  @media (max-width: 768px), (max-height: 500px) {
     .band:not(.on-phone) {
       display: none;
     }
@@ -590,7 +592,7 @@
       line-height: var(--z-leading-sm);
     }
   }
-  @media (min-width: 769px) {
+  @media (min-width: 769px) and (min-height: 501px) {
     .alone.phone-only {
       display: none;
     }

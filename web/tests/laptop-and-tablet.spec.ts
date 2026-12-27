@@ -111,6 +111,23 @@ test('the Command centre keeps its way out clear of the page on a phone on its s
   const exit = (await page.getByRole('link', { name: 'Exit', exact: true }).boundingBox())!;
   const hero = (await page.locator('.hero').boundingBox())!;
   expect(exit.y + exit.height).toBeLessThanOrEqual(hero.y);
+
+  // The page scrolls here, so the round button would sit on whatever is behind it.
+  const eli = page.getByRole('button', { name: 'Ask Eli', exact: true });
+  await expect(eli.filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator('.eli-bar').getByRole('button', { name: 'Ask Eli' })).toBeVisible();
+});
+
+test('a list on a phone on its side opens with the sentence, and keeps its figures', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await goto(page, '/runners', 'Runners');
+  const band = page.getByTestId('band-runners');
+  await expect(band).toBeVisible();
+  await expect(band.locator('.aside')).toHaveCount(0);
+  expect((await band.boundingBox())!.height).toBeLessThan(195);
+  await expect(page.locator('.alone').getByText('Jobs queued')).toBeVisible();
 });
 
 // 1181 is where the sidebar opens beside the list, so it has less room than at 1180.
@@ -262,3 +279,18 @@ for (const width of [1181, 1440]) {
     expect(past).toBeLessThanOrEqual(0);
   });
 }
+
+// A card is the phone's, and a tablet upright is twice a phone's width: with the
+// label at one edge and the value at the other, the eye lost the line between.
+test('a card on a tablet keeps each value beside its name', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await goto(page, '/runners', 'Runners');
+  const cell = dataRows(grid(page, 'Runners')).first().locator('td[data-label="Pool"]');
+  await expect(cell).toBeVisible();
+  const gap = await cell.evaluate((td) => {
+    const words = document.createRange();
+    words.selectNodeContents(td);
+    return words.getBoundingClientRect().left - td.getBoundingClientRect().left;
+  });
+  expect(gap).toBeLessThan(200);
+});

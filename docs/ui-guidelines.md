@@ -1623,11 +1623,13 @@ ranges:
   collapse.
 - `> 1180px`: **full.**
 
-One page also answers to the window's height. On a desktop the sign-in page's
+Two things also answer to the window's height. A phone on its side is wider than
+the phone threshold and 390 pixels tall, so at 500px tall or less a page's band is
+the phone's, its sentence with the figures in a panel under it, and the command
+centre keeps Eli in its bar (`viewport.short`). On a desktop the sign-in page's
 brand panel drops its three facts when the window is under 720px tall (a laptop
 with its browser chrome is often less) rather than grow a scrollbar on the one
-page that should fit without one. It is the only height query in the product,
-and it hides nothing a person needs to sign in.
+page that should fit without one, and it hides nothing a person needs to sign in.
 
 On a phone that page's brand column becomes a band drawn to the very top of the
 screen, so it pads by `--z-safe-top`, the status bar's height, which is zero
@@ -1752,7 +1754,8 @@ Five things make it fit, in this order:
   every grid that has not chosen follows (Cards in Mission Control, Rows in
   Classic, until it is set). In the card layout every row becomes a card and
   every cell carries its own heading, taken from its `data-label`; the shape the
-  usage report and the Hosts page already had. Nothing is dropped and nothing is
+  usage report and the Hosts page already had. From 600px to the threshold the
+  value stands beside its heading rather than at the card's far edge. Nothing is dropped and nothing is
   truncated; a `wide` column is back, because a card has a line for it. Two
   things a heading row does that a card cannot are kept as a strip above the
   cards: the sort, and the tick that takes every row on the page. The rest of
@@ -1928,7 +1931,7 @@ refreshes `design/theme-review/gallery/`; see the README beside those files.
 
 Every user can open Eli from the Ask Eli button in the top bar. The command
 centre, which has no top bar, keeps the circular dog button on a desktop and
-puts the same button in its own bar on a phone. Drag the identity in the panel
+puts the same button in its own bar on a phone or in a short window. Drag the identity in the panel
 header to move it, or focus it and use arrow keys (Shift for larger steps). The panel stays within the viewport when moved or resized;
 left and right placement reset its position. Thinking is the avatar's own dog icon
 and two paw prints on a short track, and nothing else moves: each of its six
