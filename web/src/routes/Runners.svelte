@@ -253,6 +253,8 @@
         label: 'State',
         value: runnerStatus(state, prefs.quirkyStatus).label,
         onremove: () => router.setQuery({ state: states.filter((s) => s !== state) }),
+        // Its own chip is pressed, unless it is the one state that has none.
+        focusOnly: state !== 'removed',
       });
     }
     if (includeRemoved) {

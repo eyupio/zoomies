@@ -177,6 +177,9 @@
     router.setQuery({ q: null, status: null });
   }
 
+  const searched = $derived(fleet.pools.filter(matchesSearch));
+  const statusChips = $derived(poolStatusChips(searched, fleet.loaded));
+
   let searchField = $state<HTMLInputElement | null>(null);
 
   $effect(() => registerSearch(searchField));
@@ -196,6 +199,8 @@
         label: 'Status',
         value: POOL_STATUS_LABELS[status],
         onremove: () => router.setQuery({ status: null }),
+        // Its own chip is pressed, when that chip is drawn.
+        focusOnly: statusChips.some((chip) => chip.value === status),
       });
     return active;
   });
@@ -218,8 +223,6 @@
       .toLowerCase();
     return haystack.includes(needle);
   }
-
-  const searched = $derived(fleet.pools.filter(matchesSearch));
 
   function compare(a: Pool, b: Pool, key: string): number {
     switch (key) {
@@ -770,7 +773,7 @@
       <FilterChips
         label="Filter by status"
         total={fleet.loaded && fleet.pools.length > 0 ? searched.length : undefined}
-        options={poolStatusChips(searched, fleet.loaded)}
+        options={statusChips}
         selected={status ? [status] : []}
         onchange={(next) => router.setQuery({ status: pickStatus(status, next) || null })}
       />

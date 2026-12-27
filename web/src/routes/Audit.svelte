@@ -115,6 +115,8 @@
         label: 'Thing',
         value: targetKind,
         onremove: () => router.setQuery({ target_kind: null, offset: null }),
+        // Its own chip is pressed.
+        focusOnly: true,
       },
       actorId && {
         id: 'actor_id',

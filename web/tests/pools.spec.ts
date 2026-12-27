@@ -1790,7 +1790,8 @@ test('a status chip is one value: Paused narrows the rows, Enabled replaces it, 
     'aria-pressed',
     'true',
   );
-  await expect(page.getByRole('button', { name: 'Remove the Status filter Paused' })).toBeVisible();
+  // The pressed chip says it; a line above the list would push the chips from the pointer.
+  await expect(page.getByRole('group', { name: 'Filters in effect' })).toHaveCount(0);
 
   // The parameter holds one value, so the second chip replaces the first.
   await chips.getByRole('button', { name: /^Enabled/ }).click();

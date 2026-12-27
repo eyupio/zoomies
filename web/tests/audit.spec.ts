@@ -222,7 +222,8 @@ test('a kind chip narrows the log to that kind, a second replaces it, and the sa
     'aria-pressed',
     'true',
   );
-  await expect(page.getByRole('button', { name: /Remove the Thing filter host/ })).toBeVisible();
+  // The pressed chip says it; a line above the list would push the chips from the pointer.
+  await expect(page.getByRole('group', { name: 'Filters in effect' })).toHaveCount(0);
 
   // The same chip again is no filter.
   await chips.getByRole('button', { name: 'host', exact: true }).click();

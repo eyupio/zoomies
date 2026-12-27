@@ -71,15 +71,32 @@ test('the grid lists the seeded runners with their states', async ({ page }) => 
   await expect(busy).toContainText(FIXTURE.linuxPool);
 });
 
+test('a filter no chip can say is still said above the list', async ({ page }) => {
+  const inEffect = page.getByRole('group', { name: 'Filters in effect' });
+  await goto(page, '/runners?state=removed', 'Runners');
+  await expect(inEffect.getByRole('button', { name: /^Remove the State filter/ })).toBeVisible();
+  // Nor is a pool out of use, on a fleet with none: its chip is not drawn.
+  await goto(page, '/pools?status=unused', 'Pools');
+  await expect(inEffect.getByRole('button', { name: /^Remove the Status filter/ })).toBeVisible();
+});
+
 test('filtering by state narrows the rows and puts the filter in the URL', async ({ page }) => {
   await goto(page, '/runners', 'Runners');
   await runnerRows(page);
   const before = await dataRows(runners(page)).count();
 
+  const top = async () => (await stateChips(page).boundingBox())!.y;
+  const unmoved = await top();
   await stateChips(page).getByRole('button', { name: /^Busy/ }).click();
 
   await expect(page).toHaveURL(/[?&]state=busy/);
-  await expect(page.getByRole('group', { name: 'Filters in effect' })).toContainText('Busy');
+  // The pressed chip says it, so nothing is put above the list to push the chips down.
+  await expect(stateChips(page).getByRole('button', { name: /^Busy/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await top()).toBeCloseTo(unmoved, 0);
+  await expect(page.getByRole('group', { name: 'Filters in effect' })).toHaveCount(0);
 
   const filtered = dataRows(runners(page));
   await expect(filtered.first()).toBeVisible();

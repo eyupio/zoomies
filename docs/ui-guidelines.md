@@ -1179,9 +1179,9 @@ an overlay a page opens is not hidden with the page, and everything that narrows
 or explains the rows from outside the card, because a narrowed list with no sign
 of why is worse than a busier screen. That is `FilterBar`'s "filters in
 effect" row on every list page (one line, each filter removable, and nothing at
-all when none is on; a filter the card's own chips say, the Jobs and Workflows
-view and the Queue's status, is a chip there in focus only, `focusOnly`, since
-on the whole page the pressed chip already says it), the
+all when none is on; a filter the card's own chips say, on Runners, Pools and
+Audit as on Jobs, Workflows and the Queue, is a chip there in focus only,
+`focusOnly`, since on the whole page the pressed chip already says it), the
 unmatched-jobs note, the Queue's selection across pages and the Kennel
 repositories' scope line; a kept element is a direct child of the path. The
 marks are counted (`FocusMarks` in `lib/table-focus.ts`), so on a page with two
