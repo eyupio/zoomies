@@ -77,7 +77,9 @@
       // One in a shut fold is on the page and cannot be seen or focused.
       const seen = (button: HTMLElement) => !button.closest('details:not([open])');
       const next = after.flatMap((key) => left[now.indexOf(key)] ?? []);
-      (next.find(seen) ?? left.filter(seen).at(-1) ?? buttons()[0])?.focus();
+      const landing = next.find(seen) ?? left.filter(seen).at(-1) ?? buttons()[0];
+      // A visitor's list has no buttons, so there it is the drawer itself.
+      (landing ?? lists?.closest<HTMLElement>('[role="dialog"]'))?.focus();
     });
   }
   const putAway = (problem: Problem, act: () => void): void =>

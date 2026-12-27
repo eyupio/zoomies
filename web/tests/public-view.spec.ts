@@ -40,6 +40,31 @@ test('a visitor reads the problems, and is neither asked for anything nor offere
   await expect(putAway).toHaveCount(0);
 });
 
+// Put away in this browser by somebody who has since signed out. Nothing else in the
+// drawer has a button for the keyboard to go to once it is back.
+test('a visitor can bring back what this browser put away, and keeps their place', async ({
+  page,
+}) => {
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({ json: { ok: false, items: [PROBLEM] } }),
+  );
+  await withoutTheStream(page);
+  await goto(page, '/', 'Overview');
+  const bell = page.getByRole('button', { name: /^Problems\./ });
+  const drawer = page.getByRole('dialog', { name: 'Problems' });
+  await bell.click();
+  await drawer.getByRole('button', { name: `Dismiss or snooze: ${PROBLEM.title}` }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).click();
+
+  await asVisitor(page);
+  await goto(page, '/pools', 'Pools');
+  await bell.press('Enter');
+  await drawer.getByRole('button', { name: 'Show 1 dismissed problem' }).press('Enter');
+  await drawer.getByRole('button', { name: `Restore: ${PROBLEM.title}` }).press('Enter');
+  await expect(drawer).toContainText(PROBLEM.fix);
+  await expect(drawer).toBeFocused();
+});
+
 // Each of these pages is about the people who run the fleet, and the server refuses a
 // visitor what is on it.
 test('a visitor who types the address of a page for the people who run it is asked to sign in', async ({
