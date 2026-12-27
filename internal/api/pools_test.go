@@ -434,6 +434,15 @@ func TestPoolValidateWarnsWhenNoHostMatches(t *testing.T) {
 	}
 }
 
+// With no host at all, the machine to add is still the one the pool asked for: any
+// other host would join and the pool would go on having nowhere to run.
+func TestAHostlessFleetIsToldThePlatformItsPoolNeeds(t *testing.T) {
+	_, fix := noHostWarning(&store.Pool{Platform: store.Platform{OS: "debian", OSVersion: "12"}}, controller.HostFit{})
+	if !strings.Contains(fix, "add a Debian 12 host") || strings.Contains(fix, "every host") {
+		t.Errorf("fix = %q, want it to name the host this pool can use", fix)
+	}
+}
+
 // The usual reason no host matches is not a missing machine: it is a host that
 // is right there with a daemon its agent could not reach. The agent's own
 // explanation is the shortest route to a working pool, so the dry run has to

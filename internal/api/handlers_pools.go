@@ -1222,8 +1222,12 @@ func noHostWarning(p *store.Pool, fit controller.HostFit) (why, fix string) {
 		}
 		// An empty selector reaches every host, so there are none.
 		if len(p.HostSelector) == 0 {
+			host := "a host"
+			if platform := p.Platform.Describe(); platform != "" {
+				host = "a " + platform + " host"
+			}
 			return "no host has joined this fleet yet, so every runner this pool asks for would wait for one.",
-				"add a host from the Hosts page; this pool reaches every host that joins."
+				"add " + host + " from the Hosts page."
 		}
 		return "no host matches this pool's host selector, so every runner it asks for would wait for a host that does not exist.",
 			"relax the host selector, or label a host to match it."
