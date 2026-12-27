@@ -564,14 +564,17 @@ test('the sidebar grows with larger text, so no name in it is cut short', async 
   await page.addStyleTag({ content: 'html { font-size: 24px }' });
   const labels = page.locator('nav[aria-label="Sections"] .label');
   expect(await labels.count()).toBeGreaterThan(10);
-  expect(
-    await labels.evaluateAll((all) =>
-      all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
-    ),
-  ).toEqual([]);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
-  ).toBeLessThanOrEqual(0);
+  // Asked until it holds: the sidebar slides to its new width.
+  await expect
+    .poll(() =>
+      labels.evaluateAll((all) =>
+        all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+      ),
+    )
+    .toEqual([]);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+    .toBeLessThanOrEqual(0);
 });
 
 /*
