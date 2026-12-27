@@ -299,6 +299,11 @@ func (s *Store) ApplyJob(ctx context.Context, j *Job, conditions ...JobCondition
 		if j.CompletedAt != nil && (current || merged.CompletedAt == nil) {
 			merged.CompletedAt = j.CompletedAt
 		}
+		if existing.State == JobWaiting && merged.State == JobCompleted && merged.NeverRan() && merged.CompletedAt != nil {
+			// It ended inside its review, so it never entered the queue: left where the
+			// review began, the boundary would report all of the review as queue wait.
+			merged.QueuedAt = *merged.CompletedAt
+		}
 		merged.Matched = merged.Matched || j.Matched
 		// Stamped on the transition, not on every delivery that finds the job
 		// matched: this is the moment the fleet could first have acted, and a

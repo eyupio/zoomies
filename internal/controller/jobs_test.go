@@ -349,6 +349,7 @@ func TestCompletionMessagesReadAsSentences(t *testing.T) {
 		{"timed out", func(j *store.Job) { j.Conclusion = "timed_out" }, "timed out after 3m 10s"},
 		{"cancelled", func(j *store.Job) { j.Conclusion = "cancelled" }, "cancelled after 3m 10s"},
 		{"cancelled in the queue", func(j *store.Job) { j.Conclusion, j.RunnerName = "cancelled", "" }, "cancelled after 3m 10s, before a runner took it"},
+		{"cancelled in a deployment review", func(j *store.Job) { j.Conclusion, j.RunnerName, j.QueuedAt = "cancelled", "", done }, "cancelled before a runner took it"},
 		{"runner lost", func(j *store.Job) { j.Conclusion = "failure"; j.RunnerFault = "x" }, "the runner had stopped under it"},
 	}
 	for _, tc := range cases {
@@ -382,6 +383,13 @@ func TestAJobCancelledInTheQueueIsNeverSaidToHaveStarted(t *testing.T) {
 	}
 	if last := events[len(events)-1]; !strings.Contains(last.Message, "cancelled after 9m 00s, before a runner took it") {
 		t.Errorf("the last entry is %q", last.Message)
+	}
+	// One recorded before the timeline knew better still holds the line.
+	if err := h.st.AppendJobEvent(h.ctx, &store.JobEvent{JobID: saved.ID, Kind: store.JobEventStarted, At: queued, Message: "started after no time in the queue"}); err != nil {
+		t.Fatal(err)
+	}
+	if kinds := kindsOfEvents(h.timeline(saved.ID)); slices.Contains(kinds, store.JobEventStarted) {
+		t.Errorf("the timeline repeats an old start: %v", kinds)
 	}
 	for _, e := range baseEvidence(whySnapshot{Job: saved, Now: done.Add(time.Hour)}) {
 		if e.Kind == "queue_wait" && e.Value != "540" {

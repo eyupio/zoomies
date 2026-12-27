@@ -79,6 +79,9 @@ function barOf(job: Job, now: number): RunBar {
   const done = toMillis(job.completed_at) ?? now;
   const waitEnd = Math.max(queued, started ?? done);
   const waiting = started === null && job.state !== 'completed';
+  // Over before it entered the queue, as one refused in its deployment review is.
+  if (started === null && !waiting && done <= queued)
+    return { job, parts, words: [{ text: 'never started' }] };
   const reason = otherWait(job, started);
   if (reason) {
     add('other', queued, waitEnd, reason);

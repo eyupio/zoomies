@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -698,6 +699,9 @@ func completionMessage(j *store.Job) string {
 		}
 		if j.NeverRan() {
 			// Not "in the queue": one held for a deployment review was never in it.
+			if j.QueueWait() <= 0 {
+				return "cancelled before a runner took it"
+			}
 			return fmt.Sprintf("cancelled after %s, before a runner took it", roundDuration(j.QueueWait()))
 		}
 		return fmt.Sprintf("cancelled after %s", took)
@@ -889,10 +893,17 @@ func (c *Controller) noteRunnerStartFailure(ctx context.Context, before, failed 
 
 // JobEvents returns a job's timeline, oldest first.
 func (c *Controller) JobEvents(ctx context.Context, jobID string) ([]*store.JobEvent, error) {
-	if _, err := c.st.GetJob(ctx, jobID); err != nil {
+	j, err := c.st.GetJob(ctx, jobID)
+	if err != nil {
 		return nil, err
 	}
-	return c.st.ListJobEvents(ctx, jobID)
+	events, err := c.st.ListJobEvents(ctx, jobID)
+	if j.NeverRan() {
+		// A job cancelled in the queue before this was known of them has a start
+		// on record, beside figures that say it never had one.
+		events = slices.DeleteFunc(events, func(e *store.JobEvent) bool { return e.Kind == store.JobEventStarted })
+	}
+	return events, err
 }
 
 func jobTitle(j *store.Job) string {

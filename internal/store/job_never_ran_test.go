@@ -100,3 +100,37 @@ func TestAJobCancelledInTheQueueWaitedAndNeverRan(t *testing.T) {
 		t.Errorf("the mixed run waited %s and took %s, want 4m and 2m", r.QueueWait(), r.Duration())
 	}
 }
+
+// GitHub, not the fleet, held a job for its deployment review. One refused or
+// cancelled there never reached the queue, so the review is not queue wait.
+func TestAJobThatEndsInsideItsReviewWaitedForNoRunner(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	held, ended := versionsEpoch, versionsEpoch.Add(72*time.Hour)
+	for i, tc := range []struct {
+		conclusion string
+		started    *time.Time
+	}{{"cancelled", nil}, {"cancelled", &held}, {"failure", nil}, {"failure", &held}} {
+		id := int64(6000 + i)
+		job := func(state JobState, conclusion string, started, completed *time.Time) *Job {
+			t.Helper()
+			got, _, err := s.ApplyJob(ctx, &Job{GitHubJobID: id, GitHubRunID: id, Repo: "acme/widgets", Workflow: "release", JobName: "deploy",
+				Labels: StringSlice{"self-hosted"}, State: state, Conclusion: conclusion, QueuedAt: held, StartedAt: started, CompletedAt: completed})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		job(JobWaiting, "", nil, nil)
+		job(JobCompleted, tc.conclusion, tc.started, &ended)
+		// A redelivery must not put the review back.
+		got := job(JobCompleted, tc.conclusion, tc.started, &ended)
+		runs, _, err := s.ListWorkflowRuns(ctx, JobFilter{RunIDs: []int64{id}}, Page{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.QueueWait() != 0 || runs[0].QueueWait() != 0 {
+			t.Errorf("%s, start %v: the job waited %s and its run %s, want nothing", tc.conclusion, tc.started, got.QueueWait(), runs[0].QueueWait())
+		}
+	}
+}

@@ -135,6 +135,8 @@ const kinds = (more: Partial<Job>) => ended(more).parts.map((part) => part.kind)
 // as the workflow's own slowness.
 test('a job cancelled in the queue was waiting, whatever start GitHub gives it', () => {
   assert.equal(said(ended({ started_at: at(0) })), '9m 00s waiting, never started');
+  // One cancelled in its deployment review was never in the queue at all.
+  assert.equal(said(ended({ queued_at: at(9), eligible_at: at(9) })), 'never started');
   assert.equal(
     said(ended({ started_at: at(1), runner_name: 'one' })),
     '1m 00s waiting, 8m 00s running',
