@@ -352,7 +352,7 @@
   --z-command-ring: 9.25rem;
   --z-command-ring-phone: calc(var(--z-command-ring) * 0.75);
   --z-command-ring-stroke: 0.625rem;
-  --z-command-tile-height: 3.5rem;
+  --z-command-tile-height: 4rem;
   /* The rail's width beside the deck. The deck is laid against it from
      outside the rail's grid, so the two scroll apart, and both rules read it. */
   --z-command-rail: 20rem;

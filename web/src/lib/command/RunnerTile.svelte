@@ -191,7 +191,9 @@
   .bar-label {
     flex: none;
     font-size: var(--z-text-2xs);
-    line-height: var(--z-leading-2xs);
+    /* One word beside a bar: a line of prose's leading put the bar over the
+       tile's edge. */
+    line-height: 1;
     color: var(--z-text-muted);
   }
   .bar {

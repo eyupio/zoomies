@@ -445,6 +445,8 @@
   }
   .bar {
     display: flex;
+    /* Two lines when it wraps, not one with the second over the hero. */
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--z-space-3) var(--z-space-4);

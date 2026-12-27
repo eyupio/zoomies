@@ -746,7 +746,10 @@ same fourteen slots from two sides as a slot map: a row per host, a square per
 slot, solid while held, half-shade while starting, empty when free, dashed on a
 host no heartbeat has come from, and on Runners coloured by what the runner is
 doing (idle faint, draining hollow). Each row is a link to its host, and past
-seven hosts the rest are a count. Pools draws each enabled pool as a bar, busy
+seven hosts the rest are a count. A row whose band has no room for its name, its
+squares and its note side by side puts the squares on a line of their own; the
+band's own width decides that, not the window's, because a long name or note
+beside the picture left it squares less than a pixel across on every laptop. Pools draws each enabled pool as a bar, busy
 over live against its ceiling with the floor as a tick, the one at its ceiling
 first and edged in white; Queue draws the last hour as two sparklines, waiting
 and running, from the minute samples the fleet trend reads, with the newest
@@ -818,7 +821,8 @@ fixed, because muscle memory is the point:
 The sidebar reads the same order under four headings (_Fleet_, _Infrastructure_,
 _GitHub_ and _Administration_, with the Overview and the command centre standing
 alone at the top and
-Administration pinned to the foot) so an entry is found by its neighbourhood
+Administration pinned to the foot, over the list when the window is too short
+for all of it) so an entry is found by its neighbourhood
 rather than read for from the top. Collapsed, the headings become hairlines
 and nothing moves. The headings change nothing about the order or the `g`
 chords, which is what lets them be added without anyone relearning anything.
@@ -1555,7 +1559,8 @@ ranges:
   Escape closes it, the page behind it is inert, and choosing a section closes
   it. Settings has no room for its rail here, so `/settings` is the list of its
   pages and each page carries a way back to it; between 768 and 1180px the rail
-  is a strip of the same pages above the one being read.
+  is a strip of the same pages above the one being read, scrolled to the page it
+  is on.
   Collapsing is a _desktop_ idea and the phone must never inherit it; a bar
   along the bottom has nothing to collapse, and `.nav.collapsed` outranking the
   phone's own rules is what once made that bar 56px wide with every entry piled
@@ -1680,7 +1685,9 @@ Five things make it fit, in this order:
   768px window leaves is 55 pixels each, which fits and says nothing. Between
   `--z-bp-md` and `--z-bp-lg`, columns marked `priority: 'wide'` wait for a
   window with the room to show them properly. Which ones those are is each
-  page's judgement: the columns that answer the page's own question stay.
+  page's judgement: the columns that answer the page's own question stay, and
+  the ones whose words cannot be cut take the larger share (Workflows' state and
+  run number).
 - **In Classic a phone keeps the table, and the frame takes the scroll.** A grid
   is the same shape at every width unless it is told otherwise: below
   `--z-bp-md` the columns take the widths they declare rather than dividing a

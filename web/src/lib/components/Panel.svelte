@@ -122,6 +122,11 @@
   .panel.list .titles {
     flex: 1 1 14rem;
   }
+  /* A list whose controls are in its heading has as many of them. Left 19 pixels on a
+     1280px laptop, "All runners" was a word to a line; now the controls go under. */
+  .tile + .titles {
+    flex: 1 1 6rem;
+  }
   .tile {
     display: inline-flex;
     flex: none;

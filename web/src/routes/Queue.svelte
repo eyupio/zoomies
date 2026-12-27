@@ -904,7 +904,7 @@
     padding-left: var(--z-space-5);
     overflow-wrap: anywhere;
   }
-  @media (max-width: 767px) {
+  @media (max-width: 768px) {
     .selection-bar {
       position: static;
     }

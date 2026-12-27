@@ -18,6 +18,7 @@
   import type { Host, Runner } from '$lib/api/types';
   import Tooltip from '$lib/components/Tooltip.svelte';
   import { href } from '$lib/router';
+  import { viewport } from '$lib/state/viewport.svelte';
   import { slotMap } from './slot-map';
 
   interface Props {
@@ -30,6 +31,15 @@
   let { hosts, runners, detail, title = 'Slots right now' }: Props = $props();
 
   const map = $derived(slotMap(hosts, runners, detail));
+
+  /*
+   * Whether a row takes two lines: its name and note, then its squares. It does
+   * until the band is wide: a note ("5 busy · 1 starting") or a long host name
+   * beside the picture left the squares under a pixel across on every laptop.
+   */
+  const ROOM_FOR_ONE_LINE = 512;
+  let width = $state(0);
+  const stacked = $derived(viewport.phone || width < ROOM_FOR_ONE_LINE);
   const legend = $derived(
     detail === 'occupancy'
       ? [
@@ -50,7 +60,13 @@
 </script>
 
 {#if map.rows.length > 0}
-  <div class="map" data-testid="band-slot-map" data-detail={detail}>
+  <div
+    class="map"
+    class:stacked
+    data-testid="band-slot-map"
+    data-detail={detail}
+    bind:clientWidth={width}
+  >
     <div class="head">
       <span class="title">{title}</span>
       <span class="summary">{map.summary}</span>
@@ -227,45 +243,41 @@
     height: var(--z-space-2);
   }
   /*
-    A phone gives the picture the width of the band and no more, so a row cannot
-    hold its name, its picture and its note on one line: the name and the note
-    share the first line and the picture has the whole second one. Without this
-    the name's column is squeezed to nothing and a row is a picture and a number
-    with no one to say whose. The squares are a size smaller there, so seven
-    hosts and what follows them are on a phone's first screen.
+    A row that cannot hold its name, its picture and its note on one line: the
+    name and the note share the first and the picture has the whole second one.
+    Without this the name's column, or the picture's, is squeezed to nothing. The
+    squares are a size smaller there.
   */
-  @media (max-width: 768px) {
-    .rows {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: var(--z-space-2);
-    }
-    .slots {
-      grid-template-columns: repeat(var(--n), minmax(0, var(--z-space-3)));
-    }
-    .row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: var(--z-space-1) var(--z-space-3);
-    }
-    .row .name {
-      grid-column: 1;
-      grid-row: 1;
-      max-width: none;
-    }
-    .row .note {
-      grid-column: 2;
-      grid-row: 1;
-      /* The note is counts and stays whole on its line; the name is what gives
-         way, to an ellipsis, and the link's own name still says all of it. A
-         width in per cent here made the column as narrow as its longest word,
-         and "5 busy" stood on two lines beside an empty row. */
-    }
-    .row .slots {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
+  .stacked .rows {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--z-space-2);
+  }
+  .stacked .slots {
+    grid-template-columns: repeat(var(--n), minmax(0, var(--z-space-3)));
+  }
+  .stacked .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--z-space-1) var(--z-space-3);
+  }
+  .stacked .row .name {
+    grid-column: 1;
+    grid-row: 1;
+    max-width: none;
+  }
+  .stacked .row .note {
+    grid-column: 2;
+    grid-row: 1;
+    /* The note is counts and stays whole on its line; the name is what gives
+       way, to an ellipsis, and the link's own name still says all of it. A
+       width in per cent here made the column as narrow as its longest word,
+       and "5 busy" stood on two lines beside an empty row. */
+  }
+  .stacked .row .slots {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 </style>

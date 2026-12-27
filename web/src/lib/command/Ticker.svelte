@@ -201,7 +201,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--z-space-2);
-    max-width: 40ch;
+    max-width: 72ch;
     padding: var(--z-space-1) var(--z-space-4);
     color: var(--z-text);
     font-size: var(--z-text-sm);
@@ -225,7 +225,8 @@
     display: inline-flex;
     flex: none;
   }
-  /* A target's name is somebody else's text: cut, never allowed to widen. */
+  /* A target's name is somebody else's text: cut, never allowed to widen, and
+     cut before the headline, which is what happened. */
   .what,
   .target {
     min-width: 0;
@@ -233,6 +234,7 @@
     text-overflow: ellipsis;
   }
   .target {
+    flex-shrink: 99;
     color: var(--z-text-muted);
   }
   .empty {
