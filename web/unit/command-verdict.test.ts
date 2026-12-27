@@ -15,6 +15,8 @@ const base: VerdictInput = {
   longestWaitMs: 0,
   waitingPool: null,
   problems: 0,
+  errors: false,
+  dismissedErrors: 0,
   firstProblemTarget: null,
 };
 
@@ -88,7 +90,7 @@ test('one job waits and one problem is open are singular', () => {
 });
 
 test('a problem count opens the problems drawer and names its first target', () => {
-  const v = verdict({ ...base, problems: 1, firstProblemTarget: 'm93p-1' });
+  const v = verdict({ ...base, problems: 1, errors: true, firstProblemTarget: 'm93p-1' });
   assert.deepEqual(
     v.parts.find((p) => p.opens),
     { text: '1 problem is open', tone: 'danger', opens: 'problems' },
@@ -131,4 +133,25 @@ test('runners that are starting are said, and a busy fleet that has nothing runn
     said({ ...base, starting: 2, waiting: 1 }),
     'Nothing is running. 2 runners are starting. 1 job waits.',
   );
+});
+
+// Red across a room means an error. A wall that goes red for a warning is a
+// wall nobody looks up at by the time there is one.
+test('the headline and the count are red only while one of the problems is an error', () => {
+  for (const [errors, tone] of [
+    [true, 'danger'],
+    [false, 'pending'],
+  ] as const) {
+    const v = verdict({ ...base, problems: 2, errors });
+    assert.equal(v.tone, tone);
+    assert.equal(v.parts.find((p) => p.opens)?.tone, tone);
+  }
+  assert.equal(verdict(base).tone, undefined);
+});
+
+test('a fleet with a dismissed error is not called healthy', () => {
+  const busy = { ...base, busy: 3, dismissedErrors: 2 };
+  assert.equal(verdict(busy).headline, 'Busy.');
+  assert.equal(said(busy), '3 of 16 slots are working. 2 errors dismissed.');
+  assert.equal(said({ ...base, dismissedErrors: 1 }), '16 slots stand ready. 1 error dismissed.');
 });

@@ -349,7 +349,7 @@ test('a page that needs GitHub first says so, neutrally, with the button', async
   // Nothing has been connected, so nothing can have failed to deliver a webhook.
   await page.goto('/installations');
   await expect(page.getByText('No GitHub connection yet')).toBeVisible();
-  await expect(page.getByText(/No webhook has been received/)).toHaveCount(0);
+  await expect(page.getByText(/No webhook has been accepted/)).toHaveCount(0);
 });
 
 test('the connect dialog refuses before the form when GitHub cannot reach here', async ({

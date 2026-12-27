@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { problemKey } from '../src/lib/problems/identity.ts';
+import { problemKey, rowKeys } from '../src/lib/problems/identity.ts';
 import type { Problem } from '../src/lib/api/types.ts';
 
 const problem = (over: Partial<Problem> = {}): Problem => ({
@@ -78,4 +78,27 @@ test('every problem of one code shares a type key that no problem key equals', a
   assert.equal(problemTypeKey(a), problemTypeKey(b));
   assert.notEqual(problemTypeKey(a), problemTypeKey(problem({ code: 'host.unhealthy' })));
   assert.notEqual(problemTypeKey(a), problemKey(a));
+});
+
+// Two offsite destinations without a passphrase are two problems. As one key
+// they were a bell that counted both and opened nothing, and a dismissal of
+// either was a dismissal of both.
+test('two backup destinations in the same state are two problems', () => {
+  const remote = (name: string) =>
+    problem({
+      code: 'backup.remote_plaintext',
+      severity: 'warning',
+      title: `the backup remote ${name} is sent the backup unencrypted`,
+      setting: 'backup.remotes',
+      target_kind: undefined,
+      target_id: undefined,
+    });
+  assert.notEqual(problemKey(remote('minio')), problemKey(remote('r2')));
+});
+
+test('a list is drawn whole even when two problems share an identity', () => {
+  const keys = rowKeys([problem(), problem(), problem({ target_id: 'pool_arm64' })]);
+  assert.equal(new Set(keys).size, 3);
+  // The first keeps the plain key, so a row that was alone is not redrawn.
+  assert.equal(keys[0], problemKey(problem()));
 });

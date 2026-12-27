@@ -343,7 +343,7 @@
   .topbar {
     position: sticky;
     top: 0;
-    z-index: var(--z-layer-sticky);
+    z-index: var(--z-layer-topbar);
     display: flex;
     align-items: center;
     justify-content: space-between;

@@ -15,7 +15,6 @@
     deleteProvider,
     getProvider,
     getProviderOrphans,
-    getProviderRenting,
     listMachines,
     listProviderPairings,
     pauseProvider,
@@ -51,6 +50,7 @@
   import OrphanReview from '$lib/providers/OrphanReview.svelte';
   import PoolsTab from '$lib/providers/PoolsTab.svelte';
   import RentingNotice from '$lib/providers/RentingNotice.svelte';
+  import { onRentingNews, rentingReader } from '$lib/providers/renting-news';
   import CheckFindings from '$lib/providers/CheckFindings.svelte';
   import PrivateConnection from '$lib/providers/PrivateConnection.svelte';
   import TemplateAgent from '$lib/providers/TemplateAgent.svelte';
@@ -145,39 +145,15 @@
 
   // Why nothing is rented, fleet-wide, and each pool's verdict for the Pools
   // tab. Read beside the pairings and again when a pass may have decided
-  // something new; half a second gathers one pass's burst of frames into one
-  // request, and only the newest answer is kept.
+  // something new.
   let renting = $state<ProviderRenting | null>(null);
   const rentingOff = $derived(renting?.state === 'off');
-  let rentingAsked = 0;
-  function refreshRenting(): void {
-    const ask = ++rentingAsked;
-    void getProviderRenting()
-      .then((view) => {
-        if (ask === rentingAsked) renting = view;
-      })
-      .catch(() => {});
-  }
+  const refreshRenting = rentingReader((view) => (renting = view));
   $effect(() => {
     void reload;
-    refreshRenting();
+    void refreshRenting();
   });
-  $effect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => {
-      clearTimeout(timer);
-      timer = setTimeout(refreshRenting, 500);
-    };
-    const stop = [
-      events.subscribe('provider.updated', soon),
-      events.subscribe('machine.updated', soon),
-      events.subscribe('problems.updated', soon),
-    ];
-    return () => {
-      clearTimeout(timer);
-      for (const off of stop) off();
-    };
-  });
+  $effect(() => onRentingNews(() => void refreshRenting()));
 
   // The orphan review is fetched when it is opened, and again only when asked.
   $effect(() => {

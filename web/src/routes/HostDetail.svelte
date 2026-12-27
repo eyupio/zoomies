@@ -261,8 +261,10 @@
   }
   // A failure the person caused by pressing the button is told to them once,
   // and stays until read. One another operator caused, or one found on opening
-  // the page, is only the line: a background event is shown by the page.
-  let toastedFor = '';
+  // the page, is only the line: a background event is shown by the page. Once
+  // means once a press: the page's patience and the controller's run out
+  // separately, and each used to raise its own toast for the same ask.
+  let toastedAsk: number | null = null;
   $effect(() => {
     const r = check;
     const state = host?.health_check?.state;
@@ -270,10 +272,9 @@
     // the page's own clock once the request returns.
     const busy = posting;
     untrack(() => {
-      if (r?.failureKey && r.failureKey !== toastedFor) {
-        toastedFor = r.failureKey;
-        if (localAskedAt !== null && host)
-          toasts.error(`Check now failed on ${host.name ?? id}`, r.status);
+      if (r?.statusKind === 'failed' && localAskedAt !== null && localAskedAt !== toastedAsk) {
+        toastedAsk = localAskedAt;
+        toasts.error(`Check now failed on ${host?.name ?? id}`, r.status);
       }
       if ((state === 'done' || state === 'failed') && !busy) localAskedAt = null;
     });
@@ -492,7 +493,7 @@
     localAskedAt = null;
     restate = false;
     checkLive = '';
-    toastedFor = '';
+    toastedAsk = null;
     getHost(hostId, controller.signal)
       .then((h) => {
         fetched = h;

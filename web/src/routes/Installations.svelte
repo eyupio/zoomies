@@ -21,6 +21,7 @@
     listInstallations,
     verifyInstallation,
   } from '$lib/api/client';
+  import { unwatched } from '$lib/api/reads';
   import { events } from '$lib/api/sse';
   import type { Installation, InstallationHealth } from '$lib/api/types';
   import { formatNumber, pluralise } from '$lib/format';
@@ -104,7 +105,7 @@
     const results = await Promise.allSettled(
       rows.map(async (row) => ({
         id: row.id ?? '',
-        rate: await getRateLimit(row.id ?? '', signal),
+        rate: await unwatched(() => getRateLimit(row.id ?? '', signal)),
       })),
     );
     if (signal.aborted) return;

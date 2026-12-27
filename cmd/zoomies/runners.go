@@ -191,7 +191,7 @@ func runnersDrain(ctx context.Context, e *env, args []string) error {
 		if _, err := client.post(ctx, "/runners/"+url.PathEscape(ids[0])+"/drain", q, nil, &r); err != nil {
 			return withYesHint(err, *yes)
 		}
-		fmt.Fprintf(e.out, "Draining %s; it will exit once its current job finishes.\n", dash(r.Name))
+		fmt.Fprintf(e.out, "Draining %s; it will exit once its current job finishes or the drain grace runs out.\n", dash(r.Name))
 		return nil
 	}
 	return bulkRunners(ctx, e, client, "drain", ids, false, *yes)

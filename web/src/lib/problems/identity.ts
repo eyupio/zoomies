@@ -15,14 +15,28 @@ import type { Problem } from '../api/types';
  * -- so it shares a code and a target across genuinely different problems,
  * with the title the only thing that separates them. The two host codes below
  * are raised once per container backend on the same host (docker and podman)
- * and name the backend in the title for the same reason. No other code does
- * this, and every one of those titles is a fixed sentence, never one built
- * from a count that changes between reconciliation passes.
+ * and name the backend in the title for the same reason. The rest are raised
+ * once per entry of a list that is one setting: a backup destination, a trusted
+ * proxy, an allowed origin, a pool the fleet could not make. Every one of those
+ * titles is a fixed sentence naming what it is about, never one built from a
+ * count that changes between reconciliation passes. A code raised several times
+ * with such a count in its title is given a target instead, as
+ * controller.loop_panicked and jobs.duration_regressed are.
  */
 const CODES_DISTINGUISHED_BY_TITLE: ReadonlySet<string> = new Set([
   'pool.dangerous',
   'host.limits_unenforceable',
   'host.shared_folder_unmounted',
+  'pool.auto_blocked',
+  'proxy.trust_everyone',
+  'origins.insecure',
+  'egress.private_target',
+  'backup.remote_insecure',
+  'backup.remote_plaintext',
+  'backup.remote_passphrase_short',
+  'backup.remote_shadowed',
+  'backup.remote_unreadable',
+  'backup.remote_failed',
 ]);
 
 /**
@@ -57,4 +71,20 @@ export function problemKey(problem: Problem): string {
  */
 export function problemTypeKey(problem: Problem): string {
   return `type:${problem.code}`;
+}
+
+/**
+ * Keys for drawing a list of problems: each problem's identity, numbered where
+ * two in the list share one. Svelte stops drawing a whole list on a repeated
+ * key, so two problems nobody foresaw being raised together would otherwise be
+ * a bell that opens nothing at exactly the moment several things are wrong.
+ */
+export function rowKeys(problems: readonly Problem[]): string[] {
+  const seen = new Map<string, number>();
+  return problems.map((problem) => {
+    const key = problemKey(problem);
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n === 1 ? key : `${key}|#${n}`;
+  });
 }

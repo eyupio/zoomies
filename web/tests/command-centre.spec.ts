@@ -125,6 +125,19 @@ test('a browser that can go full screen is offered the control', async ({ page }
 const COMMAND_READS = ['/api/v1/hosts', '/api/v1/provisioning', '/api/v1/jobs', '/api/v1/samples'];
 
 /**
+ * What else the fleet's one fetch asks for. A refresh pressed before all of it
+ * has answered joins that fetch, by design, and sends no request for the hosts.
+ */
+const FLEET_READS = [
+  '/api/v1/pools',
+  '/api/v1/pools/defaults',
+  '/api/v1/runners',
+  '/api/v1/stats',
+  '/api/v1/problems',
+  '/api/v1/scaling-events',
+];
+
+/**
  * Resolves once each of the page's reads has answered for the first time.
  * Made before the page is opened, so no answer can slip past it, and awaited
  * before a refresh is recorded, so a first load's request that went out late
@@ -132,7 +145,7 @@ const COMMAND_READS = ['/api/v1/hosts', '/api/v1/provisioning', '/api/v1/jobs', 
  */
 function firstLoad(page: Page): Promise<unknown> {
   return Promise.all(
-    COMMAND_READS.map((path) =>
+    [...COMMAND_READS, ...FLEET_READS].map((path) =>
       page.waitForResponse((response) => new URL(response.url()).pathname === path),
     ),
   );
@@ -252,7 +265,7 @@ test('the verdict is a heading of its own, with its sentence beside it', async (
   await goto(page, '/command', 'Command centre');
   const verdict = page.getByRole('heading', {
     level: 2,
-    name: /^(Not live|No hosts yet|Needs a look|Busy, with a queue|Busy and healthy|Quiet)\.$/,
+    name: /^(Not live|No hosts yet|Needs a look|Busy, with a queue|Busy and healthy|Busy|Quiet)\.$/,
   });
   await expect(verdict).toBeVisible();
 });

@@ -250,7 +250,7 @@
 <PageHeader
   title={view?.title ?? 'Repair'}
   breadcrumb={crumbs}
-  onrefresh={phase === 'missing' ? undefined : () => load()}
+  onrefresh={phase === 'missing' ? undefined : load}
 >
   {#snippet meta()}
     {#if repair}

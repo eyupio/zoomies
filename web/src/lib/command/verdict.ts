@@ -14,9 +14,11 @@ import { QUEUE_HREF } from './links';
 
 export type VerdictKind = 'not-live' | 'attention' | 'queue' | 'busy' | 'quiet' | 'empty';
 
+type Tone = 'pending' | 'danger';
+
 export interface VerdictPart {
   text: string;
-  tone?: 'pending' | 'danger';
+  tone?: Tone;
   href?: string;
   opens?: 'problems';
 }
@@ -24,6 +26,8 @@ export interface VerdictPart {
 export interface Verdict {
   kind: VerdictKind;
   headline: string;
+  /** The headline's colour. Red across a room is for an error alone. */
+  tone?: Tone;
   parts: VerdictPart[];
 }
 
@@ -41,7 +45,12 @@ export interface VerdictInput {
   waitingWithoutSlot: number;
   longestWaitMs: number;
   waitingPool: string | null;
+  /** Open errors and warnings. A note asks for nothing, so it is not one. */
   problems: number;
+  /** Whether any of them is an error, which is what turns the count red. */
+  errors: boolean;
+  /** Errors somebody has dismissed: read, and still not mended. */
+  dismissedErrors: number;
   firstProblemTarget: string | null;
 }
 
@@ -80,10 +89,19 @@ function problemParts(i: VerdictInput): VerdictPart[] {
   return [
     {
       text: `${i.problems} ${i.problems === 1 ? 'problem is' : 'problems are'} open`,
-      tone: 'danger',
+      tone: i.errors ? 'danger' : 'pending',
       opens: 'problems',
     },
     plain(i.firstProblemTarget ? `, the first on ${i.firstProblemTarget}. ` : '. '),
+  ];
+}
+
+/** What keeps a fleet with a dismissed error from being called healthy. */
+function dismissedParts(i: VerdictInput): VerdictPart[] {
+  if (i.dismissedErrors <= 0) return [];
+  return [
+    { text: `${pluralise(i.dismissedErrors, 'error')} dismissed`, opens: 'problems' },
+    plain('. '),
   ];
 }
 
@@ -102,7 +120,7 @@ export function verdict(i: VerdictInput): Verdict {
       i.lastHeardAt === null
         ? 'Waiting to hear from the controller.'
         : `Last heard from the controller ${formatDuration(Math.max(0, i.now - i.lastHeardAt))} ago.`;
-    return { kind: 'not-live', headline: 'Not live.', parts: [plain(heard)] };
+    return { kind: 'not-live', headline: 'Not live.', tone: 'pending', parts: [plain(heard)] };
   }
   if (i.hosts === 0) {
     return {
@@ -118,6 +136,7 @@ export function verdict(i: VerdictInput): Verdict {
     return {
       kind: 'attention',
       headline: 'Needs a look.',
+      tone: i.errors ? 'danger' : 'pending',
       parts: trimmed([...working(i), ...queueParts(i), ...problemParts(i)]),
     };
   }
@@ -125,19 +144,23 @@ export function verdict(i: VerdictInput): Verdict {
     return {
       kind: 'queue',
       headline: 'Busy, with a queue.',
-      parts: trimmed([...working(i), ...queueParts(i)]),
+      tone: 'pending',
+      parts: trimmed([...working(i), ...queueParts(i), ...dismissedParts(i)]),
     };
   }
   if (i.busy > 0 || i.waiting > 0 || i.starting > 0) {
     return {
       kind: 'busy',
-      headline: 'Busy and healthy.',
-      parts: trimmed([...working(i), ...queueParts(i)]),
+      headline: i.dismissedErrors > 0 ? 'Busy.' : 'Busy and healthy.',
+      parts: trimmed([...working(i), ...queueParts(i), ...dismissedParts(i)]),
     };
   }
   return {
     kind: 'quiet',
     headline: 'Quiet.',
-    parts: [plain(`${pluralise(i.slots, 'slot stands', 'slots stand')} ready.`)],
+    parts: trimmed([
+      plain(`${pluralise(i.slots, 'slot stands', 'slots stand')} ready. `),
+      ...dismissedParts(i),
+    ]),
   };
 }

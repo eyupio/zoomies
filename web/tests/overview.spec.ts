@@ -425,7 +425,7 @@ test('everything listed can be snoozed at once from the drawer, and comes back o
   // Every one is put away, the drawer has nothing left to hold open, and the
   // Overview says what became of them.
   await expect(page.getByRole('dialog', { name: 'Problems' })).not.toBeVisible();
-  await expect(page.getByText('No fleet problems need your attention.')).toBeVisible();
+  await expect(page.getByText('No new fleet problems need your attention.')).toBeVisible();
   await expect(page.getByRole('button', { name: `${before} problems dismissed` })).toBeVisible();
   // Each is a snooze, not a dismissal: it carries its own end.
   await page.getByRole('button', { name: `${before} problems dismissed` }).click();
@@ -1534,7 +1534,7 @@ test("a row can be dismissed or snoozed from the card, and is then the drawer's 
     await page.getByRole('menu').getByRole('menuitem', { name: 'Snooze for 1 hour' }).click();
   }
   await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toHaveCount(0);
-  await expect(page.getByText('No fleet problems need your attention.')).toBeVisible();
+  await expect(page.getByText('No new fleet problems need your attention.')).toBeVisible();
   await expect(page.getByRole('button', { name: '3 problems dismissed' })).toBeVisible();
 });
 
@@ -1555,7 +1555,7 @@ test('the card puts everything on it away from its header, without opening or cl
   await menu.getByRole('menuitem', { name: 'Snooze all for 4 hours' }).click();
   // All four, though the card shows three: it is everything listed.
   await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toHaveCount(0);
-  await expect(page.getByText('No fleet problems need your attention.')).toBeVisible();
+  await expect(page.getByText('No new fleet problems need your attention.')).toBeVisible();
   await expect(page.getByRole('button', { name: '4 problems dismissed' })).toBeVisible();
 });
 

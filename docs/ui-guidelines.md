@@ -848,8 +848,8 @@ tab, as does every link to GitHub or to the documentation from a dialog,
 somebody who cannot see it happen is disorienting rather than helpful.
 
 A **command palette** on `Cmd/Ctrl+K` jumps to any page, any pool, any runner by
-ID or name, and runs quick actions (drain a runner, cordon a host, create a
-pool). It is the fastest path to everything and is discoverable from a hint in
+ID or name, and runs quick actions (drain a runner, cordon a host or uncordon
+it, create a pool). It is the fastest path to everything and is discoverable from a hint in
 the top bar.
 
 ### Overview
@@ -1023,7 +1023,8 @@ instance, keeps them in `localStorage` instead. Three rules stop a dismissal
 from hiding a real fault:
 
 - a plain dismissal is forgotten the moment the controller stops reporting that
-  problem, so the same fault happening again is news again;
+  problem, so the same fault happening again is news again, except while the
+  controller says its list is incomplete, when nothing is forgotten;
 - a snooze is not: it ends when its own clock does, so a problem that clears for
   one pass and comes back inside the window stays put away; and
 - it only covers the severity it was made at, so a warning that becomes an
@@ -1031,6 +1032,15 @@ from hiding a real fault:
 
 Dismissed entries stay listed at the bottom of the drawer, dated, and can be
 restored one at a time or all at once.
+
+The bell, the drawer, the Overview, the Command centre and the palette answer
+"does anything need me" with the same rules, from `lib/problems/attention.ts`.
+Errors and warnings are counted. A note is mentioned and never counted, because
+it asks for nothing; the Command centre leaves it out, and is red for an error
+alone. Before the list has been read none of them says all is well. A dismissed error takes the all-clear away: the line is
+"nothing **new** needs your attention" with how many are dismissed, never
+"everything is running". A dismissed warning does not, or one setting chosen on
+purpose would cost an operator the all-clear for good.
 
 ### The list pages
 
@@ -1156,7 +1166,7 @@ rather than on the day it is written. Svelte 5 runes (`$state`, `$derived`,
 | `StatusDot`                                                       | the shape half of the state encoding, reusable inline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `Tooltip`                                                         | the one hover and focus help, on one bubble (`TooltipBubble`) and one set of timing rules (`lib/tooltip.ts`); never the only place information lives. Plain help is a `title` heading, a `text` sentence, a `reason` and the `keys` that do the same thing; `text` is also what assistive technology gets, linked to the control with `aria-describedby`. An optional `content` snippet draws a richer card for sighted readers, with `text` as its one-sentence copy. What it wraps has to be something a keyboard reaches, or focus opens nothing; a card that carries figures also opens on a tap, which has no hover. See _Help_                                                                                                                                                                                                                                                                     |
 | `Segmented`                                                       | one choice among a few as one control, `aria-pressed` on the one in force: the activity matrix's ranges, the fleet trend's windows, the usage chart's two measures                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `Dialog`                                                          | focus trap, restores focus on close unless something else has taken focus meanwhile, `Esc` closes, backdrop click closes only non-destructive dialogs, and never one that is showing a secret exactly once. A dialog with text fields is a `<form>` whose footer button is `type="submit" form="…"`, so `Enter` submits it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `Dialog`                                                          | focus trap, starting at the first thing asked, a choice or a field, when there is a field to fill in (not on a touch screen, where that raises a keyboard over the dialog), restores focus on close unless something else has taken focus meanwhile, `Esc` closes, backdrop click closes only non-destructive dialogs, and never one that is showing a secret exactly once. A dialog with text fields is a `<form>` whose footer button is `type="submit" form="…"`, so `Enter` submits it                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Drawer`                                                          | right-hand detail panel; same focus rules. On a phone it runs the full height but not the full width: a strip of the page stays visible down its left, under the scrim, so it reads as a panel over the page rather than a new page, and a tap on the strip closes it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `NavMenu`                                                         | the phone's menu: a sheet that rises from the bottom edge, where the thumb that pressed More is, carrying every section named and in order, plus the account, the theme and sign out; same focus rules, closes when a section is chosen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `DropdownMenu`                                                    | roving tabindex, type-ahead; the list opens in the browser's top layer, placed against its trigger and flipped above where there is no room below, so a menu on a grid's last row is not cut off by the frame that scrolls. It closes when its trigger scrolls out of that frame. A `header` snippet names who the menu is about, and items sharing a `choice` are one segmented row of radio items with the one in force checked                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -1276,6 +1286,12 @@ So the control is one control, in one place, everywhere it means anything:
   answered out of a warm cache in twenty milliseconds otherwise looks like
   nothing happened. The label does not move; `aria-busy` and one polite
   announcement say the same thing without the animation.
+- It says "Refreshed" only when every read it started was answered. The API
+  client counts them (`lib/api/reads.ts`), so a page whose lists report their
+  own failures cannot forget to say so. A refusal is an answer; no answer, or a
+  server error, is not, and a toast says whether the page or part of it was not
+  read. A read whose failure is somebody else's (GitHub's quota for an App) and
+  which the page can do without goes through `unwatched`.
 
 ### Optimistic updates
 

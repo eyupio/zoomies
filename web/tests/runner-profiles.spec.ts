@@ -487,3 +487,25 @@ test("a host can cap pools' in-memory folders or keep them off, and the card say
   await expect(last).toBeHidden();
   expect((await readHost(page)).runner_profile).toBeUndefined();
 });
+
+test('opening the dialog and changing the memory leaves a finer CPU figure as it was', async ({
+  page,
+}) => {
+  // The dialog starts in the CPU field, which shows two decimals. Leaving a
+  // field nobody typed in read the rounded text back and saved it.
+  const set = await page.request.patch(`/api/v1/hosts/${hostId}`, {
+    data: { runner_profile: { standard: { cpus: 1.333, memory_mb: 4096 } } },
+  });
+  expect(set.ok(), 'the size was set through the API').toBeTruthy();
+  await goto(page, '/hosts', 'Hosts');
+  await openHostCard(card(page));
+  const dialog = await openDialog(page);
+  await page.getByRole('textbox', { name: 'Standard CPU', exact: true }).focus();
+  await type(page, 'Standard memory', '8g');
+  await dialog.getByRole('button', { name: 'Save sizes' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await readHost(page)).runner_profile?.standard).toMatchObject({
+    cpus: 1.333,
+    memory_mb: 8192,
+  });
+});

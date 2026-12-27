@@ -42,6 +42,7 @@
   let status = $state('');
   let deliveries = $state<WebhookDelivery[]>([]);
   let lastReceived = $state<string | null>(null);
+  let accepted = $state(false);
   let loading = $state(true);
   let error = $state<unknown>(null);
   let reload = $state(0);
@@ -66,6 +67,7 @@
       .then((result) => {
         deliveries = result.items ?? [];
         lastReceived = result.last_received_at ?? null;
+        if (deliveries.some((d) => d.status === 'accepted')) accepted = true;
         loadedOnce = true;
         error = null;
       })
@@ -91,7 +93,12 @@
     }
   }
 
-  const pollingOnly = $derived(session.meta?.polling_only === true);
+  // What the controller said when the page loaded, until a delivery proves it
+  // out of date. A rejected one does not: it starts no runner.
+  const unheard = $derived(session.meta?.polling_only === true && !accepted);
+  // Said only of a controller that has said so: neither note belongs on the
+  // screen while that is unknown.
+  const pollerOff = $derived(session.meta?.poller_enabled === false);
 </script>
 
 <section class="panel {className}" aria-labelledby="webhook-heading">
@@ -119,9 +126,17 @@
   </header>
 
   <div class="body">
-    {#if pollingOnly && !check}
+    {#if pollerOff && unheard && !loading && !error}
+      <p class="note bad">
+        No webhook has been accepted and polling is switched off, so no queued job will be noticed.
+        Fix the webhook, or turn on
+        {#if session.can('platform')}<a href="/settings/configuration?setting=github.poll_fallback"
+            >github.poll_fallback</a
+          >{:else}<span class="mono">github.poll_fallback</span>{/if} and restart the controller.
+      </p>
+    {:else if unheard && !pollerOff && !check}
       <p class="note">
-        No webhook has been received, so the controller is polling GitHub for queued jobs instead.
+        No webhook has been accepted, so the controller is polling GitHub for queued jobs instead.
         That works, but it reacts more slowly and spends more of the API quota.
       </p>
     {/if}
@@ -135,13 +150,6 @@
         {#if check.message}<p class="check-line">{check.message}</p>{/if}
         {#if check.fix}
           <p class="check-line"><strong>Fix:</strong> {check.fix}</p>
-        {/if}
-        {#if check.reachable === false && check.polling_available}
-          <p class="check-line">
-            Until that is sorted, Zoomies can fall back to polling GitHub for queued jobs. Set <span
-              class="mono">github.poll_fallback</span
-            > in the configuration file and restart it; jobs will start more slowly, but they will start.
-          </p>
         {/if}
         {#if check.last_delivery_at}
           <p class="check-line muted">
@@ -245,6 +253,10 @@
     font-size: var(--z-text-base);
     line-height: var(--z-leading-base);
     color: var(--z-text);
+  }
+  .note.bad {
+    border-color: var(--z-danger-border);
+    background: var(--z-danger-subtle);
   }
   .check {
     display: flex;

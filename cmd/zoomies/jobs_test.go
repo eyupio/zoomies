@@ -206,10 +206,10 @@ func TestJobsListRefusesBothHalvesOfTheFailedList(t *testing.T) {
 	}
 }
 
-// The remedy for a job the fleet broke, at the terminal. GitHub has no
-// job-level rerun, so the one thing the output must not do is let somebody
-// think only this job is going again.
-func TestJobsRerunAsksGitHubAndSaysWhatElseGoesWithIt(t *testing.T) {
+// The remedy for a job the fleet broke, at the terminal. GitHub makes a new
+// attempt of the run rather than reviving the job, so the output names the run
+// to look in.
+func TestJobsRerunAsksGitHubAndNamesTheRunItArrivesIn(t *testing.T) {
 	var method, path string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method, path = r.Method, r.URL.Path

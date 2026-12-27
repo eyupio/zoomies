@@ -42,6 +42,7 @@
   import { jobStatus } from '$lib/status';
   import { feed } from '$lib/state/feed.svelte';
   import { notifications } from '$lib/state/notifications.svelte';
+  import { countErrors, needsSomeone } from '$lib/problems/attention';
   import { session } from '$lib/state/session.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
   import { Tour } from '$lib/tour/tour.svelte';
@@ -148,6 +149,9 @@
 
   const waitingNow = $derived(waitingSummary(commandJobs.waiting, fleet.runners, free, clock.now));
 
+  // A wall is for what needs somebody. A note does not, and waits in the drawer.
+  const problems = $derived(notifications.active.filter(needsSomeone));
+
   const verdictInput = $derived.by((): VerdictInput => {
     // The same count the Waiting heading shows once the list has answered, so
     // the two never disagree; the stats figure stands in only until then.
@@ -155,7 +159,6 @@
     const waiting = listed
       ? commandJobs.waitingCount
       : (fleet.stats?.fleet?.queued_jobs ?? fleet.stats?.queued_jobs ?? 0);
-    const problems = notifications.active;
     return {
       live,
       lastHeardAt,
@@ -171,6 +174,8 @@
       longestWaitMs: waitingNow.longestWaitMs,
       waitingPool: waitingNow.pool,
       problems: problems.length,
+      errors: notifications.worst === 'error',
+      dismissedErrors: countErrors(notifications.dismissed),
       firstProblemTarget: targetName(problems[0]),
     };
   });
@@ -352,9 +357,9 @@
             onretry={() => void commandJobs.retry()}
           />
         </div>
-        {#if notifications.active.length > 0}
+        {#if problems.length > 0}
           <div class="rail attention">
-            <AttentionList problems={notifications.active} />
+            <AttentionList {problems} />
           </div>
         {/if}
         {#if !fleet.loaded}

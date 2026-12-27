@@ -46,6 +46,7 @@
   const line = $derived(
     statusLine({
       problems: notifications.active,
+      dismissed: notifications.dismissed,
       // The same figure the band shows, from the same scope: this fleet's busy
       // runners, unless the toggle says to count every job GitHub reports.
       running: runningJobs(fleet.stats, prefs.otherRunners),

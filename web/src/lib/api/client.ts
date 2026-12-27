@@ -12,6 +12,7 @@
  */
 import { supportHint } from '$lib/errors';
 import { FrameParser, type ChatFrame } from './assistantStream';
+import { noteRead } from './reads';
 import type {
   Body,
   ErrorCode,
@@ -259,7 +260,11 @@ function defaultMessage(status: number): string {
 
 /** The low-level verbs. Prefer the named helpers below; these are the escape hatch. */
 export const api = {
-  get: <T>(path: string, options?: RequestOptions) => request<T>('GET', path, options),
+  get: <T>(path: string, options?: RequestOptions) => {
+    const read = request<T>('GET', path, options);
+    noteRead(read);
+    return read;
+  },
   post: <T>(path: string, options?: RequestOptions) => request<T>('POST', path, options),
   put: <T>(path: string, options?: RequestOptions) => request<T>('PUT', path, options),
   patch: <T>(path: string, options?: RequestOptions) => request<T>('PATCH', path, options),

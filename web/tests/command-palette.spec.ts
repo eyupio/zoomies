@@ -111,3 +111,34 @@ test('the arrow keys move the selection and say so in the accessibility tree', a
   await page.keyboard.press('ArrowDown');
   await expect(palette(page).locator('[aria-selected="true"]')).toHaveCount(1);
 });
+
+test('a cordoned host is offered back, and an uncordoned one is not', async ({ page }) => {
+  // The palette could cordon a host and then not find it to put it back.
+  let sent: unknown = null;
+  await page.route('**/api/v1/hosts/*/cordon', (route) => {
+    sent = route.request().postDataJSON();
+    // Refused, so the fleet every other spec reads stays as it was seeded.
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: 'conflict', message: 'That host changed underneath you.' } },
+    });
+  });
+  await page.keyboard.press('Control+k');
+  await search(page).fill('uncordon demo-arm-1');
+  const command = (label: string) =>
+    palette(page)
+      .getByRole('option')
+      .filter({ has: page.getByText(label, { exact: true }) });
+  await expect(command('Uncordon demo-arm-1')).toBeVisible();
+  await expect(command('Cordon demo-arm-1')).toHaveCount(0);
+  // The opposite of what was asked is never one Enter away.
+  for (const typed of ['cordon demo-arm-1', 'demo-arm-1 cordon', 'cordn demo-arm-1']) {
+    await search(page).fill(typed);
+    await expect(search(page)).toHaveValue(typed);
+    await expect(command('Uncordon demo-arm-1')).toHaveCount(0);
+  }
+  await search(page).fill('uncordon arm');
+  await command('Uncordon demo-arm-1').click();
+  await expect.poll(() => sent).toEqual({ cordoned: false });
+  await expect(page.getByText('demo-arm-1 was not uncordoned')).toBeVisible();
+});

@@ -16,6 +16,7 @@ import {
   goto,
   grid,
   pageHeading,
+  readThrough,
   reload,
   rowCount,
   waitForRows,
@@ -428,6 +429,100 @@ test('the keyboard alone moves through the rows and opens one', async ({ page })
   await page.keyboard.press('Enter');
   await expect(pageHeading(page, expected)).toBeVisible();
   await expect(page).toHaveURL(new URL(href!, page.url()).href);
+});
+
+// The list refreshes under somebody's hands, and a row that leaves moves every
+// row after it up by one. Space then acted on the row below the outlined one,
+// so an operator ticked, and could delete, a runner they had not chosen.
+test('the keyboard acts on the outlined row after a row above it has gone', async ({ page }) => {
+  await withoutTheStream(page);
+  let gone = false;
+  await page.route('**/api/v1/runners?*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    if (gone) read.body.items = read.body.items.slice(1);
+    await route.fulfill({ response: read.response, json: read.body });
+  });
+  await goto(page, '/runners', 'Runners');
+  const rows = await runnerRows(page);
+  const before = await rows.count();
+  const name = await nameOf(rows.nth(2));
+  await rows.nth(2).focus();
+
+  gone = true;
+  await page.keyboard.press('r');
+  await expect(rows).toHaveCount(before - 1);
+  await expect(rows.nth(1)).toBeFocused();
+  expect(await nameOf(rows.nth(1))).toBe(name);
+  await page.keyboard.press(' ');
+  await expect(rows.nth(1).getByRole('checkbox')).toBeChecked();
+  await expect(page.getByRole('group', { name: /Actions for the selected/ })).toContainText(
+    '1 selected',
+  );
+});
+
+test('Tab returns near the row that has gone, not to the top of the list', async ({ page }) => {
+  await withoutTheStream(page);
+  let gone = '';
+  await page.route('**/api/v1/runners?*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    read.body.items = read.body.items.filter((r: { name?: string }) => r.name !== gone);
+    await route.fulfill({ response: read.response, json: read.body });
+  });
+  await goto(page, '/runners', 'Runners');
+  const rows = await runnerRows(page);
+  const before = await rows.count();
+  const name = await nameOf(rows.nth(2));
+  await rows.nth(2).focus();
+  gone = name;
+  await page.keyboard.press('r');
+  await expect(rows).toHaveCount(before - 1);
+  await expect(rows.nth(2)).toHaveAttribute('tabindex', '0');
+  await expect(rows.nth(0)).toHaveAttribute('tabindex', '-1');
+});
+
+test('a sticky table heading scrolls under the top bar and not over it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await goto(page, '/runners', 'Runners');
+  await runnerRows(page);
+  const bar = page.getByRole('banner');
+  const box = await bar.boundingBox();
+  expect(box, 'the top bar has a box').not.toBeNull();
+  // Put a heading exactly where the bar is, then ask which of the two is on top.
+  await runners(page)
+    .locator('thead th')
+    .last()
+    .evaluate((th) => window.scrollBy(0, th.getBoundingClientRect().top));
+  const covered = await runners(page)
+    .locator('thead th')
+    .evaluateAll(
+      (cells, y) =>
+        cells.filter((th) => {
+          const at = th.getBoundingClientRect();
+          const hit = document.elementFromPoint(at.left + at.width / 2, y);
+          return hit !== null && th.contains(hit);
+        }).length,
+      box!.y + box!.height / 2,
+    );
+  expect(covered, 'headings drawn over the top bar').toBe(0);
+});
+
+// Deleting drains first, so it gives a running job the same grace a drain does
+// and stops it when that runs out. The dialog said nothing was interrupted.
+test('deleting a busy runner says its job can still be stopped', async ({ page }) => {
+  await goto(page, '/runners', 'Runners');
+  const rows = await runnerRows(page);
+  const row = rows.filter({ hasText: FIXTURE.busyRunner }).first();
+  const name = await nameOf(row);
+  await page.getByRole('button', { name: `Actions for ${name}` }).click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(
+    'The job it is running now has the drain grace (five minutes by default) to finish. If it takes longer, the runner is stopped and GitHub marks that job failed.',
+  );
+  await expect(dialog).not.toContainText('Nothing is interrupted');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
 });
 
 // A confirmation dialog owns the keyboard while it is up. `g` then `o` used to

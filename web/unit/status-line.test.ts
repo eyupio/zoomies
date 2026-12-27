@@ -2,7 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { statusLine } from '../src/lib/overview/status-line.ts';
 
-const calm = { problems: [], running: 4, slotsUsed: 9, slots: 22, setupPending: false };
+const calm = {
+  problems: [],
+  dismissed: [],
+  running: 4,
+  slotsUsed: 9,
+  slots: 22,
+  setupPending: false,
+};
 
 test('a fleet with nothing wrong says everything is running, with the real numbers', () => {
   const line = statusLine(calm);
@@ -26,8 +33,33 @@ test('problems are counted by severity, worst first, and never quoted', () => {
       { severity: 'info' },
     ],
   });
-  assert.equal(many.headline, '4 things need you.');
-  assert.equal(many.lede, '1 error, 2 warnings and 1 note need your attention.');
+  // The note is mentioned and not counted: it asks for nothing.
+  assert.equal(many.headline, '3 things need you.');
+  assert.equal(many.lede, '1 error and 2 warnings need your attention, plus 1 note.');
+});
+
+test('a fleet with only notes is running, and says there is something to read', () => {
+  const line = statusLine({ ...calm, problems: [{ severity: 'info' }, { severity: 'info' }] });
+  assert.equal(line.headline, 'Everything is running.');
+  assert.match(line.lede, /Nothing needs your attention\. 2 notes to read\.$/);
+  assert.equal(line.needsYou, false);
+});
+
+// This page once read "Everything is running" directly above a pool marked
+// "4 and nowhere to run", because everything wrong with it had been dismissed.
+test('dismissing an error does not turn it into an all-clear', () => {
+  const line = statusLine({
+    ...calm,
+    dismissed: [{ severity: 'error' }, { severity: 'error' }, { severity: 'warning' }],
+  });
+  assert.equal(line.headline, 'Nothing new needs you.');
+  assert.equal(line.lede, '3 problems are dismissed, 2 of them errors.');
+  assert.equal(line.needsYou, true);
+});
+
+test('dismissing a warning somebody chose keeps the all-clear', () => {
+  const line = statusLine({ ...calm, dismissed: [{ severity: 'warning' }] });
+  assert.equal(line.headline, 'Everything is running.');
 });
 
 test('a single running job is "job is", not "jobs are"', () => {

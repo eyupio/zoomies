@@ -15,12 +15,7 @@
   import Tooltip from '$lib/components/Tooltip.svelte';
   import { readableJobName, readableJobText } from '$lib/jobs/name';
   import { CircleX, RotateCcw } from '@lucide/svelte';
-  import {
-    cancelJobWorkflow,
-    controlProvisioning,
-    listJobs,
-    rerunJobWorkflow,
-  } from '$lib/api/client';
+  import { cancelJobWorkflow, controlProvisioning, listJobs } from '$lib/api/client';
   import type { Job, WorkflowRun } from '$lib/api/types';
   import { events } from '$lib/api/sse';
   import { FrameLayer } from '$lib/frame-layer';
@@ -47,6 +42,8 @@
   import StateCell from '$lib/components/StateCell.svelte';
   import GitHubLink from '$lib/jobs/GitHubLink.svelte';
   import JobLabels from '$lib/jobs/JobLabels.svelte';
+  import RerunDialog from '$lib/jobs/RerunDialog.svelte';
+  import { rerunLabel } from '$lib/jobs/rerun';
   import {
     jobProvisioningActions,
     provisioningActionLabel,
@@ -190,7 +187,8 @@
   let cancelTarget = $state<Job | null>(null);
   let cancelOpen = $state(false);
   let forceCancel = $state(false);
-  let rerunningId = $state<string | null>(null);
+  let rerunTarget = $state<Job | null>(null);
+  let rerunOpen = $state(false);
 
   function askCancel(job: Job): void {
     cancelTarget = job;
@@ -214,31 +212,20 @@
     }
   }
 
-  async function rerun(job: Job): Promise<void> {
-    if (!job.id || rerunningId) return;
-    rerunningId = job.id;
-    try {
-      await rerunJobWorkflow(job.id);
-      toasts.success(
-        'Re-run requested',
-        "GitHub is running this run's failed jobs again. They arrive as a new run attempt.",
-      );
-    } catch (cause) {
-      toasts.fromError(cause, 'GitHub did not accept the re-run');
-    } finally {
-      rerunningId = null;
-    }
+  function askRerun(job: Job): void {
+    rerunTarget = job;
+    rerunOpen = true;
   }
 
   /**
    * Run now, Pause and Resume for the job alone, in the Queue page's own
    * words and through its own endpoint, and then cancel and re-run, the same
-   * two the JobDrawer's footer offers, reached without opening the drawer
-   * first. The first three are the job's -- demand is raised per job -- and
-   * the last two are run-scoped: GitHub has no cancel or re-run that touches
-   * only one job, and the button's label says whose run it takes, the same
-   * way JobDrawer's does. Removal is left to the Queue page, whose Removed
-   * view is where a removed job is found again.
+   * two the JobDrawer offers, reached without opening the drawer first. Cancel
+   * is run-scoped, because GitHub cannot cancel one job, and its label says
+   * so. A re-run is the job and whatever needs it, or the run's failures for a
+   * job recorded without GitHub's ID, and its label says which. Removal is left
+   * to the Queue page, whose Removed view is where a removed job is found
+   * again.
    */
   function rowActions(job: Job): RowAction[] {
     const out: RowAction[] = canOperate
@@ -265,7 +252,7 @@
       const failed = finished && jobFailed(job);
       out.push({
         id: 'rerun',
-        label: "Re-run workflow's failed jobs",
+        label: rerunLabel(job),
         icon: RotateCcw,
         disabled: !failed,
         reason: !finished
@@ -273,7 +260,7 @@
           : !failed
             ? 'This job did not fail.'
             : undefined,
-        onSelect: () => void rerun(job),
+        onSelect: () => askRerun(job),
       });
     }
     return out;
@@ -429,6 +416,8 @@
     description="Use this only if GitHub leaves an ordinary cancellation stuck. It bypasses conditions that would otherwise keep the run alive."
   />
 </ConfirmDialog>
+
+<RerunDialog bind:open={rerunOpen} job={rerunTarget} />
 
 <style>
   .run-jobs {

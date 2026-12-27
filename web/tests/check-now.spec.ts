@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { documentWidth, goto, signedInAs } from './support/fixtures';
+import type { Host } from '../src/lib/api/types';
+import { documentWidth, goto, readThrough, signedInAs } from './support/fixtures';
 import { FakeAgent, check, enrolAgent, type Check } from './support/fake-agent';
 
 // The page the operator presses "Check now" on, against a host that really
@@ -146,11 +147,27 @@ test('an agent that never answers is reported as not answering once the page has
     await page.clock.fastForward(80_000);
     await expect(note(page)).toContainText(`${name} did not answer in time.`);
     await expect(note(page)).toContainText('the last report is still shown');
-    await expect(
-      page.locator('.toast[data-tone="error"]').filter({ hasText: `Check now failed on ${name}` }),
-    ).toBeVisible();
+    const toast = page
+      .locator('.toast[data-tone="error"]')
+      .filter({ hasText: `Check now failed on ${name}` });
+    await expect(toast).toBeVisible();
     // The button is usable again rather than spinning for ever.
     await expect(page.getByRole('button', BUTTON)).not.toHaveAttribute('aria-busy', 'true');
+
+    // The controller gives up on the same ask in its own time. One press that
+    // failed is one toast, whichever of the two said so first.
+    await page.route('**/api/v1/hosts', async (route) => {
+      const read = await readThrough(route);
+      if (!read) return;
+      for (const host of read.body.items as Host[]) {
+        if (host.id === agent.id && host.health_check)
+          host.health_check = { ...host.health_check, state: 'failed', message: 'It gave up.' };
+      }
+      await route.fulfill({ response: read.response, json: read.body });
+    });
+    await page.keyboard.press('r');
+    await expect(note(page)).toContainText('It gave up.');
+    await expect(toast).toHaveCount(1);
   });
 });
 

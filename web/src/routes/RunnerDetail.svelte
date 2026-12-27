@@ -31,6 +31,7 @@
   import LogViewer from '$lib/logs/LogViewer.svelte';
   import JobSteps from '$lib/jobs/JobSteps.svelte';
   import RunnerConfirm from '$lib/runners/RunnerConfirm.svelte';
+  import { AFTER_GRACE } from '$lib/runners/grace';
   import RunnerFacts from '$lib/runners/RunnerFacts.svelte';
   import MemoryBadgeCard from '$lib/runners/MemoryBadgeCard.svelte';
   import RunnerMemoryBadges from '$lib/runners/RunnerMemoryBadges.svelte';
@@ -255,11 +256,11 @@
       variant="secondary"
       icon={CircleSlash}
       disabled={terminal || liveState === 'draining'}
-      help="Finish the current job, then exit. Nothing is interrupted."
+      help="Take no new work and exit. A job it is running has the drain grace to finish first."
       reason={terminal
         ? 'This runner has already finished, so there is nothing to drain.'
         : liveState === 'draining'
-          ? 'This runner is already draining. It leaves when its job ends.'
+          ? `This runner is already draining. ${AFTER_GRACE}`
           : undefined}
       onclick={() => ask('drain')}
     >
