@@ -269,7 +269,9 @@
   }
   .facts {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* One row however many there are: the longest wait shows only while jobs wait. */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: var(--z-space-3);
     margin: 0;
   }
@@ -327,7 +329,11 @@
   }
   @media (max-width: 640px) {
     .facts {
+      grid-auto-flow: row;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .facts div:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
   }
 </style>
