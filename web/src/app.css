@@ -83,6 +83,21 @@ tr > *:last-child .managed-table-resizer {
 .managed-table-heading.managed-table-drop-target {
   box-shadow: inset var(--z-focus-width) 0 var(--z-focus-colour);
 }
+/* Under a mouse the grip lives in the heading's own padding: in the line it
+   pushed a short name on to a second one. */
+@media (pointer: fine) {
+  .managed-table-move {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--z-space-3);
+    height: 100%;
+    margin: 0;
+    letter-spacing: -0.25rem;
+    text-align: left;
+    white-space: nowrap;
+  }
+}
 /* Read by a finger: the heading takes the touch height the rest of the product
    uses, and both controls grow into it. See the same block in DataGrid.svelte. */
 @media (pointer: coarse) {

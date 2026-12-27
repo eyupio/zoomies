@@ -118,8 +118,16 @@
   Shift with the arrows extends the selection, Home and End jump to the ends.
 -->
 <script lang="ts" generics="T extends Record<string, unknown>">
-  import { untrack } from 'svelte';
-  import { ChevronRight, Columns3, GripVertical, Maximize2, RotateCcw } from '@lucide/svelte';
+  import { tick, untrack } from 'svelte';
+  import {
+    ChevronRight,
+    ChevronsLeftRight,
+    ChevronsRightLeft,
+    Columns3,
+    GripVertical,
+    Maximize2,
+    RotateCcw,
+  } from '@lucide/svelte';
   import {
     columnVisibilityFeature,
     createTable,
@@ -792,11 +800,13 @@
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     event.stopPropagation();
+    resizeBy(column, event.key === 'ArrowRight' ? 1 : -1);
+  }
+
+  function resizeBy(column: GridColumn<T>, by: -1 | 1): void {
     const current =
-      (event.currentTarget as HTMLElement).closest('th')?.getBoundingClientRect().width ??
-      layoutWidths[column.id] ??
-      share(column.width, remPx);
-    setLayoutWidth(column, current + (event.key === 'ArrowRight' ? 8 : -8), true);
+      drawnWidths()[column.id] ?? layoutWidths[column.id] ?? share(column.width, remPx);
+    setLayoutWidth(column, current + by * 8, true);
   }
 
   function resetColumnWidth(column: GridColumn<T>): void {
@@ -854,7 +864,12 @@
     );
     const index = order.indexOf(column.id);
     const target = order[index + by];
-    if (target) moveColumn(column.id, target);
+    if (!target) return;
+    // The control pressed moves in the document with its column, which drops the
+    // focus on it, and the next press would go nowhere.
+    const pressed = document.activeElement as HTMLElement | null;
+    moveColumn(column.id, target);
+    void tick().then(() => pressed?.focus());
   }
 
   function moveByKey(event: KeyboardEvent, column: GridColumn<T>): void {
@@ -1123,7 +1138,6 @@
     };
   });
 
-  const hideable = $derived(orderedColumns.filter((c) => c.hideable !== false));
   // `total === 0` as well: an empty page beside a positive total is a page past
   // the end, which the effect above steps back from, not a list with nothing in it.
   const isEmpty = $derived(settled && !error && modelRows.length === 0 && total === 0);
@@ -1229,7 +1243,7 @@
         </Button>
         {#if chooserOpen}
           <div class="chooser" id="{gridId}-columns" role="group" aria-label="Column layout">
-            {#each hideable as column (column.id)}
+            {#each orderedColumns as column (column.id)}
               <!--
               A column the window is too narrow for is still listed, and still
               takes the operator's choice, because that choice is theirs and
@@ -1238,11 +1252,16 @@
               is the kind of control that gets reported as broken.
             -->
               <div class="chooser-row">
+                <!-- One that cannot be hidden is listed all the same: this is
+                     where a keyboard moves and sizes every column. -->
                 <Checkbox
                   label={column.header}
-                  description={narrowDesktop && column.priority === 'wide'
-                    ? 'Shown when the window is wider'
-                    : undefined}
+                  disabled={column.hideable === false}
+                  description={column.hideable === false
+                    ? 'Always shown'
+                    : narrowDesktop && column.priority === 'wide'
+                      ? 'Shown when the window is wider'
+                      : undefined}
                   checked={visibility[column.id] !== false}
                   onchange={(on) => toggleColumn(column.id, on)}
                 />
@@ -1261,6 +1280,28 @@
                       onclick={() => moveColumnBy(column, 1)}>→</button
                     >
                   </Tooltip>
+                  <!-- A card has no columns to size. -->
+                  {#if !cards}
+                    {@const drawn = visibleColumns.includes(column)}
+                    <Tooltip bare title="Make {column.header} narrower">
+                      <button
+                        type="button"
+                        aria-label="Make {column.header} narrower"
+                        disabled={!drawn}
+                        onclick={() => resizeBy(column, -1)}
+                        ><ChevronsRightLeft size={14} aria-hidden="true" /></button
+                      >
+                    </Tooltip>
+                    <Tooltip bare title="Make {column.header} wider">
+                      <button
+                        type="button"
+                        aria-label="Make {column.header} wider"
+                        disabled={!drawn}
+                        onclick={() => resizeBy(column, 1)}
+                        ><ChevronsLeftRight size={14} aria-hidden="true" /></button
+                      >
+                    </Tooltip>
+                  {/if}
                 </span>
               </div>
             {/each}
@@ -1337,13 +1378,14 @@
                 : undefined}
             >
               <div class="heading">
-                <Tooltip
-                  bare
-                  text="Drag to reposition {column.header}; use left and right arrow keys for keyboard control"
-                >
+                <!-- Neither this nor the resize edge is a Tab stop: two on every
+                     heading put twenty presses before the first row. The Columns
+                     menu does both jobs from the keyboard. -->
+                <Tooltip bare text="Drag to reposition {column.header}">
                   <button
                     type="button"
                     class="move"
+                    tabindex={-1}
                     aria-label="Reposition {column.header} column"
                     onkeydown={(event) => moveByKey(event, column)}
                     onpointerdown={(event) => beginMove(event, column)}
@@ -1391,6 +1433,7 @@
                 <button
                   type="button"
                   class="resizer"
+                  tabindex={-1}
                   aria-label="Resize {column.header} column"
                   onpointerdown={(event) => beginResize(event, column)}
                   onkeydown={(event) => resizeByKey(event, column)}
@@ -1643,7 +1686,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--z-space-2);
-    min-width: 260px;
+    min-width: min(320px, calc(100vw - var(--z-space-10)));
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
     border-radius: var(--z-radius-md);
@@ -1677,7 +1720,14 @@
     border-radius: var(--z-radius-sm);
     cursor: pointer;
   }
-  .chooser-move button:hover,
+  .chooser-move button :global(svg) {
+    display: inline-block;
+  }
+  .chooser-move button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .chooser-move button:not(:disabled):hover,
   .move:hover {
     background: var(--z-surface-hover);
     color: var(--z-text);
@@ -1808,8 +1858,7 @@
     /*
       Reordering is the least frequent of the three things a heading does, and
       a grip in front of every one of them took 20px of a 78px cell from the
-      name. It keeps its box, so nothing moves when it appears, and arrives
-      with the pointer or with the keyboard's focus inside the heading.
+      name. It arrives with the pointer or with the focus inside the heading.
     */
     opacity: 0;
     transition: opacity var(--z-motion-fast) var(--z-ease);
@@ -1826,6 +1875,16 @@
   }
   .move:active {
     cursor: grabbing;
+  }
+  /* Under a mouse the grip lives in the cell's own padding, so the name starts
+     where the values under it do. A finger's grip is too big for that. */
+  @media (pointer: fine) {
+    .move {
+      position: absolute;
+      left: var(--z-space-1);
+      width: var(--z-space-3);
+      margin: 0;
+    }
   }
   .resizer {
     position: absolute;
@@ -1890,6 +1949,13 @@
   th.end,
   td.end {
     text-align: right;
+  }
+  th.end .heading {
+    justify-content: flex-end;
+  }
+  /* The room kept for the arrow falls on the inside, off the values' edge. */
+  th.end .sort {
+    flex-direction: row-reverse;
   }
   th.pick,
   td.pick {

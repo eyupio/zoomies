@@ -30,6 +30,7 @@
     Trophy,
     TriangleAlert,
     Workflow,
+    Wrench,
   } from '@lucide/svelte';
   import type { LucideIcon } from '@lucide/svelte';
   import { drainRunner } from '../api/client';
@@ -178,7 +179,7 @@
         group: 'Go to',
         label: 'Eli repairs',
         about: 'Pull request repairs: catch failed PR checks and review repair offers.',
-        icon: GitPullRequestArrow,
+        icon: Wrench,
         path: '/repairs',
         run: () => router.navigate('/repairs'),
       },

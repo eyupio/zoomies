@@ -1498,9 +1498,9 @@ total is zero.
 
 Everything reachable, in a sensible order, with a visible focus ring
 (`2px` `--z-accent`, `2px` offset, never removed). `Cmd/Ctrl+K` palette,
-`g` then `o/d/p/r/q/w/j/u/h/v/i/m/k/c/a/s` to jump between sections (`d` is the
+`g` then `o/d/p/r/q/w/j/u/h/v/i/e/m/k/c/a/s` to jump between sections (`d` is the
 command centre, `j` is the Jobs list, one step down from Workflows, and `c` is
-AI Context), `/` focuses the current page's search, `R` refreshes it, `?` opens the shortcut sheet, `f` shows only
+AI Context, `e` is Eli repairs), `J` and `K` go to a list's rows and then down and up them, `/` focuses the current page's search, `R` refreshes it, `?` opens the shortcut sheet, `f` shows only
 the page's table, full page, or comes back from it (see _The list pages_),
 `Esc` closes the topmost layer, and a tooltip is the first thing it closes. While a dialog, drawer, menu or the palette is open, `Esc` is
 the only one of these the shell answers; the rest belong to the overlay, so a
@@ -1709,9 +1709,13 @@ Five things make it fit, in this order:
   opens only on a cell that is actually cut off. A runner's name goes through
   `RunnerName`, which cuts the middle: a pool's runners differ only at the end.
 - **A deliberate layout stays deliberate.** Every heading has a drag handle and
-  a resize edge. The handle also moves with left/right arrow keys and the edge
-  resizes in eight-pixel keyboard steps; double-clicking an edge restores that
-  column and the chooser can restore the whole layout. A layout wider than the
+  a resize edge for a pointer. Neither is a Tab stop: two on every heading put
+  twenty presses before the first row. The Columns menu does both jobs from the
+  keyboard, for every column, resizing in eight-pixel steps; double-clicking an
+  edge restores that column and the menu can restore the whole layout. Under a
+  mouse the handle sits in the heading's own padding, so a heading starts where
+  its column's values do. The hand-written tables have no Columns menu, so there
+  both stay Tab stops and answer to the left and right arrow keys. A layout wider than the
   frame scrolls _inside the grid_, because shrinking other columns behind the
   operator's back would make the resize handle lie. Widths and order are saved
   under stable column ids to the signed-in account, with local storage as the

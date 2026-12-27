@@ -372,3 +372,35 @@ test('a dragged edge stays under the pointer, and the table fills again after', 
 
   await expect.poll(() => gap(table).then(Math.abs)).toBeLessThanOrEqual(1);
 });
+
+test('a heading starts and ends where its column does', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'the grip shares the row only under a finger');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await goto(page, '/pools', 'Pools');
+  const table = grid(page, 'Pools');
+  await waitForRows(table);
+  // The words' own box against the cell's content box, on the side the column reads from.
+  const off = await table.evaluate((node) =>
+    [...node.querySelectorAll<HTMLElement>('thead th[data-table-column]')].flatMap((th) => {
+      const label = th.querySelector('.heading-label');
+      if (!label?.textContent?.trim()) return [];
+      const cell = th.getBoundingClientRect();
+      const style = getComputedStyle(th);
+      const words = label.getBoundingClientRect();
+      const gap = th.classList.contains('end')
+        ? cell.right - parseFloat(style.paddingRight) - words.right
+        : words.left - cell.left - parseFloat(style.paddingLeft);
+      return Math.abs(gap) > 1 ? [`${label.textContent.trim()} is ${gap.toFixed(1)}px off`] : [];
+    }),
+  );
+  expect(off).toEqual([]);
+});
+
+test("a settings table's heading row is one line tall", async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'a phone has no heading row');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await goto(page, '/settings/backups');
+  const heading = page.locator('table[data-managed-table="true"] thead tr').first();
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox())!.height).toBeLessThan(48);
+});

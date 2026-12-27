@@ -245,9 +245,10 @@ switch it off.
 ## Tables
 
 Every list (Runners, Jobs, Queue, Pools, Workflows, Audit and the rest) is the
-same table. **Columns** above it shows and hides columns, moves them and resets
-the layout; a column's heading can be dragged to move it, and its right edge
-dragged (or moved eight pixels at a time with the arrow keys) to resize it.
+same table. **Columns** above it shows and hides columns, moves them, makes them
+narrower or wider and resets the layout, all from the keyboard too; with a
+pointer, a column's heading can be dragged to move it and its right edge dragged
+to resize it. Press `J` to go to the rows, then `J` and `K` to move down and up.
 Double-clicking the edge gives the column its default width back. The layout is
 kept for each table, with your account where there is one.
 

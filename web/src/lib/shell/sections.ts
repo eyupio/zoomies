@@ -28,6 +28,7 @@ import {
   Settings,
   Trophy,
   Workflow,
+  Wrench,
 } from '@lucide/svelte';
 import type { LucideIcon } from '@lucide/svelte';
 
@@ -143,7 +144,7 @@ export const SECTIONS: readonly NavItem[] = [
   {
     path: '/repairs',
     label: 'Eli repairs',
-    icon: GitPullRequestArrow,
+    icon: Wrench,
     key: 'e',
     hint: 'Catch failed PR checks and review repair offers.',
     group: 'GitHub',

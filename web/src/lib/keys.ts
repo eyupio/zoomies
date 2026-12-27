@@ -273,6 +273,7 @@ export const GO_KEYS: ReadonlyArray<{ key: string; path: string; label: string }
   { key: 'h', path: '/hosts', label: 'Hosts' },
   { key: 'v', path: '/providers', label: 'Providers' },
   { key: 'i', path: '/installations', label: 'Installations' },
+  { key: 'e', path: '/repairs', label: 'Eli repairs' },
   { key: 'm', path: '/migrate', label: 'Migrate repositories' },
   { key: 'k', path: '/kennel', label: 'Kennel Club' },
   { key: 'c', path: '/kennel/ai-context', label: 'AI Context' },
@@ -308,6 +309,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
   {
     title: 'In a grid',
     items: [
+      { keys: ['J', 'K'], description: 'Go to the rows, then down and up' },
       { keys: ['↑', '↓'], description: 'Move between rows' },
       { keys: ['Enter'], description: 'Open the focused row' },
       { keys: ['Space'], description: 'Select the focused row' },
@@ -332,6 +334,21 @@ export interface ShortcutActions {
    */
   focus: () => boolean;
   go: (path: string) => void;
+}
+
+/** Focus the list's current row, or from inside a row the one beside it. */
+function stepRow(by: -1 | 1): boolean {
+  const row = document.activeElement?.closest<HTMLElement>('tr[data-row]');
+  // By number, since an opened row has a row of its own under it.
+  const next = row
+    ? row.parentElement?.querySelector<HTMLElement>(
+        `:scope > tr[data-row="${Number(row.dataset.row) + by}"]`,
+      )
+    : [...document.querySelectorAll<HTMLElement>('main tr[data-row][tabindex="0"]')].find(
+        (candidate) => candidate.offsetParent !== null,
+      );
+  next?.focus();
+  return Boolean(next);
 }
 
 /** How long the `g` prefix stays armed before it gives up. */
@@ -414,6 +431,11 @@ export function installShortcuts(actions: ShortcutActions): () => void {
     // F for focus: the letter was free, and it is what the control is called.
     if (e.key === 'f' || e.key === 'F') {
       if (actions.focus()) e.preventDefault();
+      return;
+    }
+    // Here and not in the grid, which would also hear the `j` of `g j`.
+    if (e.key === 'j' || e.key === 'J' || e.key === 'k' || e.key === 'K') {
+      if (stepRow(e.key.toLowerCase() === 'j' ? 1 : -1)) e.preventDefault();
       return;
     }
     if (e.key === '?') {
