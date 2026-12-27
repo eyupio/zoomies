@@ -91,8 +91,10 @@
 
 {#snippet figures()}
   {#if max !== undefined}
-    <strong>{formatNumber(busy)}</strong> busy ·
-    <span class:ceiling={atCeiling}>{formatNumber(live)} of {formatNumber(max)} live</span>
+    <span class="part"><strong>{formatNumber(busy)}</strong> busy ·</span>
+    <span class="part" class:ceiling={atCeiling}
+      >{formatNumber(live)} of {formatNumber(max)} live</span
+    >
   {:else}
     <strong>{formatNumber(busy)}</strong> of {formatNumber(live)} busy
   {/if}
@@ -148,6 +150,12 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
     font-variant-numeric: tabular-nums;
+    /* In a narrow table cell a maximum of 120 was cut to 12: the line breaks between
+       its two figures instead. */
+    white-space: normal;
+  }
+  .part {
+    white-space: nowrap;
   }
   .text strong {
     color: var(--z-text);

@@ -20,6 +20,7 @@ import {
   grid,
   pageHeading,
   readThrough,
+  withoutTheStream,
 } from './support/fixtures';
 
 type SectionId = 'basics' | 'hosts' | 'providers' | 'runner' | 'size' | 'scaling' | 'speed';
@@ -177,6 +178,27 @@ test("a pool's row says busy, live and the maximum, and counts the labels it has
   await expect(count).toBeVisible();
   const [inner, outer] = [await count.boundingBox(), await cell.boundingBox()];
   expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
+});
+
+// Cut at the cell's edge, a maximum of 120 read as 12.
+test("a pool's figures are whole in a narrow table, however large", async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone draws the pool as a card');
+  await page.setViewportSize({ width: 820, height: 900 });
+  await withoutTheStream(page);
+  await page.route(/\/api\/v1\/pools(\?|$)/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    for (const pool of read.body.items)
+      Object.assign(pool, { max_runners: 1200, counts: { ...pool.counts, busy: 136, live: 148 } });
+    await route.fulfill({ response: read.response, json: read.body });
+  });
+  await goto(page, '/pools', 'Pools');
+  const figures = dataRows(grid(page, 'Pools')).first().getByText('148 of 1,200 live');
+  await expect(figures).toBeVisible();
+  const past = await figures.evaluate(
+    (el) => el.getBoundingClientRect().right - el.closest('td')!.getBoundingClientRect().right,
+  );
+  expect(past).toBeLessThanOrEqual(0);
 });
 
 test('a filter that matches nothing settles on the empty state, not the skeleton', async ({
