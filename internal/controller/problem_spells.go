@@ -67,6 +67,19 @@ func joinProblemKey(p Problem, kind, id string) string {
 	return key
 }
 
+// kindKey is the name a dismissal of every problem of one kind is kept under.
+func kindKey(code string) string { return "type:" + code }
+
+// DismissalKeys is every name a dismissal covering one of these problems goes by:
+// each problem's own, and its kind's.
+func DismissalKeys(items []Problem) map[string]bool {
+	out := make(map[string]bool, 2*len(items))
+	for _, p := range items {
+		out[p.Key], out[kindKey(p.Code)] = true, true
+	}
+	return out
+}
+
 // digest stands in for text that is too long for a key, or that whoever wrote the
 // workflow chose.
 func digest(parts ...string) string {
@@ -135,6 +148,16 @@ func (c *Controller) stampLocked(ctx context.Context, s *problemSpells, items []
 		}
 		s.began, s.gone, s.since = began, map[string]time.Time{}, now
 	}
+	// A clock put back leaves these ahead of it, and nothing would be called over
+	// until it had caught up.
+	if s.since.After(now) {
+		s.since = now
+	}
+	for key, first := range s.gone {
+		if first.After(now) {
+			s.gone[key] = now
+		}
+	}
 
 	present, fresh := make(map[string]bool, len(items)), map[string]time.Time{}
 	for _, p := range items {
@@ -180,7 +203,7 @@ func (c *Controller) stampLocked(ctx context.Context, s *problemSpells, items []
 		return nil
 	}
 	s.looked = now
-	if !s.settled.IsZero() && now.Sub(s.settled) < problemLookEvery {
+	if !s.settled.IsZero() && now.Sub(s.settled).Abs() < problemLookEvery {
 		return nil
 	}
 	renamed := map[string]string{}
@@ -189,7 +212,12 @@ func (c *Controller) stampLocked(ctx context.Context, s *problemSpells, items []
 			renamed[old] = p.Key
 		}
 	}
-	if err := c.st.SettleProblemDismissals(ctx, s.began, renamed, now.Sub(s.since) >= problemSettleIn); err != nil {
+	kinds := map[string]bool{}
+	for key := range s.began {
+		code, _, _ := strings.Cut(key, "|")
+		kinds[kindKey(code)] = true
+	}
+	if err := c.st.SettleProblemDismissals(ctx, s.began, kinds, renamed, now.Sub(s.since) >= problemSettleIn); err != nil {
 		return fmt.Errorf("bringing dismissed problems up to date: %w", err)
 	}
 	s.settled = now
@@ -202,7 +230,7 @@ func (c *Controller) lookForProblems(ctx context.Context, now time.Time) {
 	c.spells.mu.Lock()
 	looked := c.spells.looked
 	c.spells.mu.Unlock()
-	if !looked.IsZero() && now.Sub(looked) < problemLookEvery {
+	if !looked.IsZero() && now.Sub(looked).Abs() < problemLookEvery {
 		return
 	}
 	if _, err := c.SharedProblems(ctx); err != nil {

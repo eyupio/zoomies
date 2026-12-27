@@ -1019,7 +1019,9 @@ decision is the operator's own, kept on their account in the database
 holds on another browser, another device and a second tab, and is never fleet
 state: `GET /api/v1/problems`, `zoomies status` and any alerting rule still see
 everything. An identity with no account behind it, such as an auth-disabled
-instance, keeps them in `localStorage` instead. Three rules stop a dismissal
+instance, keeps them in `localStorage` instead. On an account a browser removes
+only what a person restored: the controller forgets a dismissal whose problem is
+over, because a tab's own list may be hours old. Three rules stop a dismissal
 from hiding a real fault:
 
 - a plain dismissal covers the problem as it was raised that time (`key` and

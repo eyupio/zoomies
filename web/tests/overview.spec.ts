@@ -425,6 +425,21 @@ test('a snooze whose problem has cleared is still listed, and can be ended', asy
   await expect(problems).toContainText('the controller is odd');
 });
 
+// With the fleet clear, ending the first of several snoozes shut the drawer that
+// lists the others.
+test('ending a snooze leaves the drawer open when nothing else is active', async ({ page }) => {
+  await withProblems(page, [ODD]);
+  const problems = await openProblems(page);
+  await problems.getByRole('button', { name: 'Dismiss or snooze: the controller is odd' }).click();
+  await page.getByRole('menuitem', { name: 'Snooze all like this for 4 hours' }).click();
+
+  await withProblems(page, []);
+  await openProblems(page);
+  await problems.getByRole('button', { name: 'End the snooze: controller.odd' }).click();
+  await expect(problems.getByRole('region', { name: /still running/ })).toHaveCount(0);
+  await expect(problems).toBeVisible();
+});
+
 // Nobody had a browser open when the fault cleared, so the list never lost it. The
 // controller did see it, and says that this is another time.
 test('a dismissed problem that cleared and came back is listed again', async ({ page }) => {

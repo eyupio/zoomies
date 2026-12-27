@@ -5,7 +5,7 @@
  * problem, what a sweep may forget, and what is worth sending to the server.
  */
 import type { Problem, ProblemDismissal, Severity } from '../api/types';
-import { problemKey, problemTypeKey } from './identity';
+import { problemKey, problemTypeKey, targetKey } from './identity';
 
 /** Worst first. The panel, the badge and the summary all read this order. */
 export const SEVERITY_ORDER: readonly Severity[] = ['error', 'warning', 'info'];
@@ -39,6 +39,8 @@ export interface Dismissal {
   raisedAt?: string;
   /** What the problem was called, to name a snooze once its problem has cleared. */
   title?: string;
+  /** When this browser first found no problem for a dismissal nothing has stamped. */
+  missingSince?: string;
 }
 
 export type Dismissals = Record<string, Dismissal>;
@@ -88,17 +90,29 @@ export function reportedKeys(
   ]);
 }
 
+/** How long a problem has to have been missing before a dismissal nothing has stamped
+ * is over: what the controller allows itself after it starts, because until then a
+ * problem may only be unread. An upgrade is a restart. */
+const MISSING_FOR = 15 * 60_000;
+
+/** How many dismissals of problems that are not reported a browser keeps for itself.
+ * It cannot tell which of them are over, and an account takes 1,000 at the most. */
+export const KEPT_UNREPORTED = 200;
+
 /**
  * The keys a sweep may forget.
  *
- * A plain dismissal is spent when its problem is raised again: the controller
- * watches with every browser closed, so it is what says that a fault cleared and
- * came back. A problem merely missing from a list has not been judged over yet,
- * and the controller forgets the account's dismissal itself when it has.
+ * On an account that is a snooze whose clock has run out and nothing else. The
+ * controller watches with every browser closed, so it is what says that a fault
+ * cleared or came back, and it forgets the dismissal itself. A browser's list may be
+ * last night's, or the dismissal it holds may be, and forgetting on the strength of
+ * either threw away the one somebody had just made on another device.
  *
- * One with no stamp is from before there were any, and is spent the old way, by
- * its problem not being reported. Not on an account, where the controller stamps
- * it and moves it to the name its problem has now.
+ * With no account there is nobody else to do it. A dismissal is spent when its
+ * problem is raised again. A problem merely missing from a list has not been judged
+ * over, so its dismissal stays, up to the newest `KEPT_UNREPORTED` of them. One with
+ * no stamp cannot be told from the same fault coming back, so it goes once its
+ * problem has been missing for a while.
  *
  * A snooze is never spent by its problem clearing: the operator chose how long,
  * and a queue that drains and refills, or a host that blips, is the very thing a
@@ -113,34 +127,77 @@ export function spentKeys(
   onAccount = false,
 ): string[] {
   const out: string[] = [];
+  const unreported: [string, Dismissal][] = [];
   for (const [key, record] of Object.entries(dismissals)) {
     if (expired(record, now)) {
       out.push(key);
       continue;
     }
-    if (record.until !== undefined || !reported) continue;
+    if (onAccount || record.until !== undefined || !reported) continue;
     const raised = reported.get(key);
-    if (
-      record.raisedAt
-        ? raised && !sameTime(raised, record.raisedAt)
-        : !onAccount && !reported.has(key)
-    )
+    if (reported.has(key)) {
+      if (record.raisedAt && raised && Date.parse(raised) > Date.parse(record.raisedAt))
+        out.push(key);
+    } else if (record.raisedAt) {
+      unreported.push([key, record]);
+    } else if (record.missingSince && now - Date.parse(record.missingSince) >= MISSING_FOR) {
       out.push(key);
+    }
   }
-  return out;
+  unreported.sort(([, a], [, b]) => Date.parse(b.at) - Date.parse(a.at));
+  return [...out, ...unreported.slice(KEPT_UNREPORTED).map(([key]) => key)];
 }
 
-/** The dismissals from before problems were stamped, with the stamp of the problem
- * each is about: what was put away before the upgrade is still put away. */
+/**
+ * What was put away before the controller named and stamped problems, under the name
+ * its problem has now and with its stamp: what was put away before the upgrade is
+ * still put away. The same object when there is nothing to bring over.
+ */
 export function adopted(dismissals: Dismissals, problems: readonly Problem[]): Dismissals {
-  const out: Dismissals = {};
+  const out = { ...dismissals };
+  let changed = false;
   for (const problem of problems) {
     const key = problemKey(problem);
-    const record = dismissals[key];
-    if (record && !record.until && !record.raisedAt && problem.raised_at)
-      out[key] = { ...record, raisedAt: problem.raised_at };
+    const from = key in dismissals ? key : targetKey(problem);
+    const record = dismissals[from];
+    if (!record) continue;
+    const raisedAt = record.until || record.raisedAt ? undefined : problem.raised_at;
+    if (from === key && !raisedAt) continue;
+    if (from !== key) delete out[from];
+    out[key] = { ...record, ...(raisedAt ? { raisedAt } : {}) };
+    changed = true;
   }
-  return out;
+  return changed ? out : dismissals;
+}
+
+/**
+ * What a browser should hold after looking at the controller's list: the older
+ * dismissals brought over, and the spent ones gone. The same object when nothing
+ * changes, so that looking again changes nothing.
+ */
+export function swept(
+  dismissals: Dismissals,
+  problems: readonly Problem[],
+  now: number,
+  onAccount: boolean,
+): Dismissals {
+  const reported = reportedKeys(problems);
+  const held = adopted(dismissals, problems);
+  const spent = new Set(spentKeys(held, reported, now, onAccount));
+  const missing = ([key, record]: [string, Dismissal]) =>
+    !onAccount &&
+    reported?.has(key) === false &&
+    record.until === undefined &&
+    !record.raisedAt &&
+    !record.missingSince;
+  const entries = Object.entries(held);
+  if (spent.size === 0 && !entries.some(missing)) return held;
+  const missingSince = new Date(now).toISOString();
+  return Object.fromEntries(
+    entries
+      .filter(([key]) => !spent.has(key))
+      .map((entry) => (missing(entry) ? [entry[0], { ...entry[1], missingSince }] : entry)),
+  );
 }
 
 export interface StandingSnooze {
@@ -206,6 +263,28 @@ export function toServer(key: string, record: Dismissal): ProblemDismissal {
     ...(record.raisedAt ? { raised_at: record.raisedAt } : {}),
     ...(record.title ? { title: record.title } : {}),
   };
+}
+
+/**
+ * What a browser holds when a tab of the previous UI may have been writing as well.
+ *
+ * That tab writes everything it has in memory over whatever is there, so it keeps to
+ * the name it knows and this UI to another. What it put away since this browser last
+ * looked, at `seen`, is a decision like any other and is taken in; the rest of what
+ * it writes is old news that may have been restored since.
+ */
+export function takenIn(
+  current: Dismissals,
+  previous: Dismissals,
+  seen: string | null,
+): Dismissals {
+  const out = { ...current };
+  for (const [key, record] of Object.entries(previous)) {
+    const at = Date.parse(record.at);
+    if (seen !== null && at <= Date.parse(seen)) continue;
+    if (!(key in current) || at > Date.parse(current[key]!.at)) out[key] = record;
+  }
+  return out;
 }
 
 /**

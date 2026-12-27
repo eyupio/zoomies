@@ -166,13 +166,19 @@ func (s *Store) RecordProblemSpells(ctx context.Context, began map[string]time.T
 // how long. forget is the caller's to withhold while it cannot tell a problem that
 // has cleared from one it has not looked for yet.
 //
+// kinds holds the names under which every problem of one kind is dismissed, for the
+// kinds that have a problem standing. Such a dismissal is of no one problem, so it is
+// never stamped, and it is over when its whole kind is.
+//
 // It reads first and takes the writer only when there is something to do, which
 // after the first time is seldom.
-func (s *Store) SettleProblemDismissals(ctx context.Context, spells map[string]time.Time, renamed map[string]string, forget bool) error {
+func (s *Store) SettleProblemDismissals(ctx context.Context, spells map[string]time.Time, kinds map[string]bool, renamed map[string]string, forget bool) error {
 	type change struct {
 		user, key, to string
 		began         *time.Time
-		drop          bool
+		// raised is the stamp the row was judged by.
+		raised sql.NullInt64
+		drop   bool
 	}
 	rows, err := s.read.QueryContext(ctx, `SELECT user_id, key, until, raised_at FROM problem_dismissals`)
 	if err != nil {
@@ -182,8 +188,8 @@ func (s *Store) SettleProblemDismissals(ctx context.Context, spells map[string]t
 	var changes []change
 	for rows.Next() {
 		var c change
-		var until, raised sql.NullInt64
-		if err := rows.Scan(&c.user, &c.key, &until, &raised); err != nil {
+		var until sql.NullInt64
+		if err := rows.Scan(&c.user, &c.key, &until, &c.raised); err != nil {
 			return err
 		}
 		c.to = c.key
@@ -192,10 +198,10 @@ func (s *Store) SettleProblemDismissals(ctx context.Context, spells map[string]t
 		}
 		began, standing := spells[c.to]
 		switch {
-		case until.Valid:
-		case standing && !raised.Valid:
+		case until.Valid || kinds[c.key]:
+		case standing && !c.raised.Valid:
 			c.began = &began
-		case forget && (!standing || raised.Int64 != ms(began)):
+		case forget && (!standing || c.raised.Int64 != ms(began)):
 			c.drop = true
 		}
 		if c.drop || c.began != nil || c.to != c.key {
@@ -209,10 +215,19 @@ func (s *Store) SettleProblemDismissals(ctx context.Context, spells map[string]t
 		for _, c := range changes {
 			var err error
 			if c.drop {
-				_, err = t.ExecContext(ctx, `DELETE FROM problem_dismissals WHERE user_id = ? AND key = ? AND until IS NULL`, c.user, c.key)
+				// Only the row that was judged: the person may have dismissed the
+				// problem again since it was read.
+				_, err = t.ExecContext(ctx, `DELETE FROM problem_dismissals
+					WHERE user_id = ? AND key = ? AND until IS NULL AND raised_at IS ?`, c.user, c.key, c.raised)
 			} else {
-				// One already held under the new name was made on purpose and since,
-				// so it wins and the old row goes.
+				// Where both names are held the later decision wins, as it does
+				// when the same name is dismissed twice.
+				if c.to != c.key {
+					if _, err := t.ExecContext(ctx, `DELETE FROM problem_dismissals WHERE user_id = ? AND key = ? AND dismissed_at <
+						(SELECT dismissed_at FROM problem_dismissals WHERE user_id = ? AND key = ?)`, c.user, c.to, c.user, c.key); err != nil {
+						return err
+					}
+				}
 				_, err = t.ExecContext(ctx, `UPDATE OR IGNORE problem_dismissals SET key = ?, raised_at = COALESCE(?, raised_at)
 					WHERE user_id = ? AND key = ?`, c.to, msp(c.began), c.user, c.key)
 				if err == nil && c.to != c.key {

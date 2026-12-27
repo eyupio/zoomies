@@ -169,6 +169,71 @@ func TestDismissalsFromBeforeTheUpgradeStillHold(t *testing.T) {
 	}
 }
 
+// The API takes a dismissal of a whole kind with no end. It is of no one problem, so
+// looked up as one it was never standing, and it was dropped with its problems still
+// there.
+func TestADismissalOfAWholeKindLastsUntilTheLastOfItsProblemsIsOver(t *testing.T) {
+	h := newHarness(t)
+	inst := h.installation()
+	h.unhealthyInstallation(inst.ID, "gone")
+	u := h.account("alice")
+	raised := h.c.Now().Add(-time.Hour)
+	if err := h.st.ApplyProblemDismissals(h.ctx, u.ID, []store.ProblemDismissal{
+		{Key: "type:installation.unhealthy", Severity: "error", DismissedAt: h.c.Now()},
+		// Whatever time round a client says it was, a kind has none.
+		{Key: "type:host.unhealthy", Severity: "error", DismissedAt: h.c.Now(), RaisedAt: &raised},
+	}, nil, 100); err != nil {
+		t.Fatal(err)
+	}
+	watch(t, h, h.c, 30*time.Minute)
+	got := h.dismissals(u)
+	if len(got) != 1 || got[0].Key != "type:installation.unhealthy" || got[0].RaisedAt != nil {
+		t.Fatalf("held %+v, want only the kind that is standing, with no stamp", got)
+	}
+	h.unhealthyInstallation(inst.ID, "")
+	watch(t, h, h.c, 12*time.Minute)
+	if got := h.dismissals(u); len(got) != 0 {
+		t.Fatalf("still holding a dismissal of a kind with no problem left: %+v", got)
+	}
+}
+
+// A host that starts with its clock fast has it put right a moment later. Counted
+// from the fast clock, nothing was looked at and nothing was over for hours, so a
+// fault that came back in that time stayed hidden.
+func TestAClockPutBackDoesNotStopFaultsFromBeingCalledOver(t *testing.T) {
+	h := newHarness(t)
+	inst := h.installation()
+	key := "installation.unhealthy|installation|" + inst.ID + "||"
+	standing := func() bool {
+		t.Helper()
+		spells, err := h.st.ProblemSpells(h.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ok := spells[key]
+		return ok
+	}
+	h.advance(3 * time.Hour)
+	h.unhealthyInstallation(inst.ID, "gone")
+	h.c.lookForProblems(h.ctx, h.c.Now())
+	// Cleared, and seen to be, while the clock is still fast.
+	h.unhealthyInstallation(inst.ID, "")
+	h.advance(2 * time.Minute)
+	h.c.lookForProblems(h.ctx, h.c.Now())
+	if !standing() {
+		t.Fatal("the fault was called over at once")
+	}
+
+	h.advance(-3 * time.Hour)
+	for range 10 {
+		h.advance(2 * time.Minute)
+		h.c.lookForProblems(h.ctx, h.c.Now())
+	}
+	if standing() {
+		t.Fatal("twenty minutes after the clock was put right, a fault that has cleared is still standing")
+	}
+}
+
 // Somebody who was away while a fault cleared and came back has not read the
 // second one.
 func TestADismissalIsDroppedOnceItsFaultHasClearedAndComeBack(t *testing.T) {

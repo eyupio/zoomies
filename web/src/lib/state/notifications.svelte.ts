@@ -38,22 +38,21 @@ import type { Problem, ProblemDismissal, Severity } from '../api/types';
 import { onClockTick } from '../format';
 import { attentionSentence } from '../problems/attention';
 import {
-  adopted,
   carriedOver,
   covers,
   fromServer,
   rank,
-  reportedKeys,
   severityOf as severity,
   SEVERITY_NOUN,
   SEVERITY_ORDER,
-  spentKeys,
   standingSnoozes,
+  swept,
+  takenIn,
   toServer,
   type Dismissals,
   type StandingSnooze,
 } from '../problems/dismissals';
-import { problemKey, problemTypeKey } from '../problems/identity';
+import { problemKey, problemTypeKey, targetKey } from '../problems/identity';
 import { fleet } from './fleet.svelte';
 import { storage } from './prefs.svelte';
 
@@ -61,7 +60,11 @@ import { storage } from './prefs.svelte';
 // reports a problem the first time it is raised.
 export { problemKey, SEVERITY_NOUN, SEVERITY_ORDER };
 
-const DISMISSED_KEY = 'zoomies.problems.dismissed';
+const DISMISSED_KEY = 'zoomies.problems.dismissals';
+// Where the UI before this one keeps them, and may still be doing so in a tab left
+// open across the upgrade, and when this browser last looked at it.
+const PREVIOUS_KEY = 'zoomies.problems.dismissed';
+const PREVIOUS_SEEN_KEY = 'zoomies.problems.dismissed.seen';
 // Which account the local copy was last reconciled with. A copy that belongs to
 // somebody else is never uploaded into this account.
 const ACCOUNT_KEY = 'zoomies.problems.dismissed.account';
@@ -82,8 +85,7 @@ export const SNOOZE_OPTIONS: readonly SnoozeOption[] = [
   { id: '24h', label: '24 hours', ms: 24 * 60 * 60_000 },
 ];
 
-function load(): Dismissals {
-  const raw = storage.get(DISMISSED_KEY);
+function parse(raw: string | null): Dismissals {
   if (!raw) return {};
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -92,6 +94,17 @@ function load(): Dismissals {
   } catch {
     return {};
   }
+}
+
+function load(): Dismissals {
+  const held = takenIn(
+    parse(storage.get(DISMISSED_KEY)),
+    parse(storage.get(PREVIOUS_KEY)),
+    storage.get(PREVIOUS_SEEN_KEY),
+  );
+  storage.set(DISMISSED_KEY, JSON.stringify(held));
+  storage.set(PREVIOUS_SEEN_KEY, new Date().toISOString());
+  return held;
 }
 
 export interface ProblemGroup {
@@ -111,6 +124,8 @@ class Notifications {
   // found an account to keep them on, and for good on an identity with none.
   #remote = false;
   #account: string | null = null;
+  // The browser's copy as this tab last read or wrote it, to know another tab's.
+  #copy: string | null = null;
   // Writes to the server go one at a time, in the order they were made, so a
   // restore can never overtake the dismissal it undoes.
   #queue: Promise<void> = Promise.resolve();
@@ -127,8 +142,9 @@ class Notifications {
     // A dismissal outlives nothing it was not meant to. Once its problem has been
     // raised again a plain dismissal is spent, so the fault recurring is reported
     // rather than being silently swallowed by a click somebody made last week; a
-    // snooze is spent when its own clock runs out. Sweeping here -- rather than at dismissal time -- is what makes both
-    // true without any bookkeeping at the call sites.
+    // snooze is spent when its own clock runs out. Sweeping here, rather than at
+    // dismissal time, is what makes both true without any bookkeeping at the call
+    // sites.
     $effect.root(() => {
       $effect(() => onClockTick((now) => (this.#now = now)));
       $effect(() => {
@@ -189,7 +205,9 @@ class Notifications {
         let view = await getProblemDismissals();
         if (gen !== this.#syncGen) return;
         if (!view.stored) {
+          // Nothing to keep them on, so this browser is the whole store.
           this.#remote = false;
+          this.#account = null;
           return;
         }
         let remote = fromServer(view.items, now);
@@ -202,11 +220,12 @@ class Notifications {
         }
         this.#remote = true;
         if (this.#revision !== revision) continue;
+        const needed = this.active.length > 0;
         this.#dismissals = remote;
         this.#persist();
         storage.set(ACCOUNT_KEY, userID);
         this.#syncedAt = Date.now();
-        this.#closeIfClear();
+        if (needed) this.#closeIfClear();
         return;
       }
     } catch {
@@ -367,15 +386,17 @@ class Notifications {
    * own, and a snooze of its kind, which brings the rest of that kind back
    * too -- a restore that left the problem hidden would be no restore. */
   restore(problem: Problem): void {
-    const keys = [problemKey(problem), problemTypeKey(problem)].filter(
-      (key) => key in this.#dismissals,
-    );
+    const held = this.#held();
+    // The name from before the upgrade too: left behind, it would be brought over
+    // again and hide what was just restored.
+    const names = new Set([problemKey(problem), problemTypeKey(problem), targetKey(problem)]);
+    const keys = [...names].filter((key) => key in held);
     if (keys.length === 0) return;
     this.#apply({}, keys);
   }
 
   restoreAll(): void {
-    this.#apply({}, Object.keys(this.#dismissals));
+    this.#apply({}, Object.keys(this.#held()));
   }
 
   /** The snoozes that are hiding nothing just now, and would hide the next one. */
@@ -392,7 +413,9 @@ class Notifications {
 
   /**
    * Dismissing the last problem still asking for attention closes the panel
-   * that was showing it: there is nothing left for it to hold open for.
+   * that was showing it: there is nothing left for it to hold open for. Only then:
+   * a drawer opened with nothing asking is being read for what is in it, such as
+   * the snoozes still running, and shut on whoever ended the first of three.
    */
   #closeIfClear(): void {
     if (this.#open && this.active.length === 0) this.open = false;
@@ -431,20 +454,37 @@ class Notifications {
     return covers(record, problem, this.#now);
   }
 
-  /** Drops what has been spent, as `spentKeys` has it, once a dismissal from
-   * before problems were stamped has been given its problem's stamp. */
-  #sweep(problems: readonly Problem[], now: number): void {
-    const stamped = adopted(this.#dismissals, problems);
-    const onAccount = this.#account !== null;
-    const spent = spentKeys(this.#dismissals, reportedKeys(problems), now, onAccount);
-    if (spent.length > 0 || Object.keys(stamped).length > 0) this.#apply(stamped, spent);
+  /**
+   * What is held now. With no account the browser's copy is the whole store and
+   * every tab writes all of it, so it is read again before it is changed: a tab that
+   * wrote back what it had loaded lost what another had put away since.
+   */
+  #held(): Dismissals {
+    const copy = this.#account === null ? storage.get(DISMISSED_KEY) : null;
+    if (copy !== null && copy !== this.#copy) {
+      this.#copy = copy;
+      this.#dismissals = parse(copy);
+    }
+    return this.#dismissals;
   }
 
-  /** The one place a decision changes: in memory and in the browser at once,
+  /** Brings the older dismissals over and drops what has been spent, as `swept` has
+   * it. In this browser only: the controller does the same for the account, and it
+   * can tell a problem that is over from a list that is behind. */
+  #sweep(problems: readonly Problem[], now: number): void {
+    const held = this.#held();
+    const next = swept(held, problems, now, this.#account !== null);
+    if (next === held) return;
+    this.#dismissals = next;
+    this.#persist();
+  }
+
+  /** The one place a person's decision changes: in memory and in the browser at once,
    * so the drawer answers instantly, and on the account behind them. */
   #apply(set: Dismissals, remove: string[]): void {
     this.#revision++;
-    const next = { ...this.#dismissals };
+    const needed = this.active.length > 0;
+    const next = { ...this.#held() };
     for (const key of remove) delete next[key];
     Object.assign(next, set);
     this.#dismissals = next;
@@ -453,7 +493,7 @@ class Notifications {
       Object.entries(set).map(([key, record]) => toServer(key, record)),
       remove,
     );
-    this.#closeIfClear();
+    if (needed) this.#closeIfClear();
   }
 
   #push(set: ProblemDismissal[], remove: string[]): void {
@@ -471,6 +511,8 @@ class Notifications {
 
   #persist(): void {
     storage.set(DISMISSED_KEY, JSON.stringify(this.#dismissals));
+    // Read back, because a browser that keeps nothing says nothing.
+    this.#copy = storage.get(DISMISSED_KEY);
   }
 }
 

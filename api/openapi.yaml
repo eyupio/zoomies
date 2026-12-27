@@ -1578,6 +1578,8 @@ paths:
         (an API token, or auth turned off); a client keeps their decisions in the browser.
         These are the account's own reading of the fleet: `GET /problems` is unaffected.
       x-zoomies-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/ControllerSettles"
       responses:
         "200":
           description: OK
@@ -1594,6 +1596,8 @@ paths:
         holds. A patch rather than a replacement, so two open tabs that each snooze a
         different problem both keep theirs.
       x-zoomies-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/ControllerSettles"
       requestBody:
         required: true
         content:
@@ -10514,6 +10518,18 @@ components:
       name: offset
       in: query
       schema: { type: integer, default: 0, minimum: 0 }
+    ControllerSettles:
+      name: controller_settles
+      in: query
+      description: >-
+        Send `true` if you leave it to the controller to forget a dismissal once its problem
+        is over, and so remove only what a person asked to have back. Without it the request
+        is taken for one from a browser tab still running an older UI, which removes whatever
+        it does not see on its own list. That tab is given a dismissal with no end as one
+        whose `until` is a year away, because it leaves those alone, and its removal of a
+        dismissal with no end is honoured only while the problem is on the list. A snooze is
+        answered and removed the same way with or without it.
+      schema: { type: boolean, default: false }
     AnalysisSince:
       name: since
       in: query
@@ -18039,7 +18055,9 @@ components:
         until:
           type: [string, "null"]
           format: date-time
-          description: When a snooze ends. Absent or null is a dismissal until the problem resolves.
+          description: >-
+            When a snooze ends. Absent or null is a dismissal until the problem resolves, which
+            is read back that way only with `controller_settles=true`.
         raised_at:
           type: [string, "null"]
           format: date-time

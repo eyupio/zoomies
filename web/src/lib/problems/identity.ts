@@ -18,7 +18,15 @@ import type { Problem } from '../api/types';
  * problems it does not name, which are a pool's own warnings.
  */
 export function problemKey(problem: Problem): string {
-  if (problem.key) return problem.key;
+  return problem.key || targetKey(problem);
+}
+
+/**
+ * The name made of the target alone, which is what a problem went by before the
+ * controller named it. It named some of them after what they are about, where the
+ * target is only the newest example, so a dismissal from before then is under this.
+ */
+export function targetKey(problem: Problem): string {
   const { code, target_kind = '', target_id = '', setting = '' } = problem;
   return [code, target_kind, target_id, setting, ''].join('|');
 }

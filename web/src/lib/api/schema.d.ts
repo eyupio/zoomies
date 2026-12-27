@@ -13019,7 +13019,7 @@ export interface components {
             at?: string;
             /**
              * Format: date-time
-             * @description When a snooze ends. Absent or null is a dismissal until the problem resolves.
+             * @description When a snooze ends. Absent or null is a dismissal until the problem resolves, which is read back that way only with `controller_settles=true`.
              */
             until?: string | null;
             /**
@@ -15005,6 +15005,8 @@ export interface components {
         PathID: string;
         Limit: number;
         Offset: number;
+        /** @description Send `true` if you leave it to the controller to forget a dismissal once its problem is over, and so remove only what a person asked to have back. Without it the request is taken for one from a browser tab still running an older UI, which removes whatever it does not see on its own list. That tab is given a dismissal with no end as one whose `until` is a year away, because it leaves those alone, and its removal of a dismissal with no end is honoured only while the problem is on the list. A snooze is answered and removed the same way with or without it. */
+        ControllerSettles: boolean;
         /** @description Start of the period, included. Defaults to a day before `until`. A period that does not end after it starts, or one longer than `limits.job_stats_window` (90 days unless set), is a 400 on `since` naming the setting, and so is a `since` at or after now: nothing in that period has happened yet. */
         AnalysisSince: string;
         /** @description End of the period, not included. Defaults to now. A later instant is read as now: the rest has not happened, and a job still waiting would be counted as waiting through it. The finding's `until` is the instant read. */
@@ -16690,7 +16692,10 @@ export interface operations {
     };
     getProblemDismissals: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Send `true` if you leave it to the controller to forget a dismissal once its problem is over, and so remove only what a person asked to have back. Without it the request is taken for one from a browser tab still running an older UI, which removes whatever it does not see on its own list. That tab is given a dismissal with no end as one whose `until` is a year away, because it leaves those alone, and its removal of a dismissal with no end is honoured only while the problem is on the list. A snooze is answered and removed the same way with or without it. */
+                controller_settles?: components["parameters"]["ControllerSettles"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16711,7 +16716,10 @@ export interface operations {
     };
     patchProblemDismissals: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Send `true` if you leave it to the controller to forget a dismissal once its problem is over, and so remove only what a person asked to have back. Without it the request is taken for one from a browser tab still running an older UI, which removes whatever it does not see on its own list. That tab is given a dismissal with no end as one whose `until` is a year away, because it leaves those alone, and its removal of a dismissal with no end is honoured only while the problem is on the list. A snooze is answered and removed the same way with or without it. */
+                controller_settles?: components["parameters"]["ControllerSettles"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
