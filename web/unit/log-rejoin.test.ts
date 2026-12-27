@@ -71,6 +71,15 @@ test('a log of one repeated line joins without hanging the tab', () => {
   assert.ok(performance.now() - from < 3000);
 });
 
+test('a log of one repeated line that ends in another does not hang the tab either', () => {
+  // Every line of it is somewhere the replay could begin, until the last says not.
+  const same = `${'waiting for the database '.repeat(6)}\n`.repeat(10_000);
+  const replay = `${same}ready\n`;
+  const from = performance.now();
+  assert.equal(new Rejoin(`${same}failed\n`).take(replay), RECONNECT_NOTICE + replay);
+  assert.ok(performance.now() - from < 1500);
+});
+
 test('a long replay that arrives a line at a time does not hold the page up', () => {
   // The relay cuts a backlog much as the job wrote it, often a line to a chunk.
   const long = (n: number) => `${String(n).padStart(6, '0')} ${'x'.repeat(140)}\n`;
