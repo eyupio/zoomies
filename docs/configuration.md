@@ -2627,11 +2627,13 @@ give, so two pools never collide, and refuses a source containing `..`.
 retained tool image generation and the local Actions cache service share it.
 The agent checks on its reconciliation tick (normally every 30 seconds), even
 when no new runner can be placed. At an idle point it evicts whole package and
-tool entries, oldest first, then gives the service the room left over. Limit
+tool entries, oldest first, then gives the service the room left over. The
+tool generations of older runner images do not wait for that, nor for the limit
+to be passed: each goes once no container has it mounted. Limit
 changes arrive on heartbeats and apply without restarting the agent or service.
 
 A running or starting container, an in-flight tool fill, an unavailable
-inventory or an unreadable directory defers package/tool eviction. This is not
+inventory or an unreadable directory defers the rest. This is not
 a filesystem quota: a live job can still fill the disk, and a continuously
 busy pool can remain over its limit until it becomes idle. Host cards show
 measured cache bytes and explain deferrals, including an over-limit cache. If

@@ -22,7 +22,11 @@ type CachePolicy struct {
 	PoolID     string            `json:"pool_id"`
 	Backend    store.BackendKind `json:"backend"`
 	Repository string            `json:"repository,omitempty"`
-	Cache      store.CacheConfig `json:"cache"`
+	// Image is what the pool's next runner would be created from. It says which
+	// tool generation is current, and is what deletes files the agent may not.
+	// An older controller does not send it.
+	Image string            `json:"image,omitempty"`
+	Cache store.CacheConfig `json:"cache"`
 }
 
 // CacheStorage is an apparent-size measurement, not a quota or a placement
@@ -112,6 +116,13 @@ type cachePass struct {
 	// was being measured. Nothing is evicted on a policy that no longer stands,
 	// and the line the host last reported is kept until the next pass.
 	stale bool
+	// image is the policy's image as this host's daemon resolves it now, and
+	// generation the tool folder a runner created from it is given. Both are
+	// empty when that cannot be told.
+	image, generation string
+	// evicted is what has been moved out of the runners' reach and is still to be
+	// deleted, by its new name.
+	evicted []cacheDiskEntry
 	// budgetFailed says the cache service was not told its room, so what it
 	// holds was not changed by this pass and is not read again.
 	budgetFailed bool
@@ -134,7 +145,9 @@ func (b *DockerBackend) MaintainCaches(ctx context.Context) {
 	if len(policies) == 0 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	// Measuring is bounded on its own: a cache that takes too long to walk is
+	// left as last reported, and must not use up the time a deletion is given.
+	measuring, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	passes := make([]*cachePass, 0, len(policies))
 	defer func() {
@@ -145,12 +158,17 @@ func (b *DockerBackend) MaintainCaches(ctx context.Context) {
 		}
 	}()
 	for _, p := range policies {
-		if ctx.Err() != nil {
+		if measuring.Err() != nil {
 			break
 		}
-		passes = append(passes, b.measureCache(ctx, p))
+		passes = append(passes, b.measureCache(measuring, p))
 	}
-	b.evictCaches(ctx, passes)
+	b.evictCaches(measuring, passes)
+	measured := measuring.Err() == nil
+	b.deleteEvicted(ctx, passes)
+	b.budgetServices(passes)
+	ctx, cancelRest := context.WithTimeout(ctx, 20*time.Second)
+	defer cancelRest()
 	out := make([]CacheStorage, 0, len(passes))
 	for _, pass := range passes {
 		st := &pass.st
@@ -168,7 +186,7 @@ func (b *DockerBackend) MaintainCaches(ctx context.Context) {
 			}
 		}
 		st.TotalBytes = st.PackageBytes + st.ToolsBytes + st.ServiceBytes
-		if st.SizeLimit > 0 && st.TotalBytes > st.SizeLimit && st.Deferred == "" {
+		if st.overLimit() && st.Deferred == "" {
 			st.Deferred = "Open cache transfers or metadata still exceed the limit"
 		}
 		out = append(out, *st)
@@ -177,7 +195,7 @@ func (b *DockerBackend) MaintainCaches(ctx context.Context) {
 	defer b.cacheGate.Unlock()
 	// Do not replace an earlier measurement with a false zero on cancellation,
 	// nor bring one back for policies withdrawn while this pass was measuring.
-	if ctx.Err() == nil && len(b.cachePolicies) > 0 {
+	if measured && ctx.Err() == nil && len(b.cachePolicies) > 0 {
 		for _, pass := range passes {
 			if !pass.stale {
 				continue
@@ -272,22 +290,14 @@ func (b *DockerBackend) evictCaches(ctx context.Context, passes []*cachePass) {
 		inventoryErr = errors.Join(inventoryErr, err)
 		busy = busy || peer.cacheBusy > 0
 	}
-	// The measuring was done without the gates, and a heartbeat can replace or
-	// withdraw the policies meanwhile: maintenance paused, a pool's limit
-	// raised. What is evicted has to be what the policy says now.
-	current := make(map[string]CachePolicy, len(b.cachePolicies))
-	for _, p := range b.cachePolicies {
-		current[p.PoolID] = p
-	}
+	b.markStale(passes)
 	for _, pass := range passes {
-		if now, ok := current[pass.policy.PoolID]; !ok || !reflect.DeepEqual(now, pass.policy) {
-			pass.stale = true
-			continue
-		}
-		if pass.settled {
+		if pass.stale || pass.settled {
 			continue
 		}
 		st, p := &pass.st, pass.policy
+		b.resolveGeneration(ctx, pass)
+		used, held := false, func(string) bool { return true }
 		if !st.MeasuredAt.IsZero() {
 			switch {
 			case !pass.measurable:
@@ -297,70 +307,247 @@ func (b *DockerBackend) evictCaches(ctx context.Context, passes []*cachePass) {
 			case busy:
 				st.Deferred = "A runner start or tool fill is in progress"
 			default:
-				for _, c := range inventory {
-					if phase := phaseFromState(c.State); phase == PhaseExited || phase == PhaseFailed || phase == PhaseGone {
-						continue
-					}
-					used := c.Labels[LabelPoolID] == p.PoolID || c.Labels[LabelCacheVolume] == pass.packageDir
-					for _, mount := range c.Mounts {
-						for _, dir := range []string{pass.packageDir, pass.toolsDir} {
-							if dir != "" && pathsOverlap(mount.Source, dir) {
-								used = true
-							}
-						}
-					}
-					if used {
-						st.Deferred = "A container is still using this pool's cache"
-						break
-					}
-				}
+				used, held = pass.inUse(inventory)
+			}
+		}
+		sort.Slice(pass.entries, func(i, j int) bool {
+			a, b := pass.entries[i], pass.entries[j]
+			if a.mtime == b.mtime {
+				return a.kind+a.name < b.kind+b.name
+			}
+			return a.mtime < b.mtime
+		})
+		// What an earlier pass moved is out of every runner's reach already, so it
+		// goes whatever the limit says and whoever is running, and it is taken off
+		// the total before anything live is judged against the limit.
+		var live []cacheDiskEntry
+		for _, e := range pass.entries {
+			if strings.HasPrefix(e.name, evictedPrefix) {
+				pass.evicted = append(pass.evicted, e)
+				st.add(e.kind, -e.size)
+			} else {
+				live = append(live, e)
 			}
 		}
 		if st.Deferred == "" && st.SizeLimit > 0 {
-			// The service evicts through its own index. Reserve its existing bytes
-			// while evicting package/tool entries; then give it the remaining room.
-			entries := pass.entries
-			sort.Slice(entries, func(i, j int) bool {
-				if entries[i].mtime == entries[j].mtime {
-					return entries[i].kind+entries[i].name < entries[j].kind+entries[j].name
+			// The service evicts through its own index, so its bytes are
+			// reserved here; it is then given the room that is left.
+			stuck := map[string]bool{}
+			evict := func(e cacheDiskEntry) {
+				moved := fmt.Sprintf("%s%d-%d", evictedPrefix, time.Now().UnixNano(), len(pass.evicted))
+				if err := e.root.Rename(e.name, moved); err != nil {
+					b.log.Warn("could not evict a cache entry; the agent has to be able to write to the cache folder itself", "pool", p.PoolID, "kind", e.kind, "entry", e.name, "error", err)
+					stuck[e.kind] = true
+					return
 				}
-				return entries[i].mtime < entries[j].mtime
-			})
-			total := st.PackageBytes + st.ToolsBytes + st.ServiceBytes
-			for _, e := range entries {
-				if total <= st.SizeLimit {
-					break
-				}
-				if ctx.Err() != nil {
-					st.Deferred = "Cache cleanup timed out"
-					break
-				}
-				if err := e.root.RemoveAll(e.name); err != nil {
-					st.Deferred = "A cache entry could not be removed"
-					break
-				}
-				total -= e.size
-				if e.kind == "package" {
-					st.PackageBytes -= e.size
+				e.name = moved
+				pass.evicted = append(pass.evicted, e)
+				st.add(e.kind, -e.size)
+			}
+			// Superseded tool generations first, and whether or not the pool is
+			// over its limit: no runner will be given one again.
+			var rest []cacheDiskEntry
+			for _, e := range live {
+				if e.kind == "tools" && pass.generation != "" && e.name != pass.generation && !held(e.name) {
+					evict(e)
 				} else {
-					st.ToolsBytes -= e.size
+					rest = append(rest, e)
 				}
 			}
-		}
-		// Even while jobs hold package/tools, their size reduces what the service
-		// may retain. It supports live eviction; package files do not.
-		if !st.MeasuredAt.IsZero() && pass.measurable {
-			limit := st.SizeLimit
-			if limit <= 0 {
-				limit = defaultCacheServiceBytes
-			} else {
-				limit = max(0, limit-st.PackageBytes-st.ToolsBytes)
+			for _, e := range rest {
+				if !used && st.overLimit() && !stuck[e.kind] {
+					evict(e)
+				}
 			}
-			if err := b.cacheServiceOwner(pass.spec).applyStorageBudget(pass.spec, pass.serviceDir, limit, st.ServiceBytes); err != nil {
-				st.Deferred, pass.budgetFailed = "Cache service budget could not be updated", true
+			switch {
+			case len(stuck) > 0:
+				st.Deferred = "The agent cannot write to this cache's folder; keep the pool's cache under the host's shared folder"
+			case used && st.overLimit():
+				st.Deferred = "A container is still using this pool's cache; packages wait for an idle host, or raise the pool's cache size limit"
 			}
 		}
 	}
+}
+
+// markStale marks the passes whose policy no longer stands. Measuring and
+// deleting are done without the gates, and a heartbeat can replace or withdraw
+// the policies meanwhile: maintenance paused, a pool's limit raised. What is
+// acted on has to be what the policy says now. Caller holds the gates.
+func (b *DockerBackend) markStale(passes []*cachePass) {
+	current := make(map[string]CachePolicy, len(b.cachePolicies))
+	for _, p := range b.cachePolicies {
+		current[p.PoolID] = p
+	}
+	for _, pass := range passes {
+		if now, ok := current[pass.policy.PoolID]; !ok || !reflect.DeepEqual(now, pass.policy) {
+			pass.stale = true
+		}
+	}
+}
+
+// resolveGeneration asks the daemon what the pool's image is here now. It is
+// asked with starts and pulls held, so the answer is what the next runner gets.
+func (b *DockerBackend) resolveGeneration(ctx context.Context, pass *cachePass) {
+	if pass.policy.Image == "" {
+		return
+	}
+	ref, _, err := b.api.ImageIdentity(ctx, pass.policy.Image)
+	if err != nil || ref == "" {
+		return
+	}
+	pass.image = ref
+	spec := pass.spec
+	spec.Image = ref
+	if dir, err := toolCacheDir(spec, b.sharedDir); err == nil && dir != "" {
+		pass.generation = filepath.Base(dir)
+	}
+}
+
+// budgetServices gives each pool's cache service the room its packages and
+// tools leave. It comes after the deletion, so that bytes the daemon would not
+// give up are not promised to the service as well. Even while jobs hold the
+// packages and tools, their size reduces what the service may retain: it
+// supports live eviction; package files do not.
+func (b *DockerBackend) budgetServices(passes []*cachePass) {
+	unlock := b.lockCachePeers()
+	defer unlock()
+	b.markStale(passes)
+	for _, pass := range passes {
+		st := &pass.st
+		if pass.stale || pass.settled || st.MeasuredAt.IsZero() || !pass.measurable {
+			continue
+		}
+		limit := st.SizeLimit
+		if limit <= 0 {
+			limit = defaultCacheServiceBytes
+		} else {
+			limit = max(0, limit-st.PackageBytes-st.ToolsBytes)
+		}
+		if err := b.cacheServiceOwner(pass.spec).applyStorageBudget(pass.spec, pass.serviceDir, limit, st.ServiceBytes); err != nil {
+			st.Deferred, pass.budgetFailed = "Cache service budget could not be updated", true
+		}
+	}
+}
+
+// evictedPrefix begins the name of an entry that has been evicted and not yet
+// deleted. Runner starts wait on the gate an eviction holds, and an entry can
+// be hundreds of thousands of files, so it is renamed under the gate and
+// deleted once the gate is released. The name is what a later pass finishes
+// from when the agent stopped in between.
+const evictedPrefix = ".zoomies-evicted-"
+
+// inUse says whether a container that has not finished uses the pool's cache,
+// and which of its tool generations may be in use.
+//
+// Packages are one folder every runner of the pool shares, so nothing in it can
+// be told apart from what a job is reading. A tool generation belongs to one
+// runner image and is mounted by its own path, so one that no container has
+// mounted has no reader, however busy the pool is.
+func (pass *cachePass) inUse(inventory []ContainerSummary) (used bool, held func(generation string) bool) {
+	mounted := map[string]bool{}
+	unmatched := false
+	for _, c := range inventory {
+		if phase := phaseFromState(c.State); phase == PhaseExited || phase == PhaseFailed || phase == PhaseGone {
+			continue
+		}
+		ours := c.Labels[LabelPoolID] == pass.policy.PoolID
+		used = used || ours || c.Labels[LabelCacheVolume] == pass.packageDir
+		matched := false
+		for _, mount := range c.Mounts {
+			// A mount of a folder above the cache is not a use of it. Zoomies' own
+			// container mounts the whole shared folder, and counting that left a
+			// containerised host never idle.
+			if _, ok := pathWithin(pass.packageDir, mount.Source); ok {
+				used = true
+			}
+			if rest, ok := pathWithin(pass.toolsDir, mount.Source); ok {
+				used = true
+				if generation, _, _ := strings.Cut(rest, string(filepath.Separator)); generation != "" {
+					mounted[generation], matched = true, true
+				} else {
+					unmatched = true
+				}
+			}
+		}
+		// Not every daemon lists a mount by the path it was asked for. A
+		// container that was given a tool cache, and whose generation is not
+		// recognised, may be using any of them.
+		if ours && !matched && (c.Labels[LabelToolFarm] != "" || c.Labels[LabelRole] == roleToolFill) {
+			unmatched = true
+		}
+	}
+	return used, func(generation string) bool { return unmatched || mounted[generation] }
+}
+
+// pathWithin reports whether path is dir or below it, and the rest of it.
+func pathWithin(dir, path string) (rest string, ok bool) {
+	if dir == "" || path == "" {
+		return "", false
+	}
+	dir, path = filepath.Clean(dir), filepath.Clean(path)
+	if path == dir {
+		return "", true
+	}
+	return strings.CutPrefix(path, dir+string(filepath.Separator))
+}
+
+// deleteEvicted deletes what the passes moved aside, holding no gate.
+//
+// Jobs and tool fills write as the runner's account and the agent is usually
+// another, unprivileged one, which may not delete inside a folder it does not
+// own. What it is refused is left to the daemon.
+func (b *DockerBackend) deleteEvicted(ctx context.Context, passes []*cachePass) {
+	// The agent's reconciliation waits for this, so one budget covers every
+	// pool. What is cut short is partly deleted, and the next pass goes on.
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	for _, pass := range passes {
+		refused := map[string][]cacheDiskEntry{}
+		for _, e := range pass.evicted {
+			err := ctx.Err()
+			if err == nil {
+				err = b.removeEntry(e.root, e.name)
+			}
+			if errors.Is(err, fs.ErrPermission) {
+				refused[e.kind] = append(refused[e.kind], e)
+			} else if err != nil {
+				b.keptEvicted(pass, e, err)
+			}
+		}
+		for kind, entries := range refused {
+			dir := pass.packageDir
+			if kind == "tools" {
+				dir = pass.toolsDir
+			}
+			err := b.removeAsDaemon(ctx, pass.image, dir, entries)
+			for _, e := range entries {
+				// What is on the disk decides, not how the helper says it ended.
+				if _, statErr := e.root.Lstat(e.name); !errors.Is(statErr, fs.ErrNotExist) {
+					b.keptEvicted(pass, e, errors.Join(err, statErr))
+				}
+			}
+		}
+	}
+}
+
+// keptEvicted puts an entry that could not be deleted back into the figures:
+// its bytes are still on the disk.
+func (b *DockerBackend) keptEvicted(pass *cachePass, e cacheDiskEntry, err error) {
+	b.log.Warn("could not delete an evicted cache entry; will retry", "pool", pass.policy.PoolID, "kind", e.kind, "entry", e.name, "error", err)
+	pass.st.add(e.kind, e.size)
+	pass.st.Deferred = "Evicted cache entries are still being deleted; if this stays, the agent's log on this host says why"
+}
+
+func (s *CacheStorage) add(kind string, n int64) {
+	if kind == "package" {
+		s.PackageBytes += n
+	} else {
+		s.ToolsBytes += n
+	}
+}
+
+func (s *CacheStorage) overLimit() bool {
+	return s.SizeLimit > 0 && s.PackageBytes+s.ToolsBytes+s.ServiceBytes > s.SizeLimit
 }
 
 // cachePathsOverlap is pathsOverlap for two cache folders as the disk has
@@ -490,15 +677,22 @@ func openCacheRoot(dir string) (*os.Root, error) {
 // that could not be measured, which is what failing the walk made of it: the
 // pool's size read as unknown and its limit went unenforced, on exactly the
 // hosts busy enough to need it.
+//
+// A folder a job made private is the same: the agent cannot see into it, so it
+// weighs what can be seen, which is less than it holds. One of them must not
+// switch the pool's limit off, by accident or otherwise.
 func (e *cacheDiskEntry) weigh(d fs.DirEntry, err error) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
+	}
+	if errors.Is(err, fs.ErrPermission) && d != nil && d.IsDir() {
+		return fs.SkipDir
 	}
 	if err != nil {
 		return err
 	}
 	fi, err := d.Info()
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
 		return nil
 	}
 	if err != nil {

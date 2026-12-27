@@ -430,7 +430,7 @@
     <Field
       label="Cache size limit"
       error={errors['cache.size_limit']}
-      hint="One limit on each host for this pool's package, tool and Actions service caches together. The oldest entries go when nothing is using the cache, so running jobs can take it over the limit for a while. Zero leaves packages and tools unlimited; the Actions service cache then keeps to 10 GiB."
+      hint="One limit on each host for this pool's package, tool and Actions service caches together. The oldest entries go when nothing is using the cache, so running jobs can take it over the limit for a while. Tools kept for an older runner image go as soon as no container uses them. Zero leaves packages and tools unlimited; the Actions service cache then keeps to 10 GiB."
     >
       {#snippet children({ id, describedBy })}
         <QuantityField

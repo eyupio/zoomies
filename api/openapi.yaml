@@ -13077,7 +13077,8 @@ components:
             Maximum apparent bytes shared by this pool's package cache, retained tool
             generations and local Actions cache service on each host. Idle maintenance
             evicts whole package and tool entries, oldest first, independently of new
-            placements. The service receives the remaining budget live. Active jobs,
+            placements. Tool generations of older runner images go as soon as no
+            container has them mounted, even under the limit. The service receives the remaining budget live. Active jobs,
             open transfers and filesystem errors may defer enforcement; this is not a
             filesystem quota. A non-zero limit requires an absolute host source.
             Zero leaves package and tool data unlimited; the service defaults to 10 GiB.
