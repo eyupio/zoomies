@@ -260,11 +260,12 @@ test('a fleet that has done nothing says so in dashes, and blames no filter', as
   // into a disclosure under the headline tiles, so open it before reading them.
   await page.locator('details.performance summary').click();
   for (const name of [/^Median queue wait/, /^Runner startup/, /^Registration/]) {
-    // The link is the tile's name; the figure stands beside it.
-    const tile = page.locator('dl > div').filter({ has: page.getByRole('link', { name }) });
+    // Read from the link's name, which holds the figure whether the text of the link
+    // does, as in the band, or the figure stands beside it, as in a tile.
+    const tile = page.getByRole('link', { name });
     await expect(tile).toBeVisible();
-    await expect(tile).toContainText('--');
-    await expect(tile).not.toContainText(/\b0\s?ms\b/);
+    await expect(tile).toHaveAccessibleName(/--/);
+    await expect(tile).not.toHaveAccessibleName(/\b0\s?ms\b/);
   }
 
   // Two kinds of event are off by default, and a fleet that has done nothing
