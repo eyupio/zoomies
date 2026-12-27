@@ -492,7 +492,8 @@ func (c *Controller) Problems(ctx context.Context) ([]Problem, error) {
 	out = append(out, c.registrationProblems(ctx)...)
 	out = append(out, c.loopProblems()...)
 	out = append(out, c.updateProblems()...)
-	out = append(out, c.backupProblems(ctx)...)
+	out = append(out, c.backupProblems()...)
+	gather("backup destinations", c.remoteProblems)
 	out = append(out, c.compactionProblems()...)
 	gather("AI Context", c.aiContextProblems)
 	gather("Kennel Club", c.kennelProblems)
@@ -2581,8 +2582,12 @@ func (c *Controller) loopProblems() []Problem {
 		out = append(out, Problem{
 			Code:     "controller.loop_panicked",
 			Severity: config.SeverityError,
-			Title:    title,
-			Detail:   "the last panic said: " + p.Last,
+			// Two loops can be down at once, and the title carries a count, so
+			// the name is what tells one entry from the other.
+			TargetKind: "loop",
+			TargetID:   name,
+			Title:      title,
+			Detail:     "the last panic said: " + p.Last,
 			Fix: fmt.Sprintf("this is a bug in Zoomies. The stack is in the controller's log under %q; "+
 				"please report it with that stack. Restarting the controller clears this entry.", logged),
 			Since: &at,

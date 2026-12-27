@@ -211,7 +211,10 @@ func (c *Controller) remoteState(name string) *remoteState {
 // BackupRemotes reports every destination this fleet has and what became of
 // it: the file's first, then the stored ones.
 func (c *Controller) BackupRemotes(ctx context.Context) []RemoteBackupStatus {
-	resolved := c.backupRemotes(ctx)
+	return c.remoteStatuses(c.backupRemotes(ctx))
+}
+
+func (c *Controller) remoteStatuses(resolved []backup.ResolvedRemote) []RemoteBackupStatus {
 	out := []RemoteBackupStatus{}
 	c.backups.mu.Lock()
 	defer c.backups.mu.Unlock()
@@ -486,21 +489,20 @@ func (c *Controller) remotesDue(ctx context.Context, now time.Time) bool {
 // reason a failing local backup is: the fleet is still running jobs. It is
 // never silent, though, because the whole value of an offsite copy is that
 // somebody would notice its absence before the day it is needed.
-func (c *Controller) remoteProblems(ctx context.Context) []Problem {
-	var out []Problem
-	statuses := c.BackupRemotes(ctx)
+func (c *Controller) remoteProblems(ctx context.Context, out *[]Problem) error {
+	resolved, complete := c.resolveBackupRemotes(ctx)
 	// "backups never leave this host" is not raised here. It is an info
 	// finding, and Problems deliberately drops those from the drawer so that
 	// a list which is never clear does not stop being read -- so the
 	// validator keeps it, where the startup output and the Configuration page
 	// show it, and the Backups page says the same thing in its own words
 	// beside the button that fixes it.
-	for _, status := range statuses {
+	for _, status := range c.remoteStatuses(resolved) {
 		// A stored destination the file shadows, or one whose secrets will
 		// not open, is a problem about this fleet's configuration rather than
 		// about a bucket, and each says so in its own words.
 		if status.Shadowed {
-			out = append(out, Problem{
+			*out = append(*out, Problem{
 				Code:     "backup.remote_shadowed",
 				Severity: config.SeverityWarning,
 				Setting:  "backup.remotes",
@@ -512,7 +514,7 @@ func (c *Controller) remoteProblems(ctx context.Context) []Problem {
 			continue
 		}
 		if status.Problem != "" {
-			out = append(out, Problem{
+			*out = append(*out, Problem{
 				Code:     "backup.remote_unreadable",
 				Severity: config.SeverityError,
 				Setting:  "backup.remotes",
@@ -530,7 +532,7 @@ func (c *Controller) remoteProblems(ctx context.Context) []Problem {
 		// to describe the destination.
 		if status.Source == RemoteSourceDatabase && !status.Disabled {
 			if !status.Encrypted {
-				out = append(out, Problem{
+				*out = append(*out, Problem{
 					Code:     "backup.remote_plaintext",
 					Severity: config.SeverityWarning,
 					Setting:  "backup.remotes",
@@ -542,7 +544,7 @@ func (c *Controller) remoteProblems(ctx context.Context) []Problem {
 				})
 			}
 			if u, err := url.Parse(status.Endpoint); err == nil && u.Scheme == "http" && !config.LoopbackHost(u.Hostname()) {
-				out = append(out, Problem{
+				*out = append(*out, Problem{
 					Code:     "backup.remote_insecure",
 					Severity: config.SeverityWarning,
 					Setting:  "backup.remotes",
@@ -569,7 +571,7 @@ func (c *Controller) remoteProblems(ctx context.Context) []Problem {
 		} else {
 			detail += " Nothing has ever reached it."
 		}
-		out = append(out, Problem{
+		*out = append(*out, Problem{
 			Code:     "backup.remote_failed",
 			Severity: config.SeverityWarning,
 			Setting:  "backup.remotes",
@@ -579,5 +581,10 @@ func (c *Controller) remoteProblems(ctx context.Context) []Problem {
 			Since:    &at,
 		})
 	}
-	return out
+	if !complete {
+		// Said as a gap in the list. A stored destination that could not be read
+		// looks the same here as one that is well.
+		return errors.New("the stored backup remotes could not be read")
+	}
+	return nil
 }

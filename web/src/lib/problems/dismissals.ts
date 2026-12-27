@@ -5,6 +5,7 @@
  * problem, what a sweep may forget, and what is worth sending to the server.
  */
 import type { Problem, ProblemDismissal, Severity } from '../api/types';
+import { problemKey, problemTypeKey } from './identity';
 
 /** Worst first. The panel, the badge and the summary all read this order. */
 export const SEVERITY_ORDER: readonly Severity[] = ['error', 'warning', 'info'];
@@ -48,6 +49,20 @@ export function covers(record: Dismissal | undefined, problem: Problem, now: num
   return rank(severityOf(problem)) >= rank(record.severity);
 }
 
+/** What the controller adds to a list it could not finish. */
+const PARTIAL_CODE = 'controller.problems_partial';
+
+/**
+ * Every key the controller is reporting, or null when it could not check
+ * everything. What is missing from such a list may only be unread, and
+ * forgetting it brought back everything an operator had put away because one
+ * read had failed.
+ */
+export function reportedKeys(problems: readonly Problem[]): ReadonlySet<string> | null {
+  if (problems.some((p) => p.code === PARTIAL_CODE)) return null;
+  return new Set([...problems.map(problemKey), ...problems.map(problemTypeKey)]);
+}
+
 /**
  * The keys a sweep may forget.
  *
@@ -59,16 +74,18 @@ export function covers(record: Dismissal | undefined, problem: Problem, now: num
  * what made "snooze for 24 hours" last until the next gap, and a snooze of a
  * whole kind could not outlive the last problem of that kind at all. A snooze
  * ends when its clock does, and not before.
+ *
+ * `reported` is `reportedKeys`: null forgets nothing but an expired snooze.
  */
 export function spentKeys(
   dismissals: Dismissals,
-  reported: ReadonlySet<string>,
+  reported: ReadonlySet<string> | null,
   now: number,
 ): string[] {
   const out: string[] = [];
   for (const [key, record] of Object.entries(dismissals)) {
     if (expired(record, now)) out.push(key);
-    else if (record.until === undefined && !reported.has(key)) out.push(key);
+    else if (record.until === undefined && reported && !reported.has(key)) out.push(key);
   }
   return out;
 }
