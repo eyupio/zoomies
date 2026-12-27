@@ -18269,7 +18269,7 @@ components:
         key: { type: string }
         label: { type: string }
         section: { type: string }
-        current: { nullable: true, description: What is stored now, waiting for a restart or not, as the settings page renders it. Never a secret's. }
+        current: { nullable: true, description: "What is stored now, waiting for a restart or not, as the settings page renders it. Never a secret's." }
         incoming: { nullable: true, description: The document's value, parsed. Never a secret's. }
         action: { type: string, enum: [change, unchanged, unset, refused] }
         live: { type: boolean, description: A change is in force at once; false waits for a restart. }

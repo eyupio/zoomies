@@ -13224,7 +13224,7 @@ export interface components {
             key: string;
             label?: string;
             section?: string;
-            /** @description What is stored now */
+            /** @description What is stored now, waiting for a restart or not, as the settings page renders it. Never a secret's. */
             current: unknown;
             /** @description The document's value */
             incoming: unknown;
