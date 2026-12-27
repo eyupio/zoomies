@@ -17,6 +17,7 @@ import {
   openFilters,
   pageHeading,
   rowCount,
+  withoutTheStream,
 } from './support/fixtures';
 
 const runs = (page: Page) => grid(page, 'Workflow runs');
@@ -190,6 +191,7 @@ test('a re-run counts its latest attempt and still lists the earlier one', async
 test('an opened run shows how long each job waited and ran, and what was not the fleet', async ({
   page,
 }) => {
+  await withoutTheStream(page);
   const start = Date.now() - 14 * 60_000;
   const at = (minutes: number) => new Date(start + minutes * 60_000).toISOString();
   await page.route(/\/api\/v1\/jobs\?.*run_id=/, async (route) => {
@@ -292,8 +294,8 @@ test('a job that joins an opened run is measured from when it arrives', async ({
     }),
   );
   // Before the clock next ticks, which it does every ten seconds.
-  await expect(page.getByRole('list', { name: /^Time in attempt 2 / })).toContainText(
-    '3m 00s waiting so far',
+  await expect(page.getByRole('list', { name: /^Time in / })).toHaveText(
+    /^\S+\s*3m 00s waiting so far$/,
     { timeout: 3_000 },
   );
 });
@@ -304,6 +306,7 @@ test('the bars of an opened run have most of a tablet, whatever the names beside
   isMobile,
 }) => {
   test.skip(isMobile, 'a phone gives each bar a line of its own already');
+  await withoutTheStream(page);
   await page.route(/\/api\/v1\/jobs\?.*run_id=/, async (route) => {
     const answer = await (await route.fetch()).json();
     const now = Date.now();
