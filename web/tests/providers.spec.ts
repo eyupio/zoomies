@@ -41,8 +41,6 @@ const next = (page: Page) => page.getByRole('button', { name: 'Next' });
  */
 async function connectStep(page: Page, name: string): Promise<void> {
   await expect(page.getByLabel('Kind')).toHaveValue('proxmox');
-  const manual = page.getByRole('button', { name: 'Configure connection manually' });
-  if (await manual.isVisible()) await manual.click();
   await page.getByLabel('Name').fill(name);
   // The setup choices describe themselves with these words too; match the
   // fields' labels without matching the radios' descriptions.
@@ -174,6 +172,14 @@ test('a failed check opens on the detail and the fix, not only the title', async
 test('the provider wizard does not promise a step count the automatic flow folds away', async ({
   page,
 }) => {
+  await page.route('**/api/v1/meta', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    await route.fulfill({
+      response: read.response,
+      json: { ...read.body, tailcat_available: true },
+    });
+  });
   await goto(page, '/providers/new', 'Add a provider');
   // Automatic setup folds Machine into Capacity, so the default flow has four
   // steps. The subtitle used to say "Five steps" over them.
@@ -187,7 +193,6 @@ test("the wizard is rendered from the driver's schema, with the driver's own def
   await goto(page, '/providers/new', 'Add a provider');
   // The step list by class, for the reason the pool wizard's test gives: it is
   // an ordered list in main and so is the breadcrumb above it.
-  await page.getByRole('button', { name: 'Configure connection manually' }).click();
   const steps = page.locator('ol.steps');
   for (const step of ['Connect', 'Placement', 'Machine', 'Limits', 'Review']) {
     await expect(steps).toContainText(step);
@@ -235,7 +240,6 @@ test("the wizard is rendered from the driver's schema, with the driver's own def
  */
 test('a provider wizard stage can be clicked to jump straight to that stage', async ({ page }) => {
   await goto(page, '/providers/new', 'Add a provider');
-  await page.getByRole('button', { name: 'Configure connection manually' }).click();
   const steps = page.locator('ol.steps');
   await expect(steps.getByRole('button', { name: /Limits/ })).toBeVisible();
 
@@ -272,7 +276,6 @@ test.describe('with forced colours', () => {
 
   test('a focused wizard stage still has an outline', async ({ page }) => {
     await goto(page, '/providers/new', 'Add a provider');
-    await page.getByRole('button', { name: 'Configure connection manually' }).click();
     const stages = page.locator('ol.steps').getByRole('button');
     await expect(stages.nth(1)).toBeVisible();
 
@@ -295,7 +298,6 @@ test('typing zero in the maximum is one answer: the warm machine goes with it an
   page,
 }) => {
   await goto(page, '/providers/new', 'Add a provider');
-  await page.getByRole('button', { name: 'Configure connection manually' }).click();
   await page
     .locator('ol.steps')
     .getByRole('button', { name: /Limits/ })
@@ -337,7 +339,6 @@ test('adding with an answer still wrong takes the operator to the first stage th
   });
 
   await goto(page, '/providers/new', 'Add a provider');
-  await page.getByRole('button', { name: 'Configure connection manually' }).click();
 
   // Straight to the end with nothing filled in, as the stage list allows.
   await page
@@ -906,7 +907,13 @@ test('a private connection is offered only where the controller can make one, an
   // The e2e binary runs with authentication off, where private connections
   // are unavailable: the choice is there, disabled, with the reason beside it.
   await goto(page, '/providers/new', 'Add a provider');
-  await page.getByRole('button', { name: 'Configure connection manually' }).click();
+  // Automatic setup needs one too. The wizard used to open on it all the same,
+  // with Next off and nothing to press.
+  const automatic = page.getByRole('radio', { name: /^Automatic setup/ });
+  await expect(automatic).toBeDisabled();
+  await expect(automatic).not.toBeChecked();
+  await expect(page.getByText(/Needs private connections, which are off/)).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^Configure a direct connection/ })).toBeChecked();
   await expect(page.getByRole('radio', { name: /Private connection/ })).toBeDisabled();
   const direct = page.getByRole('group', { name: 'Connection', exact: true }).getByRole('radio', {
     name: /^Direct\b/,
