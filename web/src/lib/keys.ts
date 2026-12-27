@@ -144,6 +144,26 @@ export function focusIsUnclaimed<T extends object>(
   return active === null || active === body || closing.contains(active);
 }
 
+/** Hand focus to `restoreTo` once `closing` has gone, unless something else has taken it. */
+export function giveFocusBack(restoreTo: HTMLElement | null, closing: HTMLElement): void {
+  // A frame's delay, because an overlay's own teardown also clears the
+  // `inert` it put on the rest of the page, and an inert element cannot
+  // take focus: restoring in the same turn silently did nothing.
+  requestAnimationFrame(() => {
+    if (!focusIsUnclaimed<Element>(document.activeElement, document.body, closing)) return;
+    // An overlay opened by a redirect rather than a click (GitHub sending
+    // the operator back with a code in the URL) was focused on <body>
+    // when it mounted, and focusing <body> back is a no-op that leaves the
+    // keyboard at the very top of the document. Fall back to the page's own
+    // landing points, the same chain a route change uses.
+    const target =
+      restoreTo && restoreTo !== document.body && document.contains(restoreTo)
+        ? restoreTo
+        : (document.getElementById('page-heading') ?? document.getElementById('main'));
+    if (target) placeFocus(target);
+  });
+}
+
 /**
  * A Svelte action that traps Tab inside `node` and restores focus to whatever
  * was focused before, on teardown. Dialogs and drawers both use it; nothing
@@ -218,22 +238,7 @@ export function trapFocus(
       document.removeEventListener('keydown', onKeydown, true);
       const i = traps.lastIndexOf(node);
       if (i >= 0) traps.splice(i, 1);
-      // A frame's delay, because the overlay's own teardown also clears the
-      // `inert` it put on the rest of the page, and an inert element cannot
-      // take focus -- restoring in the same turn silently did nothing.
-      requestAnimationFrame(() => {
-        if (!focusIsUnclaimed<Element>(document.activeElement, document.body, node)) return;
-        // An overlay opened by a redirect rather than a click -- GitHub sending
-        // the operator back with a code in the URL -- was focused on <body>
-        // when it mounted, and focusing <body> back is a no-op that leaves the
-        // keyboard at the very top of the document. Fall back to the page's own
-        // landing points, the same chain a route change uses.
-        const target =
-          restoreTo && restoreTo !== document.body && document.contains(restoreTo)
-            ? restoreTo
-            : (document.getElementById('page-heading') ?? document.getElementById('main'));
-        if (target) placeFocus(target);
-      });
+      giveFocusBack(restoreTo, node);
     },
   };
 }

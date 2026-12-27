@@ -3,20 +3,37 @@
   does not, and a screen reader should be told the difference.
 -->
 <script lang="ts">
+  import { giveFocusBack } from '../keys';
   import { router } from '../router';
   import { toasts } from '../state/toasts.svelte';
   import Toast from './Toast.svelte';
+
+  let toaster: HTMLElement;
+  /** Where the focus was before it came to a toast, which takes it along when it closes. */
+  let from: HTMLElement | null = null;
+
+  function cameIn(event: FocusEvent): void {
+    const was = event.relatedTarget as HTMLElement | null;
+    if (!was || !toaster.contains(was)) from = was;
+  }
+  const onkeyclose = (): void => giveFocusBack(from, toaster);
 </script>
 
-<div class="toaster" class:beside-eli={router.route.immersive} data-inert-exempt>
+<div
+  class="toaster"
+  class:beside-eli={router.route.immersive}
+  data-inert-exempt
+  bind:this={toaster}
+  onfocusin={cameIn}
+>
   <div aria-live="polite" aria-atomic="false" class="region">
     {#each toasts.polite as toast (toast.id)}
-      <Toast {toast} />
+      <Toast {toast} {onkeyclose} />
     {/each}
   </div>
   <div aria-live="assertive" aria-atomic="false" class="region">
     {#each toasts.assertive as toast (toast.id)}
-      <Toast {toast} />
+      <Toast {toast} {onkeyclose} />
     {/each}
   </div>
 </div>

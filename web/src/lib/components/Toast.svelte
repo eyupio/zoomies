@@ -7,9 +7,11 @@
 
   interface Props {
     toast: Toast;
+    /** Closed from the keyboard, which needs somewhere to go: its button has gone too. */
+    onkeyclose?: () => void;
   }
 
-  let { toast }: Props = $props();
+  let { toast, onkeyclose }: Props = $props();
 
   // A toast somebody is pointing at, or has the keyboard in, is being read or
   // acted on, so its time starts again when they leave it.
@@ -21,14 +23,21 @@
     const timer = setTimeout(() => toasts.dismiss(id), timeout);
     return () => clearTimeout(timer);
   });
+
+  function close(event: MouseEvent): void {
+    toasts.dismiss(toast.id);
+    // A click that no pointer made. A pointer's stays where it is: focusing the
+    // last place would scroll the page back to it.
+    if (event.detail === 0) onkeyclose?.();
+  }
 </script>
 
 <div
   class="toast"
   data-tone={toast.tone}
   role="presentation"
-  onmouseenter={() => (hovered = true)}
-  onmouseleave={() => (hovered = false)}
+  onpointerenter={(event) => (hovered = event.pointerType !== 'touch')}
+  onpointerleave={() => (hovered = false)}
   onfocusin={() => (focused = true)}
   onfocusout={() => (focused = false)}
 >
@@ -46,15 +55,15 @@
         <Button
           size="sm"
           variant="secondary"
-          onclick={() => {
-            toasts.dismiss(toast.id);
+          onclick={(event) => {
+            close(event);
             toast.action?.run();
           }}>{toast.action.label}</Button
         >
       </div>
     {/if}
   </div>
-  <IconButton icon={X} label="Dismiss" size="sm" onclick={() => toasts.dismiss(toast.id)} />
+  <IconButton icon={X} label="Dismiss" size="sm" onclick={close} />
 </div>
 
 <style>

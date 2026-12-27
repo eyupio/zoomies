@@ -478,6 +478,26 @@ test('many problems of a kind are one entry that opens', async ({ page }) => {
   await expect(dismiss('host h31 is silent')).toBeFocused();
 });
 
+// Two are too few to fold, so every row is drawn again and none of the old buttons is left.
+test('dismissing one that takes a fold apart moves on to the one after it', async ({ page }) => {
+  const silent = [0, 1, 2].map((i) => ({
+    ...ODD,
+    code: 'host.unhealthy',
+    title: `host h${i} is silent`,
+    target_kind: 'host',
+    target_id: `h${i}`,
+  }));
+  await withProblems(page, [silent[0]!, ODD, silent[1]!, silent[2]!]);
+  const problems = await openProblems(page);
+  const dismiss = (title: string) =>
+    problems.getByRole('button', { name: `Dismiss or snooze: ${title}`, exact: true });
+  await problems.getByText('and 2 more like this').click();
+  await dismiss('host h1 is silent').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss('host h1 is silent')).toHaveCount(0);
+  await expect(dismiss('host h2 is silent')).toBeFocused();
+});
+
 test('putting a whole kind away by keyboard skips none of the problems left', async ({ page }) => {
   const odd = (n: number) => ({
     ...SETTING_C,

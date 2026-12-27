@@ -19,7 +19,7 @@
   import { tick } from 'svelte';
   import { formatNumber, pluralise } from '$lib/format';
   import { severityStatus } from '$lib/status';
-  import { foldLike, problemTypeKey, rowKeys } from './identity';
+  import { foldLike, problemKey, problemTypeKey, rowKeys } from './identity';
   import type { Problem } from '$lib/api/types';
   import { notifications, SEVERITY_NOUN } from '$lib/state/notifications.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -45,38 +45,39 @@
   );
 
   let lists = $state<HTMLElement>();
+  /** Each list in the order it is drawn; the first puts a kind together. */
+  const drawn = {
+    active: () => groups.flatMap((group) => foldLike(group.items).flat()),
+    dismissed: () => dismissedGroups.flatMap((group) => group.items),
+  };
   /**
    * Put one away, or bring one back, then move on to the one that took its place: the
    * button pressed goes with its problem, and the drawer's trap would start again at the
    * top. The last in the list has only the one before it, and with the list gone the other
    * list has the way on.
    */
-  async function andMoveOn(act: () => void, at: number, kind: 'active' | 'dismissed') {
+  async function andMoveOn(act: () => void, problem: Problem, kind: 'active' | 'dismissed') {
     const buttons = (within = '') => [
       ...(lists?.querySelectorAll<HTMLElement>(`${within} .action button`) ?? []),
     ];
-    const list = `[data-list='${kind}']`;
-    // Putting a whole kind away takes others with it, above this one as well as below, so
-    // its place says little about what is left: how many of those above it stayed does.
-    const above = buttons(list).slice(0, at);
+    // Putting a whole kind away takes others with it, and one can take a fold apart, which
+    // draws and orders its rows anew. So it is the problems that are looked for, not places.
+    const order = drawn[kind]();
+    const after = order.slice(order.indexOf(problem) + 1).map(problemKey);
     act();
     await tick();
     // The menu hands focus back to its own button first, which by now has gone.
     requestAnimationFrame(() => {
-      const from = above.filter((button) => button.isConnected).length;
+      const now = drawn[kind]().map(problemKey);
+      const left = buttons(`[data-list='${kind}']`);
       // One in a shut fold is on the page and cannot be seen or focused.
       const seen = (button: HTMLElement) => !button.closest('details:not([open])');
-      const left = buttons(list);
-      (left.slice(from).find(seen) ?? left.filter(seen).at(-1) ?? buttons()[0])?.focus();
+      const next = after.flatMap((key) => left[now.indexOf(key)] ?? []);
+      (next.find(seen) ?? left.filter(seen).at(-1) ?? buttons()[0])?.focus();
     });
   }
-  // In the order drawn, which puts a kind together.
   const putAway = (problem: Problem, act: () => void): void =>
-    void andMoveOn(
-      act,
-      groups.flatMap((group) => foldLike(group.items).flat()).indexOf(problem),
-      'active',
-    );
+    void andMoveOn(act, problem, 'active');
 </script>
 
 <Drawer
@@ -167,12 +168,7 @@
                 <ProblemItem
                   {problem}
                   onask={() => (notifications.open = false)}
-                  onrestore={(p) =>
-                    void andMoveOn(
-                      () => notifications.restore(p),
-                      dismissedGroups.flatMap((g) => g.items).indexOf(p),
-                      'dismissed',
-                    )}
+                  onrestore={(p) => void andMoveOn(() => notifications.restore(p), p, 'dismissed')}
                   dismissedAt={notifications.dismissedAt(problem)}
                   snoozedUntil={notifications.snoozedUntil(problem)}
                   snoozedByType={notifications.snoozedByType(problem)}

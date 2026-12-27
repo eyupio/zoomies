@@ -139,6 +139,39 @@ test('a used Undo takes its toast with it, so it cannot be pressed twice', async
   await expect(page.getByRole('button', { name: /^Problems\. 1 error needs/ })).toBeVisible();
 });
 
+// The button pressed goes with its toast, and the keyboard was left on the page's body.
+test('a toast closed by keyboard gives the focus back to where it came from', async ({ page }) => {
+  const { toast, undo } = await raiseUndo(page);
+  const bell = page.getByRole('button', { name: /^Problems\./ });
+  await bell.focus();
+  await undo.focus();
+  await page.keyboard.press('Enter');
+  await expect(toast).toHaveCount(0);
+  await expect(bell).toBeFocused();
+
+  // Where that place has gone, the page's heading, as when a drawer closes.
+  await page.reload();
+  const again = await raiseUndo(page);
+  await page.getByRole('searchbox').first().focus();
+  await again.toast.getByRole('button', { name: 'Dismiss' }).focus();
+  await page
+    .getByRole('searchbox')
+    .first()
+    .evaluate((el) => el.remove());
+  await page.keyboard.press('Enter');
+  await expect(again.toast).toHaveCount(0);
+  await expect(page.locator('#page-heading')).toBeFocused();
+});
+
+// A finger never leaves, so a toast it had touched stayed until the next tap elsewhere.
+test('a tap does not hold a toast', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a desktop here has no touch screen');
+  const { toast } = await raiseUndo(page);
+  await toast.getByText('Dismissed 1 problem').tap();
+  await page.clock.fastForward(11_000);
+  await expect(toast).toHaveCount(0);
+});
+
 /**
  * The server writes its refusals for a log line: lowercase, no full stop. Under
  * a sentence-case title they read as raw output, so the toast and the error
