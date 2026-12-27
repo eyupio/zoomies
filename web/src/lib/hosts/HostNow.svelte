@@ -44,7 +44,7 @@
   // The runtime cooldown and the last image that would not pull, as the
   // controller stored them. Both carry their times rather than a sentence
   // with the times written in, so the retry counts down and the report's age
-  // grows against this page's clock -- nothing here is shown as current
+  // grows against this page's clock, and nothing here is shown as current
   // without saying how old it is.
   const recovering = $derived(host.runtime_recovering ?? null);
   const pullFailed = $derived(host.image_pull_failed ?? null);

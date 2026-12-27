@@ -23,7 +23,8 @@ export interface RunnerAsk {
   /** Where the ask came from, for the sentence under the slider. */
   source: 'pools' | 'default';
   /**
-   * The pool whose figures won, when one did. It is the other half of the
+   * The pool whose figures won, when one did, or the two joined with "and" when
+   * one set the cores and the other the memory. It is the other half of the
    * sentence: an operator told a runner here asks for eight cores can go and
    * look at the pool that says so.
    */
@@ -51,9 +52,11 @@ export const DEFAULT_ASK: RunnerAsk = { cpus: 2, memoryMb: 4096, source: 'defaul
  * The ask for one host. The controller works out the same thing and its answer
  * wins once it arrives (HostCapacityDialog); this is the first paint, and what
  * stands where that call failed. Like the controller it leaves out a pool whose
- * selector rules the host out. The platform a pool's image is built for is the
- * controller's alone to judge, because matching one means normalising names the
- * way it does.
+ * selector rules the host out. The platform a pool's image is built for, and
+ * whether the machine is big enough for the pool at all, are the controller's
+ * alone to judge: both follow rules (its names for a platform, a pool's and the
+ * fleet's minimum size) this would have to say a second time. So a pool too big
+ * for the host is counted here until the controller answers.
  */
 export function runnerAsk(
   // Only what the ask is made of, so a caller (and a test) hands over those
@@ -70,7 +73,8 @@ export function runnerAsk(
       : DEFAULT_ASK.memoryMb;
   let cpus = 0;
   let memoryMb = 0;
-  let winner = '';
+  let cpuPool = '';
+  let memoryPool = '';
   // Whether the figure that won is a pair's, which is the only thing the
   // sentence has to explain. A dind pool that does not win says nothing here.
   let cpuPair = false;
@@ -90,15 +94,19 @@ export function runnerAsk(
     anyPair = anyPair || containers > 1;
     const wantCpus = (pool.resources?.cpus ?? 0) * containers;
     const wantMemoryMb = (pool.resources?.memory_mb ?? 0) * containers;
-    if (wantCpus > cpus) {
+    // A tie goes to the pool that sets the other figure, so a pool that explains
+    // both is named alone.
+    const moreCpus = wantCpus > cpus || (wantCpus === cpus && wantMemoryMb > memoryMb);
+    const moreMemory = wantMemoryMb > memoryMb || (wantMemoryMb === memoryMb && wantCpus > cpus);
+    if (moreCpus) {
       cpus = wantCpus;
       cpuPair = containers > 1;
-      winner = pool.name ?? winner;
+      cpuPool = pool.name ?? '';
     }
-    if (wantMemoryMb > memoryMb) {
+    if (moreMemory) {
       memoryMb = wantMemoryMb;
       memoryPair = containers > 1;
-      if (winner === '') winner = pool.name ?? '';
+      memoryPool = pool.name ?? '';
     }
   }
   if (cpus <= 0 && memoryMb <= 0) {
@@ -121,8 +129,21 @@ export function runnerAsk(
     source: 'pools',
     pair: cpuPair || memoryPair,
   };
-  if (winner !== '') ask.pool = winner;
+  const named = [...new Set([cpuPool, memoryPool])].filter(Boolean);
+  if (named.length > 0) ask.pool = named.join(' and ');
   return ask;
+}
+
+/**
+ * When the controller puts back a figure typed on a host it keeps at its
+ * recommendation. It leaves a host alone while that host is out of service.
+ */
+export function putBackWhen(
+  host: Pick<Host, 'cordoned' | 'incompatible' | 'healthy'> | null,
+): string {
+  return host?.cordoned || host?.incompatible || host?.healthy === false
+    ? 'once it is taking work again'
+    : 'within minutes';
 }
 
 /**

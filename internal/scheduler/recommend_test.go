@@ -74,6 +74,56 @@ func TestAHostIsSizedOnlyByThePoolsThatCanRunOnIt(t *testing.T) {
 	}
 }
 
+// A pool no runner of which would ever start here cut the host to one slot, and
+// the reason named that pool.
+func TestAPoolTooBigForAHostDoesNotSizeIt(t *testing.T) {
+	small, big := pool("small", 2, 4096, ""), pool("big", 16, 32768, "")
+	for name, host := range map[string]*store.Host{
+		"as it joined":        {CPUs: 8, MemoryMB: 16384, Capacity: 3},
+		"cut into many slots": {CPUs: 8, MemoryMB: 16384, Capacity: 64},
+		// A full disk and a reserve somebody set are both passing, and a host sized
+		// by them would be resized when they went.
+		"with a full disk":        {CPUs: 8, MemoryMB: 16384, Capacity: 3, DiskTotalMB: 200 * 1024},
+		"with a reserve too high": {CPUs: 8, MemoryMB: 16384, Capacity: 3, ReserveCPUs: 7, ReserveMemoryMB: 15 * 1024},
+	} {
+		before := *host
+		if got := AskOn(host, []*store.Pool{small, big}, 0, 0); got.Pool != "small" || got.CPUs != 2 {
+			t.Errorf("%s: a pool twice the machine sized it: %+v", name, got)
+		}
+		if host.Capacity != before.Capacity || host.ReserveCPUs != before.ReserveCPUs {
+			t.Errorf("%s: asking changed the host: %+v", name, host)
+		}
+	}
+	// One that fits at its minimum does run here, so it counts.
+	reducible := pool("reducible", 16, 32768, "")
+	reducible.Resources.MinCPUs, reducible.Resources.MinMemoryMB = 4, 8192
+	host := &store.Host{CPUs: 8, MemoryMB: 16384, Capacity: 3}
+	if got := AskOn(host, []*store.Pool{small, reducible}, 0, 0); got.Pool != "reducible" {
+		t.Errorf("a pool that runs here at its minimum is counted: %+v", got)
+	}
+}
+
+// The CPU's pool was named for both figures, so an operator who opened it to lower
+// the memory found a smaller number there.
+func TestAnAskMadeOfTwoPoolsNamesBothAndATieNamesTheOneThatExplainsItAll(t *testing.T) {
+	cpuheavy, memheavy := pool("cpuheavy", 6, 4096, ""), pool("memheavy", 2, 12288, "")
+	for _, tt := range []struct {
+		pools []*store.Pool
+		want  string
+	}{
+		{[]*store.Pool{cpuheavy, memheavy}, "cpuheavy and memheavy"},
+		{[]*store.Pool{memheavy, cpuheavy}, "cpuheavy and memheavy"},
+		{[]*store.Pool{pool("a", 2, 8192, ""), pool("b", 4, 8192, "")}, "b"},
+		{[]*store.Pool{pool("a", 4, 4096, ""), pool("b", 4, 8192, "")}, "b"},
+		{[]*store.Pool{pool("a", 0, 8192, "")}, "a"},
+		{[]*store.Pool{pool("a", 4, 0, "")}, "a"},
+	} {
+		if got := AskOf(tt.pools, 0, 0); got.Pool != tt.want {
+			t.Errorf("the ask is credited to %q, want %q: %+v", got.Pool, tt.want, got)
+		}
+	}
+}
+
 func TestTheReserveKeepsACoreAndATenthAndNeverTheWholeMachine(t *testing.T) {
 	for cpus, want := range map[int]int{1: 0, 2: 1, 16: 1, 48: 3} {
 		if got := ReserveCPUsFor(cpus); got != want {

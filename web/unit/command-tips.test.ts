@@ -475,6 +475,15 @@ test('a throttled host says how many runners it is taking, on its free cell and 
   const [calm] = lanes([host({ effective_capacity: 4 })], [], []);
   assert.ok(!labels(freeTip(calm!)).includes('Taking'));
   assert.ok(!labels(hostTip(calm!)).includes('Taking'));
+  // A cordon keeps the throttle, and a host that takes nothing is not taking two.
+  for (const stopped of [{ cordoned: true }, { healthy: false }, { admission_reason: 'x' }]) {
+    const [none] = lanes(
+      [host({ throttle: { level: 2 }, effective_capacity: 2, ...stopped })],
+      [],
+      [],
+    );
+    assert.ok(!labels(hostTip(none!)).includes('Taking'), JSON.stringify(stopped));
+  }
 });
 
 // What a screen reader is given is short and does not tick: nothing that is

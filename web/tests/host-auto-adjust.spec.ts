@@ -101,6 +101,25 @@ test('a number that will be put back says so beside it, and stops once the host 
   await expect(putBack).toHaveCount(0);
 });
 
+// The controller leaves a cordoned host alone, so "within minutes" was untrue of
+// the usual way to resize one: cordon, change, uncordon.
+test('a cordoned host says its number is put back once it is taking work again', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/hosts/*/recommendation', (route) =>
+    route.fulfill({ json: { ...recommendation, fleet_auto_adjust: true } }),
+  );
+  await goto(page, '/hosts', 'Hosts');
+  const card = page.getByRole('article', { name: 'demo-arm-1', exact: true });
+  await card.getByRole('button', { name: 'Adjust', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Adjust demo-arm-1' });
+  await dialog.getByRole('spinbutton', { name: 'Maximum runners on this host' }).fill('5');
+  await expect(dialog).toContainText(
+    'what you set is put back once it is taking work again: 3 runners',
+  );
+  await expect(dialog).not.toContainText('within minutes');
+});
+
 test('the sentence names the number the button sets, sized by the pool the controller named', async ({
   page,
 }) => {

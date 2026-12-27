@@ -7,7 +7,7 @@
  *
  *  - "Need attention" is every host something is wrong with: the controller's
  *    problem list holds a warning or an error for it, it has stopped answering,
- *    it is throttled, or its OS pill is amber or red (healthSummary, exactly as
+ *    its agent is incompatible, it is throttled, or its OS pill is amber or red (healthSummary, exactly as
  *    the card asks it). It used to be the pill alone, and stood at 0 over a
  *    throttled host and a host that had gone.
  *  - "Report stale" and "No report" are about the OS report and nothing else, so
@@ -53,7 +53,7 @@ export type HealthCounts = Record<HealthFilter, number>;
 
 /** The host identity and OS report the card reads. */
 type Judged = Pick<Host, 'doctor' | 'healthy'> &
-  Partial<Pick<Host, 'id' | 'cordoned' | 'throttle'>>;
+  Partial<Pick<Host, 'id' | 'cordoned' | 'incompatible' | 'retired' | 'throttle'>>;
 
 /**
  * The filter a query value names. Exact matches only: an address somebody
@@ -78,7 +78,10 @@ export function needsAttention(
   now: number,
   problems: readonly Problem[] = [],
 ): boolean {
-  if (host.healthy === false) return true;
+  // A retired record is kept for its history and never answers again, so nothing
+  // anybody did would take it out of the count.
+  if (host.retired) return false;
+  if (host.healthy === false || host.incompatible) return true;
   // The controller files one problem for several throttled hosts and names no
   // target, so the host answers for itself. It says nothing of a cordoned one.
   if (throttled(host.throttle) && !host.cordoned) return true;
@@ -173,7 +176,7 @@ export function emptyCopy(
     return {
       title: 'No host needs attention',
       description:
-        'No host has a warning or an error against it. Every host with a current report is within what Zoomies recommends, and none is waiting for a reboot.' +
+        'No host has a warning or an error of its own. A warning about several hosts at once, such as an older agent release, is in the problems list. Every host with a current report is within what Zoomies recommends, and none is waiting for a reboot.' +
         (silent > 0
           ? ` ${pluralise(silent, 'host')} ${has(silent)} no current report, so nothing is known about ${silent === 1 ? 'it' : 'them'} yet.`
           : ''),

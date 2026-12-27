@@ -7,6 +7,7 @@ import {
   diskNotches,
   memoryNotches,
   overcommit,
+  putBackWhen,
   recommendedCapacity,
   recommendedReserveCores,
   recommendedReserveDiskMb,
@@ -86,6 +87,38 @@ test('a docker-in-docker pool whose size is already the pair is counted once', (
     ]),
     { cpus: 4, memoryMb: 8192, source: 'pools', pair: false },
   );
+});
+
+// The CPU's pool was named for both figures, so an operator who opened it to lower
+// the memory found a smaller number there.
+test('an ask made of two pools names both, and a tie names the one that explains it all', () => {
+  const pool = (name: string, cpus: number, memory_mb: number) => ({
+    name,
+    enabled: true,
+    resources: { cpus, memory_mb },
+  });
+  const named = (...pools: ReturnType<typeof pool>[]) => runnerAsk(pools).pool;
+  assert.equal(
+    named(pool('cpuheavy', 6, 4096), pool('memheavy', 2, 12288)),
+    'cpuheavy and memheavy',
+  );
+  assert.equal(
+    named(pool('memheavy', 2, 12288), pool('cpuheavy', 6, 4096)),
+    'cpuheavy and memheavy',
+  );
+  assert.equal(named(pool('a', 2, 8192), pool('b', 4, 8192)), 'b');
+  assert.equal(named(pool('a', 4, 4096), pool('b', 4, 8192)), 'b');
+  assert.equal(named(pool('a', 0, 8192)), 'a');
+  assert.equal(named(pool('a', 4, 0)), 'a');
+});
+
+// The controller leaves a host alone while it is out of service, so "within
+// minutes" was untrue of one cordoned to be resized.
+test('figures are put back within minutes only on a host that is taking work', () => {
+  assert.equal(putBackWhen({ healthy: true }), 'within minutes');
+  assert.equal(putBackWhen(null), 'within minutes');
+  for (const out of [{ cordoned: true }, { incompatible: true }, { healthy: false }])
+    assert.equal(putBackWhen(out), 'once it is taking work again', JSON.stringify(out));
 });
 
 test('a host is sized only by the pools that can run on it', () => {

@@ -63,9 +63,9 @@ test('the busiest host comes first, and hosts past the limit become a count', ()
 
 test('the note says what the page asks: occupancy on Hosts, states on Runners, and health either way', () => {
   const slots = ['busy', 'idle', 'draining', 'free'] as const;
-  assert.equal(rowNote(slots, 'occupancy', { cordoned: true }), '3 of 4 in use · cordoned');
+  assert.equal(rowNote(slots, 'occupancy', 'cordoned'), '3 of 4 in use · cordoned');
   assert.equal(
-    rowNote(slots, 'state', { unreachable: true, cordoned: true }),
+    rowNote(slots, 'state', 'unreachable'),
     '1 busy · 1 idle · 1 draining · not heard from',
   );
 });
@@ -86,6 +86,7 @@ test('a slot no runner can have is closed, not free, and the row says why', () =
       host('a', 4, { cordoned: true }),
       host('b', 4, { throttle: { level: 2 }, effective_capacity: 2 }),
       host('c', 2),
+      host('d', 3, { incompatible: true }),
     ],
     [runner('a', 'busy'), runner('b', 'busy'), runner('c', 'busy')],
     'occupancy',
@@ -95,5 +96,7 @@ test('a slot no runner can have is closed, not free, and the row says why', () =
   assert.equal(row('a').note, '1 of 4 in use · cordoned');
   assert.deepEqual(row('b').slots, ['busy', 'free', 'closed', 'closed']);
   assert.equal(row('b').note, '1 of 4 in use · throttled');
-  assert.equal(map.summary, '3 of 10 in use · 2 free · 5 closed');
+  assert.deepEqual(row('d').slots, ['closed', 'closed', 'closed']);
+  assert.equal(row('d').note, '0 of 3 in use · agent too old');
+  assert.equal(map.summary, '3 of 13 in use · 2 free · 8 closed');
 });

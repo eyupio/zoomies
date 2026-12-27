@@ -42,6 +42,7 @@
     memoryLabel,
     memoryNotches,
     overcommit,
+    putBackWhen,
     recommendedCapacity,
     recommendedReserveCores,
     recommendedReserveDiskMb,
@@ -283,7 +284,7 @@
   /* A capacity of 0 is a paused host, and the controller leaves that alone. */
   const putBack = $derived(
     kept && sized && recCapacity > 0 && !capacityError && parsed !== 0 && !atRecommendation
-      ? `This host is kept at its recommendation, so what you set is put back within minutes: ${pluralise(recCapacity, 'runner')}. To keep your own figures, choose “Never adjust” above.`
+      ? `This host is kept at its recommendation, so what you set is put back ${putBackWhen(host)}: ${pluralise(recCapacity, 'runner')}. To keep your own figures, choose “Never adjust” above.`
       : '',
   );
   function recommend(): void {
@@ -386,7 +387,7 @@
     <Field
       label="Keep at the recommendation"
       hint={kept
-        ? 'Zoomies re-works the capacity and the reserve as this host reports and as the pools change, so figures typed here are put back within minutes. A host at 0 runners stays paused.'
+        ? `Zoomies re-works the capacity and the reserve as this host reports and as the pools change, so figures typed here are put back ${putBackWhen(host)}, unless that would leave a pool with nowhere to run. A host at 0 runners stays paused.`
         : 'Zoomies leaves the figures here as they are.'}
     >
       {#snippet children({ id, describedBy })}

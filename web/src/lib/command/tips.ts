@@ -29,7 +29,7 @@ import { row, rowsSentence, type TipDetail, type TipRow } from '../tooltip-detai
 import { lastWindow, measured, type HeroFigure } from './figures';
 import { finishedOutcome } from './jobs-merge';
 import { freeSlots, type Cell, type Lane } from './lanes';
-import { slotsOf } from '../hosts/slots';
+import { holdOn, slotsOf, usableSlots } from '../hosts/slots';
 import { elapsedMs } from './time';
 
 /** How many pools the ring's card lists before it says how many more there are. */
@@ -185,10 +185,12 @@ function throttleWords(host: Host): string | undefined {
 /**
  * What a throttled host will actually take: the scheduler places against its
  * effective capacity, which a throttle lowers below its slots, so a card that
- * said only "5 free slots" would promise room it will refuse.
+ * said only "5 free slots" would promise room it will refuse. A host that is
+ * taking nothing keeps its throttle, and is not taking two.
  */
 function taking(host: Host): TipRow[] {
-  if (!throttled(host.throttle) || host.effective_capacity === undefined) return [];
+  if (!throttled(host.throttle) || host.effective_capacity === undefined || usableSlots(host) === 0)
+    return [];
   return [
     {
       label: 'Taking',
@@ -221,14 +223,22 @@ export function freeTip(lane: Pick<Lane, 'host' | 'slots' | 'free'>): TipDetail 
   };
 }
 
-/** The lane's status in the same order its note picks one: the worst first. */
+/** The lane's status, for the same reason its note gives. */
 function hostState(host: Host): string {
-  if (host.healthy === false) return 'Not answering';
-  if (throttled(host.throttle)) {
-    return `Throttled, step ${host.throttle?.level} of ${MAX_THROTTLE_LEVEL}`;
+  switch (holdOn(host)) {
+    case 'unreachable':
+      return 'Not answering';
+    case 'incompatible':
+      return 'Agent too old';
+    case 'cordoned':
+      return 'Cordoned';
+    case 'throttled':
+      return `Throttled, step ${host.throttle?.level} of ${MAX_THROTTLE_LEVEL}`;
+    case 'held':
+      return 'Starts held';
+    default:
+      return 'Healthy';
   }
-  if (host.cordoned) return 'Cordoned';
-  return 'Healthy';
 }
 
 /**

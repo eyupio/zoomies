@@ -11580,7 +11580,7 @@ export interface components {
             ask_cpus?: number;
             /** Format: int64 */
             ask_memory_mb?: number;
-            /** @description The pool that can run here whose runner size set the ask. Absent when the fleet default did. */
+            /** @description The pool that can run here whose runner size set the ask, or the two joined with "and" when one set the CPUs and the other the memory. Absent when the fleet default did. */
             ask_pool?: string;
             /** @description Whether the ask is both containers of a docker-in-docker slot. */
             ask_pair?: boolean;

@@ -146,3 +146,31 @@ func TestAHostIsLeftToSettleBetweenAutomaticMoves(t *testing.T) {
 		t.Fatalf("after the cooldown the host should be back at %d, got %d", moved.Capacity, got.Capacity)
 	}
 }
+
+// A pool the host is too small for cut it to one slot by itself, with the fleet
+// setting where it starts. One that fits only through the fleet's own minimum does
+// run here, so it still sizes the host.
+func TestAPoolTooBigForAHostTakesNoSlotsOffItUnlessTheFleetsMinimumLetsItRun(t *testing.T) {
+	h := newHarness(t)
+	inst := h.installation()
+	for name, size := range map[string]store.Resources{"small": {CPUs: 2, MemoryMB: 4096}, "big": {CPUs: 16, MemoryMB: 32768}} {
+		p := h.pool(inst, name)
+		p.Resources = size
+		if err := h.st.UpdatePool(h.ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	host := h.host("box")
+	host.CPUs, host.MemoryMB, host.Capacity = 8, 16384, 3
+	if err := h.st.UpdateHost(h.ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	h.c.autoAdjustHosts(h.ctx, h.c.Now())
+	if got := reload(t, h, host.ID); got.Capacity != 3 {
+		t.Fatalf("a pool that can never run here moved the host from 3 slots to %d", got.Capacity)
+	}
+	h.c.UpdateConfig(func(c *config.Config) { c.Runners.MinimumCPUs, c.Runners.MinimumMemoryMB = 2, 4096 })
+	if rec, ok := h.c.HostRecommendation(h.ctx, host); !ok || rec.Ask.CPUs != 16 {
+		t.Fatalf("the fleet's minimum lets the big pool run here: %+v", rec)
+	}
+}

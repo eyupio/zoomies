@@ -204,8 +204,9 @@ stage: **Runners**, **Pools**, **Queue**, **Jobs**, **Workflows**, **Hosts** and
 says one thing about its page in a sentence, from figures the page already holds
 ("3 hosts are connected. 9 of 12 slots in use."), and the list or grid under it is
 the evidence. Where a band draws the slots, an empty square is one a runner could
-have now and a bar is one that is closed, because its host is cordoned, throttled or
-not answering. A band is Zoomies Black in both themes and uses only neutral white and
+have now and a bar is one that is closed, because its host is cordoned, throttled,
+holding new starts under pressure, not answering or running an agent this controller
+cannot place on. A band is Zoomies Black in both themes and uses only neutral white and
 the brand's blue.
 
 A band comes in four sizes, from **Slim** (the shortest)
@@ -793,9 +794,12 @@ line. The pill reads **Report stale** for a connected host with an old report,
 **Last known report** for one that is not connected, and **Partial report** for a
 container or a native report that skipped half or more of its checks, all
 neutral. The **Need attention** tile counts the hosts
-something is wrong with (a warning or an error in the problems list, an agent that
-has stopped answering, a throttle, or a health pill that reads warnings, errors or a
-pending reboot) and opens the cards filtered to them. The row above the cards (**All**, **Need attention**,
+something is wrong with (a warning or an error the problems list files against that
+host, an agent that has stopped answering or that this controller cannot place on, a
+throttle, or a health pill that reads warnings, errors or a pending reboot) and opens
+the cards filtered to them. An entry about several hosts at once, such as
+`host.version_behind`, is in the problems list and is not counted here, and neither is
+a retired host. The row above the cards (**All**, **Need attention**,
 **Report stale** and **No report**) is kept in the address as
 `?health=attention`, `?health=stale` or `?health=no-report`, so a view can be
 shared; it is not remembered, because a filter that came back by itself would

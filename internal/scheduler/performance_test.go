@@ -112,7 +112,7 @@ func TestRecommendPerformanceSaysNothingWhereTheEvidenceIsThinOrPointsElsewhere(
 				e.Hosts[i].Samples = 5
 			}
 		}, PerformanceUnknown, "minutes of load"},
-		"a pool sets its own size":                  {func(e *PerformanceEvidence) { e.Ask = RunnerAsk{CPUs: 4, MemoryMB: 8192, Pool: "big-builds"} }, PerformanceKeep, "Pool big-builds sets its own size"},
+		"a pool sets its own size":                  {func(e *PerformanceEvidence) { e.Ask = RunnerAsk{CPUs: 4, MemoryMB: 8192, Pool: "big-builds"} }, PerformanceKeep, "(4 CPU and 8 GB memory, from big-builds)"},
 		"jobs waited for something other than room": {func(e *PerformanceEvidence) { e.CeilingSeconds = 100 }, PerformanceKeep, "would not shorten the wait"},
 		"a job was killed for memory":               {func(e *PerformanceEvidence) { e.OOMKilled = 2 }, PerformanceKeep, "memory is the limit"},
 		"runners already use what they are given": {func(e *PerformanceEvidence) {

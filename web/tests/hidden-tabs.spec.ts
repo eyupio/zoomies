@@ -294,3 +294,49 @@ test('a host page gets over a failed read, and says when its host has gone', asy
   await hear(page, [['resync', {}]]);
   await expect(page.getByText('No such host.')).toBeVisible();
 });
+
+/** Show the demo fleet's hosts as `change` leaves them. */
+const hostsAs = (page: Page, change: (hosts: { id: string }[]) => { id: string }[]) =>
+  page.route(/\/api\/v1\/hosts(\?|$)/, async (route) => {
+    const list = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...list, items: change(list.items) } });
+  });
+
+// The page kept its own last copy of the host, which still said Connected, with
+// free slots, above the sentence that said there was no such host.
+test('a host page stops describing a host that has been deleted', async ({ page }) => {
+  await silence(page);
+  await goto(page, '/hosts/host_demoa', FIXTURE.busyRunnerHost);
+  const now = page.getByRole('region', { name: 'Taking work' });
+  await expect(now).toBeVisible();
+
+  await hostsAs(page, (hosts) => hosts.filter((h) => h.id !== 'host_demoa'));
+  await page.route('**/api/v1/hosts/host_demoa', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'not_found', message: 'No such host.' } },
+    }),
+  );
+  await hear(page, [['host.deleted', { id: 'host_demoa' }]]);
+  await expect(page.getByText('No such host.')).toBeVisible();
+  await expect(now).toHaveCount(0);
+});
+
+// The machine was read once, so a drain pressed while the page was open left it
+// promising that the host could be uncordoned.
+test('a host page hears that the machine under it is on its way out', async ({ page }) => {
+  await silence(page);
+  await hostsAs(page, (hosts) =>
+    hosts.map((h) =>
+      h.id === 'host_demoa' ? { ...h, cordoned: true, machine_id: 'mach_under' } : h,
+    ),
+  );
+  const machine = { id: 'mach_under', name: 'm', state: 'ready' };
+  await page.route('**/api/v1/machines/mach_under', (route) => route.fulfill({ json: machine }));
+  await goto(page, '/hosts/host_demoa', FIXTURE.busyRunnerHost);
+  const now = page.getByRole('region', { name: 'Taking work' });
+  await expect(now).toContainText('until it is uncordoned');
+
+  await hear(page, [['machine.updated', { ...machine, state: 'draining' }]]);
+  await expect(now).toContainText('This host is a machine Zoomies created. It is draining');
+});

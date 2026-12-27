@@ -261,3 +261,24 @@ test('a host taking no work has no free cell, and a throttled one offers what th
     ['runner'],
   );
 });
+
+// It takes no runner because of its agent, not for want of a slot: "full, 1 job
+// waits" sent somebody looking for room on a host that had three slots empty.
+test('a host whose agent is too old says so, not that it is full', () => {
+  const [lane] = lanes(
+    [host('a', 4, { incompatible: true })],
+    [runner('a', 'busy', { pool_name: 'p' })],
+    [job('p')],
+  );
+  assert.equal(lane!.state, 'incompatible');
+  assert.equal(lane!.note, 'agent too old');
+  assert.equal(lane!.tone, 'danger');
+});
+
+test('a host holding new starts says so, and in the colour of something that lifts by itself', () => {
+  const [lane] = lanes([host('a', 4, { admission_reason: 'x' })], [runner('a', 'busy')], []);
+  assert.equal(lane!.state, 'held');
+  assert.equal(lane!.note, 'starts held');
+  assert.equal(lane!.tone, 'pending');
+  assert.equal(lane!.free, 0);
+});

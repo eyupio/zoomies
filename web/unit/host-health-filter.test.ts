@@ -267,6 +267,10 @@ test('an empty Need attention view mentions silent hosts only when there are som
   const quiet = emptyCopy('attention', counted({}));
   assert.equal(quiet.title, 'No host needs attention');
   assert.doesNotMatch(quiet.description, /no current report/);
+  // A warning about several hosts names none of them as its target, so it can
+  // stand in the problems list beside this sentence.
+  assert.match(quiet.description, /No host has a warning or an error of its own\./);
+  assert.match(quiet.description, /about several hosts at once.* is in the problems list\./);
 
   const one = emptyCopy('attention', counted({ 'no-report': 1 }));
   assert.match(one.description, /1 host has no current report, so nothing is known about it yet\./);
@@ -325,6 +329,11 @@ test('a host with a warning or an error against it needs attention, whatever its
   // of them as its target, so the host's own throttle answers.
   assert.equal(needs({ ...clean, throttle: { level: 1 } }), true);
   assert.equal(needs({ ...clean, healthy: false }), true);
+  // Nothing is placed on it until its agent is updated, and no problem is filed.
+  assert.equal(needs({ ...clean, incompatible: true }), true);
+  // A retired record is kept for its history, never answers again and cannot be
+  // removed, so counting it would leave a number nobody can clear.
+  assert.equal(needs({ ...clean, healthy: false, retired: true }, [problem({})]), false);
   const silent = { ...connected(undefined), id: 'a' };
   assert.equal(needs(silent), false);
   assert.equal(needs(silent, [problem({})]), true);

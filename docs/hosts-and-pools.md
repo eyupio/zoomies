@@ -1505,14 +1505,16 @@ The recommendation is the smallest of three counts of runners:
 | Disk | the work filesystem less its reserve, at 10 GB of working room per runner |
 
 A runner asks for the largest size set by an enabled pool that can run on the host, or
-the fleet's default size where none sets one. A pool whose host selector or platform
-rules the host out is not counted, so a large ARM pool does not shrink an x86 machine. The reserve is a core on anything up to sixteen, a tenth of the
+the fleet's default size where none sets one. A pool whose host selector, platform or size
+rules the host out is not counted, so a large ARM pool does not shrink an x86 machine
+and a pool no runner of which would fit here does not cut it to one slot. The reserve is a core on anything up to sixteen, a tenth of the
 memory (1 to 8 GB) and a tenth of the disk (2 to 64 GB). The page names the limit that
 set the count, so a machine with many cores and a small disk says that the disk did.
 
 The controller re-works these as the host reports and the pools change, no more than
 once every five minutes for a host, and leaves a host alone when it is paused
-(capacity 0), cordoned, silent or has not reported its size. Running jobs are never
+(capacity 0), cordoned, silent, running an agent this controller cannot place on or has
+not reported its size, or when the change would leave a pool with nowhere to run. Running jobs are never
 stopped; a lower capacity only stops new runners starting until the host is under it.
 Each move is in the audit log as `host.auto_adjust` with the reason, and **Adjust**
 shows when it last happened.

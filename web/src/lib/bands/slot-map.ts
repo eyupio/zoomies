@@ -9,12 +9,11 @@
  * sides, so one shape serves both and the component chooses the colouring.
  */
 import type { Host, Runner } from '../api/types';
-import { openSlots, slotsOf } from '../hosts/slots';
-import { throttled } from '../status';
+import { holdOn, openSlots, slotsOf, type Hold } from '../hosts/slots';
 
 /**
  * What a square is: a live runner's state, a slot a runner could have, or a slot
- * nothing holds and no runner can have (the host is cordoned, throttled or gone).
+ * nothing holds and no runner can have (the host is holding back: see holdOn).
  */
 export type SlotKind = 'busy' | 'idle' | 'starting' | 'draining' | 'free' | 'closed';
 
@@ -80,6 +79,14 @@ const counts = (slots: readonly SlotKind[]) => {
   return out;
 };
 
+const HOLD_WORDS: Record<Hold, string> = {
+  unreachable: 'not heard from',
+  incompatible: 'agent too old',
+  cordoned: 'cordoned',
+  throttled: 'throttled',
+  held: 'starts held',
+};
+
 /**
  * The note a row carries. `detail` is the page's question: Hosts asks how
  * much of each machine is taken, Runners asks what the runners on it are doing.
@@ -87,7 +94,7 @@ const counts = (slots: readonly SlotKind[]) => {
 export function rowNote(
   slots: readonly SlotKind[],
   detail: 'occupancy' | 'state',
-  flags: { unreachable?: boolean; cordoned?: boolean; throttled?: boolean },
+  hold?: Hold,
 ): string {
   const c = counts(slots);
   const taken = slots.length - c.free - c.closed;
@@ -102,9 +109,7 @@ export function rowNote(
     if (c.draining > 0) parts.push(`${c.draining} draining`);
     if (parts.length === 0) parts.push(slots.length > 0 ? 'no runners' : 'no slots');
   }
-  if (flags.unreachable) parts.push('not heard from');
-  else if (flags.cordoned) parts.push('cordoned');
-  else if (flags.throttled) parts.push('throttled');
+  if (hold) parts.push(HOLD_WORDS[hold]);
   return parts.join(' · ');
 }
 
@@ -146,19 +151,13 @@ export function slotMap(
           i < open ? 'free' : 'closed',
         ),
       ].sort((a, b) => ORDER[a] - ORDER[b]);
-      const unreachable = host.healthy === false;
-      const cordoned = host.cordoned === true;
       return {
         id: host.id,
         name: host.name || host.id,
         slots,
-        note: rowNote(slots, detail, {
-          unreachable,
-          cordoned,
-          throttled: throttled(host.throttle),
-        }),
-        unreachable,
-        cordoned,
+        note: rowNote(slots, detail, holdOn(host)),
+        unreachable: host.healthy === false,
+        cordoned: host.cordoned === true,
       };
     })
     .sort((a, b) => {
