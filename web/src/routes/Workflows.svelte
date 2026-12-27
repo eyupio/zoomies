@@ -113,6 +113,7 @@
       if (selected && job.id === selected.id) selected = job;
     }),
   );
+  $effect(() => events.subscribe('resync', () => (liveKey += 1)));
 
   async function refreshPage(): Promise<void> {
     liveKey += 1;
@@ -742,7 +743,7 @@
   </Panel>
 </div>
 
-<JobDrawer bind:open={drawerOpen} job={selected} onclose={() => (selected = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={selected} onclose={() => (selected = null)} />
 
 <ConfirmDialog
   bind:open={provisioningOpen}

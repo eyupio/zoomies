@@ -1,10 +1,8 @@
 /**
  * What an operator does to a host from more than one page.
  *
- * One function, so the Hosts card menu and the host page's Next step panel word
- * a cordon the same way and put it back the same way. The command palette still
- * cordons through its own copy: it is shell code, so importing this would move
- * these lines into the app shell, and its toast copy is different.
+ * One function, so the Hosts card menu, the host page's Next step panel and the
+ * command palette word a cordon the same way and put it back the same way.
  */
 import { cordonHost, requestHostUpdate } from '../api/client';
 import type { Host } from '../api/types';

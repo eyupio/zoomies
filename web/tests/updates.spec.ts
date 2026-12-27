@@ -33,6 +33,7 @@ import {
   plantMarker,
   readThrough,
   reload,
+  see,
   signedInAs,
 } from './support/fixtures';
 
@@ -1075,6 +1076,58 @@ test('the page does not mistake loading for a restart', async ({ page }) => {
   await expect(
     update(page).getByRole('heading', { name: /Waiting for the controller/ }),
   ).toHaveCount(0);
+});
+
+// A hidden tab lets its stream go, and a controller busy pulling an image can be
+// slow to take the next one. Read as a restart, that reloaded the page and said
+// the controller was back when it had never gone.
+test('a tab that is slow to reconnect when it is looked at does not read as a restart', async ({
+  page,
+}) => {
+  await serve(page, () => updatable(attemptIn('requested')));
+  let slow = false;
+  await page.route('**/api/v1/events*', async (route) => {
+    if (slow) await new Promise((done) => setTimeout(done, 4500));
+    await route.continue();
+  });
+  const connection = page.locator('.connection');
+  await goto(page, PAGE, 'Updates');
+  await expect(connection).toHaveAttribute('data-state', 'live');
+  await expect(attemptBlock(page, 'Updating to v1.3.2')).toBeVisible();
+  await plantMarker(page);
+
+  slow = true;
+  await see(page, 'hidden');
+  await expect(connection).not.toHaveAttribute('data-state', 'live', { timeout: 10_000 });
+  await see(page, 'visible');
+  await expect(connection).toHaveAttribute('data-state', 'reconnecting');
+  await expect(
+    update(page).getByRole('heading', { name: /Waiting for the controller/ }),
+  ).toHaveCount(0);
+  await expect(connection).toHaveAttribute('data-state', 'live');
+  await expectNoReload(page);
+});
+
+test('a tab that comes back while the controller is restarting waits for it', async ({ page }) => {
+  await serve(page, () => updatable(attemptIn('requested')));
+  let down = false;
+  await page.route('**/api/v1/events*', (route) =>
+    down ? route.abort('connectionrefused') : route.fallback(),
+  );
+  const connection = page.locator('.connection');
+  await goto(page, PAGE, 'Updates');
+  await expect(connection).toHaveAttribute('data-state', 'live');
+  await see(page, 'hidden');
+  await expect(connection).not.toHaveAttribute('data-state', 'live', { timeout: 10_000 });
+
+  down = true;
+  await see(page, 'visible');
+  await expect(
+    update(page).getByRole('heading', { name: 'Waiting for the controller to answer' }),
+  ).toBeVisible();
+  down = false;
+  await page.waitForEvent('load', { timeout: 20_000 });
+  await expect(attemptBlock(page, 'Updating to v1.3.2')).toBeVisible();
 });
 
 /** What the accessibility pass holds the Updates page to, in whatever state it is. */

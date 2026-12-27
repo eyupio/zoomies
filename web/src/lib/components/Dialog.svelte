@@ -1,7 +1,8 @@
 <!--
   A modal dialog.
 
-  Focus moves in on open and returns to whatever opened it on close. Escape
+  Focus moves in on open, to the first thing asked when there is a field to fill
+  in, and returns to whatever opened it on close. Escape
   closes exactly one layer, via the shared stack in lib/keys.ts. A backdrop
   click closes only when the dialog is not destructive -- losing a half-typed
   confirmation because the mouse slipped is a bad afternoon.
@@ -9,7 +10,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { X } from '@lucide/svelte';
-  import { layers, lockScroll, pageInert, trapFocus } from '../keys';
+  import { firstAsk, layers, lockScroll, pageInert, trapFocus } from '../keys';
   import IconButton from './IconButton.svelte';
 
   interface Props {
@@ -80,7 +81,7 @@
       aria-modal="true"
       aria-labelledby="{id}-title"
       aria-describedby={description ? `${id}-description` : undefined}
-      use:trapFocus
+      use:trapFocus={firstAsk}
     >
       <header>
         <div class="heading">

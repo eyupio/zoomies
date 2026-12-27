@@ -81,6 +81,10 @@ the row in `progress.md` is the record of what shipped.
   pages at `0730e77b`, 29 October 2026: what an operator meets after signing in,
   which figures should be links, and what takes the first screen away from the
   records. It follows the first UI audit, which is in `archive/`.
+* [ui-audit-2026-12-27.md](ui-audit-2026-12-27.md): the review of every page at
+  `9c2036b`, 27 December 2026, at nine sizes and in every role: where a screen
+  says something untrue or acts on something other than what it shows, what the
+  alerts get wrong, and the order to fix it in.
 
 ## Outside this folder
 

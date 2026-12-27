@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goto } from './support/fixtures';
+import { goto, readThrough, reload } from './support/fixtures';
 
 /*
  * The figures used to sit inside the loading skeleton, so an operator saw four
@@ -41,4 +41,52 @@ test('the band figures show the loaded connections and stay once the page has lo
   await expect(page.getByRole('heading', { level: 1, name: 'Pools' })).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Search pools' })).toHaveValue('acme');
   await expect(page.locator('tbody tr[data-row]')).toHaveCount(2);
+});
+
+/*
+ * With polling switched off and no webhook ever received, nothing notices a
+ * queued job. The page said the controller was polling instead.
+ */
+test('the webhook panel says what is watching for jobs, and what is not', async ({ page }) => {
+  let polling = false;
+  let status: 'rejected' | 'accepted' | null = null;
+  const received_at = new Date().toISOString();
+  await page.route('**/api/v1/webhook-deliveries*', (route) =>
+    route.fulfill({
+      json: {
+        items: status ? [{ id: 'dlv_1', event: 'workflow_job', status, received_at }] : [],
+        total: status ? 1 : 0,
+        last_received_at: status ? received_at : null,
+      },
+    }),
+  );
+  await page.route('**/api/v1/meta', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    read.body.polling_only = true;
+    read.body.poller_enabled = polling;
+    await route.fulfill({ response: read.response, json: read.body });
+  });
+  await goto(page, '/installations', 'Installations');
+  const panel = page.getByRole('region', { name: 'Webhook delivery' });
+  await expect(panel).toContainText('so no queued job will be noticed');
+  await expect(panel).not.toContainText('polling GitHub for queued jobs instead');
+  await expect(panel.getByRole('link', { name: 'github.poll_fallback' })).toHaveAttribute(
+    'href',
+    '/settings/configuration?setting=github.poll_fallback',
+  );
+
+  polling = true;
+  await reload(page, 'Installations');
+  await expect(panel).toContainText('polling GitHub for queued jobs instead');
+  await expect(panel).not.toContainText('no queued job will be noticed');
+
+  // A delivery Zoomies turned away starts no runner, so it proves nothing.
+  polling = false;
+  status = 'rejected';
+  await reload(page, 'Installations');
+  await expect(panel).toContainText('so no queued job will be noticed');
+  status = 'accepted';
+  await reload(page, 'Installations');
+  await expect(panel).not.toContainText('no queued job will be noticed');
 });

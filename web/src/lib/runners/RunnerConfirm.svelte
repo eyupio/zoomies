@@ -8,8 +8,8 @@
     * draining stops a runner taking new work and gives the job it is on the
       drain grace (scheduler.drain_grace, five minutes by default) to finish,
       after which the runner is stopped and GitHub marks that job failed;
-    * deleting with "destroy immediately" does interrupt it, and GitHub will
-      mark that job failed.
+    * deleting does the same, in the same words, unless "destroy immediately"
+      is ticked, which interrupts the job now.
 
   Typing the name is required only for the destructive combination, which is
   the one that cannot be taken back.
@@ -22,6 +22,7 @@
   import { toasts } from '$lib/state/toasts.svelte';
   import Checkbox from '$lib/components/Checkbox.svelte';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+  import { AFTER_GRACE, EACH_JOB_GRACE, FORCE_HELP, JOB_GRACE } from './grace';
 
   interface Props {
     open?: boolean;
@@ -46,7 +47,13 @@
   const single = $derived(count === 1);
   const first = $derived(targets[0]);
   const name = $derived(single ? (first?.name ?? '') : '');
-  const busy = $derived(targets.filter((runner) => runner.state === 'busy').length);
+  // A draining runner may still have its job, and deleting it stops that job too.
+  const busy = $derived(
+    targets.filter(
+      (runner) =>
+        runner.state === 'busy' || (runner.state === 'draining' && Boolean(runner.current_job_id)),
+    ).length,
+  );
   const finished = $derived(
     targets.filter((runner) => runner.state === 'removed' || runner.state === 'failed').length,
   );
@@ -64,13 +71,15 @@
   const description = $derived.by(() => {
     if (action === 'drain') {
       return single
-        ? `${name || 'This runner'} finishes the job it is on and then exits.`
-        : `${pluralise(count, 'runner')} finish the jobs they are on and then exit.`;
+        ? `${name || 'This runner'} is given time to finish its job, then exits.`
+        : `${pluralise(count, 'runner')} are given time to finish their jobs, then exit.`;
     }
     return single
       ? `Deleting ${name || 'this runner'} removes it from the fleet and deregisters it from GitHub.`
       : `Deleting ${pluralise(count, 'runner')} removes them from the fleet and deregisters them from GitHub.`;
   });
+
+  const busyNow = $derived(`${busy} of them ${busy === 1 ? 'is' : 'are'} running a job now.`);
 
   const consequences = $derived.by(() => {
     const lines: string[] = [];
@@ -78,8 +87,8 @@
       lines.push(
         busy > 0
           ? single
-            ? 'The job it is running now has the drain grace (five minutes by default) to finish. If it takes longer, the runner is stopped and GitHub marks that job failed.'
-            : `${busy} of them are running a job now. Each has the drain grace (five minutes by default) to finish; any that takes longer is stopped, and GitHub marks that job failed.`
+            ? JOB_GRACE
+            : `${busyNow} ${EACH_JOB_GRACE}`
           : single
             ? 'It is not running a job, so it will exit shortly.'
             : 'None of them is running a job, so they will exit shortly.',
@@ -103,11 +112,11 @@
       lines.push(
         busy > 0
           ? single
-            ? 'It finishes the job it is on first, then exits. Nothing is interrupted.'
-            : `${busy} of them are running a job now. Each finishes it first, so nothing is interrupted.`
+            ? JOB_GRACE
+            : `${busyNow} ${EACH_JOB_GRACE}`
           : single
-            ? 'It drains first, then exits.'
-            : 'They drain first, then exit.',
+            ? 'It is not running a job, so it is removed now.'
+            : 'None of them is running a job, so they are removed now.',
       );
     }
     if (finished > 0) {
@@ -151,7 +160,7 @@
       if (result === undefined) return false;
       toasts.success(
         `Draining ${runner.name ?? 'the runner'}`,
-        'It stops taking work now and exits when its job ends.',
+        busy > 0 ? `It takes no new work. ${AFTER_GRACE}` : 'It takes no new work and exits now.',
       );
       return true;
     }
@@ -159,7 +168,7 @@
       await deleteRunner(id, { force, confirm: true });
       toasts.success(
         `Deleting ${runner.name ?? 'the runner'}`,
-        force ? 'It is being destroyed now.' : 'It exits once its job is done.',
+        force || busy === 0 ? 'It is being removed now.' : AFTER_GRACE,
       );
       return true;
     } catch (cause) {
@@ -228,7 +237,7 @@
     <Checkbox
       bind:checked={force}
       label={single ? 'Destroy it immediately' : 'Destroy them immediately'}
-      description="Without this, a runner finishes the job it is on and then exits. With it, work in progress is interrupted."
+      description={FORCE_HELP}
     />
   {/if}
 </ConfirmDialog>

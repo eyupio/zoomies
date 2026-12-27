@@ -71,8 +71,6 @@ export interface CheckNow {
   announce?: string;
   /** The button's tooltip. */
   title: string;
-  /** Identifies one failure, so the page toasts it once. */
-  failureKey?: string;
 }
 
 export function idleTitle(name: string): string {
@@ -168,7 +166,6 @@ export function checkNow(i: CheckNowInput): CheckNow {
         ...off,
         status: message,
         statusKind: 'failed',
-        failureKey: `asked:${hc.asked_at}`,
       };
     }
     if (elapsed >= WAITING_AFTER_MS)
@@ -201,7 +198,6 @@ export function checkNow(i: CheckNowInput): CheckNow {
         cooling,
         status: hc.message || failedMessage(name),
         statusKind: 'failed',
-        failureKey: `failed:${hc.asked_at}`,
       };
     const line = doneLine(name, hc.outcome, i.changes ?? 0);
     return {
@@ -226,7 +222,6 @@ export function checkNow(i: CheckNowInput): CheckNow {
         ...off,
         status: failedMessage(name),
         statusKind: 'failed',
-        failureKey: `local:${local}`,
       };
     }
     if (elapsed >= WAITING_AFTER_MS)

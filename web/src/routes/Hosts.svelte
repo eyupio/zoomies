@@ -35,7 +35,6 @@
     clearHostThrottle,
     listJoinTokens,
     listMachines,
-    getProviderRenting,
     listProviders,
     pauseProvider,
     resumeProvider,
@@ -90,6 +89,7 @@
   import HostUpdateDialog from '$lib/hosts/HostUpdateDialog.svelte';
   import JoinTokenList from '$lib/hosts/JoinTokenList.svelte';
   import MachineBand from '$lib/providers/MachineBand.svelte';
+  import { onRentingNews, rentingReader } from '$lib/providers/renting-news';
 
   const canOperate = $derived(session.can('operator'));
   const canAdmin = $derived(session.can('admin'));
@@ -263,10 +263,14 @@
 
   let machines = $state<Machine[]>([]);
   let providers = $state<Provider[]>([]);
+  let rentingOff = $state(false);
   let machinesReload = $state(0);
+  const readRenting = rentingReader((view) => (rentingOff = view.state === 'off'));
+  $effect(() => onRentingNews(() => void readRenting()));
 
   $effect(() => {
     void machinesReload;
+    void readRenting();
     const controller = new AbortController();
     void Promise.all([
       listProviders(controller.signal),
@@ -297,6 +301,7 @@
       events.subscribe('provider.updated', (row) => {
         providers = providers.map((p) => (p.id === row.id ? row : p));
       }),
+      events.subscribe('resync', () => (machinesReload += 1)),
     ];
     return () => {
       for (const off of stop) off();
@@ -332,7 +337,7 @@
       // With renting switched off the machine loop does nothing, so drains and
       // deletes wait too. Asked now rather than kept, because the switch can
       // move while this page is open.
-      const rentingOff = (await getProviderRenting().catch(() => null))?.state === 'off';
+      await readRenting();
       toasts.info(
         'New machines paused',
         rentingOff
@@ -883,6 +888,7 @@
       {machines}
       {providers}
       {canOperate}
+      {rentingOff}
       onpause={(paused) => void pauseAll(paused)}
     />
   {/if}

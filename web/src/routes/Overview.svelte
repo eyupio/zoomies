@@ -339,7 +339,7 @@
     <div class="stack">
       <section id="now" tabindex="-1" aria-label="Fleet now" class="now">
         <FirstRun onpending={(pending) => (setupPending = pending)} />
-        {#if fleet.loaded && (fleet.connection !== 'live' || fleet.error)}<p
+        {#if fleet.loaded && ((fleet.connection !== 'live' && fleet.connection !== 'connecting') || fleet.error)}<p
             class="stale"
             role="status"
           >

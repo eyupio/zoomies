@@ -433,7 +433,7 @@ func (c *Controller) NoteManualBackup() {
 // backupProblems is what the drawer says about backups: a schedule that is
 // failing, copies the service cannot read, a restore that is waiting for a
 // restart, and a restore that did not happen.
-func (c *Controller) backupProblems(ctx context.Context) []Problem {
+func (c *Controller) backupProblems() []Problem {
 	var out []Problem
 	status := c.BackupStatus()
 	if status.LastError != "" {
@@ -492,7 +492,6 @@ func (c *Controller) backupProblems(ctx context.Context) []Problem {
 			Since: &at,
 		})
 	}
-	out = append(out, c.remoteProblems(ctx)...)
 	if outcome, err := backup.LastOutcome(dbPath); err == nil && outcome != nil && !outcome.OK {
 		at := outcome.AttemptedAt
 		out = append(out, Problem{

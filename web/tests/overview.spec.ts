@@ -226,7 +226,9 @@ test('the Overview says what needs a person in three rows at most, and the rest 
   // the one-line summary with its way into the drawer; the card is for the
   // screens with room for it.
   if ((page.viewportSize()?.width ?? 0) < 769) {
-    await expect(page.getByText(/needs? your attention\.$/).first()).toBeVisible();
+    await expect(
+      page.getByText(/needs? your attention(, plus \d+ notes?)?\.$/).first(),
+    ).toBeVisible();
     await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toHaveCount(0);
     // The band's own Review and the summary line's both open the drawer.
     await page.getByRole('button', { name: 'Review' }).first().click();
@@ -425,7 +427,7 @@ test('everything listed can be snoozed at once from the drawer, and comes back o
   // Every one is put away, the drawer has nothing left to hold open, and the
   // Overview says what became of them.
   await expect(page.getByRole('dialog', { name: 'Problems' })).not.toBeVisible();
-  await expect(page.getByText('No fleet problems need your attention.')).toBeVisible();
+  await expect(page.getByText('No new fleet problems need your attention.')).toBeVisible();
   await expect(page.getByRole('button', { name: `${before} problems dismissed` })).toBeVisible();
   // Each is a snooze, not a dismissal: it carries its own end.
   await page.getByRole('button', { name: `${before} problems dismissed` }).click();
@@ -1495,10 +1497,11 @@ test('the card opens shut with its counts and the worst problem in its header', 
   await expect(disclosure).toHaveAttribute('open');
   const card = page.getByRole('region', { name: 'Needs attention', exact: true });
   await expect(card.getByRole('listitem')).toHaveCount(3);
-  // The choice is kept where the other sections keep theirs.
-  expect(await page.evaluate(() => localStorage.getItem('zoomies.overview.attention.open'))).toBe(
-    'true',
-  );
+  // The choice is kept where the other sections keep theirs, a moment after the
+  // card opens: the browser says that it has been toggled in a task of its own.
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('zoomies.overview.attention.open')))
+    .toBe('true');
 });
 
 test("a row can be dismissed or snoozed from the card, and is then the drawer's dismissed one", async ({
@@ -1534,7 +1537,7 @@ test("a row can be dismissed or snoozed from the card, and is then the drawer's 
     await page.getByRole('menu').getByRole('menuitem', { name: 'Snooze for 1 hour' }).click();
   }
   await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toHaveCount(0);
-  await expect(page.getByText('No fleet problems need your attention.')).toBeVisible();
+  await expect(page.getByText('No new fleet problems need your attention.')).toBeVisible();
   await expect(page.getByRole('button', { name: '3 problems dismissed' })).toBeVisible();
 });
 
@@ -1555,7 +1558,7 @@ test('the card puts everything on it away from its header, without opening or cl
   await menu.getByRole('menuitem', { name: 'Snooze all for 4 hours' }).click();
   // All four, though the card shows three: it is everything listed.
   await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toHaveCount(0);
-  await expect(page.getByText('No fleet problems need your attention.')).toBeVisible();
+  await expect(page.getByText('No new fleet problems need your attention.')).toBeVisible();
   await expect(page.getByRole('button', { name: '4 problems dismissed' })).toBeVisible();
 });
 

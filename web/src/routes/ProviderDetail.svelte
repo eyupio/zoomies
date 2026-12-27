@@ -11,11 +11,11 @@
 <script lang="ts">
   import { Pause, Play, Stethoscope, Trash2 } from '@lucide/svelte';
   import {
+    ApiError,
     checkProvider,
     deleteProvider,
     getProvider,
     getProviderOrphans,
-    getProviderRenting,
     listMachines,
     listProviderPairings,
     pauseProvider,
@@ -23,6 +23,7 @@
     resumeProvider,
   } from '$lib/api/client';
   import { events } from '$lib/api/sse';
+  import { FrameLayer } from '$lib/frame-layer';
   import type {
     Machine,
     Provider,
@@ -51,6 +52,7 @@
   import OrphanReview from '$lib/providers/OrphanReview.svelte';
   import PoolsTab from '$lib/providers/PoolsTab.svelte';
   import RentingNotice from '$lib/providers/RentingNotice.svelte';
+  import { onRentingNews, rentingReader } from '$lib/providers/renting-news';
   import CheckFindings from '$lib/providers/CheckFindings.svelte';
   import PrivateConnection from '$lib/providers/PrivateConnection.svelte';
   import TemplateAgent from '$lib/providers/TemplateAgent.svelte';
@@ -80,6 +82,10 @@
   let orphansError = $state<unknown>(null);
   let orphansReload = $state(0);
 
+  /** What the stream said while a read was in flight, which is newer than its answer. */
+  let frame: Provider | null = null;
+  const machineFrames = new FrameLayer<Machine>();
+
   /** The result just fetched, or else the one the controller kept from last time. */
   const shownCheck = $derived(verdict ?? provider?.last_check ?? null);
   const changedSinceCheck = $derived(
@@ -107,16 +113,19 @@
     void reload;
     const controller = new AbortController();
     loading = true;
+    frame = null;
+    const mark = machineFrames.begin();
     void Promise.all([
       getProvider(providerId, controller.signal),
       listMachines({ provider: providerId, limit: 200 }, controller.signal),
     ])
       .then(([row, page]) => {
-        provider = row;
-        machines = page.items ?? [];
+        provider = frame ?? row;
+        machines = machineFrames.settle(mark, page.items ?? [], () => true);
         error = null;
       })
       .catch((cause: unknown) => {
+        machineFrames.end(mark);
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
         error = cause;
       })
@@ -145,39 +154,15 @@
 
   // Why nothing is rented, fleet-wide, and each pool's verdict for the Pools
   // tab. Read beside the pairings and again when a pass may have decided
-  // something new; half a second gathers one pass's burst of frames into one
-  // request, and only the newest answer is kept.
+  // something new.
   let renting = $state<ProviderRenting | null>(null);
   const rentingOff = $derived(renting?.state === 'off');
-  let rentingAsked = 0;
-  function refreshRenting(): void {
-    const ask = ++rentingAsked;
-    void getProviderRenting()
-      .then((view) => {
-        if (ask === rentingAsked) renting = view;
-      })
-      .catch(() => {});
-  }
+  const refreshRenting = rentingReader((view) => (renting = view));
   $effect(() => {
     void reload;
-    refreshRenting();
+    void refreshRenting();
   });
-  $effect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => {
-      clearTimeout(timer);
-      timer = setTimeout(refreshRenting, 500);
-    };
-    const stop = [
-      events.subscribe('provider.updated', soon),
-      events.subscribe('machine.updated', soon),
-      events.subscribe('problems.updated', soon),
-    ];
-    return () => {
-      clearTimeout(timer);
-      for (const off of stop) off();
-    };
-  });
+  $effect(() => onRentingNews(() => void refreshRenting()));
 
   // The orphan review is fetched when it is opened, and again only when asked.
   $effect(() => {
@@ -204,16 +189,18 @@
     if (providerId === '') return;
     const stop = [
       events.subscribe('provider.updated', (row) => {
-        if (row.id === providerId) provider = row;
+        if (row.id === providerId) provider = frame = row;
       }),
       events.subscribe('machine.updated', (row) => {
         if (row.provider_id !== providerId) return;
+        machineFrames.note(row);
         const index = machines.findIndex((m) => m.id === row.id);
         machines = index === -1 ? [...machines, row] : machines.with(index, row);
       }),
       events.subscribe('machine.deleted', (payload) => {
         machines = machines.filter((m) => m.id !== payload.id);
       }),
+      events.subscribe('resync', () => (reload += 1)),
     ];
     return () => {
       for (const off of stop) off();
@@ -305,7 +292,7 @@
 {#if loading && !provider}
   <PageHeader title="Provider" breadcrumb={[{ label: 'Providers', href: '/providers' }]} />
   <Skeleton lines={6} />
-{:else if error || !provider}
+{:else if !provider || (error instanceof ApiError && error.isNotFound)}
   <PageHeader title="Provider" breadcrumb={[{ label: 'Providers', href: '/providers' }]} />
   <ErrorState {error} title="That provider could not be read" onretry={() => (reload += 1)} />
 {:else}

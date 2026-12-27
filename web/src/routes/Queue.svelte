@@ -19,7 +19,7 @@
   } from '$lib/api/client';
   import type { Job, ProvisioningStatus, Query } from '$lib/api/types';
   import { events } from '$lib/api/sse';
-  import { NO_VALUE, formatDuration } from '$lib/format';
+  import { NO_VALUE, formatDuration, joinWords } from '$lib/format';
   import { router } from '$lib/router';
   import { fleet } from '$lib/state/fleet.svelte';
   import { QUEUE_STATUS_LABELS } from '$lib/status';
@@ -90,6 +90,8 @@
   // The verbs, icons and refusals are the ones the Workflows page uses on a
   // run and on the jobs inside it, from the module both read.
   const actions = PROVISIONING_ACTIONS;
+  /** How many of several chosen items a confirmation names before it counts. */
+  const NAMED = 3;
   const canOperate = $derived(session.can('operator'));
   const filters = $derived<JobFilterState>({
     ...EMPTY_JOB_FILTERS,
@@ -132,7 +134,7 @@
   let selectionAbort: AbortController | undefined;
   let selectedJob = $state<Job | null>(null);
   let drawerOpen = $state(false);
-  let pending = $state<{ action: Action; ids: string[]; name: string } | null>(null);
+  let pending = $state<{ action: Action; ids: string[]; name: string; which: string } | null>(null);
   let confirmOpen = $state(false);
   let settle: ((ok: boolean) => void) | undefined;
   let report = $state<{ changed: number; failed: { id: string; error?: string }[] } | null>(null);
@@ -154,6 +156,7 @@
       if (selectedJob?.id === job.id) selectedJob = job;
     }),
   );
+  $effect(() => events.subscribe('resync', () => (liveKey += 1)));
   $effect(() => {
     toQuery(query);
     snapshot = [];
@@ -251,13 +254,24 @@
   }
   function ask(action: Action, ids: string[]): Promise<boolean> {
     if (pending) return Promise.resolve(false);
-    const job = ids.length === 1 ? pageRows.find((j) => j.id === ids[0]) : undefined;
+    const names = pageRows
+      .filter((j) => ids.includes(j.id ?? ''))
+      .map(
+        (j) =>
+          `${j.repo} / ${readableJobText(j.job_name)}${j.run_number ? ` #${j.run_number}` : ''}`,
+      );
+    const shown = names.slice(0, NAMED);
+    const more = ids.length - shown.length;
     pending = {
       action,
       ids: [...ids],
-      name: job
-        ? `${job.repo} / ${readableJobText(job.job_name)}`
-        : `${ids.length} provisioning items`,
+      name: ids.length === 1 && shown[0] ? shown[0] : `${ids.length} provisioning items`,
+      // A count cannot be checked against what somebody meant to tick, and the
+      // rows are behind the dialog by the time it is read.
+      which:
+        ids.length > 1 && shown.length > 0
+          ? `${joinWords(more > 0 ? [...shown, `${more} more`] : shown)}.`
+          : '',
     };
     confirmOpen = true;
     return new Promise((resolve) => (settle = resolve));
@@ -686,6 +700,7 @@
   name={pending?.name}
   description={`${pending?.name ?? ''}. ${description}`}
   consequences={[
+    ...(pending?.which ? [pending.which] : []),
     'Only the selected provisioning demand changes. Existing runners and GitHub jobs are unaffected.',
     'Items that start or finish before this action reaches the server are skipped and reported.',
   ]}
@@ -694,7 +709,7 @@
   onconfirm={confirm}
   oncancel={cancel}
 />
-<JobDrawer bind:open={drawerOpen} job={selectedJob} onclose={() => (selectedJob = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={selectedJob} onclose={() => (selectedJob = null)} />
 <Dialog bind:open={saveOpen} title="Save queue view" size="sm">
   <form
     id="queue-view-form"

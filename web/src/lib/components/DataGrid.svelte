@@ -126,6 +126,7 @@
     tableFeatures,
     type ColumnDef,
   } from '@tanstack/svelte-table';
+  import { laterRead } from '../api/reads';
   import { layers } from '../keys';
   import { startColumnDrag, startColumnResize } from '../actions/columnGesture';
   import { shareWidth } from '../actions/shareWidth';
@@ -296,6 +297,8 @@
   let lastLiveAt = 0;
   /** A live change landed while a fetch was in flight: refresh once it lands. */
   let liveAgain = false;
+  /** Tells a refresh that asked for a live read to wait for it. */
+  const later = laterRead();
 
   function fetchNow(query: GridQuery): void {
     inflight?.abort();
@@ -334,18 +337,20 @@
    * sustained stream that would be a page that never finishes loading.
    */
   function scheduleLive(): void {
+    later.ask();
     if (liveTimer !== null) return;
     const wait = Math.max(DEBOUNCE_MS, lastLiveAt + LIVE_EVERY_MS - Date.now());
     liveTimer = setTimeout(() => {
       liveTimer = null;
-      if (!current) return;
+      const query = current;
+      if (!query) return later.send();
       if (inflight) {
         liveAgain = true;
         return;
       }
       lastLiveAt = Date.now();
       quiet = true;
-      fetchNow(current);
+      later.send(() => fetchNow(query));
     }, wait);
   }
 
@@ -372,7 +377,8 @@
     }
     loading = true;
     quiet = false;
-    const timer = setTimeout(() => fetchNow(query), DEBOUNCE_MS);
+    lastFocused = 0;
+    const timer = setTimeout(() => later.send(() => fetchNow(query)), DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
       // The rows on screen must never answer a query the operator has left.
@@ -413,6 +419,7 @@
   $effect(() => () => {
     if (liveTimer !== null) clearTimeout(liveTimer);
     inflight?.abort();
+    later.send();
   });
 
   /* -- the table model ------------------------------------------------------ */
@@ -882,11 +889,25 @@
   /* -- selection ------------------------------------------------------------- */
 
   let selected = $state<string[]>([]);
-  let anchor = $state(-1);
-  let focused = $state(-1);
+  // Rows, not row numbers. A refresh that drops the first row moves every
+  // number up by one, so a remembered number named the row below the outlined
+  // one, and Space and Enter acted on a job nobody had chosen.
+  let anchorId = $state<string | null>(null);
+  let focusedId = $state<string | null>(null);
   let body = $state<HTMLTableSectionElement | null>(null);
 
   const pageIds = $derived(modelRows.map((r) => r.id));
+  const anchor = $derived(anchorId === null ? -1 : pageIds.indexOf(anchorId));
+  const focused = $derived(focusedId === null ? -1 : pageIds.indexOf(focusedId));
+  // A focused row that leaves the list hands Tab to the row that took its place,
+  // or the last one, rather than sending somebody back to the top.
+  let lastFocused = $state(0);
+  $effect(() => {
+    if (focused >= 0) lastFocused = focused;
+  });
+  const tabStop = $derived(
+    focused >= 0 ? focused : Math.max(0, Math.min(lastFocused, modelRows.length - 1)),
+  );
   const allSelected = $derived(pageIds.length > 0 && pageIds.every((id) => selected.includes(id)));
   const someSelected = $derived(selected.length > 0 && !allSelected);
 
@@ -917,7 +938,7 @@
 
   function focusRow(index: number): void {
     if (index < 0 || index >= modelRows.length) return;
-    focused = index;
+    focusedId = pageIds[index] ?? null;
     queueMicrotask(() => body?.querySelector<HTMLElement>(`[data-row="${index}"]`)?.focus());
   }
 
@@ -934,7 +955,7 @@
     // here opened the row instead of the link and moved the grid's focus
     // while a menu was open.
     if (!(event.target instanceof HTMLTableRowElement)) return;
-    const index = focused;
+    const index = Number(event.target.dataset.row);
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
@@ -979,7 +1000,7 @@
           const id = pageIds[index];
           if (id) {
             setSelected(id, !isSelected(id));
-            anchor = index;
+            anchorId = id;
           }
         }
         break;
@@ -1400,16 +1421,16 @@
               role="row"
               data-row={index}
               aria-rowindex={offset + index + 2}
-              tabindex={index === focused || (focused === -1 && index === 0) ? 0 : -1}
+              tabindex={index === tabStop ? 0 : -1}
               class:selected={isSelected(row.id)}
               class:clickable={Boolean(onopen || expanded)}
               aria-selected={selectable ? isSelected(row.id) : undefined}
               aria-expanded={expanded ? isOpen(row.id) : undefined}
               onclick={() => {
-                focused = index;
+                focusedId = row.id;
                 openRow(index);
               }}
-              onfocus={() => (focused = index)}
+              onfocus={() => (focusedId = row.id)}
             >
               {#if selectable}
                 <!--
@@ -1426,8 +1447,8 @@
                     ariaLabel="Select this row"
                     onchange={(on) => {
                       setSelected(row.id, on);
-                      anchor = index;
-                      focused = index;
+                      anchorId = row.id;
+                      focusedId = row.id;
                     }}
                   />
                 </td>
@@ -1445,7 +1466,7 @@
                     aria-expanded={isOpen(row.id)}
                     aria-label="{isOpen(row.id) ? 'Hide' : 'Show'} {expandHeader.toLowerCase()}"
                     onclick={() => {
-                      focused = index;
+                      focusedId = row.id;
                       setOpen(row.id, !isOpen(row.id));
                     }}
                   >

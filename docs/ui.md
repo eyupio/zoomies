@@ -190,7 +190,7 @@ the pool or the runner it is about, each of which has one.
 ## The command palette
 
 `Ctrl+K` (`⌘K` on a Mac) jumps to any page, pool, runner or host by name, and
-runs the quick actions (drain a runner, cordon a host, create a
+runs the quick actions (drain a runner, cordon a host or uncordon it, create a
 pool) without leaving the keyboard.
 
 ![The command palette matching hosts, pools, runners and quick actions for the word "demo"](screenshots/command-palette-dark.webp#only-dark){ .zoomies-shot }

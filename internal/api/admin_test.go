@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eyupio/zoomies/internal/auth"
+	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/cryptox"
 	"github.com/eyupio/zoomies/internal/store"
 	"github.com/eyupio/zoomies/internal/version"
@@ -1207,5 +1208,33 @@ func TestAJoinTokenWithNoCapacityLeavesItToTheAgent(t *testing.T) {
 	named.into(t, &pinned)
 	if pinned.Capacity != 12 {
 		t.Errorf("capacity = %d, want the 12 the operator asked for", pinned.Capacity)
+	}
+}
+
+// The reachability check told a fleet with polling off to "leave it on", so an
+// operator whose jobs were not being noticed at all read that they would be.
+func TestWebhookTestSaysWhatHappensUntilTheWebhookIsFixed(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		polled bool
+		want   string
+	}{
+		{"polling on", true, "Until then Zoomies polls GitHub for queued jobs"},
+		{"polling off", false, "no queued job will be noticed, because github.poll_fallback is off"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, func(c *config.Config) {
+				c.Server.ExternalURL = "http://127.0.0.1:1"
+				c.GitHub.PollFallback = tc.polled
+			})
+			operator, _ := h.user("operator", store.RoleOperator)
+			check := h.do(request{method: http.MethodPost, path: "/api/v1/webhook-test", cookie: h.session(operator)})
+			check.mustStatus(t, http.StatusOK, "webhook test")
+			var verdict webhookCheckResponse
+			check.into(t, &verdict)
+			if verdict.Reachable || !strings.Contains(verdict.Fix, tc.want) {
+				t.Errorf("fix = %q, want it to say %q", verdict.Fix, tc.want)
+			}
+		})
 	}
 }

@@ -121,7 +121,7 @@
   // flickers, and dropped as soon as no attempt is open. The stream reads
   // `offline` until the shell has started it, which on a slow load is after this
   // panel has mounted, so a stream that has not yet been live is not one that
-  // went.
+  // went. Nor is one that is only `slow`: a controller busy pulling an image is.
   let restarting = $state(false);
   let wasLive = false;
   $effect(() => {

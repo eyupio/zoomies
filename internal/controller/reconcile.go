@@ -1015,6 +1015,9 @@ func (c *Controller) DrainRunner(ctx context.Context, runnerID, reason string, c
 	if r.State == store.RunnerBusy && !confirmed {
 		return nil, fmt.Errorf("%w: runner %s has scheduler.drain_grace to finish its job and is then stopped", ErrConfirmationRequired, r.Name)
 	}
+	if waitingForItsJob(r) {
+		return r, nil
+	}
 	if reason == "" {
 		reason = "drained by an operator"
 	}
@@ -1024,7 +1027,8 @@ func (c *Controller) DrainRunner(ctx context.Context, runnerID, reason string, c
 // RemoveRunner tears a runner down now and deletes its GitHub registration.
 // Without force it drains instead, which still ends a running job after the
 // stop timeout -- so the unforced path asks for the same acknowledgement a
-// direct drain does.
+// direct drain does. Asked again while that drain waits for the job, it goes on
+// waiting: only force takes the time back.
 func (c *Controller) RemoveRunner(ctx context.Context, runnerID, reason string, force, confirmed bool) (*store.Runner, error) {
 	r, err := c.st.GetRunner(ctx, runnerID)
 	if err != nil {
@@ -1039,10 +1043,19 @@ func (c *Controller) RemoveRunner(ctx context.Context, runnerID, reason string, 
 		}
 		return c.drainRunner(ctx, r, reason+" (draining first so the running job finishes)", nil, false)
 	}
-	if r.State == store.RunnerRemoved {
+	if r.State == store.RunnerRemoved || (!force && waitingForItsJob(r)) {
 		return r, nil
 	}
 	return c.removeRunner(ctx, r, reason, nil)
+}
+
+// waitingForItsJob is a drained runner whose job still has its drain grace.
+// finishDrainsAfterJobs stops it when the job ends or the grace runs out, so a
+// second request has nothing to add but the loss of the job, and an operator
+// makes one readily: a pool that answers "still finishing" says to delete it
+// again.
+func waitingForItsJob(r *store.Runner) bool {
+	return r.State == store.RunnerDraining && r.DrainAfterJob && r.CurrentJobID != ""
 }
 
 func (c *Controller) drainRunnerID(ctx context.Context, id, reason string, pool *store.Pool) error {

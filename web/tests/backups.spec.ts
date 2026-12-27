@@ -105,6 +105,19 @@ test('an encrypted download insists on a passphrase worth having', async ({ page
   await expect(seal).toBeHidden();
 });
 
+test('the upload dialog starts at the file it asks for, not at the passphrase below it', async ({
+  page,
+}) => {
+  test.skip(!!test.info().project.use.isMobile, 'a touch screen starts at the top of the dialog');
+  await openBackups(page);
+  await page
+    .getByRole('button', { name: /^Upload/ })
+    .first()
+    .click();
+  const upload = dialog(page, 'Upload a backup');
+  await expect(upload.getByRole('button', { name: 'Choose a file' })).toBeFocused();
+});
+
 test('a restore is staged by name, shown as waiting, and can be cancelled', async ({ page }) => {
   await openBackups(page);
   const row = await takeOne(page);
@@ -113,6 +126,11 @@ test('a restore is staged by name, shown as waiting, and can be cancelled', asyn
   await row.getByRole('button', { name: `Restore: ${id}` }).click();
   const confirm = dialog(page, 'Restore backup');
   const stage = confirm.getByRole('button', { name: 'Stage the restore' });
+  if (!test.info().project.use.isMobile) {
+    // The switches above the name field are the first thing asked. Starting in
+    // the field hid them from a keyboard, and scrolled them out of a short window.
+    await expect(confirm.getByRole('switch').first()).toBeFocused();
+  }
   await expect(stage, 'the button is dead until the name is typed').toBeDisabled();
   await expect(confirm).toContainText('Everyone is signed out');
   await confirm.getByRole('textbox', { name: `Type ${id} to confirm` }).fill(id);

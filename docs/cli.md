@@ -694,9 +694,11 @@ unless set) that reaches back no further than `retention.jobs` has kept jobs.
 Runner startup needs the runner's own record, which is kept for
 `retention.runners`, so it is empty for older jobs.
 
-`jobs rerun <job-id>` asks GitHub to run that run's failed jobs again, which is
-the remedy for a job the fleet broke: nothing about the workflow has changed.
-GitHub has no job-level re-run, so it re-runs **every** failed job in the run.
+`jobs rerun <job-id>` asks GitHub to run that job again, which is the remedy for
+a job the fleet broke: nothing about the workflow has changed. GitHub runs it
+together with any job that names it in `needs`. A job recorded without a GitHub
+job ID falls back to the run-level call, which re-runs **every** failed job in
+the run.
 It refuses a job that has not finished and one that did not fail, and it does
 not ask whose fault the failure was; if you have looked at one and decided to
 run it again, that is your call to make.

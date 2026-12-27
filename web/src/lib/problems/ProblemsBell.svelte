@@ -13,24 +13,17 @@
 <script lang="ts">
   import Tooltip from '$lib/components/Tooltip.svelte';
   import { Bell } from '@lucide/svelte';
-  import { joinWords, pluralise } from '$lib/format';
-  import { notifications, SEVERITY_NOUN } from '$lib/state/notifications.svelte';
+  import { notifications } from '$lib/state/notifications.svelte';
+  import { countErrors, needsSomeone } from './attention';
 
-  const active = $derived(notifications.active);
-  const worst = $derived(notifications.worst);
-
-  /** "1 error and 2 warnings", in severity order. */
-  const counted = $derived(
-    joinWords(
-      notifications.groups.map((g) => pluralise(g.items.length, SEVERITY_NOUN[g.severity])),
-    ),
+  const needed = $derived(notifications.active.filter(needsSomeone));
+  // While an error is dismissed the bell keeps a number, in no colour: it has
+  // been read and not mended, and a bare bell would say it was gone.
+  const dismissedErrors = $derived(countErrors(notifications.dismissed));
+  const severity = $derived(
+    needed.length > 0 ? notifications.worst : dismissedErrors > 0 ? 'dismissed' : 'none',
   );
-
-  const sentence = $derived(
-    active.length === 0
-      ? 'Nothing needs your attention.'
-      : `${counted} ${active.length === 1 ? 'needs' : 'need'} your attention.`,
-  );
+  const sentence = $derived(notifications.sentence);
 </script>
 
 <!-- The bell shows no name, so "Problems" is the heading; its name already carries the sentence. -->
@@ -38,15 +31,15 @@
   <button
     type="button"
     class="bell"
-    data-severity={worst ?? 'none'}
+    data-severity={severity}
     aria-label="Problems. {sentence}"
     aria-haspopup="dialog"
     aria-expanded={notifications.open}
     onclick={() => (notifications.open = true)}
   >
     <Bell size={15} aria-hidden="true" />
-    {#if active.length > 0}
-      <span class="count" aria-hidden="true">{active.length}</span>
+    {#if needed.length > 0 || dismissedErrors > 0}
+      <span class="count" aria-hidden="true">{needed.length || dismissedErrors}</span>
     {/if}
   </button>
 </Tooltip>
@@ -97,7 +90,7 @@
   .bell[data-severity='warning'] .count {
     background: var(--z-pending-subtle);
   }
-  .bell[data-severity='info'] .count {
+  .bell[data-severity='dismissed'] .count {
     background: var(--z-surface-sunken);
   }
 </style>

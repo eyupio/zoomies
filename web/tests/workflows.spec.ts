@@ -328,3 +328,40 @@ test('the eyebrow is not left standing over an error', async ({ page }) => {
   await expect(page.locator('section.list-card').getByRole('alert')).toBeVisible();
   await expect(eyebrow).toHaveCount(0);
 });
+
+/*
+ * A re-run spends the fleet's capacity, and the drawer asks before it starts one.
+ * This row sent it on the first press, under a label that promised every failed
+ * job in the run when GitHub is asked for the one.
+ */
+test('re-running a job from its run names the job and asks first', async ({ page, request }) => {
+  const failures: { items: { repo: string; job_name: string; run_number: number }[] } = await (
+    await request.get('/api/v1/jobs?state=completed&conclusion=failure&limit=1')
+  ).json();
+  const job = failures.items[0];
+  if (!job) throw new Error('expected a failed job in the demo fleet');
+  let asked = 0;
+  await page.route('**/api/v1/jobs/*/rerun', (route) => {
+    asked += 1;
+    return route.fulfill({ status: 202, json: { accepted: true, run_id: 1 } });
+  });
+  await goto(page, `/workflows?state=completed&repo=${encodeURIComponent(job.repo)}`, 'Workflows');
+  const row = dataRows(runs(page))
+    .filter({ hasText: `#${job.run_number}` })
+    .first();
+  await row.getByRole('button', { name: 'Show jobs' }).click();
+  await page
+    .getByRole('table', { name: `Jobs in run #${job.run_number}` })
+    .getByRole('button', {
+      name: `Run this job again: ${job.job_name} in ${job.repo}`,
+      exact: true,
+    })
+    .first()
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Run this job again' });
+  await expect(dialog).toContainText('together with any job that needs it');
+  expect(asked, 'nothing is sent before the answer').toBe(0);
+  await dialog.getByRole('button', { name: 'Run again' }).click();
+  await expect(page.getByText('Re-run requested')).toBeVisible();
+  expect(asked).toBe(1);
+});

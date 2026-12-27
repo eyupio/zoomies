@@ -7,7 +7,8 @@
  * because the difference between "drained, then removed" and "destroyed
  * immediately" is somebody's build.
  */
-import { pluralise } from '$lib/format';
+import { pluralise } from '../format';
+import { EACH_JOB_GRACE } from '../runners/grace';
 
 export interface PoolCounts {
   live?: number;
@@ -31,7 +32,7 @@ export function deletionConsequences(counts: PoolCounts, force: boolean): string
     lines.push(
       force
         ? `${pluralise(busy, 'job')} running right now will be interrupted.`
-        : `${pluralise(busy, 'job')} running right now will be allowed to finish first.`,
+        : `${pluralise(busy, 'job is', 'jobs are')} running right now. ${EACH_JOB_GRACE}`,
     );
   }
   if (queued > 0) {

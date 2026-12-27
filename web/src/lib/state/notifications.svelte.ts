@@ -11,7 +11,8 @@
  * Three rules keep a dismissal from becoming a way to hide a real fault:
  *
  *  * A plain dismissal is forgotten the moment the controller stops reporting
- *    the problem, so the same fault happening again is news again.
+ *    the problem, so the same fault happening again is news again. A list the
+ *    controller could not finish forgets nothing: it may only be unread.
  *  * A dismissal only covers the severity it was made at. A warning that
  *    becomes an error comes back, because it is not the thing that was read.
  *  * A snooze is a dismissal with an expiry the operator picks -- 15 minutes,
@@ -34,11 +35,13 @@
 import { getProblemDismissals, patchProblemDismissals } from '../api/client';
 import type { Problem, ProblemDismissal, Severity } from '../api/types';
 import { onClockTick } from '../format';
+import { attentionSentence } from '../problems/attention';
 import {
   carriedOver,
   covers,
   fromServer,
   rank,
+  reportedKeys,
   severityOf as severity,
   SEVERITY_NOUN,
   SEVERITY_ORDER,
@@ -242,6 +245,15 @@ class Notifications {
     return this.active.filter((p) => severity(p) === 'error').length;
   }
 
+  /** "Does anything need me", for the bell, the drawer and the palette. Not
+   * answered before the list has been read: an empty one that nobody has
+   * fetched looks exactly like a fleet with nothing wrong. */
+  get sentence(): string {
+    if (!fleet.loaded && this.active.length === 0)
+      return fleet.error ? 'The problems could not be read.' : 'Checking for problems.';
+    return attentionSentence(this.active, this.dismissed);
+  }
+
   /** The worst severity still active, or null when nothing is. */
   get worst(): Severity | null {
     let worst: Severity | null = null;
@@ -400,8 +412,7 @@ class Notifications {
    * reported, and a snooze whose clock has run out. See `spentKeys` for why a
    * snooze is not dropped with its problem. */
   #sweep(problems: readonly Problem[], now: number): void {
-    const reported = new Set([...problems.map(problemKey), ...problems.map(problemTypeKey)]);
-    const spent = spentKeys(this.#dismissals, reported, now);
+    const spent = spentKeys(this.#dismissals, reportedKeys(problems), now);
     if (spent.length > 0) this.#apply({}, spent);
   }
 

@@ -80,7 +80,7 @@
     <Ring {running} {busy} {slots} detail={() => ringTip(lanes, 'The running jobs')} />
 
     <div class="verdict" data-verdict={verdict.kind}>
-      <h2 id="command-verdict">{verdict.headline}</h2>
+      <h2 id="command-verdict" class={verdict.tone}>{verdict.headline}</h2>
       <!-- Announced when the headline changes, and only then: the sentence
            carries waits counted by the second, which a live region would
            read aloud every second. -->
@@ -97,8 +97,7 @@
             </a>
           {:else if part.opens === 'problems'}
             <button type="button" class="part {part.tone ?? ''}" onclick={openProblems}>
-              {#if part.tone === 'pending'}<Clock size={14} aria-hidden="true" />{/if}
-              {#if part.tone === 'danger'}<TriangleAlert size={14} aria-hidden="true" />{/if}
+              {#if part.tone}<TriangleAlert size={14} aria-hidden="true" />{/if}
               {part.text}
             </button>
           {:else}{part.text}{/if}
@@ -158,11 +157,10 @@
     letter-spacing: var(--z-tracking-tight);
     color: var(--z-text);
   }
-  [data-verdict='not-live'] h2,
-  [data-verdict='queue'] h2 {
+  h2.pending {
     color: var(--z-pending);
   }
-  [data-verdict='attention'] h2 {
+  h2.danger {
     color: var(--z-danger);
   }
   .sentence {

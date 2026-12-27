@@ -77,6 +77,7 @@
   import Select from '$lib/components/Select.svelte';
   import Switch from '$lib/components/Switch.svelte';
   import RunnerConfirm from '$lib/runners/RunnerConfirm.svelte';
+  import { AFTER_GRACE } from '$lib/runners/grace';
   import RunnerMemoryBadges from '$lib/runners/RunnerMemoryBadges.svelte';
   import RunnerStatus from '$lib/runners/RunnerStatus.svelte';
   import { runnerDisplayStatus } from '$lib/runners/runner-status';
@@ -389,7 +390,7 @@
         disabled: terminal || runner.state === 'draining',
         reason: terminal
           ? 'This runner has already finished, so there is nothing to drain.'
-          : 'This runner is already draining. It leaves when its job ends.',
+          : `This runner is already draining. ${AFTER_GRACE}`,
         onSelect: () => ask('drain', [runner]),
       },
       {

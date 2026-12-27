@@ -54,6 +54,7 @@
   import { backendLabel } from '$lib/pools/vocabulary';
   import { isAutomatic } from '$lib/pools/auto';
   import { deletionConsequences } from '$lib/pools/consequences';
+  import { FORCE_HELP } from '$lib/runners/grace';
 
   const JOB_LIMIT = 10;
   const SCALING_LIMIT = 20;
@@ -220,6 +221,7 @@
       scaling = [event, ...scaling].slice(0, SCALING_LIMIT);
     });
   });
+  $effect(() => events.subscribe('resync', () => void refreshPage()));
 
   /* -- actions ----------------------------------------------------------------- */
 
@@ -524,7 +526,7 @@
   <Checkbox
     bind:checked={forceDelete}
     label="Destroy its runners immediately"
-    description="Without this, runners finish the job they are on and then exit. With it, work in progress is interrupted."
+    description={FORCE_HELP}
   />
 </ConfirmDialog>
 
