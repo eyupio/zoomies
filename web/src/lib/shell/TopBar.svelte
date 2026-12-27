@@ -243,7 +243,7 @@
   <div class="title" class:answered={pageAnswer.away && pageAnswer.text !== ''}>
     <p class="page">
       {#if crumb}
-        <a class="crumb" href={crumb.path}>{crumb.label}</a>
+        <a class="crumb" href={crumb.path}><span>{crumb.label}</span></a>
         <span class="crumb-sep" aria-hidden="true">›</span>
       {/if}
       <span>{router.title}</span>
@@ -373,6 +373,7 @@
     */
     flex: 1;
     min-width: 0;
+    container-type: inline-size;
   }
   .page {
     display: flex;
@@ -403,6 +404,28 @@
   a.crumb:hover {
     color: var(--z-text);
     text-decoration: underline;
+  }
+  /* Without the room for both names the way back is an arrow, which is whole
+     where its word was cut to a letter. */
+  @container (max-width: 16rem) {
+    .crumb {
+      display: inline-grid;
+      place-items: center;
+      width: var(--z-space-6);
+      height: var(--z-space-6);
+      /* The room round the arrow is already the gap. */
+      margin-inline-end: calc(var(--z-space-2) * -1);
+    }
+    .crumb::before {
+      content: '‹' / '';
+    }
+    .crumb span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    .crumb-sep {
+      display: none;
+    }
   }
   /* Only a phone loses its band to the scroll, so only a phone draws this. */
   .answer {
@@ -537,13 +560,6 @@
     .palette-hint kbd {
       display: none;
     }
-    /* The way back gives up its letters before the page's own name does. */
-    .crumb {
-      flex: 0 9999 auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
     .palette-hint {
       justify-content: center;
       min-width: var(--z-control-touch);
@@ -653,8 +669,7 @@
       display: none;
     }
   }
-  /* Too narrow for the way back and the page's name, so the name has it: the crumb
-     went to nothing there and left its chevron pointing at it. */
+  /* Too narrow for the way back and the page's name, so the name has it. */
   @media (max-width: 380px) {
     .crumb,
     .crumb-sep {

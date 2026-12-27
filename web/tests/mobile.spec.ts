@@ -1942,6 +1942,32 @@ test('the top bar fits the narrowest phone while it reconnects', async ({ page }
   await expect(page.locator('.topbar .crumb-sep')).toBeHidden();
 });
 
+test('the way back in the top bar is whole, as an arrow where its word does not fit', async ({
+  page,
+}) => {
+  for (const [path, heading, back] of [
+    ['/comparisons', 'Comparisons', 'Workflows'],
+    ['/optimisations/checkout', 'Checkout preview', 'Workflows'],
+    ['/settings/tokens', 'API tokens', 'Settings'],
+  ] as const) {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await goto(page, path, heading);
+    const way = page.locator('.topbar').getByRole('link', { name: back, exact: true });
+    const cut = () => way.evaluate((a) => a.scrollWidth - a.clientWidth);
+    expect(await cut(), `the way back from ${path} is cut`).toBeLessThanOrEqual(0);
+    const box = (await way.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+    // Wide enough for the word, it is the word.
+    await page.setViewportSize({ width: 600, height: 780 });
+    await expect.poll(async () => (await way.boundingBox())!.width).toBeGreaterThan(50);
+    expect(await cut()).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.locator('.topbar').getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
 test('saving a list setting is not laid over the field being typed in', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await goto(page, '/settings/configuration', 'Configuration');
