@@ -1497,10 +1497,11 @@ test('the card opens shut with its counts and the worst problem in its header', 
   await expect(disclosure).toHaveAttribute('open');
   const card = page.getByRole('region', { name: 'Needs attention', exact: true });
   await expect(card.getByRole('listitem')).toHaveCount(3);
-  // The choice is kept where the other sections keep theirs.
-  expect(await page.evaluate(() => localStorage.getItem('zoomies.overview.attention.open'))).toBe(
-    'true',
-  );
+  // The choice is kept where the other sections keep theirs, a moment after the
+  // card opens: the browser says that it has been toggled in a task of its own.
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('zoomies.overview.attention.open')))
+    .toBe('true');
 });
 
 test("a row can be dismissed or snoozed from the card, and is then the drawer's dismissed one", async ({

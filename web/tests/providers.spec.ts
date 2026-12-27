@@ -1250,6 +1250,9 @@ test('the last test is still shown when the provider changes while it is being r
   try {
     await goto(page, `/providers/${FIXTURE.providerId}`, FIXTURE.provider);
     await asked;
+    // The page reads before its stream is up, and a frame sent in between reaches
+    // nobody. This is about one that arrives.
+    await expect(page.locator('.connection')).toHaveAttribute('data-state', 'live');
 
     // Pausing it sends a provider.updated frame, which replaces the page's provider.
     const paused = await page.request.post(`/api/v1/providers/${FIXTURE.providerId}/pause`, {
