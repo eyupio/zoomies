@@ -36,6 +36,7 @@
   import Select from '$lib/components/Select.svelte';
   // The date range lives with the Jobs filters; it is the same control and the
   // same conversion from a calendar day to the instants the API takes.
+  import { SECTIONS_ELSEWHERE } from '$lib/settings/settings';
   import DateRange, { endOfDay, startOfDay } from '$lib/jobs/DateRange.svelte';
 
   /* -- filters, in the URL under the API's own names -------------------------- */
@@ -212,7 +213,11 @@
       case 'token':
         return '/settings/tokens';
       case 'settings':
-        return '/settings/configuration';
+        // The row names the keys that changed, and two sections have a page of their own.
+        return (
+          SECTIONS_ELSEWHERE[changesFor(event)[0]?.path.split('.')[0] ?? '']?.href ??
+          '/settings/configuration'
+        );
       case 'join_token':
         return '/hosts';
       default:
@@ -648,6 +653,11 @@
     align-items: baseline;
     gap: var(--z-space-2);
     min-width: 0;
+    max-width: 100%;
+  }
+  .target a {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .kind {
     flex: none;

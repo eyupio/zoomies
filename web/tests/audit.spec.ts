@@ -330,11 +330,21 @@ test('a settings change names the settings it changed', async ({ page }) => {
       after: JSON.stringify({ 'a.one': 2, 'b.two': 2, 'c.three': 2 }),
     },
     settings,
+    {
+      ...settings,
+      before: JSON.stringify({ 'updates.mode': 'off' }),
+      after: JSON.stringify({ 'updates.mode': 'auto' }),
+    },
   ]);
   await goto(page, '/audit', 'Audit');
-  await expect(log(page).locator('.target a')).toHaveText([
+  const names = log(page).locator('.target a');
+  await expect(names).toHaveText([
     'log.level',
     'a.one, b.two and 1 more',
     'settings',
+    'updates.mode',
   ]);
+  // Configuration does not draw the update settings, so their name leads to the page that does.
+  await expect(names.nth(0)).toHaveAttribute('href', '/settings/configuration');
+  await expect(names.nth(3)).toHaveAttribute('href', '/settings/updates');
 });
