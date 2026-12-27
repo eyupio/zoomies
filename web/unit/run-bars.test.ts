@@ -8,7 +8,7 @@ const at = (minutes: number) => new Date(START + minutes * 60_000).toISOString()
 const NOW = START + 14 * 60_000;
 
 function job(id: string, fields: Partial<Job>): Job {
-  return { id, job_name: id, run_attempt: 1, matched: true, queued_at: at(0), ...fields } as Job;
+  return { id, job_name: id, run_attempt: 1, matched: true, queued_at: at(0), ...fields };
 }
 const ran = (id: string, queued: number, started: number, done: number, more: Partial<Job> = {}) =>
   job(id, {
@@ -106,6 +106,61 @@ test('a job that never ran says how it ended', () => {
   const skipped = job('b', { state: 'completed', conclusion: 'skipped', completed_at: at(0) });
   const { bars } = runBars([skipped], NOW);
   assert.deepEqual([bars[0]!.parts, bars[0]!.words], [[], 'Skipped']);
+});
+
+const ended = (more: Partial<Job>) =>
+  runBars(
+    [
+      job('job', {
+        state: 'completed',
+        conclusion: 'cancelled',
+        eligible_at: at(0),
+        completed_at: at(9),
+        ...more,
+      }),
+    ],
+    NOW,
+  ).bars[0]!;
+const kinds = (more: Partial<Job>) => ended(more).parts.map((part) => part.kind);
+
+// GitHub stamps started_at on such a job with the time it was queued, which drew the fleet's wait
+// as the workflow's own slowness.
+test('a job cancelled in the queue was waiting, whatever start GitHub gives it', () => {
+  assert.equal(ended({ started_at: at(0) }).words, '9m 00s waiting, never started');
+  assert.equal(
+    ended({ started_at: at(1), runner_name: 'one' }).words,
+    '1m 00s waiting, 8m 00s running',
+  );
+});
+
+test('runners are not blamed for a wait that ended before it could be theirs', () => {
+  assert.deepEqual(kinds({ provisioning: 'paused' }), ['other']);
+  assert.equal(
+    ended({ provisioning: 'paused' }).words,
+    '9m 00s paused by an operator, never started',
+  );
+  assert.equal(
+    ended({ matched: false, eligible_at: undefined, started_at: at(0) }).words,
+    '9m 00s with no pool to run it, never started',
+  );
+  // A held deployment that was refused is claimed only as it ends.
+  assert.equal(
+    ended({ eligible_at: at(9.1) }).words,
+    '9m 00s before a pool could take it, never started',
+  );
+});
+
+// Zoomies pauses what it cancels, so that pause is not one an operator made.
+test('a job being cancelled is not called paused, and its wait stops at the cancellation', () => {
+  const { bars } = runBars(
+    [waiting('job', 4, { provisioning: 'paused', cancel_requested_at: at(12) })],
+    NOW,
+  );
+  assert.equal(bars[0]!.words, '8m 00s waiting, 2m 00s being cancelled');
+  assert.deepEqual(
+    bars[0]!.parts.map((part) => part.kind),
+    ['wait', 'other'],
+  );
 });
 
 // An attempt from yesterday on the same axis would leave today's as a sliver.

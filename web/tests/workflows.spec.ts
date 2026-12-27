@@ -184,7 +184,7 @@ test('a re-run counts its latest attempt and still lists the earlier one', async
   await expect(
     page.getByRole('list', { name: `Time in attempt 2 of run #${FIXTURE.rerunRun}` }),
   ).toBeVisible();
-  await expect(jobs.getByRole('columnheader', { name: 'Queue wait' })).toBeVisible();
+  await expect(jobs.locator('td[data-label="Queue wait"]').first()).toBeVisible();
 });
 
 test('an opened run shows how long each job waited and ran, and what was not the fleet', async ({
@@ -226,9 +226,15 @@ test('an opened run shows how long each job waited and ran, and what was not the
   );
   await expect(bars.getByRole('listitem').nth(1)).toContainText('paused by an operator');
   const jobs = page.getByRole('table', { name: `Jobs in run #${FIXTURE.faultedRun}` });
-  await expect(jobs.getByRole('columnheader', { name: 'Queue wait' })).toHaveCount(0);
+  await expect(jobs.locator('td[data-label="Queue wait"]')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Show all 14 jobs' }).click();
+  const more = page.getByRole('button', { name: 'Show all 14 jobs' });
+  const [button, key] = [
+    await more.boundingBox(),
+    await page.getByText('Waiting for something else', { exact: true }).boundingBox(),
+  ];
+  expect(button!.y, 'the button is under the key').toBeGreaterThan(key!.y + key!.height - 1);
+  await more.click();
   await expect(bars.getByRole('listitem')).toHaveCount(14);
   // The keyboard goes on from where it was, and not from the top of the page.
   await expect(bars.getByRole('button', { name: 'shard 13' })).toBeFocused();

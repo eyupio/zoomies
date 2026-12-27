@@ -17,7 +17,7 @@
     label: string;
     /** Opens a job in the drawer. */
     onopen: (job: Job) => void;
-    /** The time now, every second, while a job is still going. */
+    /** The time now, at each tick of the page's clock, while a job is still going. */
     ontick: (now: number) => void;
   }
 
@@ -76,7 +76,10 @@
       </div>
     {/if}
     {#if shown.length < chart.bars.length}
-      <Button size="sm" onclick={showAll}>Show all {chart.bars.length} jobs</Button>
+      <!-- A button has no box of its own for the grid to place. -->
+      <div>
+        <Button size="sm" onclick={showAll}>Show all {chart.bars.length} jobs</Button>
+      </div>
     {/if}
   </div>
 </div>

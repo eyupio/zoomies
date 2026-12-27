@@ -4,7 +4,7 @@
  * It answers whether the fleet or the workflow was slow, so the mark for
  * waiting is kept from every wait that was not for one of this fleet's runners.
  *
- * shortcut: a pause that was lifted leaves nothing on the job, so its minutes
+ * shortcut: a pause lifted, or ended by a cancellation, is not told apart, so its minutes
  * count as waiting; record the pause on the job if people are misled by it.
  */
 import type { Job } from '$lib/api/types';
@@ -38,17 +38,20 @@ export interface RunBars {
 const DELIVERY_MS = 10_000;
 
 /** Why a job is not waiting for one of this fleet's runners, or '' when it is. */
-function otherWait(job: Job): string {
+function otherWait(job: Job, started: number | null): string {
   if (job.state === 'waiting') return 'held by GitHub';
-  if (job.state === 'queued' && job.provisioning === 'paused') return 'paused by an operator';
-  if (job.state === 'queued' && job.provisioning === 'deleted') return 'removed from the queue';
+  // Cancelling a run pauses its queued jobs too, and nobody paused those.
+  if (job.provisioning === 'paused' && !job.cancel_requested_at) return 'paused by an operator';
+  if (job.provisioning === 'deleted') return 'removed from the queue';
   if (job.matched !== false) return '';
   if (job.hosted) return 'waiting for a hosted runner';
-  return job.state === 'queued' ? 'with no pool to run it' : 'waiting for a runner elsewhere';
+  return started === null ? 'with no pool to run it' : 'waiting for a runner elsewhere';
 }
 
 function barOf(job: Job, now: number): RunBar {
-  const started = toMillis(job.started_at);
+  // GitHub gives a job cancelled in the queue a start too: the time it was queued.
+  const unstarted = job.conclusion === 'cancelled' && !job.runner_name && !job.runner_id;
+  const started = unstarted ? null : toMillis(job.started_at);
   const queued = toMillis(job.queued_at) ?? started;
   if (queued === null || job.conclusion === 'skipped')
     return { job, parts: [], words: job.conclusion === 'skipped' ? 'Skipped' : NO_VALUE };
@@ -63,17 +66,19 @@ function barOf(job: Job, now: number): RunBar {
   const done = toMillis(job.completed_at) ?? now;
   const waitEnd = Math.max(queued, started ?? done);
   const waiting = started === null && job.state !== 'completed';
-  const reason = otherWait(job);
-  const eligible = toMillis(job.eligible_at);
+  const reason = otherWait(job, started);
   if (reason) {
     add('other', queued, waitEnd, reason);
   } else {
-    let from = queued;
-    if (eligible !== null && eligible - queued >= DELIVERY_MS && eligible < waitEnd) {
-      add('other', queued, eligible, 'before a pool could take it');
-      from = eligible;
-    }
-    add('wait', from, waitEnd, waiting ? 'waiting so far' : 'waiting');
+    // Kept inside the wait: a refused deployment is only claimed as it ends.
+    const eligible = Math.min(toMillis(job.eligible_at) ?? queued, waitEnd);
+    const late = eligible - queued >= DELIVERY_MS;
+    const from = late ? eligible : queued;
+    const until = Math.max(from, Math.min(toMillis(job.cancel_requested_at) ?? waitEnd, waitEnd));
+    if (late) add('other', queued, from, 'before a pool could take it');
+    if (until > from || !late)
+      add('wait', from, until, waiting && until === waitEnd ? 'waiting so far' : 'waiting');
+    if (until < waitEnd) add('other', until, waitEnd, 'being cancelled');
   }
   if (started !== null) {
     const running = job.state !== 'completed';
