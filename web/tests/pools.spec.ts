@@ -1773,6 +1773,16 @@ test('a status chip is one value: Disabled narrows the rows, Enabled replaces it
   await expect(chips.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('the status chips count what the search left', async ({ page }) => {
+  await goto(page, `/pools?q=${FIXTURE.armPool}`, 'Pools');
+  await expect(dataRows(grid(page, 'Pools'))).toHaveCount(1);
+  const count = (name: RegExp) =>
+    statusChips(page).getByRole('button', { name }).locator('.count').innerText();
+  await expect(statusChips(page).locator('.count')).toHaveCount(3);
+  expect(await count(/^All/)).toBe('1');
+  expect(Number(await count(/^Enabled/)) + Number(await count(/^Disabled/))).toBe(1);
+});
+
 test('the configuration columns are a click away rather than on by default', async ({ page }) => {
   // A phone draws every column in its cards and a desktop its wide ones; only
   // the laptop widths between fold the wide columns away whatever Columns says.

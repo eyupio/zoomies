@@ -1,10 +1,10 @@
 /**
  * The pool statuses as the Pools page's filter chips, and the card's eyebrow.
- * Pure, so the counts and the words are held by unit tests. The pools are the
- * fleet cache's, so the counts are the fleet's as the Runners chips' are, and
- * a search that narrows the rows leaves them standing; they are withheld
- * until the cache has loaded, because the grid's own fetch usually answers
- * first and warms the cache with the filtered page.
+ * Pure, so the counts and the words are held by unit tests. Every pool is in
+ * the fleet cache, so the page counts the ones its search left, and the
+ * eyebrow counts them all; both are withheld until the cache has loaded,
+ * because the grid's own fetch usually answers first and warms the cache with
+ * the filtered page.
  */
 import { pluralise } from '$lib/format';
 

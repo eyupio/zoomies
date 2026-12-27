@@ -195,6 +195,23 @@ test('the chips drop their counts while a pool filter is in force', async ({ pag
   await page.getByRole('combobox', { name: 'Filter by pool' }).selectOption({ index: 1 });
   await expect(page).toHaveURL(/pool_id=/);
   await expect(stateChips(page).locator('.count')).toHaveCount(0);
+
+  // A search narrows the rows just as much.
+  await goto(page, '/runners?q=no-such-runner', 'Runners');
+  await expect(stateChips(page)).toBeVisible();
+  await expect(stateChips(page).locator('.count')).toHaveCount(0);
+});
+
+test('All drops its count while removed runners are in the rows, and the states keep theirs', async ({
+  page,
+}) => {
+  // The fleet's total leaves removed runners out; its states do not change.
+  await goto(page, '/runners?include_removed=1', 'Runners');
+  await runnerRows(page);
+  await expect(stateChips(page).locator('.count').first()).toBeVisible();
+  await expect(
+    stateChips(page).getByRole('button', { name: /^All/ }).locator('.count'),
+  ).toHaveCount(0);
 });
 
 test('with the stats failed the card still draws, without an eyebrow or counts', async ({

@@ -196,6 +196,10 @@
   function matches(pool: Pool): boolean {
     if (status === 'enabled' && pool.enabled === false) return false;
     if (status === 'disabled' && pool.enabled !== false) return false;
+    return matchesSearch(pool);
+  }
+
+  function matchesSearch(pool: Pool): boolean {
     const needle = search.trim().toLowerCase();
     if (needle === '') return true;
     const haystack = [
@@ -208,6 +212,8 @@
       .toLowerCase();
     return haystack.includes(needle);
   }
+
+  const searched = $derived(fleet.pools.filter(matchesSearch));
 
   function compare(a: Pool, b: Pool, key: string): number {
     switch (key) {
@@ -752,8 +758,8 @@
     {#snippet toolbar()}
       <FilterChips
         label="Filter by status"
-        total={fleet.loaded && fleet.pools.length > 0 ? fleet.pools.length : undefined}
-        options={poolStatusChips(fleet.pools, fleet.loaded)}
+        total={fleet.loaded && fleet.pools.length > 0 ? searched.length : undefined}
+        options={poolStatusChips(searched, fleet.loaded)}
         selected={status ? [status] : []}
         onchange={(next) => router.setQuery({ status: pickStatus(status, next) || null })}
       />

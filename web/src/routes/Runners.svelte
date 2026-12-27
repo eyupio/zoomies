@@ -198,8 +198,8 @@
   });
 
   // The chips' counts are the fleet's, so they are shown only while the rows
-  // under them are the fleet's too.
-  const counted = $derived(poolId === '' && hostId === '');
+  // under them are the fleet's too. Its total leaves removed runners out.
+  const counted = $derived(search === '' && poolId === '' && hostId === '');
   const filtered = $derived(
     search !== '' || poolId !== '' || hostId !== '' || includeRemoved || states.length > 0,
   );
@@ -743,7 +743,7 @@
 {#snippet stateChips()}
   <FilterChips
     label="Filter by runner state"
-    total={counted ? fleet.stats?.runners?.total : undefined}
+    total={counted && !includeRemoved ? fleet.stats?.runners?.total : undefined}
     options={runnerStateChips(fleet.stats?.runners, prefs.quirkyStatus, counted)}
     selected={states}
     onchange={(next) => router.setQuery({ state: next.length > 0 ? next : null })}

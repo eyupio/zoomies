@@ -1097,15 +1097,15 @@ absent until the stats have arrived), the search field and the menus opposite,
 the primary filter as `FilterChips` in a row of their own, and the grid bare
 inside, so the page shows one frame. The chips read and write the same query
 parameter the filter always had, so a pasted address and a band figure's link
-land where they did; their counts are the fleet's, so a pool or host filter
-takes them away rather than let them disagree with the rows. Everything that
+land where they did; their counts are the fleet's, so a search, or a pool or
+host filter, takes them away rather than let them disagree with the rows. Everything that
 is context rather than the list (the Runners page's scope line, lifecycle and
 last day's activity) is folded under the card in one _Fleet context_
 disclosure, as the Overview folds its History, and a wide column the mock
 leaves out (Age and CPU on Runners, Labels on Jobs and Queue, the Backend,
 Platform, Idle timeout, Lifetime and Docker settings on Pools) is hidden by default and
 a click away in Columns, with a saved layout winning as it always has. The
-Pools chips are Enabled and Disabled, counted from the fleet's pools, one in
+Pools chips are Enabled and Disabled, counted from the pools the search left, one in
 force at a time as the `status` parameter always was; the size-class panel
 stays above the card, because it opens by itself when a change waits on an
 operator and a fold under the list would hide that. The Audit chips are the
