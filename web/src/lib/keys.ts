@@ -158,6 +158,9 @@ export function trapFocus(
   traps.push(node);
 
   function focusFirst(): void {
+    // A slow frame can come after somebody has started on a field of their own
+    // choosing, and moving them sent the rest of what they typed to another one.
+    if (node.contains(document.activeElement)) return;
     const target =
       (typeof initial === 'function' ? initial(node) : initial) ??
       node.querySelector<HTMLElement>('[data-autofocus]') ??

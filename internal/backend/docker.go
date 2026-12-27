@@ -375,6 +375,9 @@ type DockerBackend struct {
 	cacheBusy     int
 	cachePolicies []CachePolicy
 	cacheStorage  []CacheStorage
+	// removeEntry deletes one evicted cache entry as the agent. A field so a
+	// test can refuse it, which a test running as root otherwise cannot.
+	removeEntry func(root *os.Root, name string) error
 	// regMirror is the host's registry mirror, which the sidecars that run the
 	// default image are pointed at; nothing when it is off.
 	regMirror *registryMirror
@@ -489,6 +492,7 @@ func newContainerBackend(opts DockerOptions, fl flavor, detect func() []string, 
 		extraCA: strings.TrimSpace(opts.ExtraCAFile),
 
 		sharedDir:     strings.TrimSpace(opts.SharedDir),
+		removeEntry:   (*os.Root).RemoveAll,
 		sharedProblem: opts.SharedDirProblem,
 		log:           log.With("backend", string(fl.kind)),
 
