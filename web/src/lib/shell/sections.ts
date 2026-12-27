@@ -264,15 +264,20 @@ export function ownsItsBreadcrumb(path: string): boolean {
  * every job -- so the sidebar keeps Workflows lit while an operator is there.
  * AI Context lives under Kennel Club now; its old addresses still open the same
  * pages, and the sidebar lights the section they belong to from either.
+ * Comparisons and the workflow previews are opened from Workflows' runs and
+ * jobs, and a rented machine from its provider. Each takes the pages below it.
  */
 const WITHIN: Readonly<Record<string, string>> = {
   '/jobs': '/workflows',
+  '/comparisons': '/workflows',
+  '/optimisations': '/workflows',
+  '/machines': '/providers',
   '/ai-context': '/kennel',
-  '/ai-context/setup': '/kennel',
 };
 
 /** Whether `path` is the section the address bar is currently inside. */
 export function isCurrentSection(path: string, here: string): boolean {
-  const section = WITHIN[here] ?? here;
+  const parent = Object.keys(WITHIN).find((p) => here === p || here.startsWith(`${p}/`));
+  const section = parent ? WITHIN[parent]! : here;
   return path === '/' ? section === '/' : section === path || section.startsWith(`${path}/`);
 }

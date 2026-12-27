@@ -808,9 +808,13 @@ fixed, because muscle memory is the point:
    jobs inside it. The job-level list is one step down, at `/jobs`: it is not
    in the navigation, but every link that names a job (the problems drawer's,
    the Overview's) lands there, and the two pages share their filters.
+   Comparisons (`/comparisons`) and the workflow previews (`/optimisations/…`)
+   belong to this section too: the entry is lit on them, and the top bar's trail
+   leads back here.
 7. **Usage**: runner-hours and job activity by pool, repository or workflow
 8. **Hosts**: where runners can go
-9. **Providers**: the infrastructure that machines are rented from
+9. **Providers**: the infrastructure that machines are rented from. A
+   rented machine's page, at `/machines/<id>`, lights this entry.
 10. **Installations**: GitHub App connections
 11. **Eli repairs**: review failed PR offers, follow what is running and what
     happened, and set up the accounts and repositories behind them. It is one
