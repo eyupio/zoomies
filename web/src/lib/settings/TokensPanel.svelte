@@ -309,7 +309,7 @@
                   <span>
                     {#each token.scopes ?? [] as scope, i (i)}
                       {@const colon = scope.indexOf(':') + 1}
-                      {scope.slice(0, colon)}<wbr />{scope.slice(colon)}{' '}
+                      {i ? ' ' : ''}{scope.slice(0, colon)}<wbr />{scope.slice(colon)}
                     {/each}
                   </span>
                 {/if}
