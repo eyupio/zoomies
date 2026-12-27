@@ -51,6 +51,8 @@
   let error = $state<unknown>(null);
   let gone = $state(false);
   let diagnosticsOpen = $state(false);
+  /** Which log stays on the page although the controller has none to read any more. */
+  let heldLog = $state<'' | 'build' | 'diagnostics'>('');
   /** Which runner and state the timeline on screen belongs to. */
   let timelineFor = '';
   /** Which runner the page is showing, so moving to another one starts clean. */
@@ -78,22 +80,17 @@
     try {
       let detail = await getRunner(runnerId, signal);
       if (signal.aborted) return;
-      if (runner && logOpen) {
-        // The log on the page may be the last copy of it. A runner that has
-        // finished has no job and no log to offer, which is no reason to take
-        // that away.
-        detail = {
-          ...detail,
-          logs_available: true,
-          current_job_id: detail.current_job_id ?? runner.current_job_id,
-          current_job: detail.current_job ?? runner.current_job,
-        };
-      }
+      // The log on the page may be the last copy of it, so an answer that says
+      // there is none to read any more does not take it away.
+      if (detail.logs_available !== false) heldLog = '';
+      else if (logOpen) heldLog = hasBuild ? 'build' : 'diagnostics';
+      // From the answer and not the frame laid over it: the timeline is as old
+      // as the answer, and is read again if the state has moved on.
+      timelineFor = `${runnerId}:${detail.state ?? ''}`;
       if (since.row) detail = overlay(detail, since.row);
       if (since.job && since.job.id === detail.current_job_id) detail.current_job = since.job;
       runner = detail;
       timeline = detail.timeline ?? [];
-      timelineFor = `${runnerId}:${detail.state ?? ''}`;
       error = null;
     } catch (cause) {
       if (signal.aborted) return;
@@ -116,6 +113,7 @@
       runner = null;
       timeline = [];
       diagnosticsOpen = false;
+      heldLog = '';
     }
     const controller = new AbortController();
     page = controller;
@@ -376,14 +374,7 @@
 {/if}
 
 {#if error}
-  <ErrorState
-    {error}
-    title="That runner could not be loaded"
-    onretry={() => {
-      const controller = new AbortController();
-      void load(id, controller.signal);
-    }}
-  />
+  <ErrorState {error} title="That runner could not be loaded" onretry={() => void refreshPage()} />
 {:else if loading && !runner}
   <div class="layout" aria-busy="true">
     <div class="column">
@@ -508,8 +499,8 @@
           <p>{noJobDescription}</p>
           {#if terminal}<div><Button href="/workflows">View workflows</Button></div>{/if}
         {/if}
-        {#if hasBuild}
-          {#if runner.logs_available === false}
+        {#if hasBuild || heldLog === 'build'}
+          {#if runner.logs_available === false && !heldLog}
             <EmptyState icon={Unplug} title="Live output is unavailable" description={logsReason} />
           {:else}
             {#key id}<div class="log-frame">
@@ -519,14 +510,14 @@
         {/if}
       </div>
     </Panel>
-    {#if !hasBuild}
+    {#if !hasBuild && heldLog !== 'build'}
       <details class="diagnostics" bind:open={diagnosticsOpen}>
         <summary>Runner diagnostics</summary>
         <p class="diagnostics-note">
           Raw startup, registration and worker messages for troubleshooting this runner. Workflow
           step output is available on GitHub.
         </p>
-        {#if diagnosticsOpen && runner.logs_available === false}
+        {#if diagnosticsOpen && runner.logs_available === false && !heldLog}
           <div class="unavailable">
             <EmptyState
               icon={Unplug}

@@ -173,12 +173,19 @@ test('a runner that finished while the tab was away keeps the log that is on the
     const { current_job: _job, current_job_id: _id, ...row } = await (await route.fetch()).json();
     await route.fulfill({ json: { ...row, state: 'removed', logs_available: false } });
   });
+  await page.route(/\/api\/v1\/runners(\?|$)/, async (route) => {
+    const list = await (await route.fetch()).json();
+    list.items = list.items.filter((r: { id: string }) => r.id !== FIXTURE.busyRunnerId);
+    await route.fulfill({ json: list });
+  });
   const read = page.waitForResponse(`**/api/v1${RUNNER}`);
   await hear(page, [['resync', {}]]);
   await (await read).finished();
   await expect(page.locator('main').getByText('Removed').first()).toBeVisible();
   await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
   await expect(page.getByText('Live output is unavailable')).toHaveCount(0);
+  // The log is kept, and not the job with it: it is over, and would read as running.
+  await expect(page.getByText('No current job is recorded for this runner.')).toBeVisible();
 });
 
 for (const [kind, path, name] of [
