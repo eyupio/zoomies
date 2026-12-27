@@ -438,8 +438,9 @@ test('offers are read at most once a minute, and Refresh reads them at once', as
   await expect.poll(polls).toBeGreaterThanOrEqual(before + 3);
   expect(calls.offerReads).toBe(1);
 
-  // Past a minute they are read again, and Refresh does not wait for one.
-  await page.clock.runFor(35_000);
+  // Past a minute they are read again, at the poll after it (a minute counts from when the
+  // answer came, so the sixth poll is just short), and Refresh does not wait for one.
+  await page.clock.runFor(45_000);
   await expect.poll(() => calls.offerReads).toBe(2);
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect.poll(() => calls.offerReads).toBe(3);
