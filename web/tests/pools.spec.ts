@@ -1815,7 +1815,7 @@ test('the status chips count what the search left', async ({ page }) => {
     statusChips(page).getByRole('button', { name }).locator('.count').innerText();
   await expect(statusChips(page).locator('.count')).toHaveCount(3);
   expect(await count(/^All/)).toBe('1');
-  expect(Number(await count(/^Enabled/)) + Number(await count(/^Disabled/))).toBe(1);
+  expect(Number(await count(/^Enabled/)) + Number(await count(/^Paused/))).toBe(1);
 });
 
 test('the configuration columns are a click away rather than on by default', async ({ page }) => {
