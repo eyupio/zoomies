@@ -245,7 +245,7 @@
   const targets = $derived(runner ? [runner] : []);
 
   /**
-   * Deleting takes the runner away from under this page, so there is nothing
+   * Removing takes the runner away from under this page, so there is nothing
    * left here to look at -- back to wherever the operator came from, the
    * runners grid if this page was opened directly. Draining leaves the runner
    * in place, still working, so that stays on the page.
