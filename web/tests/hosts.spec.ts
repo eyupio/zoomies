@@ -137,10 +137,14 @@ test('the page comes filled in and hands over a command carrying the token', asy
       .getByRole('link', { name: 'written down in the security guide' }),
   ).toHaveAttribute('href', 'https://zoomies.sh/security/#what-the-agent-owns-on-a-host');
   // The page has other live regions -- the connection, the problems count --
-  // so the waiting view is reached inside the panel that holds it.
+  // so the waiting view is reached inside the panel that holds it, which also
+  // says that this test's own address answers only on this machine.
   await expect(
-    page.getByRole('region', { name: 'Run this on the new host' }).getByRole('status'),
-  ).toContainText('Waiting for the host to join');
+    page
+      .getByRole('region', { name: 'Run this on the new host' })
+      .getByRole('status')
+      .filter({ hasText: 'Waiting for the host to join' }),
+  ).toBeVisible();
 
   // Going back keeps what was typed and revokes the token, so the settings
   // cost one click to fix and no credential is left lying about.
