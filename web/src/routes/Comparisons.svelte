@@ -16,7 +16,6 @@
   import Textarea from '$lib/components/Textarea.svelte';
   import Select from '$lib/components/Select.svelte';
   import Button from '$lib/components/Button.svelte';
-  import ErrorState from '$lib/components/ErrorState.svelte';
   import ComparisonReport from '$lib/comparisons/ComparisonReport.svelte';
 
   let installation = $state(''),
@@ -228,192 +227,183 @@
     variant="secondary">Job history</Button
   ></PageHeader
 >
-{#if session.visitor}
-  <ErrorState
-    title="Sign in to read comparisons"
-    description="Retained evidence requires repository reader access. Capture requires an operator."
-  />
-{:else}
-  <div class="comparison-page">
-    <section class="comparison-card" aria-labelledby="scope-title">
-      <h2 id="scope-title">Open retained evidence</h2>
-      <form
-        onsubmit={(e) => {
-          e.preventDefault();
-          if (!busy && !retryBlocked) void read();
-        }}
-      >
+<div class="comparison-page">
+  <section class="comparison-card" aria-labelledby="scope-title">
+    <h2 id="scope-title">Open retained evidence</h2>
+    <form
+      onsubmit={(e) => {
+        e.preventDefault();
+        if (!busy && !retryBlocked) void read();
+      }}
+    >
+      <div class="fields">
+        <Field label="Installation ID" required
+          >{#snippet children(f)}<Input
+              {...f}
+              bind:value={installation}
+              disabled={busy}
+              required
+              placeholder="ins_…"
+            />{/snippet}</Field
+        >
+        <Field label="Repository" required
+          >{#snippet children(f)}<Input
+              {...f}
+              bind:value={repo}
+              disabled={busy}
+              required
+              placeholder="OWNER/REPO"
+            />{/snippet}</Field
+        >
+        <Field label="Comparison ID"
+          >{#snippet children(f)}<Input
+              {...f}
+              bind:value={id}
+              disabled={busy}
+              placeholder="cmp_…"
+            />{/snippet}</Field
+        >
+      </div>
+      <Button type="submit" variant="secondary" disabled={busy || retryBlocked}>Open report</Button>
+    </form>
+  </section>
+  {#if canCapture}
+    <section class="comparison-card" aria-labelledby="capture-title">
+      <h2 id="capture-title">Capture a comparison</h2>
+      <p>
+        Capture reads selected GitHub attempts and saves shared evidence for repository readers. It
+        does not run jobs or change runners. History is bounded and expires after 30 days.
+      </p>
+      <form onsubmit={capture}>
         <div class="fields">
-          <Field label="Installation ID" required
-            >{#snippet children(f)}<Input
+          <Field label="Comparison kind"
+            >{#snippet children(f)}<Select
                 {...f}
-                bind:value={installation}
+                bind:value={kind}
+                options={[
+                  { value: 'runner', label: 'Runner' },
+                  { value: 'workflow', label: 'Workflow' },
+                ]}
                 disabled={busy}
-                required
-                placeholder="ins_…"
               />{/snippet}</Field
           >
-          <Field label="Repository" required
-            >{#snippet children(f)}<Input
+          <Field label="Hypothesis" required
+            >{#snippet children(f)}<Textarea
                 {...f}
-                bind:value={repo}
+                bind:value={hypothesis}
                 disabled={busy}
                 required
-                placeholder="OWNER/REPO"
+                rows={2}
               />{/snippet}</Field
           >
-          <Field label="Comparison ID"
+          <Field label="Intended change" required
+            >{#snippet children(f)}<Textarea
+                {...f}
+                bind:value={delta}
+                disabled={busy}
+                required
+                rows={2}
+              />{/snippet}</Field
+          >
+          {#if kind === 'workflow'}<Field
+              label="Workflow revision-delta reference"
+              required
+              hint="Reference to the retained exact revision change."
+              >{#snippet children(f)}<Input
+                  {...f}
+                  bind:value={revision}
+                  disabled={busy}
+                  required
+                />{/snippet}</Field
+            >{/if}
+          <Field label="Window start (UTC)" required
             >{#snippet children(f)}<Input
                 {...f}
-                bind:value={id}
+                bind:value={since}
                 disabled={busy}
-                placeholder="cmp_…"
+                required
+              />{/snippet}</Field
+          >
+          <Field
+            label="Window end (UTC)"
+            required
+            hint="End is excluded. The configured history window applies."
+            >{#snippet children(f)}<Input
+                {...f}
+                bind:value={until}
+                disabled={busy}
+                required
+              />{/snippet}</Field
+          >
+          <Field
+            label="Baseline run attempts"
+            required
+            hint="One GitHub run ID:attempt per line, for example 123456:1."
+            >{#snippet children(f)}<Textarea
+                {...f}
+                bind:value={baseline}
+                disabled={busy}
+                required
+                rows={3}
+                mono
+              />{/snippet}</Field
+          >
+          <Field
+            label="Candidate run attempts"
+            required
+            hint="At most 10 unique attempts across both arms. Include failed attempts."
+            >{#snippet children(f)}<Textarea
+                {...f}
+                bind:value={candidate}
+                disabled={busy}
+                required
+                rows={3}
+                mono
               />{/snippet}</Field
           >
         </div>
-        <Button type="submit" variant="secondary" disabled={busy || retryBlocked}
-          >Open report</Button
+        <Button type="submit" loading={busy} disabled={busy || retryBlocked}
+          >Capture and retain evidence</Button
         >
       </form>
     </section>
-    {#if canCapture}
-      <section class="comparison-card" aria-labelledby="capture-title">
-        <h2 id="capture-title">Capture a comparison</h2>
+  {:else}<p>
+      Reading retained evidence is available to viewers. Capturing new evidence requires an
+      operator.
+    </p>{/if}
+  {#if busy}<p role="status">Reading comparison evidence…</p>{/if}
+  {#if error}<p role="alert" tabindex="-1" bind:this={alertElement}>{error}</p>{/if}
+  {#if retryBlocked}<p role="status">
+      Wait until {new Date(retryAt).toLocaleTimeString()} before another request. Retry manually; this
+      page does not poll.
+    </p>{/if}
+  {#if report}
+    <ComparisonReport {report} />
+    {#if previewId && canCapture}
+      <section class="comparison-card" aria-labelledby="link-title">
+        <h2 id="link-title">Link this comparison to the preview</h2>
         <p>
-          Capture reads selected GitHub attempts and saves shared evidence for repository readers.
-          It does not run jobs or change runners. History is bounded and expires after 30 days.
+          The published preview <span class="mono">{previewId}</span> will show this report as its verification
+          comparison. The report stays evidence to read; it is conclusive only when its own control and
+          candidate support that.
         </p>
-        <form onsubmit={capture}>
-          <div class="fields">
-            <Field label="Comparison kind"
-              >{#snippet children(f)}<Select
-                  {...f}
-                  bind:value={kind}
-                  options={[
-                    { value: 'runner', label: 'Runner' },
-                    { value: 'workflow', label: 'Workflow' },
-                  ]}
-                  disabled={busy}
-                />{/snippet}</Field
-            >
-            <Field label="Hypothesis" required
-              >{#snippet children(f)}<Textarea
-                  {...f}
-                  bind:value={hypothesis}
-                  disabled={busy}
-                  required
-                  rows={2}
-                />{/snippet}</Field
-            >
-            <Field label="Intended change" required
-              >{#snippet children(f)}<Textarea
-                  {...f}
-                  bind:value={delta}
-                  disabled={busy}
-                  required
-                  rows={2}
-                />{/snippet}</Field
-            >
-            {#if kind === 'workflow'}<Field
-                label="Workflow revision-delta reference"
-                required
-                hint="Reference to the retained exact revision change."
-                >{#snippet children(f)}<Input
-                    {...f}
-                    bind:value={revision}
-                    disabled={busy}
-                    required
-                  />{/snippet}</Field
-              >{/if}
-            <Field label="Window start (UTC)" required
-              >{#snippet children(f)}<Input
-                  {...f}
-                  bind:value={since}
-                  disabled={busy}
-                  required
-                />{/snippet}</Field
-            >
-            <Field
-              label="Window end (UTC)"
-              required
-              hint="End is excluded. The configured history window applies."
-              >{#snippet children(f)}<Input
-                  {...f}
-                  bind:value={until}
-                  disabled={busy}
-                  required
-                />{/snippet}</Field
-            >
-            <Field
-              label="Baseline run attempts"
-              required
-              hint="One GitHub run ID:attempt per line, for example 123456:1."
-              >{#snippet children(f)}<Textarea
-                  {...f}
-                  bind:value={baseline}
-                  disabled={busy}
-                  required
-                  rows={3}
-                  mono
-                />{/snippet}</Field
-            >
-            <Field
-              label="Candidate run attempts"
-              required
-              hint="At most 10 unique attempts across both arms. Include failed attempts."
-              >{#snippet children(f)}<Textarea
-                  {...f}
-                  bind:value={candidate}
-                  disabled={busy}
-                  required
-                  rows={3}
-                  mono
-                />{/snippet}</Field
-            >
-          </div>
-          <Button type="submit" loading={busy} disabled={busy || retryBlocked}
-            >Capture and retain evidence</Button
-          >
-        </form>
-      </section>
-    {:else}<p>
-        Reading retained evidence is available to viewers. Capturing new evidence requires an
-        operator.
-      </p>{/if}
-    {#if busy}<p role="status">Reading comparison evidence…</p>{/if}
-    {#if error}<p role="alert" tabindex="-1" bind:this={alertElement}>{error}</p>{/if}
-    {#if retryBlocked}<p role="status">
-        Wait until {new Date(retryAt).toLocaleTimeString()} before another request. Retry manually; this
-        page does not poll.
-      </p>{/if}
-    {#if report}
-      <ComparisonReport {report} />
-      {#if previewId && canCapture}
-        <section class="comparison-card" aria-labelledby="link-title">
-          <h2 id="link-title">Link this comparison to the preview</h2>
-          <p>
-            The published preview <span class="mono">{previewId}</span> will show this report as its verification
-            comparison. The report stays evidence to read; it is conclusive only when its own control
-            and candidate support that.
+        {#if linked}
+          <p role="status">
+            Linked. <a
+              href={`/optimisations/checkout?id=${encodeURIComponent(previewId)}&installation_id=${encodeURIComponent(installation)}&repo=${encodeURIComponent(repo)}`}
+              >Open the preview</a
+            >.
           </p>
-          {#if linked}
-            <p role="status">
-              Linked. <a
-                href={`/optimisations/checkout?id=${encodeURIComponent(previewId)}&installation_id=${encodeURIComponent(installation)}&repo=${encodeURIComponent(repo)}`}
-                >Open the preview</a
-              >.
-            </p>
-          {:else}
-            <Button onclick={link} loading={linking} disabled={linking || busy}
-              >Link this comparison to {previewId}</Button
-            >
-          {/if}
-          {#if linkError}<p role="alert">{linkError}</p>{/if}
-        </section>
-      {/if}
+        {:else}
+          <Button onclick={link} loading={linking} disabled={linking || busy}
+            >Link this comparison to {previewId}</Button
+          >
+        {/if}
+        {#if linkError}<p role="alert">{linkError}</p>{/if}
+      </section>
     {/if}
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
   .comparison-page {

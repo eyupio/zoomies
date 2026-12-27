@@ -1769,6 +1769,23 @@ test('the card puts everything on it away from its header, without opening or cl
   await expect(page.getByRole('button', { name: '4 problems dismissed' })).toBeVisible();
 });
 
+// The button pressed goes with its row, or with the whole card, and the focus with it.
+test('the card keeps the keyboard when it puts something away', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone keeps the summary line');
+  await withProblems(page, [ODD, SETTING_A, SETTING_C]);
+  const card = page.locator('#attention');
+  const dismiss = card.getByRole('button', { name: /^Dismiss or snooze:/ });
+  await dismiss.first().press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss).toHaveCount(2);
+  await expect(dismiss.first()).toBeFocused();
+
+  await card.getByRole('button', { name: 'Dismiss all' }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('#page-heading')).toBeFocused();
+});
+
 // Six cards at most: a fleet with more pools is a count and a link, and a
 // disabled pool is not one of the six.
 test('a seventh pool becomes a count and a link, and a disabled pool is not drawn', async ({

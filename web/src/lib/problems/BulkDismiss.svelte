@@ -16,8 +16,10 @@
 
   interface Props {
     size?: 'sm' | 'md';
+    /** Everything has been put away, this button's own place with it. */
+    ongone?: () => void;
   }
-  let { size = 'sm' }: Props = $props();
+  let { size = 'sm', ongone }: Props = $props();
 
   const NAMED = 3;
 
@@ -34,6 +36,7 @@
       `${named}Hidden only for you.`,
       { label: 'Undo', run: act() },
     );
+    ongone?.();
   }
 
   const items = $derived<MenuItem[]>([

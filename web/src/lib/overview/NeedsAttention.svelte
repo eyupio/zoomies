@@ -19,9 +19,11 @@
   public view's visitor has no menu: they answer for nothing here.
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { TriangleAlert, X } from '@lucide/svelte';
   import type { Problem } from '$lib/api/types';
   import { formatNumber } from '$lib/format';
+  import { giveFocusBack } from '$lib/keys';
   import { severityStatus } from '$lib/status';
   import { notifications } from '$lib/state/notifications.svelte';
   import { session } from '$lib/state/session.svelte';
@@ -55,11 +57,24 @@
   const worst = $derived(notifications.worst ?? 'info');
   const summary = $derived(attentionSummary(notifications.groups));
 
-  const handlers = {
-    ondismiss: (p: Problem) => notifications.dismiss(p),
-    onsnooze: (p: Problem, ms: number) => notifications.snooze(p, ms),
-    onsnoozetype: (p: Problem, ms: number) => notifications.snoozeType(p, ms),
-  };
+  let card = $state<HTMLElement>();
+  /**
+   * The button pressed goes with its row, so the keyboard moves on to the row that took its
+   * place, or to the page's heading once the card has gone.
+   */
+  async function andMoveOn(act: () => void, at: number): Promise<void> {
+    const node = card;
+    act();
+    await tick();
+    const left = [...(card?.querySelectorAll<HTMLElement>('.actions button') ?? [])];
+    if (node) giveFocusBack(left[at] ?? left.at(-1) ?? null, node);
+  }
+  const handlers = (at: number) => ({
+    ondismiss: (p: Problem) => void andMoveOn(() => notifications.dismiss(p), at),
+    onsnooze: (p: Problem, ms: number) => void andMoveOn(() => notifications.snooze(p, ms), at),
+    onsnoozetype: (p: Problem, ms: number) =>
+      void andMoveOn(() => notifications.snoozeType(p, ms), at),
+  });
 
   function open(): void {
     notifications.open = true;
@@ -72,7 +87,7 @@
   <!-- A phone draws no band and keeps the pools on its first screen, so it
        keeps the one-line summary; the card is for the screens with room. -->
   <div class="phone"><ProblemsSummary {loading} {setupPending} class={className} /></div>
-  <div class="attention wide {className}" data-severity={worst}>
+  <div class="attention wide {className}" data-severity={worst} bind:this={card}>
     <OverviewDisclosure id="attention" title="Needs attention" icon={TriangleAlert} {summary}>
       {#snippet actions()}
         <!-- Everything on the card can be put away from its header, shut or
@@ -86,7 +101,9 @@
             event.stopPropagation();
           }}
         >
-          {#if !session.visitor}<BulkDismiss />{/if}
+          {#if !session.visitor}<BulkDismiss
+              ongone={() => card && giveFocusBack(null, card)}
+            />{/if}
         </span>
         <!-- No count here: the summary beside it has the whole one, and a second
              made of what is not drawn reads as a count of something else. -->
@@ -129,7 +146,7 @@
                   <DropdownMenu
                     label="Dismiss or snooze: {problem.title}"
                     triggerIcon={X}
-                    items={dismissMenuItems(problem, handlers)}
+                    items={dismissMenuItems(problem, handlers(i))}
                     size="sm"
                   />
                 {/if}
