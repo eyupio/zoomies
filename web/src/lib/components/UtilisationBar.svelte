@@ -171,6 +171,9 @@
     .track {
       border: var(--z-border-width) solid CanvasText;
     }
+    .live {
+      background: transparent;
+    }
     .busy,
     .capacity .busy {
       background: Highlight;

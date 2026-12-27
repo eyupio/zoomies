@@ -228,8 +228,9 @@ carries them in a strip along its lower edge. The Runners band holds the
 provisioning demand (jobs queued, ready, run now, paused, removed and the age of the
 oldest) and the Queue band holds the provisioning status figures, which still filter
 the list: pressing one presses the matching chip on the queue's card alone. Providers holds its provider, machine and needing-review counts. A band
-that is switched off, and any band on a phone, shows those same figures in a plain
-panel in its place, so nothing disappears with the dog.
+that is switched off shows those same figures in a plain panel in its place, so
+nothing disappears with the dog. A phone shows them in a panel under the band; on
+Runners that is the jobs queued alone, with the way to the Queue for the rest.
 
 The small cross at the top right of a band removes it. It asks first, and says where
 to bring it back. The size icons beside it ask which pages the new cut should reach;

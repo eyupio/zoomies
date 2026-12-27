@@ -586,6 +586,14 @@
     width: 11rem;
     max-width: 100%;
   }
+  @media (max-width: 768px) {
+    .search {
+      width: 100%;
+    }
+    .field {
+      flex: 1 1 8rem;
+    }
+  }
   .dates {
     flex: 0 1 auto;
     min-width: 0;

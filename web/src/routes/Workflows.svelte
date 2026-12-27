@@ -425,7 +425,9 @@
       id: 'state',
       header: 'State',
       sortable: true,
-      width: '10rem',
+      // The widths are shares of the table. The state's words and the run's number,
+      // which cannot be cut and still be read, have the larger ones.
+      width: '11rem',
       hideable: false,
       value: (run) => workflowActivity(run, false).status.label,
       cell: stateCell,
@@ -434,7 +436,7 @@
       id: 'run_number',
       header: 'Run',
       sortable: true,
-      width: '7rem',
+      width: '8rem',
       hideable: false,
       value: (run) => (run.run_number ? `#${run.run_number}` : String(run.github_run_id ?? '')),
       cell: runCell,
@@ -443,7 +445,7 @@
       id: 'repo',
       header: 'Repository',
       sortable: true,
-      width: '9rem',
+      width: '8rem',
       value: (run) => run.repo ?? '',
       cell: repoCell,
     },
@@ -451,7 +453,7 @@
       id: 'workflow',
       header: 'Workflow',
       sortable: true,
-      width: '9rem',
+      width: '7rem',
       value: (run) => run.workflow ?? '',
     },
     {
@@ -463,10 +465,13 @@
       cell: branchCell,
     },
     {
+      // A tablet has no room for this and for the state's own words, and the
+      // state is what the list is read for; the run lists its jobs when opened.
       id: 'jobs',
       header: 'Jobs',
+      priority: 'wide',
       sortable: true,
-      width: '10rem',
+      width: '9rem',
       value: (run) => `${formatNumber(run.jobs?.total ?? 0)}: ${jobsSummary(run)}`,
       cell: jobsCell,
     },
@@ -486,6 +491,7 @@
     {
       id: 'duration',
       header: 'Duration',
+      priority: 'wide',
       help: 'From the first job starting to the last one finishing.',
       sortable: true,
       align: 'end',
@@ -497,7 +503,7 @@
       id: 'queued_at',
       header: 'Queued',
       sortable: true,
-      width: '9rem',
+      width: '7rem',
       value: (run) => run.queued_at ?? '',
       cell: queuedCell,
     },
@@ -509,7 +515,7 @@
             fixed: true,
             hideable: false,
             // Three or four buttons, the gaps between them and the cell's own padding.
-            width: canCancel ? '9rem' : '7.5rem',
+            width: compact ? '13rem' : canCancel ? '9rem' : '7.5rem',
             align: 'end' as const,
             cell: actionCell,
           },
@@ -798,8 +804,10 @@
   .state,
   .run {
     display: inline-flex;
+    /* A second attempt goes under the number rather than off the cell's edge. */
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--z-space-2);
+    gap: var(--z-space-1) var(--z-space-2);
     white-space: nowrap;
   }
   .state {

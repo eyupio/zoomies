@@ -223,4 +223,15 @@
       grid-row: 2;
     }
   }
+  /* The end of the bar is the maximum, and it was drawn with a shadow, which high
+     contrast mode drops. */
+  @media (forced-colors: active) {
+    .track {
+      outline: var(--z-border-width) solid CanvasText;
+      outline-offset: calc(-1 * var(--z-border-width));
+    }
+    .ceiling .track {
+      outline-width: var(--z-border-width-thick);
+    }
+  }
 </style>

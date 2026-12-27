@@ -607,7 +607,8 @@
       max-width: none;
     }
     .advanced.compact:not([open]) {
-      flex: 1 1 auto;
+      flex: none;
+      width: auto;
     }
     .advanced.compact[open] {
       flex: 1 1 100%;

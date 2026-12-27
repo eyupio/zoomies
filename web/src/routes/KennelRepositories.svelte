@@ -734,6 +734,7 @@
           {columns}
           fetcher={fetchRepositories}
           rowId={(row) => row.id}
+          rowName={(row) => row.name}
           selectable
           {bulkActions}
           {filters}

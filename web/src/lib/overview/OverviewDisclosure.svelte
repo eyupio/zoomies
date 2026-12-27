@@ -9,6 +9,7 @@
     title,
     icon: Icon,
     summary = '',
+    lazy = false,
     children,
     actions,
     class: className = '',
@@ -18,6 +19,8 @@
     /** Drawn in a tile before the title, as the Overview's cards carry one. */
     icon?: LucideIcon;
     summary?: string;
+    /** Build what is inside only while it is open: a shut `<details>` builds it anyway. */
+    lazy?: boolean;
     children: Snippet;
     actions?: Snippet;
     class?: string;
@@ -60,7 +63,9 @@
     </Tooltip>
     {#if actions}{@render actions()}{/if}
   </summary>
-  <div class="content">{@render children()}</div>
+  <div class="content">
+    {#if open || !lazy}{@render children()}{/if}
+  </div>
 </details>
 
 <style>

@@ -413,7 +413,7 @@
   </Button>
 </PageHeader>
 
-<PageBand page="usage" line={bandLine} stats={bandStats}>
+<PageBand page="usage" line={bandLine} failed={error !== null} stats={bandStats}>
   <!-- The figures say how many hours the range held; the columns say when. -->
   {#snippet aside()}
     {#if report && !error}<BandUsageColumns {rows} />{/if}
@@ -896,6 +896,7 @@
     }
     tbody th.key {
       display: block;
+      width: auto;
       max-width: none;
       padding: 0 0 var(--z-space-2);
       border-bottom: var(--z-border-width) solid var(--z-border);

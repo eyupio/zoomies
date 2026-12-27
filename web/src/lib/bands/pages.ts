@@ -26,6 +26,20 @@ export const BAND_PICTURE_PAGES = BAND_PAGES.filter(
   (page): page is Extract<(typeof BAND_PAGES)[number], { picture: string }> => 'picture' in page,
 );
 
+/**
+ * The pages that are a list, where a phone keeps the band's sentence and leaves its
+ * picture out: the first row has to be on the first screen, and what the picture says
+ * of each host or pool is in the list under it.
+ */
+export const PHONE_SENTENCE_PAGES: ReadonlySet<BandPage> = new Set([
+  'runners',
+  'pools',
+  'queue',
+  'jobs',
+  'workflows',
+  'hosts',
+]);
+
 export function isBandPage(value: unknown): value is BandPage {
   return BAND_PAGES.some((page) => page.key === value);
 }

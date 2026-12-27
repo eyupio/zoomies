@@ -15,9 +15,11 @@
   bottom, with the date the decision was made.
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { pluralise } from '$lib/format';
   import { severityStatus } from '$lib/status';
   import { rowKeys } from './identity';
+  import type { Problem } from '$lib/api/types';
   import { notifications, SEVERITY_NOUN } from '$lib/state/notifications.svelte';
   import Button from '$lib/components/Button.svelte';
   import { Undo2 } from '@lucide/svelte';
@@ -38,6 +40,37 @@
   const description = $derived(
     active.length === 0 ? undefined : 'Worst first, with the fix the controller suggests.',
   );
+
+  let lists = $state<HTMLElement>();
+  /**
+   * Put one away, or bring one back, then move on to the one that took its place: the
+   * button pressed goes with its problem, and the drawer's trap would start again at the
+   * top. The last in the list has only the one before it, and with the list gone the other
+   * list has the way on.
+   */
+  async function andMoveOn(act: () => void, at: number, kind: 'active' | 'dismissed') {
+    const buttons = (within = '') => [
+      ...(lists?.querySelectorAll<HTMLElement>(`${within} .action button`) ?? []),
+    ];
+    const list = `[data-list='${kind}']`;
+    // Putting a whole kind away takes others with it, above this one as well as below, so
+    // its place says little about what is left: the buttons themselves do.
+    const was = buttons(list);
+    act();
+    await tick();
+    // The menu hands focus back to its own button first, which by now has gone.
+    requestAnimationFrame(() => {
+      (
+        was.slice(at).find((button) => button.isConnected) ??
+        buttons(list).at(-1) ??
+        buttons()[0]
+      )?.focus();
+    });
+  }
+  const placeOf = (list: typeof groups, problem: Problem): number =>
+    list.flatMap((group) => group.items).indexOf(problem);
+  const putAway = (problem: Problem, act: () => void): void =>
+    void andMoveOn(act, placeOf(groups, problem), 'active');
 </script>
 
 <Drawer
@@ -48,116 +81,126 @@
   width="lg"
   flush
 >
-  {#if active.length > 0}
-    <div class="bulk">
-      <BulkDismiss />
-    </div>
-  {/if}
+  <div class="lists" bind:this={lists}>
+    {#if active.length > 0}
+      <div class="bulk">
+        <BulkDismiss />
+      </div>
+    {/if}
 
-  {#each groups as group (group.severity)}
-    {@const keys = rowKeys(group.items)}
-    {@const status = severityStatus(group.severity)}
-    <h3 class="group" data-severity={group.severity}>
-      <StatusDot {status} size="sm" />
-      {pluralise(group.items.length, SEVERITY_NOUN[group.severity])}
-    </h3>
-    <ul class="items">
-      {#each group.items as problem, i (keys[i])}
-        <ProblemItem
-          {problem}
-          onask={() => (notifications.open = false)}
-          ondismiss={(p) => notifications.dismiss(p)}
-          onsnooze={(p, ms) => notifications.snooze(p, ms)}
-          onsnoozetype={(p, ms) => notifications.snoozeType(p, ms)}
-        />
-      {/each}
-    </ul>
-  {/each}
+    {#each groups as group (group.severity)}
+      {@const keys = rowKeys(group.items)}
+      {@const status = severityStatus(group.severity)}
+      <h3 class="group" data-severity={group.severity}>
+        <StatusDot {status} size="sm" />
+        {pluralise(group.items.length, SEVERITY_NOUN[group.severity])}
+      </h3>
+      <ul class="items" data-list="active">
+        {#each group.items as problem, i (keys[i])}
+          <ProblemItem
+            {problem}
+            onask={() => (notifications.open = false)}
+            ondismiss={(p) => putAway(p, () => notifications.dismiss(p))}
+            onsnooze={(p, ms) => putAway(p, () => notifications.snooze(p, ms))}
+            onsnoozetype={(p, ms) => putAway(p, () => notifications.snoozeType(p, ms))}
+          />
+        {/each}
+      </ul>
+    {/each}
 
-  {#if active.length === 0}
-    <!--
+    {#if active.length === 0}
+      <!--
       An empty drawer is a result, not a blank: an operator who opened this
       deliberately is owed the same sentence the Overview gives them.
     -->
-    <p class="clear">{notifications.sentence}</p>
-  {/if}
+      <p class="clear">{notifications.sentence}</p>
+    {/if}
 
-  {#if dismissed.length > 0}
-    <div class="dismissed">
-      <button
-        type="button"
-        class="toggle"
-        aria-expanded={notifications.showDismissed}
-        onclick={() => (notifications.showDismissed = !notifications.showDismissed)}
-      >
-        {notifications.showDismissed ? 'Hide' : 'Show'}
-        {pluralise(dismissed.length, 'dismissed problem')}
-      </button>
-      {#if notifications.showDismissed}
-        <p class="note">
-          A dismissal lasts until the problem has cleared for five minutes. If the same fault
-          happens again after that it is listed again, even if no browser was open to see it clear.
-          A snoozed one comes back on its own once its time is up.
-        </p>
-        {#each dismissedGroups as group (group.severity)}
-          {@const keys = rowKeys(group.items)}
-          <ul class="items">
-            {#each group.items as problem, i (keys[i])}
-              <ProblemItem
-                {problem}
-                onask={() => (notifications.open = false)}
-                onrestore={(p) => notifications.restore(p)}
-                dismissedAt={notifications.dismissedAt(problem)}
-                snoozedUntil={notifications.snoozedUntil(problem)}
-                snoozedByType={notifications.snoozedByType(problem)}
-              />
-            {/each}
-          </ul>
-        {/each}
-        <div class="bulk">
-          <Button size="sm" variant="ghost" onclick={() => notifications.restoreAll()}>
-            Restore all
-          </Button>
-        </div>
-      {/if}
-    </div>
-  {/if}
+    {#if dismissed.length > 0}
+      <div class="dismissed">
+        <button
+          type="button"
+          class="toggle"
+          aria-expanded={notifications.showDismissed}
+          onclick={() => (notifications.showDismissed = !notifications.showDismissed)}
+        >
+          {notifications.showDismissed ? 'Hide' : 'Show'}
+          {pluralise(dismissed.length, 'dismissed problem')}
+        </button>
+        {#if notifications.showDismissed}
+          <p class="note">
+            A dismissal lasts until the problem has cleared for five minutes. If the same fault
+            happens again after that it is listed again, even if no browser was open to see it
+            clear. A snoozed one comes back on its own once its time is up.
+          </p>
+          {#each dismissedGroups as group (group.severity)}
+            {@const keys = rowKeys(group.items)}
+            <ul class="items" data-list="dismissed">
+              {#each group.items as problem, i (keys[i])}
+                <ProblemItem
+                  {problem}
+                  onask={() => (notifications.open = false)}
+                  onrestore={(p) =>
+                    void andMoveOn(
+                      () => notifications.restore(p),
+                      placeOf(dismissedGroups, p),
+                      'dismissed',
+                    )}
+                  dismissedAt={notifications.dismissedAt(problem)}
+                  snoozedUntil={notifications.snoozedUntil(problem)}
+                  snoozedByType={notifications.snoozedByType(problem)}
+                />
+              {/each}
+            </ul>
+          {/each}
+          <div class="bulk">
+            <Button size="sm" variant="ghost" onclick={() => notifications.restoreAll()}>
+              Restore all
+            </Button>
+          </div>
+        {/if}
+      </div>
+    {/if}
 
-  <!--
+    <!--
     A snooze goes on deciding what the bell says after its problem has cleared, so it
     is listed for as long as it runs, not only while there is something behind it.
   -->
-  {#if standing.length > 0}
-    <section class="standing" aria-labelledby="standing-snoozes">
-      <h3 id="standing-snoozes" class="group">
-        {pluralise(standing.length, 'snooze')} still running
-      </h3>
-      <p class="note">Nothing is hidden by these now. The next problem they cover will be.</p>
-      <ul class="items">
-        {#each standing as snooze (snooze.key)}
-          <li>
-            <span class="what">
-              {#if snooze.kind}Every <code>{snooze.label}</code> problem{:else}{snooze.label}{/if}
-              <RelativeTime value={snooze.until} prefix="ends " />
-            </span>
-            <IconButton
-              icon={Undo2}
-              label="End the snooze: {snooze.label}"
-              size="sm"
-              onclick={() => notifications.lift(snooze)}
-            />
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
+    {#if standing.length > 0}
+      <section class="standing" aria-labelledby="standing-snoozes">
+        <h3 id="standing-snoozes" class="group">
+          {pluralise(standing.length, 'snooze')} still running
+        </h3>
+        <p class="note">Nothing is hidden by these now. The next problem they cover will be.</p>
+        <ul class="items">
+          {#each standing as snooze (snooze.key)}
+            <li>
+              <span class="what">
+                {#if snooze.kind}Every <code>{snooze.label}</code> problem{:else}{snooze.label}{/if}
+                <RelativeTime value={snooze.until} prefix="ends " />
+              </span>
+              <IconButton
+                icon={Undo2}
+                label="End the snooze: {snooze.label}"
+                size="sm"
+                onclick={() => notifications.lift(snooze)}
+              />
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
 
-  {#if notifications.open}
-    <AutoApplied />
-  {/if}
+    {#if notifications.open}
+      <AutoApplied />
+    {/if}
+  </div>
 </Drawer>
 
 <style>
+  .lists {
+    display: contents;
+  }
   .bulk {
     display: flex;
     justify-content: flex-end;

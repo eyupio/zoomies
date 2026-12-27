@@ -2665,7 +2665,7 @@ test.describe('with Kennel Club on', () => {
       // selects nothing, so the rows are waited for first. Without this the test
       // failed whenever the list was a moment slower than the click.
       await expect(listRows(page)).toHaveCount(11);
-      await page.getByRole('checkbox', { name: /^Select every/ }).check();
+      await page.getByRole('checkbox', { name: /^Select all/ }).check();
       await bulkBar(page).getByRole('button', { name: 'Stop tracking' }).click();
       const dialog = bulkDialog(page, 'Stop tracking 11 repositories');
       const named = dialog.getByRole('list', { name: 'Repositories to stop tracking' });

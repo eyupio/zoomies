@@ -122,6 +122,11 @@
   .panel.list .titles {
     flex: 1 1 14rem;
   }
+  /* A list whose controls are in its heading has as many of them. Left 19 pixels on a
+     1280px laptop, "All runners" was a word to a line; now the controls go under. */
+  .tile + .titles {
+    flex: 1 1 6rem;
+  }
   .tile {
     display: inline-flex;
     flex: none;
@@ -188,6 +193,21 @@
   @media (max-width: 768px) {
     header {
       padding: var(--z-space-3) var(--z-space-4);
+    }
+    /* A list's name and its count share a line, without the icon, which says
+       again what the page's own title does: the rows are what a phone is short of. */
+    .tile {
+      display: none;
+    }
+    .tile + .titles {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 var(--z-space-3);
+    }
+    .tile + .titles .eyebrow {
+      order: 1;
+      margin: 0;
     }
     .body {
       padding: var(--z-space-4);

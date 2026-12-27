@@ -73,7 +73,7 @@
   --z-surface-sunken: #eef0f3;
   --z-surface-hover: #f1f3f6;
   --z-border: #e2e5ea;
-  --z-border-strong: #c7cbd3;
+  --z-border-strong: #828893;
   --z-text: #0b0c0e;
   --z-text-muted: #5b6069;
   --z-text-subtle: #666b74;
@@ -352,7 +352,7 @@
   --z-command-ring: 9.25rem;
   --z-command-ring-phone: calc(var(--z-command-ring) * 0.75);
   --z-command-ring-stroke: 0.625rem;
-  --z-command-tile-height: 3.5rem;
+  --z-command-tile-height: 4rem;
   /* The rail's width beside the deck. The deck is laid against it from
      outside the rail's grid, so the two scroll apart, and both rules read it. */
   --z-command-rail: 20rem;
@@ -429,7 +429,7 @@
     --z-surface-sunken: #050607;
     --z-surface-hover: #1b1e23;
     --z-border: #262a31;
-    --z-border-strong: #363b44;
+    --z-border-strong: #646b77;
     --z-text: #f4f5f7;
     --z-text-muted: var(--z-brand-cool-grey);
     --z-text-subtle: #868b94;
@@ -492,7 +492,7 @@
   --z-surface-sunken: #050607;
   --z-surface-hover: #1b1e23;
   --z-border: #262a31;
-  --z-border-strong: #363b44;
+  --z-border-strong: #646b77;
   --z-text: #f4f5f7;
   --z-text-muted: var(--z-brand-cool-grey);
   --z-text-subtle: #868b94;

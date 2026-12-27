@@ -593,4 +593,9 @@
       transform: translateY(-4px);
     }
   }
+  @media (max-width: 768px) {
+    .option {
+      height: var(--z-control-touch);
+    }
+  }
 </style>

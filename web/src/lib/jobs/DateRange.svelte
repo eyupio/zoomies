@@ -143,11 +143,11 @@
     mobile Safari zooms the whole viewport whenever a focused control's
     font-size is under 16px, and the viewport meta deliberately does not set
     maximum-scale. So every field tap jumped the 360px page to roughly 410px
-    effective width and ran the card off both edges, once per field. Height
-    comes from the space scale, so nothing reflows; only the glyphs grow.
+    effective width and ran the card off both edges, once per field.
   */
   @media (max-width: 768px) {
     input {
+      height: var(--z-control-touch);
       font-size: var(--z-control-font-touch);
     }
   }

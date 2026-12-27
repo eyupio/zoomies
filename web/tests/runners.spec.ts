@@ -167,14 +167,16 @@ test('two chips are two states in the address, and All clears them', async ({ pa
 
 test('a state the product does not have is ignored, with All pressed', async ({ page }) => {
   // The questions are compared, not the rows: another spec's runner can leave between the two.
+  // The table's own, by its sort: the sidebar asks for the fleet's at the same moment.
   const asked: string[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (url.pathname === '/api/v1/runners') asked.push(url.search);
+    if (url.pathname === '/api/v1/runners' && url.searchParams.has('sort')) asked.push(url.search);
   });
   await goto(page, '/runners', 'Runners');
   await runnerRows(page);
   const plain = asked[0];
+  expect(plain).toBeTruthy();
   asked.length = 0;
   await goto(page, '/runners?state=bogus', 'Runners');
   await runnerRows(page);
@@ -313,7 +315,7 @@ test('selecting rows reveals the bulk bar with the number selected', async ({ pa
   const bulk = page.getByRole('group', { name: /Actions for the selected/ });
   await expect(bulk).toHaveCount(0);
 
-  await page.getByRole('checkbox', { name: /^Select every/ }).check();
+  await page.getByRole('checkbox', { name: /^Select all/ }).check();
   await expect(bulk).toBeVisible();
   await expect(bulk).toContainText(`${total} selected`);
   await expect(bulk.getByRole('button', { name: 'Drain' })).toBeVisible();

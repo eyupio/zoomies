@@ -685,5 +685,13 @@
     .key {
       grid-column: 1 / -1;
     }
+    .actions {
+      justify-content: flex-end;
+    }
+    /* Two fingertips and a field do not share one line: Save lay over its end. */
+    .editor,
+    .editor ~ .actions {
+      grid-column: 1 / -1;
+    }
   }
 </style>

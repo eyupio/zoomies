@@ -24,7 +24,7 @@
   import { router } from '$lib/router';
   import { viewport } from '$lib/state/viewport.svelte';
 
-  let phone = $state(false);
+  const phone = $derived(viewport.phone);
   let size = $state('comfortable');
   let side = $state('right');
   let full = $state(false);
@@ -39,12 +39,6 @@
   let panel = $state<HTMLElement>();
   let request: AbortController | undefined;
   onMount(() => {
-    const media = window.matchMedia('(max-width: 767px)');
-    const resized = () => {
-      phone = media.matches;
-    };
-    resized();
-    media.addEventListener('change', resized);
     try {
       const saved = JSON.parse(localStorage.getItem('zoomies.eli.layout') ?? '{}');
       if (['compact', 'comfortable', 'expanded'].includes(saved.size)) size = saved.size;
@@ -53,7 +47,6 @@
       /* Storage is optional. */
     }
     return () => {
-      media.removeEventListener('change', resized);
       request?.abort();
       eli.reset();
       eli.open = false;
@@ -563,7 +556,7 @@
       animation: none;
     }
   }
-  @media (max-width: 767px) {
+  @media (max-width: 768px) {
     .launcher {
       bottom: calc(var(--z-space-12) + var(--z-space-4) + var(--z-safe-bottom));
     }

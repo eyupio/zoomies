@@ -172,4 +172,28 @@
     background: currentColor;
     mask: url('/brand/wordmark-black-transparent.svg') left center / contain no-repeat;
   }
+  /* In high contrast mode the ground is the system's, whichever theme was chosen. */
+  @media (forced-colors: active) and (prefers-color-scheme: light) {
+    .art .black {
+      display: block !important;
+    }
+    .art .white {
+      display: none !important;
+    }
+  }
+  @media (forced-colors: active) and (prefers-color-scheme: dark) {
+    .art .black {
+      display: none !important;
+    }
+    .art .white {
+      display: block !important;
+    }
+  }
+  /* Its colour is a background, and high contrast mode draws none unless asked. */
+  @media (forced-colors: active) {
+    .wordmark {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+  }
 </style>

@@ -137,13 +137,21 @@
     width: var(--z-control-thumb);
     height: var(--z-control-thumb);
     border-radius: var(--z-radius-full);
-    background: var(--z-surface);
-    box-shadow: var(--z-shadow-sm);
+    /* The outline's colour, not the surface's: the side it stands on is what says off. */
+    background: var(--z-border-strong);
     transition: transform var(--z-motion-fast) var(--z-ease);
   }
   .track[aria-checked='true'] .thumb {
     transform: translateX(var(--z-space-3));
     background: var(--z-accent-contrast);
+  }
+  @media (forced-colors: active) {
+    .thumb {
+      background: ButtonText;
+    }
+    .track[aria-checked='true'] .thumb {
+      background: HighlightText;
+    }
   }
   .text {
     display: flex;

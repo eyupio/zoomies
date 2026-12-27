@@ -132,7 +132,9 @@ tokens select the full atmospheric backdrop assets and define inset spacing.
 Decoration is static and never carries status meaning. The main logo uses the
 same detailed artwork on desktop and portrait phones. Paw icons remain unchanged:
 black in light mode, white in dark mode, with no decorative backdrop.
-Backdrops are lossless WebP files; the original black logo remains a separate SVG.
+Backdrops are WebP files at 640 pixels, twice the size they are drawn at, because
+every first visit fetches one: `web/unit/brand-pictures.test.ts` holds them under
+160 KB each. The original black logo remains a separate SVG.
 
 Runner, workflow and queue status share `ZoomiesStatusIcon`. Settings →
 Appearance → **Zoomies vocabulary** offers three choices:
@@ -289,7 +291,7 @@ is the favicon artwork, which is a PNG rather than a colour any rule sets.
 | `--z-surface-raised` | `#FFFFFF` | `#1B1E23` | Popovers, dialogs, dropdowns      |
 | `--z-surface-sunken` | `#EEF0F3` | `#050607` | Wells, code blocks, table headers |
 | `--z-border`         | `#E2E5EA` | `#262A31` | Default hairlines                 |
-| `--z-border-strong`  | `#C7CBD3` | `#363B44` | Inputs, focused containers        |
+| `--z-border-strong`  | `#828893` | `#646B77` | Inputs, focused containers        |
 | `--z-text`           | `#0B0C0E` | `#F4F5F7` | Primary text                      |
 | `--z-text-muted`     | `#5B6069` | `#B9BCC2` | Secondary text, labels            |
 | `--z-text-subtle`    | `#666B74` | `#868B94` | Timestamps, placeholders          |
@@ -300,7 +302,16 @@ page ground. Subtle -- the weakest text in the product -- is 5.0:1 light and
 lowest is a sunken well at 4.7:1 in the light theme and a raised surface at
 4.9:1 in the dark. It is measured on all of them, not only on white, because a
 breadcrumb sits straight on the page ground; `web/unit/text-contrast.test.ts`
-holds it there.
+holds it there. The same file holds `--z-border-strong` at 3:1 on every surface,
+because an empty text box and a switch that is off are nothing but their outline.
+
+**Windows high contrast mode** draws every background in the page's colour and drops
+every shadow, so a state that is only one of those disappears. `app.css` gives it back
+to anything that says its state in its markup (`aria-pressed`, `aria-current` on a
+link, a switch's `aria-checked`), draws the focus ring as an outline, and lets an
+element with nothing in it keep its own colour, since that is a drawing: a slot's
+square, a bar's fill, a legend's key. A new control needs no rule of its own as long as
+it does the same. `web/tests/high-contrast.spec.ts` reads the colours off the screen.
 
 #### Brand accent
 
@@ -548,7 +559,13 @@ form that is the whole page) is `--z-space-10`. The one exception is `--z-contro
 switches every trend carries, a slider's thumb, a column heading's reposition
 grip and resize edge, and the sign-in form's `lg` fields and button) because a 24px row
 a mouse is fine with is two rows under one fingertip. It applies only where the pointer is coarse,
-so the desktop keeps its density.
+so the desktop keeps its density. **On a phone (`max-width: 768px`) every button,
+icon button, field and select is that height whatever size it asks for**, the top
+bar's and a row's actions included, because Pause stands beside Cancel and there is
+nothing on the screen finer than a thumb. Two stand inside a line of words and would
+break it at that height, the copy icon beside a value and the cross on a label, so
+they keep their size and take a fingertip's room around them with an `::after`. A tablet keeps the smaller sizes: its lists
+are still tables, and a 44px control in each row would halve them.
 
 Dialogs and drawers are cut to their content's comfortable measure rather than
 to the viewport, so each has three widths and they are the three shapes we
@@ -707,21 +724,24 @@ desktop window and no longer within 900px; the hero is left out on a phone,
 where the pools must still be on the first screen. The fleet pages (Runners,
 Pools, Queue, Jobs, Workflows, Usage, Hosts, Providers, Installations, Migrate
 and Kennel Club) open on the same stage, with one sentence from the page's own
-figures. A band takes one of four cuts, Slim, Compact, Standard or Expanded,
+figures. While its figures load a band is its empty stage, at the height it had
+last time in this browser, so the page under it does not drop when the sentence
+arrives; when they cannot be read it takes no room at all. A band takes one of four cuts, Slim, Compact, Standard or Expanded,
 chosen per page from the band itself or in Appearance; a size pressed on a band
 asks where it lands (this page, pages picked one at a time, or every page), so
 one deliberate answer serves every page that needs it. Each is switched off per
 page in Appearance (a list of hidden pages, so a band added later is on). A
-phone draws a band only to carry its picture, slim: the sentence, then the
-picture at the full width, with the figures in their own panel under it and the
-cut and the dismiss left to Appearance; a band with no picture, or with its
-picture switched off, is hidden on a phone as it always was, so the rows stay on
-the first screen. Standing alone on a phone a figure is one line, its name and
+phone draws a band slim, with the figures in their own panel under it and the
+cut and the dismiss left to Appearance. On a list (Runners, Pools, Queue, Jobs,
+Workflows and Hosts) it is the sentence alone, because the first record has to be
+on the first screen and the list says the rest of what the picture did; a new list
+page joins `PHONE_SENTENCE_PAGES`. On the other pages the picture follows the
+sentence at the full width, and a band with none to carry is hidden. For the same
+reason a phone's Runners shows one figure and the way to the Queue, a list's card
+puts its name and count on one line without the icon, and the sorts are one line
+that scrolls sideways. Standing alone on a phone a figure is one line, its name and
 then the figure at the right with any detail under both, two to a row, and the
-way on takes the cell an odd count leaves. The band has no eyebrow there, and a row of its picture is two short
-lines: the name with its note, whole and on one line, then the squares a size
-smaller, so a fleet of seven hosts and the figures after it fit a phone's first
-screen. Once the band's sentence has scrolled under the top bar, the top bar
+way on takes the cell an odd count leaves. The band has no eyebrow there. Once the band's sentence has scrolled under the top bar, the top bar
 carries its answer (the accent line, or the headline when there is none) under
 the page's name, small, in the room the name had, and gives the name back when
 the band is in sight again; it is drawn from an attribute and hidden from a
@@ -746,7 +766,10 @@ same fourteen slots from two sides as a slot map: a row per host, a square per
 slot, solid while held, half-shade while starting, empty when free, dashed on a
 host no heartbeat has come from, and on Runners coloured by what the runner is
 doing (idle faint, draining hollow). Each row is a link to its host, and past
-seven hosts the rest are a count. Pools draws each enabled pool as a bar, busy
+seven hosts the rest are a count. A row whose band has no room for its name, its
+squares and its note side by side puts the squares on a line of their own; the
+band's own width decides that, not the window's, because a long name or note
+beside the picture left it squares less than a pixel across on every laptop. Pools draws each enabled pool as a bar, busy
 over live against its ceiling with the floor as a tick, the one at its ceiling
 first and edged in white; Queue draws the last hour as two sparklines, waiting
 and running, from the minute samples the fleet trend reads, with the newest
@@ -818,7 +841,8 @@ fixed, because muscle memory is the point:
 The sidebar reads the same order under four headings (_Fleet_, _Infrastructure_,
 _GitHub_ and _Administration_, with the Overview and the command centre standing
 alone at the top and
-Administration pinned to the foot) so an entry is found by its neighbourhood
+Administration pinned to the foot, over the list when the window is too short
+for all of it) so an entry is found by its neighbourhood
 rather than read for from the top. Collapsed, the headings become hairlines
 and nothing moves. The headings change nothing about the order or the `g`
 chords, which is what lets them be added without anyone relearning anything.
@@ -1555,7 +1579,8 @@ ranges:
   Escape closes it, the page behind it is inert, and choosing a section closes
   it. Settings has no room for its rail here, so `/settings` is the list of its
   pages and each page carries a way back to it; between 768 and 1180px the rail
-  is a strip of the same pages above the one being read.
+  is a strip of the same pages above the one being read, scrolled to the page it
+  is on.
   Collapsing is a _desktop_ idea and the phone must never inherit it; a bar
   along the bottom has nothing to collapse, and `.nav.collapsed` outranking the
   phone's own rules is what once made that bar 56px wide with every entry piled
@@ -1680,7 +1705,9 @@ Five things make it fit, in this order:
   768px window leaves is 55 pixels each, which fits and says nothing. Between
   `--z-bp-md` and `--z-bp-lg`, columns marked `priority: 'wide'` wait for a
   window with the room to show them properly. Which ones those are is each
-  page's judgement: the columns that answer the page's own question stay.
+  page's judgement: the columns that answer the page's own question stay, and
+  the ones whose words cannot be cut take the larger share (Workflows' state and
+  run number).
 - **In Classic a phone keeps the table, and the frame takes the scroll.** A grid
   is the same shape at every width unless it is told otherwise: below
   `--z-bp-md` the columns take the widths they declare rather than dividing a

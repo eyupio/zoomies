@@ -763,6 +763,7 @@
       {filters}
       fetcher={fetchPools}
       rowId={(row) => row.id ?? ''}
+      rowName={(row) => row.name}
       defaultSort="name"
       defaultOrder="asc"
       selectable={canOperate}

@@ -346,7 +346,7 @@
             fixed: true,
             hideable: false,
             // Four buttons and the gaps between them, plus the cell's padding.
-            width: '9rem',
+            width: compact ? '13rem' : '9rem',
             align: 'end' as const,
             cell: actionCell,
           },
@@ -638,6 +638,7 @@
           {columns}
           fetcher={fetchRows}
           {rowId}
+          rowName={subjectOf}
           filters={query}
           defaultSort="queued_at"
           defaultOrder="asc"
@@ -904,7 +905,7 @@
     padding-left: var(--z-space-5);
     overflow-wrap: anywhere;
   }
-  @media (max-width: 767px) {
+  @media (max-width: 768px) {
     .selection-bar {
       position: static;
     }

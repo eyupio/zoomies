@@ -174,6 +174,8 @@
      */
     liveKey?: number;
     noun?: string;
+    /** What a row is called, for the tick box that picks it. A selectable grid gives one. */
+    rowName?: (row: T) => string | undefined;
     emptyTitle?: string;
     emptyDescription?: string;
     /** The action that fills an empty grid. */
@@ -219,6 +221,7 @@
     onrows,
     liveKey = 0,
     noun = 'rows',
+    rowName,
     emptyTitle = `No ${noun} yet`,
     emptyDescription,
     emptyAction,
@@ -598,7 +601,8 @@
   /*
     A card draws the row's actions on its head line, after the first column, so
     a card's cells are written in that order too: Tab and a screen reader then
-    reach the actions where they are seen, not after every figure under them.
+    reach the actions where they are seen, not after every figure under them. The
+    headings follow, because a screen reader pairs the two by their place.
   */
   const bodyColumns = $derived.by(() => {
     const acts = visibleColumns.findIndex((c) => c.id === 'actions');
@@ -861,6 +865,7 @@
 
   function resetLayout(): void {
     layoutWidths = {};
+    visibility = Object.fromEntries(columns.map((c) => [c.id, !c.hiddenByDefault]));
     prefs.resetColumnLayout(gridId);
   }
 
@@ -1158,7 +1163,7 @@
             icon={action.icon}
             disabled={tooMany}
             reason={tooMany
-              ? `${action.label} works on one ${noun} at a time. Tick just one to use it.`
+              ? `${action.label} works on one at a time. Tick just one to use it.`
               : undefined}
             onclick={() => void runBulk(action)}
           >
@@ -1294,7 +1299,7 @@
               <Checkbox
                 checked={allSelected}
                 indeterminate={someSelected}
-                ariaLabel="Select every {noun} on this page"
+                ariaLabel="Select all {noun} on this page"
                 onchange={toggleAll}
               />
             </th>
@@ -1304,7 +1309,7 @@
               <span class="sr-only">{expandHeader}</span>
             </th>
           {/if}
-          {#each visibleColumns as column, index (column.id)}
+          {#each bodyColumns as column, index (column.id)}
             <!--
               `data-table-column` is what a drag in progress hit-tests against:
               the gesture asks the document what is under the pointer, and the
@@ -1444,7 +1449,7 @@
                 <td role="gridcell" class="pick" onclick={(event) => event.stopPropagation()}>
                   <Checkbox
                     checked={isSelected(row.id)}
-                    ariaLabel="Select this row"
+                    ariaLabel="Select {rowName?.(row.original) || 'this row'}"
                     onchange={(on) => {
                       setSelected(row.id, on);
                       anchorId = row.id;
@@ -2053,11 +2058,12 @@
     heading (a status or a name says what it is) and the row's actions. Names
     keep a line each, and the short figures a table sets to the right stand two
     to a line.
-
-    The frame keeps its `overflow-y` and its height so the sticky page around
-    it is unchanged; it is the table inside that stops being a table.
   */
   @media (max-width: 768px) {
+    .chooser-move button {
+      width: var(--z-control-touch);
+      height: var(--z-control-touch);
+    }
     .grid:not(.rows) table {
       display: block;
       table-layout: auto;
@@ -2074,15 +2080,27 @@
       screen reader still needs a column header to associate a cell with, and
       removing them outright would leave the grid with rows and no columns.
     */
+    /* Cards flow and the page scrolls them. In a window of their own two of them
+       showed at a time, with a page to scroll above it and another below. */
+    .grid:not(.rows) .scroll {
+      max-height: none;
+    }
     .grid:not(.rows) thead {
       display: block;
     }
+    /* One line that scrolls sideways, as the chips over it are: a sort cut at the
+       edge says there is more, and a second line is a card off the first screen. */
     .grid:not(.rows) thead tr {
+      position: relative;
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
       gap: var(--z-space-2);
       padding: 0 var(--z-space-3);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .grid:not(.rows) thead tr::-webkit-scrollbar {
+      display: none;
     }
     .grid:not(.rows) thead th {
       position: absolute;
@@ -2101,6 +2119,7 @@
     .grid:not(.rows) thead th.sortable {
       position: static;
       display: flex;
+      flex: none;
       align-items: center;
       width: auto;
       height: auto;
@@ -2112,7 +2131,8 @@
     /* Each sort reads as the small control it now is, rather than as the
        heading of a column that is no longer beside it. */
     .grid:not(.rows) thead th.sortable .sort {
-      padding: var(--z-space-1) var(--z-space-2);
+      height: var(--z-control-touch);
+      padding: 0 var(--z-space-3);
       border: var(--z-border-width) solid var(--z-border);
       border-radius: var(--z-radius-sm);
       background: var(--z-surface-sunken);
@@ -2164,9 +2184,12 @@
       overflow: visible;
       text-align: right;
     }
-    /* Two short figures to a line; a third starts the next, and one alone has the line. */
+    /* Two short figures to a line; a third starts the next, and one alone has the
+       line. A figure longer than its half ("15m 10s so far") takes a line rather
+       than run off the card. */
     .grid:not(.rows) tbody td.end {
       flex: 1 1 40%;
+      min-width: fit-content;
     }
     .grid:not(.rows) td.end {
       text-align: right;
@@ -2202,12 +2225,16 @@
       flex: none;
       justify-content: flex-start;
       width: auto;
-      gap: var(--z-space-2);
+      gap: 0;
       padding-inline-end: 0;
+    }
+    .grid:not(.rows) .chevron {
+      width: var(--z-control-touch);
+      height: var(--z-control-touch);
     }
     .grid:not(.rows) tbody td.lead {
       order: -2;
-      flex: 1 1 0;
+      flex: 1 1 8rem;
       justify-content: flex-start;
       font-weight: var(--z-weight-medium);
       text-align: left;
@@ -2215,6 +2242,8 @@
     .grid:not(.rows) tbody td.acts {
       order: -1;
       flex: none;
+      /* A row of four does not leave the status room for its word, so it goes under. */
+      margin-inline-start: auto;
       padding-inline-start: 0;
     }
     .grid:not(.rows) tbody td.pick::before,

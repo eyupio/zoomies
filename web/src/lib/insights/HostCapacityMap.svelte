@@ -1208,4 +1208,14 @@
       transition: none;
     }
   }
+  @media (forced-colors: active) {
+    .scrub input::-webkit-slider-runnable-track {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+    .scrub input::-moz-range-track {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
 </style>

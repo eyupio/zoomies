@@ -256,7 +256,7 @@
     <Button variant="primary" icon={Plus} href="/providers/new">Add a provider</Button>
   {/if}
 </PageHeader>
-<PageBand page="providers" line={bandLine} stats={bandFigures}>
+<PageBand page="providers" line={bandLine} failed={error !== null} stats={bandFigures}>
   <!-- "Up to 4 at once" drawn: a square per machine the fleet may own. -->
   {#snippet aside()}
     {#if loaded}<BandMachines {providers} {machines} />{/if}

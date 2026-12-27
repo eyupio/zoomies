@@ -93,4 +93,12 @@
   .bell[data-severity='dismissed'] .count {
     background: var(--z-surface-sunken);
   }
+  @media (max-width: 768px) {
+    .bell {
+      justify-content: center;
+      padding-inline: var(--z-space-1);
+      min-width: var(--z-control-touch);
+      height: var(--z-control-touch);
+    }
+  }
 </style>

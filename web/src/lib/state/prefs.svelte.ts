@@ -648,11 +648,13 @@ class Prefs {
     this.#persist();
   }
 
+  /** The widths, the order and which columns are drawn, all as the grid came. */
   resetColumnLayout(gridId: string): void {
     const current = this.#grids[gridId];
     if (!current) return;
-    const { widths: _widths, order: _order, ...rest } = current;
-    this.#grids = { ...this.#grids, [gridId]: rest };
+    const { widths: _widths, order: _order, hidden: _hidden, shown: _shown, ...rest } = current;
+    // Pinned, or a layout arriving from the account reads as one older than hidden columns.
+    this.#grids = { ...this.#grids, [gridId]: pinShown(rest) };
     this.#persist();
   }
 

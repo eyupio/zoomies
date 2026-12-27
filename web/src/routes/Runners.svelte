@@ -55,6 +55,7 @@
   import { navigate, router } from '$lib/router';
   import { QUEUE_STATUS_LABELS, runnerStatus } from '$lib/status';
   import { fleet } from '$lib/state/fleet.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
   import { session } from '$lib/state/session.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -619,9 +620,12 @@
   }}
 />
 
+<!-- On a phone the figures are a panel of their own above the runners, four lines of
+     what the Queue page is for. How many wait is the one that bears on this list,
+     and the way to the rest is beside it. -->
 <PageBand
   page="runners"
-  stats={bandFigures}
+  stats={viewport.phone ? bandFigures.slice(0, 1) : bandFigures}
   more={demandMore(poolId)}
   line={fleet.stats?.runners
     ? runnersLine({
@@ -804,6 +808,7 @@
       {bulkActions}
       fetcher={fetchRunners}
       rowId={(row) => row.id ?? ''}
+      rowName={(row) => row.name}
       defaultSort="created_at"
       defaultOrder="desc"
       selectable={canOperate}
@@ -884,6 +889,14 @@
   }
   .picker {
     width: 11rem;
+  }
+  @media (max-width: 768px) {
+    .search {
+      width: 100%;
+    }
+    .picker {
+      flex: 1 1 8rem;
+    }
   }
   .state-cell {
     display: inline-flex;

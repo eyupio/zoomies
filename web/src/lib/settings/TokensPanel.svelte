@@ -586,5 +586,12 @@
       font-weight: var(--z-weight-medium);
       text-align: left;
     }
+    /* A state and a whole date are more than the narrowest card holds on one line. */
+    tbody td[data-label='Expires'] {
+      flex-wrap: wrap;
+    }
+    .second {
+      margin-inline-start: auto;
+    }
   }
 </style>
