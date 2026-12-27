@@ -140,7 +140,7 @@ test('turning the kennel vocabulary off gives the plain status word instead, mot
 
 /*
  * The Queue's and the Workflows page's row actions: Run now, Pause, Resume,
- * Delete from queue and Re-run. A status drawn with one of them reads as that
+ * Remove from queue and Re-run. A status drawn with one of them reads as that
  * action -- a paused job with a Pause glyph beside it looked like a button to
  * pause it.
  */

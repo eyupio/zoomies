@@ -348,8 +348,8 @@ split, with the jobs queued, running, ready, run now, paused and removed figures
 along its lower edge and a way to the queue. The list is one card: a count of
 the runners the controller knows and the ones that are live over its title, the
 search and the pool and host menus opposite, and the runner states as chips
-with their counts, more than one at a time; a pool or host filter takes the
-counts away, since they are the fleet's. Under the card, **Fleet context** folds
+with their counts, more than one at a time; a search, or a pool or host filter,
+takes the counts away, since they are the fleet's. Under the card, **Fleet context** folds
 the scope line, the runner lifecycle (the controller's own state machine drawn
 out, provisioning, registering, idle, busy, draining, with how many runners are
 at each step this moment and a link into each, and under it a bar of the same
@@ -394,10 +394,10 @@ A runner the memory valve has something to say about wears a small pill in the
 **Memory** column, under its figure, **+1.5 GB** for memory it was lent,
 **Swap** where it may also use swap, **At ceiling** or **Host full** where it
 wanted more and was refused, and a dashed **~1.0 GB** where a pool that is only
-observing would have lent that much. A runner whose pool keeps folders in memory
-wears one more, with a folder icon for each folder that is, and what they come
-to. Hover, focus or tap a pill for its card; the runner's page repeats them
-beside its status and draws the cards open in a **Memory and folders** panel.
+observing would have lent that much. A runner whose pool asked for folders in
+memory wears one more when any of them stayed on disk, with a folder icon for each
+that is in memory, and what they come to. Hover, focus or tap a pill for its card; the runner's page has them
+beside its status, the folders included wherever they are, and draws the cards open in a **Memory and folders** panel.
 [Elastic memory](elastic-memory.md#what-you-see) has the whole list.
 
 The output on a runner's page opens on the **Build log** while the runner has a

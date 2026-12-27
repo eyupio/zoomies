@@ -462,6 +462,8 @@ test('capacity squares are explained while the matrix is coloured by capacity, a
   const matrix = page.getByRole('region', { name: 'Activity matrix', exact: true });
   await expect(matrix.getByText('All history reflects retained records')).toBeVisible();
   await expect(matrix.getByText('Capacity reached counts')).toHaveCount(0);
+  await matrix.getByRole('combobox', { name: 'Colour the matrix by' }).selectOption('capacity');
+  await expect(matrix.getByText('Capacity reached counts')).toBeVisible();
 });
 
 test('the two menus beside the range share a row', async ({ page, isMobile }) => {
