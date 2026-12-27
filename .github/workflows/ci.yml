@@ -1032,6 +1032,10 @@ jobs:
   # inside a leg would not do: its specs share one controller and change it.
   # Four and not five: files stay whole, so a fifth leg takes a runner and
   # shortens the longest one by a minute.
+  #
+  # The small projects are two legs, cut by project and never by --shard: the
+  # specs of first-run share an account that the first of them creates, and a
+  # shard could part them from it.
   playwright:
     name: Playwright (${{ matrix.projects }} ${{ matrix.shard }})
     strategy:
@@ -1040,6 +1044,7 @@ jobs:
         projects: [chromium, mobile]
         shard: [1/4, 2/4, 3/4, 4/4]
         include:
+          - { projects: updates, shard: 1/1 }
           - { projects: other, shard: 1/1 }
     # Not gated on sudo the way the runner image's passwordless entry
     # promises (see deploy/Dockerfile.runner): a pool running the process
@@ -1144,11 +1149,12 @@ jobs:
             # waits on the least, rather than taking a runner slot of its own.
             #
             # Every project in web/playwright.config.ts has to be named here or
-            # be one of the two groups above: the transfer projects were left
-            # out of this list, excluded from the two groups above by their own
+            # be in one of the other groups: the transfer projects were left
+            # out of this list, excluded from chromium and mobile by their own
             # config, and so ran in no job at all. A test in internal/docs
-            # compares the config with this list.
-            other) flags="--project=first-run --project=diagnostics --project=status --project=connect --project=updates --project=updates-mobile --project=gallery --project=transfer --project=transfer-mobile" ;;
+            # compares the config with these lists.
+            other) flags="--project=first-run --project=diagnostics --project=status --project=connect --project=gallery --project=transfer --project=transfer-mobile" ;;
+            updates) flags="--project=updates --project=updates-mobile" ;;
             *) echo "::error::unknown Playwright group $PROJECTS"; exit 1 ;;
           esac
           npm run test:e2e -- $flags --shard="$SHARD"
