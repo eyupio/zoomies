@@ -897,9 +897,13 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
   const quota = page.getByTestId('band-installations').getByTestId('band-quota');
   await expect(quota).toBeVisible();
   await expect(quota.getByRole('listitem')).toHaveCount(1);
-  const note = (await quota.locator('.note').innerText()).trim();
-  expect(note).not.toBe('');
-  expect(await quota.getByRole('listitem').ariaSnapshot()).toContain(note);
+  // Both are read again together: the first reading of the quota can arrive
+  // between the two, and they would then be of different moments.
+  await expect(async () => {
+    const note = (await quota.locator('.note').innerText()).trim();
+    expect(note).not.toBe('');
+    expect(await quota.getByRole('listitem').ariaSnapshot()).toContain(note);
+  }).toPass();
 
   await goto(page, '/kennel', 'Kennel Club');
   // Kennel Club is off in the fixture, so the band keeps its sentence alone.
