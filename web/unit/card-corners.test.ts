@@ -107,8 +107,8 @@ for (const [file, ...selectors] of CARDS) {
   test(`${file} draws the page's card corner`, () => {
     const source = readFileSync(new URL(`../src/${file}.svelte`, import.meta.url), 'utf8');
     const style = source
-      .slice(source.lastIndexOf('<style'))
-      .replace(/<style[^>]*>|\/\*[^]*?\*\//g, '');
+      .slice(source.indexOf('>', source.lastIndexOf('<style')) + 1)
+      .replace(/\/\*[^]*?\*\//g, '');
     const rules = [...style.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
       selector: m[1]!.trim().replace(/\s+/g, ' '),
       radius: /border-radius: ([^;]+);/.exec(m[2]!)?.[1],
