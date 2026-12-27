@@ -145,7 +145,8 @@ test('a runner deleted while the tab was away keeps its page, and says it has go
 /** Answer the next stream with these frames, then none: as a tab hears them on its return. */
 async function hear(page: Page, frames: [kind: string, data: unknown][]): Promise<void> {
   let said = false;
-  await page.unroute('**/api/v1/events*');
+  // Laid over the rule it replaces, never after taking that one away: the page tries again
+  // on its own, and in the gap it reached the real stream and was never told any of this.
   await page.route('**/api/v1/events*', (route) => {
     if (said) return route.abort('connectionfailed');
     said = true;
