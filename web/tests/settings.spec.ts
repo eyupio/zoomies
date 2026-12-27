@@ -354,6 +354,50 @@ test('Enter submits a dialog with text fields, and a typed-name confirmation onl
   await mint.getByRole('button', { name: 'Done' }).click();
 });
 
+test('a scope breaks between its words and never inside one', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'a phone draws each token as a card');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const token = (id: string, scopes: string[]) => ({
+    id,
+    name: id,
+    prefix: 'zmt_a1b2c3',
+    role: 'admin',
+    scopes,
+    created_at: new Date().toISOString(),
+  });
+  await page.route('**/api/v1/tokens', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          token('prometheus', ['pools:read', 'runners:drain', 'hosts:cordon']),
+          token('ci', ['optimisations:publish']),
+        ],
+      },
+    }),
+  );
+  await goto(page, '/settings/tokens', 'API tokens');
+  const cells = page.locator('td.scopes');
+  await expect(cells).toHaveCount(2);
+  await expect(cells.first()).toHaveText('pools:read runners:drain hosts:cordon');
+  const broken = await cells.evaluateAll((all) =>
+    all.flatMap((cell) => {
+      const out: string[] = [];
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (const word of (node.textContent ?? '').matchAll(/[^\s:]+:?/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1)
+            out.push(word[0]);
+        }
+      }
+      return out;
+    }),
+  );
+  expect(broken).toEqual([]);
+});
+
 test('a token is shown once, in plain text, and says so', async ({ page }) => {
   const name = unique('spec-token');
   await goto(page, '/settings/tokens', 'API tokens');

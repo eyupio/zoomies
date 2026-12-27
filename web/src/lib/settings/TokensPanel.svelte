@@ -305,7 +305,13 @@
                 {#if (token.scopes ?? []).length === 0}
                   <span class="muted">Whatever the role allows</span>
                 {:else}
-                  {(token.scopes ?? []).join(' ')}
+                  <!-- A long one breaks after its colon, not inside a word. -->
+                  <span>
+                    {#each token.scopes ?? [] as scope, i (i)}
+                      {@const colon = scope.indexOf(':') + 1}
+                      {scope.slice(0, colon)}<wbr />{scope.slice(colon)}{' '}
+                    {/each}
+                  </span>
                 {/if}
               </td>
               <td role="cell" data-label="Last used">
@@ -315,7 +321,7 @@
                   <span class="muted">Never used</span>
                 {/if}
               </td>
-              <td role="cell" data-label="Expires">
+              <td role="cell" data-label="Expires" class="expires">
                 <Badge status={state} size="sm" />
                 {#if token.expires_at && !token.revoked}
                   <span class="second"><RelativeTime value={token.expires_at} plain /></span>
@@ -512,7 +518,8 @@
     /* A heading has nowhere to wrap when it is one word, and one cut to
        "Last sig..." names nothing, so it breaks instead. */
     overflow-wrap: anywhere;
-    padding: var(--z-space-2) var(--z-space-5);
+    /* The left holds the grip that moves the column. */
+    padding: var(--z-space-2) var(--z-space-2) var(--z-space-2) var(--z-space-5);
     border-bottom: var(--z-border-width) solid var(--z-border);
     color: var(--z-text-muted);
     font-size: var(--z-text-xs);
@@ -522,7 +529,7 @@
   td {
     overflow: hidden;
     overflow-wrap: anywhere;
-    padding: var(--z-space-3) var(--z-space-5);
+    padding: var(--z-space-3) var(--z-space-2) var(--z-space-3) var(--z-space-5);
     border-bottom: var(--z-border-width) solid var(--z-border);
     color: var(--z-text);
     vertical-align: top;
@@ -538,13 +545,25 @@
   }
   .scopes {
     font-size: var(--z-text-xs);
-    max-width: 20rem;
     overflow-wrap: anywhere;
+  }
+  /* The columns share the frame by what each cell measures, and a cell that
+     breaks anywhere measures no more than it was given. This is the room the
+     longest scope and the longest state want. */
+  .scopes::after,
+  .expires::after {
+    display: block;
+    width: 8.25rem;
+    content: '';
   }
   .second {
     display: block;
     font-size: var(--z-text-xs);
     color: var(--z-text-subtle);
+  }
+  /* A whole date is wider than its column, which would cut the time off. */
+  .second :global(time) {
+    white-space: normal;
   }
   .muted {
     color: var(--z-text-subtle);
@@ -616,6 +635,10 @@
       font-size: var(--z-text-xs);
       font-weight: var(--z-weight-medium);
       text-align: left;
+    }
+    .scopes::after,
+    .expires::after {
+      display: none;
     }
     /* A state and a whole date are more than the narrowest card holds on one line. */
     tbody td[data-label='Expires'] {
