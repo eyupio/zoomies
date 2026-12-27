@@ -1899,7 +1899,22 @@ test('an opened run keeps its jobs inside the card', async ({ page }) => {
 test('the top bar fits the narrowest phone while it reconnects', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  // The widest the bell gets on a bad day: a number for each severity, two figures long.
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        items: Array.from({ length: 69 }, (_, i) => ({
+          code: `x.${i}`,
+          severity: i < 57 ? 'error' : 'warning',
+          title: `it is odd ${i}`,
+          audience: 'fleet',
+        })),
+      },
+    }),
+  );
   await goto(page, '/settings/tokens', 'API tokens');
+  await expect(page.locator('.bell .count')).toHaveText(['57', '12']);
   await expect(page.locator('.topbar').getByText('Reconnecting', { exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page, 'a page while it reconnects');
   // A way back with no room for its word left its chevron pointing at nothing.

@@ -623,7 +623,23 @@
        fingertip wide with its own room round it. No gap between them keeps a
        360px window off its sideways scroll. */
     .right {
+      flex: 0 1 auto;
       gap: 0;
+      min-width: 0;
+    }
+    /* With two numbers on the bell even that is too wide, and the word is what
+       gives way: the dot has its colour, and the line under the bar says it. */
+    .connection {
+      flex: 0 9999 auto;
+      min-width: 0;
+    }
+    .connection .dot {
+      flex: none;
+    }
+    .connection-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .home {
       display: inline-flex;
