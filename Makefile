@@ -36,11 +36,13 @@ GO_TEST_TIMEOUT ?= 120m
 # The race detector switches on checkptr, which checks every unsafe pointer
 # conversion. SQLite here is C translated into Go and is little else, so those
 # checks were most of the suite's time: ten store tests took 45 seconds with them
-# and 20 without. Only they go, and only in those modules. The race
-# instrumentation stays everywhere: compiling a package with -race=false is
-# faster still, and reports races that are not there, because what it allocates
-# is no longer announced to the detector.
-RACE_FLAGS := -race -gcflags='modernc.org/...=-d=checkptr=0'
+# and 20 without. Only they go, and only in those modules.
+#
+# The race instrumentation goes from one package, the translated SQLite itself,
+# which was most of what was left. It cannot go from all of modernc.org: that
+# leaves out synchronisation other packages share, and the detector then reports
+# races that are not there.
+RACE_FLAGS := -race -gcflags='modernc.org/...=-d=checkptr=0' -gcflags='modernc.org/sqlite/lib=-race=false -d=checkptr=0'
 
 # Every platform a release ships a binary for.
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
@@ -139,6 +141,10 @@ cross: | $(UI_OUT)/.placeholder ## Check that every release platform compiles, a
 .PHONY: test
 test: | $(UI_OUT)/.placeholder ## Run Go unit and integration tests
 	$(GO) test $(RACE_FLAGS) -count=1 -timeout $(GO_TEST_TIMEOUT) $(if $(TEST_RUN),-run '$(TEST_RUN)') $(TEST_PKGS)
+
+.PHONY: test-changed
+test-changed: | $(UI_OUT)/.placeholder ## Run the Go tests a change can affect (CI's pull requests; it rewrites file times)
+	.github/scripts/go-test-changed.sh $(RACE_FLAGS) -timeout=$(GO_TEST_TIMEOUT) $(if $(TEST_RUN),'-run=$(TEST_RUN)') $(TEST_PKGS)
 
 .PHONY: test-short
 test-short: | $(UI_OUT)/.placeholder ## Run only fast tests

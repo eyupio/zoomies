@@ -416,8 +416,16 @@ jobs:
       # when the whole suite runs. A shard run for a deploy or docs change on
       # main is tested the way a pull request is, and uploads nothing that
       # would read as the project's coverage falling to one package's.
+      #
+      # A pull request replays the last pass of a package whose code, dependencies
+      # and files are all as they were, which the pool's kept build cache is there
+      # for (see go-test-changed.sh); main and a manual dispatch run every test.
+      - name: Test what the change can affect
+        if: github.event_name == 'pull_request'
+        run: make test-changed TEST_PKGS="${{ steps.pkgs.outputs.list }}"
+
       - name: Test
-        if: github.event_name == 'pull_request' || needs.changes.outputs.go != 'true'
+        if: github.event_name != 'pull_request' && needs.changes.outputs.go != 'true'
         # The timeout is per package, not per test. The API and controller
         # suites repeatedly migrate pure-Go SQLite under race instrumentation
         # and exceed Go's default ten-minute budget many times over on the
