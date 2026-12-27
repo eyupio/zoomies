@@ -413,7 +413,7 @@
   </Button>
 </PageHeader>
 
-<PageBand page="usage" line={bandLine} stats={bandStats}>
+<PageBand page="usage" line={bandLine} failed={error !== null} stats={bandStats}>
   <!-- The figures say how many hours the range held; the columns say when. -->
   {#snippet aside()}
     {#if report && !error}<BandUsageColumns {rows} />{/if}

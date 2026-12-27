@@ -404,7 +404,7 @@ test('Labels is hidden by default and a click away in Columns', async ({ page })
 test('a confirmation for several items names them', async ({ page }) => {
   // "2 provisioning items" cannot be checked against what somebody meant to tick.
   await goto(page, '/queue?provisioning=ready', 'Queue');
-  const boxes = queueGrid(page).getByRole('checkbox', { name: 'Select this row' });
+  const boxes = queueGrid(page).getByRole('checkbox', { name: /^Select (?!all)/ });
   await boxes.nth(0).check();
   await boxes.nth(1).check();
   await page

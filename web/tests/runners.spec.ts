@@ -313,7 +313,7 @@ test('selecting rows reveals the bulk bar with the number selected', async ({ pa
   const bulk = page.getByRole('group', { name: /Actions for the selected/ });
   await expect(bulk).toHaveCount(0);
 
-  await page.getByRole('checkbox', { name: /^Select every/ }).check();
+  await page.getByRole('checkbox', { name: /^Select all/ }).check();
   await expect(bulk).toBeVisible();
   await expect(bulk).toContainText(`${total} selected`);
   await expect(bulk.getByRole('button', { name: 'Drain' })).toBeVisible();

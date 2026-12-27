@@ -23,7 +23,7 @@
   It is the one control that does not ask where it lands: it hides the band under it.
 -->
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import {
     Minus,
     RectangleHorizontal,
@@ -35,8 +35,9 @@
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Tooltip from '$lib/components/Tooltip.svelte';
   import BrandStage from '$lib/public/BrandStage.svelte';
+  import { fleet } from '$lib/state/fleet.svelte';
   import { pageAnswer } from '$lib/state/page-answer.svelte';
-  import { prefs } from '$lib/state/prefs.svelte';
+  import { prefs, remember, remembered } from '$lib/state/prefs.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
   import BandApplyPanel from './BandApplyPanel.svelte';
@@ -57,6 +58,8 @@
     page: BandPage;
     /** The sentence, or null while the figures it is made from have not arrived. */
     line: BandLine | null;
+    /** The figures are not coming, so there is nothing to hold a place for. */
+    failed?: boolean;
     /** Figures the band carries, so the page does not need a panel of its own for them. */
     stats?: readonly BandStat[];
     /** The way on to the fuller view, at the end of the strip. */
@@ -76,6 +79,7 @@
   let {
     page,
     line,
+    failed = fleet.error !== null,
     stats = [],
     more,
     eyebrow = 'Right now',
@@ -96,6 +100,8 @@
     expanded: RectangleVertical,
   };
 
+  const HELD: BandLine = { headline: '\u00a0', accent: '\u00a0', lede: '\u00a0' };
+
   const shown = $derived(prefs.bandShown(page));
   const size = $derived(prefs.bandSize(page));
   // A list on a phone: the band is its sentence, and the rows follow it.
@@ -106,8 +112,14 @@
     aside !== undefined && prefs.bandPictureShown(page) && !sentenceOnly,
   );
   const name = $derived(BAND_PAGES.find((p) => p.key === page)?.label ?? page);
+  /**
+   * What the stage says. While the figures are on their way it is the stage with
+   * nothing on it, at the height it will have, so the page under it does not start
+   * at the top and then drop out from under a pointer.
+   */
+  const words = $derived(line ?? (failed ? null : HELD));
   const placement = $derived(
-    figuresPlacement({ shown, hasLine: line !== null, hasStats: stats.length > 0 }),
+    figuresPlacement({ shown, hasLine: words !== null, hasStats: stats.length > 0 }),
   );
   let confirming = $state(false);
 
@@ -116,6 +128,25 @@
     the figure a page opened on is still in sight at the foot of its list.
   */
   let band = $state<HTMLElement>();
+  // How tall it was here last time, figures and picture included, which is the height
+  // to hold: an empty stage is a line of figures too short.
+  const heightKey = untrack(() => `zoomies.band.${page}.height`);
+  const lastHeight = remembered(heightKey, 0, (v): v is number => typeof v === 'number');
+  let height = $state(0);
+  // The sentence is not the last to arrive: a figure or a picture with a read of its own
+  // follows it, and a height let go at once is taken back a moment later.
+  const SETTLE_MS = 1000;
+  const arrived = $derived(line !== null);
+  let settled = $state(false);
+  $effect(() => {
+    if (!arrived) return;
+    const timer = setTimeout(() => (settled = true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
+  const held = $derived(!arrived || !settled);
+  $effect(() => {
+    if (!held && height > 0) remember(heightKey, height);
+  });
   $effect(() => {
     pageAnswer.text = line && shown ? (line.accent || line.headline).replace(/\.$/, '') : '';
     return () => (pageAnswer.text = '');
@@ -194,20 +225,23 @@
   }
 </script>
 
-{#if line && shown}
+{#if words && shown}
   <div
     bind:this={band}
+    bind:offsetHeight={height}
+    style:--held={held ? `${lastHeight}px` : undefined}
     class="band"
     class:on-phone={pictureShown || PHONE_SENTENCE_PAGES.has(page)}
     data-size={size}
+    data-held={held ? '' : undefined}
     data-testid={testid ?? `band-${page}`}
   >
     <BrandStage
       wide
       {eyebrow}
-      headline={line.headline}
-      accent={line.accent || undefined}
-      lede={line.lede}
+      headline={words.headline}
+      accent={words.accent || undefined}
+      lede={words.lede}
       treatment={prefs.logoTreatment}
       art={false}
       aside={pictureShown ? aside : undefined}
@@ -292,6 +326,10 @@
   .band {
     position: relative;
     margin-bottom: var(--z-space-4);
+  }
+  .band[data-held] :global(.stage) {
+    box-sizing: border-box;
+    min-height: var(--held);
   }
   .actions {
     margin-top: var(--z-space-5);

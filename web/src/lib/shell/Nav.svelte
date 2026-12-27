@@ -135,6 +135,7 @@
           type="button"
           class="more"
           class:current={menuOpen || inMenu}
+          aria-current={inMenu ? 'true' : undefined}
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
           onclick={() => onmore?.()}

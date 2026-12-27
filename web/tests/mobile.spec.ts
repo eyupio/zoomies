@@ -1943,3 +1943,26 @@ test('the slider under the usage chart leaves its reading alone', async ({ page 
   ];
   expect(b.y >= a.y + a.height || b.x >= a.x + a.width).toBe(true);
 });
+
+// A card writes its actions second, where they are drawn. The headings kept them last,
+// so a screen reader gave every value after them the name of the column beside its own.
+test("a card's values stand under their own headings", async ({ page }) => {
+  for (const [path, title] of [
+    ['/runners', 'Runners'],
+    ['/pools', 'Pools'],
+  ] as const) {
+    await goto(page, path, title);
+    const table = grid(page, title);
+    const first = dataRows(table).first();
+    await expect(first).toBeVisible();
+    const headings = await table
+      .locator('thead th[data-table-column]')
+      .evaluateAll((all) =>
+        all.map((el) => el.querySelector('.heading')?.textContent?.replace(/[↑↓]/g, '').trim()),
+      );
+    const cells = await first
+      .locator('td[data-label]:not(.expand)')
+      .evaluateAll((all) => all.map((el) => el.getAttribute('data-label')));
+    expect(headings, title).toEqual(cells);
+  }
+});

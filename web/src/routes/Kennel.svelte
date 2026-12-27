@@ -324,6 +324,7 @@
     <PageBand
       page="kennel"
       line={bandLine}
+      failed={error !== null}
       more={bandMore}
       eyebrow={overview?.enabled && overview.states.attention > 0 ? 'Needs attention' : 'Right now'}
     >

@@ -115,3 +115,26 @@ for (const [mode, scope] of [
     );
   });
 }
+
+// An empty text box and a switch that is off are nothing but their outline.
+for (const [mode, scope] of [
+  ['light', block(':root')],
+  ['dark', block(":root[data-theme='dark']")],
+  ['dark by the system', block(":root:not([data-theme='light'])")],
+] as const) {
+  test(`Classic ${mode} outlines a control at 3:1 on every surface`, () => {
+    const edge = token(scope, '--z-border-strong');
+    const surfaces =
+      mode === 'light'
+        ? LIGHT_SURFACES.map((name) => token(scope, name))
+        : ['--z-bg', '--z-surface', '--z-surface-raised', '--z-surface-sunken'].map((name) =>
+            token(scope, name),
+          );
+    for (const surface of surfaces) {
+      assert.ok(
+        contrast(edge, surface) >= 3,
+        `${edge} on ${surface} is ${contrast(edge, surface).toFixed(2)}:1`,
+      );
+    }
+  });
+}

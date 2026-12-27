@@ -168,7 +168,15 @@
     moreOpen = false;
     const target = document.getElementById(id);
     if (!target) return;
-    if (target instanceof HTMLDetailsElement) target.open = true;
+    if (target instanceof HTMLDetailsElement && !target.open) {
+      // A section can build what is in it only once it is open, and that is what makes
+      // the page long enough to bring it to the top.
+      const opened = new Promise((resolve) =>
+        target.addEventListener('toggle', resolve, { once: true }),
+      );
+      target.open = true;
+      await opened;
+    }
     for (let parent = target.parentElement; parent; parent = parent.parentElement) {
       if (parent instanceof HTMLDetailsElement) parent.open = true;
     }
@@ -432,6 +440,7 @@
                     title="Host capacity"
                     icon={HardDrive}
                     summary={capacitySummary}
+                    lazy
                     >{#if fleet.loaded}<HostCapacityMap
                         hosts={fleet.hosts}
                         page="overview"

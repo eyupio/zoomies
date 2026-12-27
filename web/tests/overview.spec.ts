@@ -401,6 +401,60 @@ test('a snooze can cover every problem of the same kind, not just the one', asyn
   await expectBackAmongTheActive(problems, entry);
 });
 
+// The one dismissed takes the button that was pressed with it. Focus went to the top
+// of the drawer, twenty-six presses from the next problem.
+test('dismissing by keyboard moves on to the problem that took its place', async ({ page }) => {
+  await withProblems(page, [ODD, SETTING_A, { ...SETTING_C, title: 'another setting is odd' }]);
+  const problems = await openProblems(page);
+  const buttons = problems.getByRole('button', { name: /^Dismiss or snooze:/ });
+  await expect(buttons).toHaveCount(3);
+  const names = await buttons.evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
+
+  const putAway = async (name: string) => {
+    await problems.getByRole('button', { name, exact: true }).press('Enter');
+    await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+    await expect(problems.getByRole('button', { name, exact: true })).toHaveCount(0);
+  };
+  await putAway(names[1]!);
+  await expect(problems.getByRole('button', { name: names[2]!, exact: true })).toBeFocused();
+  // The last in the list has nothing after it, so the one before it.
+  await putAway(names[2]!);
+  await expect(problems.getByRole('button', { name: names[0]!, exact: true })).toBeFocused();
+  // With none left the drawer has nothing to stay open for.
+  await putAway(names[0]!);
+  await expect(problems).toHaveCount(0);
+});
+
+test('putting a whole kind away by keyboard skips none of the problems left', async ({ page }) => {
+  const odd = (n: number) => ({
+    ...SETTING_C,
+    title: `odd one ${n}`,
+    code: `odd_${n}`,
+  });
+  await withProblems(page, [SETTING_A, { ...SETTING_A, title: 'the same again' }, odd(1), odd(2)]);
+  const problems = await openProblems(page);
+  const buttons = problems.getByRole('button', { name: /^Dismiss or snooze:/ });
+  await expect(buttons).toHaveCount(4);
+  const names = await buttons.evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')!));
+  const same = [SETTING_A.title, 'the same again'];
+  const second = names.filter((name) => same.some((title) => name.endsWith(title)))[1]!;
+  const next = names[names.indexOf(second) + 1]!;
+
+  await problems.getByRole('button', { name: second, exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Snooze all like this for 1 hour' }).press('Enter');
+  await expect(buttons).toHaveCount(2);
+  await expect(problems.getByRole('button', { name: next, exact: true })).toBeFocused();
+
+  // Brought back, there is no dismissed problem left to move on to.
+  await problems.getByRole('button', { name: /^Show \d dismissed problem/ }).press('Enter');
+  await problems
+    .getByRole('button', { name: /^Restore:/ })
+    .first()
+    .press('Enter');
+  await expect(problems.getByRole('button', { name: /^Restore:/ })).toHaveCount(0);
+  await expect(buttons.first()).toBeFocused();
+});
+
 // Its problem had cleared, so the snooze was on no list: nothing said it was still
 // keeping the next one off the bell, and nothing could lift it.
 test('a snooze whose problem has cleared is still listed, and can be ended', async ({ page }) => {
@@ -1669,4 +1723,30 @@ test('three problems and a slim band leave the pools on the first screen', async
   expect(card?.y ?? Infinity, 'the first pool card is within the next few lines').toBeLessThan(
     1000,
   );
+});
+
+// 1.5 MB unpacked for four hosts, on every visit, for a section that was shut.
+test('a shut Host capacity section fetches nothing until it is opened', async ({ page }) => {
+  let asked = 0;
+  await page.route('**/api/v1/hosts/samples**', (route) => {
+    asked += 1;
+    return route.continue();
+  });
+  await goto(page, '/', 'Overview');
+  await page.waitForLoadState('networkidle');
+  expect(asked).toBe(0);
+  await page.locator('#capacity > summary').click();
+  await expect(page.locator('#capacity').getByRole('group').first()).toBeVisible();
+  expect(asked).toBeGreaterThan(0);
+});
+
+test('an address for the host capacity map opens the page on it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await goto(page, '/', 'Overview');
+  await page.evaluate(() => {
+    location.hash = '#capacity';
+  });
+  const capacity = page.locator('#capacity');
+  await expect(capacity.getByRole('group').first()).toBeVisible();
+  await expect.poll(async () => (await capacity.boundingBox())!.y).toBeLessThan(250);
 });

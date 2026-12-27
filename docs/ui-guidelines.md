@@ -132,7 +132,9 @@ tokens select the full atmospheric backdrop assets and define inset spacing.
 Decoration is static and never carries status meaning. The main logo uses the
 same detailed artwork on desktop and portrait phones. Paw icons remain unchanged:
 black in light mode, white in dark mode, with no decorative backdrop.
-Backdrops are lossless WebP files; the original black logo remains a separate SVG.
+Backdrops are WebP files at 640 pixels, twice the size they are drawn at, because
+every first visit fetches one: `web/unit/brand-pictures.test.ts` holds them under
+160 KB each. The original black logo remains a separate SVG.
 
 Runner, workflow and queue status share `ZoomiesStatusIcon`. Settings →
 Appearance → **Zoomies vocabulary** offers three choices:
@@ -289,7 +291,7 @@ is the favicon artwork, which is a PNG rather than a colour any rule sets.
 | `--z-surface-raised` | `#FFFFFF` | `#1B1E23` | Popovers, dialogs, dropdowns      |
 | `--z-surface-sunken` | `#EEF0F3` | `#050607` | Wells, code blocks, table headers |
 | `--z-border`         | `#E2E5EA` | `#262A31` | Default hairlines                 |
-| `--z-border-strong`  | `#C7CBD3` | `#363B44` | Inputs, focused containers        |
+| `--z-border-strong`  | `#828893` | `#646B77` | Inputs, focused containers        |
 | `--z-text`           | `#0B0C0E` | `#F4F5F7` | Primary text                      |
 | `--z-text-muted`     | `#5B6069` | `#B9BCC2` | Secondary text, labels            |
 | `--z-text-subtle`    | `#666B74` | `#868B94` | Timestamps, placeholders          |
@@ -300,7 +302,16 @@ page ground. Subtle -- the weakest text in the product -- is 5.0:1 light and
 lowest is a sunken well at 4.7:1 in the light theme and a raised surface at
 4.9:1 in the dark. It is measured on all of them, not only on white, because a
 breadcrumb sits straight on the page ground; `web/unit/text-contrast.test.ts`
-holds it there.
+holds it there. The same file holds `--z-border-strong` at 3:1 on every surface,
+because an empty text box and a switch that is off are nothing but their outline.
+
+**Windows high contrast mode** draws every background in the page's colour and drops
+every shadow, so a state that is only one of those disappears. `app.css` gives it back
+to anything that says its state in its markup (`aria-pressed`, `aria-current` on a
+link, a switch's `aria-checked`), draws the focus ring as an outline, and lets an
+element with nothing in it keep its own colour, since that is a drawing: a slot's
+square, a bar's fill, a legend's key. A new control needs no rule of its own as long as
+it does the same. `web/tests/high-contrast.spec.ts` reads the colours off the screen.
 
 #### Brand accent
 
@@ -713,7 +724,9 @@ desktop window and no longer within 900px; the hero is left out on a phone,
 where the pools must still be on the first screen. The fleet pages (Runners,
 Pools, Queue, Jobs, Workflows, Usage, Hosts, Providers, Installations, Migrate
 and Kennel Club) open on the same stage, with one sentence from the page's own
-figures. A band takes one of four cuts, Slim, Compact, Standard or Expanded,
+figures. While its figures load a band is its empty stage, at the height it had
+last time in this browser, so the page under it does not drop when the sentence
+arrives; when they cannot be read it takes no room at all. A band takes one of four cuts, Slim, Compact, Standard or Expanded,
 chosen per page from the band itself or in Appearance; a size pressed on a band
 asks where it lands (this page, pages picked one at a time, or every page), so
 one deliberate answer serves every page that needs it. Each is switched off per

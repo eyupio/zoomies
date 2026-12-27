@@ -174,6 +174,8 @@
      */
     liveKey?: number;
     noun?: string;
+    /** What a row is called, for the tick box that picks it. A selectable grid gives one. */
+    rowName?: (row: T) => string | undefined;
     emptyTitle?: string;
     emptyDescription?: string;
     /** The action that fills an empty grid. */
@@ -219,6 +221,7 @@
     onrows,
     liveKey = 0,
     noun = 'rows',
+    rowName,
     emptyTitle = `No ${noun} yet`,
     emptyDescription,
     emptyAction,
@@ -598,7 +601,8 @@
   /*
     A card draws the row's actions on its head line, after the first column, so
     a card's cells are written in that order too: Tab and a screen reader then
-    reach the actions where they are seen, not after every figure under them.
+    reach the actions where they are seen, not after every figure under them. The
+    headings follow, because a screen reader pairs the two by their place.
   */
   const bodyColumns = $derived.by(() => {
     const acts = visibleColumns.findIndex((c) => c.id === 'actions');
@@ -861,6 +865,7 @@
 
   function resetLayout(): void {
     layoutWidths = {};
+    visibility = Object.fromEntries(columns.map((c) => [c.id, !c.hiddenByDefault]));
     prefs.resetColumnLayout(gridId);
   }
 
@@ -1158,7 +1163,7 @@
             icon={action.icon}
             disabled={tooMany}
             reason={tooMany
-              ? `${action.label} works on one ${noun} at a time. Tick just one to use it.`
+              ? `${action.label} works on one at a time. Tick just one to use it.`
               : undefined}
             onclick={() => void runBulk(action)}
           >
@@ -1294,7 +1299,7 @@
               <Checkbox
                 checked={allSelected}
                 indeterminate={someSelected}
-                ariaLabel="Select every {noun} on this page"
+                ariaLabel="Select all {noun} on this page"
                 onchange={toggleAll}
               />
             </th>
@@ -1304,7 +1309,7 @@
               <span class="sr-only">{expandHeader}</span>
             </th>
           {/if}
-          {#each visibleColumns as column, index (column.id)}
+          {#each bodyColumns as column, index (column.id)}
             <!--
               `data-table-column` is what a drag in progress hit-tests against:
               the gesture asks the document what is under the pointer, and the
@@ -1444,7 +1449,7 @@
                 <td role="gridcell" class="pick" onclick={(event) => event.stopPropagation()}>
                   <Checkbox
                     checked={isSelected(row.id)}
-                    ariaLabel="Select this row"
+                    ariaLabel="Select {rowName?.(row.original) || 'this row'}"
                     onchange={(on) => {
                       setSelected(row.id, on);
                       anchorId = row.id;

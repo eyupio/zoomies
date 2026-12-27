@@ -808,6 +808,7 @@
       {bulkActions}
       fetcher={fetchRunners}
       rowId={(row) => row.id ?? ''}
+      rowName={(row) => row.name}
       defaultSort="created_at"
       defaultOrder="desc"
       selectable={canOperate}

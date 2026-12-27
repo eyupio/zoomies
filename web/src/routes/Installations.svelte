@@ -290,7 +290,7 @@
   {/if}
 </PageHeader>
 
-<PageBand page="installations" line={bandLine} stats={bandFigures}>
+<PageBand page="installations" line={bandLine} failed={error !== null} stats={bandFigures}>
   <!-- The figure counts the connections low on quota; the bars show how low. -->
   {#snippet aside()}
     {#if !loading && !error}<BandQuota {installations} {rates} />{/if}

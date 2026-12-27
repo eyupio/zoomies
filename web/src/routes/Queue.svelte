@@ -638,6 +638,7 @@
           {columns}
           fetcher={fetchRows}
           {rowId}
+          rowName={subjectOf}
           filters={query}
           defaultSort="queued_at"
           defaultOrder="asc"

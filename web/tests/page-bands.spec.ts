@@ -917,3 +917,66 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
     await expect(page.getByRole('switch', { name: `${name} band picture` })).toBeChecked();
   }
 });
+
+/** Hold the fleet's own reads back until the test lets them go. */
+async function holdTheFleet(page: Page): Promise<() => void> {
+  let letGo = (): void => {};
+  const gate = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/api\/v1\/(pools|hosts|runners|stats)(\?|$)/, async (route) => {
+    await gate;
+    await route.continue().catch(() => {});
+  });
+  return letGo;
+}
+
+// The list drew at the top of the page and then dropped by the height of the band, out
+// from under whatever was about to be clicked.
+test('a band keeps its place while its figures load', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await goto(page, '/runners', 'Runners');
+  const band = page.getByTestId('band-runners');
+  const list = page.getByRole('region', { name: 'All runners' });
+  await expect(band.locator('.headline')).toContainText(/\w/);
+  await expect(list).toBeVisible();
+  // It remembers how tall it was once the last of it has had time to arrive.
+  await expect(band).not.toHaveAttribute('data-held');
+  const settled = (await list.boundingBox())!.y;
+
+  const release = await holdTheFleet(page);
+  // The strip's last figure has a read of its own, and it is the last to answer.
+  let answerLast = (): void => {};
+  const last = new Promise<void>((resolve) => (answerLast = resolve));
+  await page.route(/\/api\/v1\/provisioning(\?|$)/, async (route) => {
+    await last;
+    await route.continue().catch(() => {});
+  });
+  await page.reload();
+  await expect(list).toBeVisible();
+  await expect(band.locator('.headline')).not.toContainText(/\w/);
+  expect(Math.abs((await list.boundingBox())!.y - settled)).toBeLessThan(4);
+  // Nor when they arrive: the band let its height go for the moment before the last one.
+  await list.evaluate((el) => {
+    const seen = ((window as unknown as { tops: number[] }).tops = [] as number[]);
+    const look = () => {
+      seen.push(el.getBoundingClientRect().top + scrollY);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  release();
+  await expect(band.locator('.headline')).toContainText(/\w/);
+  await page.waitForTimeout(300);
+  answerLast();
+  await page.waitForTimeout(1200);
+  const tops = await page.evaluate(() => (window as unknown as { tops: number[] }).tops);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
+});
+
+test('a band whose figures cannot be read gives its place back', async ({ page }) => {
+  await page.route(/\/api\/v1\/(pools|hosts|runners|stats)(\?|$)/, (route) =>
+    route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no' } } }),
+  );
+  await page.goto('/hosts');
+  await expect(page.getByRole('heading', { name: 'Hosts', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('band-hosts')).toHaveCount(0);
+});
