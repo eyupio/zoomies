@@ -117,6 +117,28 @@ test('jump links reveal history, retain its range and remember explicit disclosu
   await expect(history).toHaveAttribute('open');
 });
 
+test('the startup tiles hold their place while the fleet loads, and claim no figure', async ({
+  page,
+}) => {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/v1\/stats(\?|$)/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await goto(page, '/', 'Overview');
+  await page.locator('#startup > summary').click();
+  const tiles = page.locator('#startup .metrics');
+  await expect(tiles.getByRole('link', { name: 'Runner startup p50: loading' })).toBeVisible();
+  await expect(tiles).not.toContainText('p95');
+  await expect(tiles).not.toContainText('--');
+  const height = () => tiles.evaluate((node) => node.getBoundingClientRect().height);
+  const before = await height();
+  release();
+  await expect(tiles.locator('.detail').first()).toContainText('p95');
+  expect(await height()).toBeCloseTo(before, 1);
+});
+
 test('a bookmarked diagnostic opens and a closed history summary remains live', async ({
   page,
 }) => {

@@ -182,6 +182,7 @@
         },
         { label: 'Queued', value: '1 job', detail: 'Waiting for a runner', tone: 'warning' },
         { label: 'Queue wait', value: '14s', detail: 'p95 22s' },
+        { label: 'Startup', value: '', detail: '', loading: true },
       ]}
     />
   </div>

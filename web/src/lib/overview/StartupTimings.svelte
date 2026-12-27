@@ -8,6 +8,7 @@
     label,
     value: formatDuration(p50 || undefined),
     detail: `p95 ${formatDuration(p50 ? p95 : undefined)}`,
+    loading: !fleet.loaded,
     href: '/runners',
   });
 </script>
