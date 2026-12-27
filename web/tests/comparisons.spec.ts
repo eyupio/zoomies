@@ -274,6 +274,52 @@ test('the scope can still be typed when the lists cannot be read', async ({ page
   expect(asked).toBe('?installation_id=ins_fixture&repo=acme%2Frepo');
 });
 
+test('a repository its list does not have can be typed, and the list had back', async ({
+  page,
+}) => {
+  await offerScope(page);
+  let asked = '';
+  await page.route('**/api/v1/comparisons/*?*', async (route) => {
+    asked = new URL(route.request().url()).search;
+    await route.fulfill({ json: retained });
+  });
+  await goto(page, '/comparisons', 'Comparisons');
+  const repository = page.getByRole('combobox', { name: 'Repository' });
+  await page.getByLabel('Installation').selectOption('ins_fixture');
+  await repository.selectOption({ label: 'Type another…' });
+  await expect(page.getByRole('textbox', { name: 'Repository' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Choose from the list' }).click();
+  await expect(repository).toBeFocused();
+  await repository.selectOption('acme/other');
+  await expect(repository).toHaveValue('acme/other');
+
+  await repository.selectOption({ label: 'Type another…' });
+  await page.keyboard.type('acme/never-ran');
+  await page.getByLabel('Comparison ID').fill('cmp_fixture');
+  await page.getByRole('button', { name: 'Open report' }).click();
+  await expect(page.getByRole('heading', { name: 'Retained report' })).toBeVisible();
+  expect(asked).toBe('?installation_id=ins_fixture&repo=acme%2Fnever-ran');
+});
+
+test('each end of a range keeps its word beside it, however narrow the column', async ({
+  page,
+}) => {
+  await offerScope(page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await goto(page, '/comparisons', 'Comparisons');
+    const range = page.getByRole('group', { name: 'Window' });
+    for (const end of ['From', 'to']) {
+      const word = (await range.getByText(end, { exact: true }).boundingBox())!;
+      const input = (await range.getByLabel(end, { exact: true }).boundingBox())!;
+      expect(word.x + word.width, `${end} at ${width}`).toBeLessThanOrEqual(input.x);
+      expect(word.y + word.height, `${end} at ${width}`).toBeGreaterThan(input.y);
+      expect(word.y, `${end} at ${width}`).toBeLessThan(input.y + input.height);
+    }
+  }
+});
+
 // The real controller serves the application and role/session state. The
 // comparison response is a fixture for GitHub evidence unavailable in CI.
 test('operator capture is explicit, immutable replay is shareable and unknown stays distinct from zero', async ({

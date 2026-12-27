@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { List } from '@lucide/svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import {
     captureComparison,
     getComparison,
@@ -19,6 +20,7 @@
   import Textarea from '$lib/components/Textarea.svelte';
   import Select from '$lib/components/Select.svelte';
   import Button from '$lib/components/Button.svelte';
+  import IconButton from '$lib/components/IconButton.svelte';
   import ComparisonReport from '$lib/comparisons/ComparisonReport.svelte';
 
   let installation = $state(''),
@@ -72,6 +74,14 @@
     !current || options?.some((o) => o.value === current)
       ? (options ?? [])
       : [{ value: current, label: current }, ...(options ?? [])];
+  // The list is what this fleet has run jobs for; evidence can be about another.
+  const ANOTHER = 'Type another…';
+  let typedRepo = $state(false);
+  function typeRepo(typed: boolean, field: string): void {
+    typedRepo = typed;
+    repo = '';
+    void tick().then(() => document.getElementById(field)?.focus());
+  }
   let controller: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const canCapture = $derived(session.can('operator'));
@@ -280,10 +290,12 @@
               />{/if}{/snippet}</Field
         >
         <Field label="Repository" required
-          >{#snippet children(f)}{#if repositories?.length !== 0}<Select
+          >{#snippet children(f)}{#if repositories?.length !== 0 && !typedRepo}<Select
                 {...f}
-                bind:value={repo}
-                options={withCurrent(repositories, repo)}
+                bind:value={
+                  () => repo, (next) => (next === ANOTHER ? typeRepo(true, f.id) : (repo = next))
+                }
+                options={[...withCurrent(repositories, repo), { value: ANOTHER, label: ANOTHER }]}
                 disabled={busy}
                 required
                 placeholder="Choose a repository"
@@ -293,7 +305,14 @@
                 disabled={busy}
                 required
                 placeholder="OWNER/REPO"
-              />{/if}{/snippet}</Field
+                trailing={typedRepo ? backToList : undefined}
+              />{#snippet backToList()}<IconButton
+                  icon={List}
+                  label="Choose from the list"
+                  size="sm"
+                  disabled={busy}
+                  onclick={() => typeRepo(false, f.id)}
+                />{/snippet}{/if}{/snippet}</Field
         >
         <Field label="Comparison ID"
           >{#snippet children(f)}<Input
