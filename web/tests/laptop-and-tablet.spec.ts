@@ -237,3 +237,28 @@ test('Settings still shows which page it is after the tablet is turned', async (
   await page.setViewportSize({ width: 834, height: 1194 });
   await expect(here).toBeInViewport({ ratio: 0.99 });
 });
+
+// A state cut to "Awaiting revie" is still guessed at; one cut to its icon is not.
+for (const width of [1181, 1440]) {
+  test(`a job held for review says so whole in the Jobs list, ${width} pixels wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await withoutTheStream(page);
+    await page.route('**/api/v1/jobs?*', async (route) => {
+      const read = await readThrough(route);
+      if (!read) return;
+      Object.assign(read.body.items[0] ?? {}, { state: 'waiting', conclusion: '' });
+      await route.fulfill({ response: read.response, json: read.body });
+    });
+    await goto(page, '/jobs', 'Jobs');
+    const words = dataRows(grid(page, 'Jobs')).getByText('Awaiting review', { exact: true });
+    await expect(words).toBeVisible();
+    const past = await words.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().right - el.closest('td')!.getBoundingClientRect().right;
+    });
+    expect(past).toBeLessThanOrEqual(0);
+  });
+}

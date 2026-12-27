@@ -303,11 +303,11 @@ const JOB_QUEUED = meta(
 const JOB_RUNNING = meta('in_progress', 'Running', 'busy', 'filled', Activity);
 const JOB_WAITING = meta(
   'waiting',
-  'Waiting',
+  'Awaiting review',
   'neutral',
   'hollow',
   Clock,
-  'Held by GitHub for a deployment review. Nothing runs it until someone approves it.',
+  'Held by GitHub until its deployment review or environment rule lets it through. No runner here can start it before then.',
 );
 
 const CONCLUSIONS: Record<string, StatusMeta> = {

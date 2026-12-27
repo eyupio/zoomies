@@ -115,7 +115,7 @@
               <Badge status={joinTokenStatus(token)} size="sm" />
             </td>
             <td role="cell" data-label="Capacity" class="tabular"
-              >{formatNumber(token.capacity ?? 0)}</td
+              >{token.capacity ? formatNumber(token.capacity) : 'Automatic'}</td
             >
             <td role="cell" data-label="Labels" class="mono labels"
               >{labelText(token.labels) || NO_VALUE}</td

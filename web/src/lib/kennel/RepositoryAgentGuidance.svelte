@@ -4,6 +4,7 @@
   import Button from '$lib/components/Button.svelte';
   import Panel from '$lib/components/Panel.svelte';
   import Finding from '$lib/kennel/Finding.svelte';
+  import { guidanceChecksOn } from '$lib/kennel/protection';
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
 
@@ -15,14 +16,7 @@
   let read: AbortController | undefined;
   const findings = $derived(repo.findings.filter((f) => f.code.startsWith('guidance.')));
   const coverage = $derived(repo.coverage.find((source) => source.source === 'guidance'));
-  const enabled = $derived(
-    ![
-      'guidance.missing',
-      'guidance.broken_reference',
-      'guidance.duplicated',
-      'guidance.unreadable',
-    ].every((code) => repo.disabled.includes(code)),
-  );
+  const enabled = $derived(guidanceChecksOn(repo.disabled));
 
   $effect(() => {
     void repositoryId;

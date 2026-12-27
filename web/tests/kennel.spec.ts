@@ -1397,6 +1397,10 @@ test.describe('with Kennel Club on', () => {
         'aria-pressed',
         'true',
       );
+      // Nothing was looked at, which a 0 on the button would have called clean.
+      await expect(page.getByRole('button', { name: /^Protection/ })).toHaveText(
+        /^\s*Protection\s+Off\s*$/,
+      );
       await expect(page.getByText('Repository settings checks are off.')).toBeVisible();
       await expect(page.getByRole('link', { name: 'Open Settings' })).toBeVisible();
       await expect(page.getByRole('article')).toHaveCount(0);

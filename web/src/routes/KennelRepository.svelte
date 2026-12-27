@@ -38,7 +38,7 @@
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Finding from '$lib/kennel/Finding.svelte';
   import { kennelTimeoutFixHref } from '$lib/kennel/pages';
-  import { isProtectionCheck } from '$lib/kennel/protection';
+  import { guidanceChecksOn, isProtectionCheck, protectionChecksOn } from '$lib/kennel/protection';
   import RepositoryOverview from '$lib/kennel/RepositoryOverview.svelte';
   import RepositoryAgentGuidance from '$lib/kennel/RepositoryAgentGuidance.svelte';
   import RepositoryAiContext from '$lib/kennel/RepositoryAiContext.svelte';
@@ -311,11 +311,21 @@
       : (repo?.findings ?? []).filter((finding) => areaOf(finding.code) === area),
   );
 
+  // An area whose checks are all off has looked at nothing, and a 0 would call it clean.
+  const disabled = $derived(repo?.disabled ?? []);
   const areas = $derived([
     { id: 'all' as const, label: 'All', count: areaCounts.all },
     { id: 'workflow' as const, label: 'Workflow', count: areaCounts.workflow },
-    { id: 'protection' as const, label: 'Protection', count: areaCounts.protection },
-    { id: 'guidance' as const, label: 'Agent guidance', count: areaCounts.guidance },
+    {
+      id: 'protection' as const,
+      label: 'Protection',
+      count: protectionChecksOn(disabled) ? areaCounts.protection : 'Off',
+    },
+    {
+      id: 'guidance' as const,
+      label: 'Agent guidance',
+      count: guidanceChecksOn(disabled) ? areaCounts.guidance : 'Off',
+    },
   ]);
 </script>
 

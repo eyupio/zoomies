@@ -204,7 +204,6 @@
               label: 'Score',
               value: formatNumber(overview.score.median),
               detail: fleetScoreDetail(overview.score),
-              tone: overview.score.under_60 > 0 ? ('danger' as const) : ('neutral' as const),
               ...opens(overview.score.under_60, { state: 'attention' }),
             },
           ]

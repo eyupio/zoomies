@@ -1404,3 +1404,29 @@ test('a host whose agent cannot lend CPU says so, until its agent can', async ({
     if (hostId) await page.request.delete(`/api/v1/hosts/${hostId}?force=true`);
   }
 });
+
+test('a join token that leaves the runner count to the agent says Automatic, not 0', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/join-tokens', async (route) => {
+    if (route.request().method() !== 'GET') return route.abort();
+    const read = await readThrough(route);
+    if (!read) return;
+    const token = { prefix: 'zoojoin_auto', created_by: 'ops', labels: {}, usable: true };
+    const expires_at = new Date(Date.now() + 900_000).toISOString();
+    await route.fulfill({
+      response: read.response,
+      json: {
+        items: [
+          { ...token, id: 'join_auto', capacity: 0, expires_at },
+          { ...token, id: 'join_four', prefix: 'zoojoin_four', capacity: 4, expires_at },
+        ],
+      },
+    });
+  });
+  await goto(page, '/hosts', 'Hosts');
+  const capacity = (prefix: string) =>
+    page.getByRole('row').filter({ hasText: prefix }).locator('td[data-label="Capacity"]');
+  await expect(capacity('zoojoin_auto')).toHaveText('Automatic');
+  await expect(capacity('zoojoin_four')).toHaveText('4');
+});

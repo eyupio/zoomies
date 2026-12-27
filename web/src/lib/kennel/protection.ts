@@ -30,6 +30,19 @@ export function protectionChecksOn(disabled: readonly string[]): boolean {
   return !PROTECTION_CHECKS.every((code) => disabled.includes(code));
 }
 
+/** The checks behind the Agent guidance area. */
+export const GUIDANCE_CHECKS = [
+  'guidance.missing',
+  'guidance.broken_reference',
+  'guidance.duplicated',
+  'guidance.unreadable',
+] as const;
+
+/** Whether any of the guidance checks is on. */
+export function guidanceChecksOn(disabled: readonly string[]): boolean {
+  return !GUIDANCE_CHECKS.every((code) => disabled.includes(code));
+}
+
 interface SettingsPage {
   label: string;
   /** Under the repository's own address on GitHub. */

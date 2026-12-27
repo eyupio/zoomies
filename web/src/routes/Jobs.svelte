@@ -1319,7 +1319,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--z-space-1) var(--z-space-2);
+    max-width: 100%;
     white-space: nowrap;
+  }
+  /* A state of two long words takes two lines before it is cut short. */
+  .state :global(.cell) {
+    max-width: 100%;
+    white-space: normal;
   }
   a {
     color: var(--z-accent);
