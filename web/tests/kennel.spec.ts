@@ -168,6 +168,12 @@ test.describe('while Kennel Club is off', () => {
     const registry = (await page.request.get('/api/v1/kennel/checks').then((r) => r.json())) as {
       items: { code: string }[];
     };
+    // Closed at first, saying how many: on a phone the list is six screens long.
+    await expect(checks).toBeHidden();
+    await page
+      .locator('summary')
+      .filter({ hasText: `What it checks ${registry.items.length} checks` })
+      .click();
     // The body's rows: on a phone the header row is hidden and each row is a card.
     await expect(checks.locator('tbody tr')).toHaveCount(registry.items.length);
     for (const { code } of registry.items) {

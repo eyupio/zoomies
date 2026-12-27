@@ -1246,6 +1246,23 @@ test('the Settings default decides for every grid that has not chosen', async ({
  * rather than under the finger, and every control on the map is tall
  * enough to hit.
  */
+test("a runner's output is the first thing on its page", async ({ page }) => {
+  // It is what somebody opens a runner on a phone for, and it was three screens down.
+  await goto(page, `/runners/${FIXTURE.busyRunnerId}`, FIXTURE.busyRunner);
+  const output = page.getByRole('region', { name: 'Job output', exact: true });
+  const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
+  await expect(output).toBeVisible();
+  await expect(timeline).toBeVisible();
+  // The order in the document, so that Tab and a screen reader follow the screen.
+  expect(
+    await output.evaluate(
+      (node, other) =>
+        Boolean(node.compareDocumentPosition(other as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
+      await timeline.elementHandle(),
+    ),
+  ).toBe(true);
+});
+
 test('the host capacity map is read by touch', async ({ page }) => {
   await goto(page, '/hosts', 'Hosts');
   const map = await openHostCapacityMap(page);

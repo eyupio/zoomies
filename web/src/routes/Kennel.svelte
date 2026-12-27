@@ -32,6 +32,7 @@
   import type { KennelCatalogueEntry, KennelOverview } from '$lib/api/types';
   import Badge from '$lib/components/Badge.svelte';
   import Button from '$lib/components/Button.svelte';
+  import Disclosure from '$lib/components/Disclosure.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import LoadingBoundary from '$lib/components/LoadingBoundary.svelte';
   import MetricGrid from '$lib/components/MetricGrid.svelte';
@@ -39,7 +40,7 @@
   import Panel from '$lib/components/Panel.svelte';
   import RelativeTime from '$lib/components/RelativeTime.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
-  import ChecksTable from '$lib/kennel/ChecksTable.svelte';
+  import ChecksTable, { type CheckRow } from '$lib/kennel/ChecksTable.svelte';
   import KennelPageNav from '$lib/kennel/KennelPageNav.svelte';
   import KennelShell from '$lib/kennel/KennelShell.svelte';
   import KennelTurnOn from '$lib/kennel/KennelTurnOn.svelte';
@@ -53,7 +54,7 @@
     worstCoverageState,
     worstSeverity,
   } from '$lib/kennel/words';
-  import { capitalise, formatNumber } from '$lib/format';
+  import { capitalise, formatNumber, pluralise } from '$lib/format';
   import { fleet } from '$lib/state/fleet.svelte';
   import { kennelClub } from '$lib/state/kennel.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
@@ -302,6 +303,18 @@
   ]);
 </script>
 
+<!-- Closed at first: on a phone the list is six screens, under an answer of one. -->
+{#snippet checkList(rows: readonly CheckRow[])}
+  <Disclosure
+    id="what-it-checks"
+    title="What it checks"
+    summary={pluralise(rows.length, 'check')}
+    flush
+  >
+    <ChecksTable {rows} label="What Kennel Club checks" />
+  </Disclosure>
+{/snippet}
+
 <KennelShell current="overview">
   <PageHeader
     title="Kennel Club"
@@ -409,9 +422,7 @@
           </Panel>
 
           {#if catalogue.length > 0}
-            <Panel title="What it checks" flush>
-              <ChecksTable rows={catalogue} label="What Kennel Club checks" />
-            </Panel>
+            {@render checkList(catalogue)}
           {/if}
         {:else if overview.repositories === 0}
           <!-- Not tracked is a choice, not an absence: say so, and where they are. -->
@@ -434,9 +445,7 @@
               description="Kennel Club looks at repositories this fleet has run jobs for. None yet."
             />
           {/if}
-          <Panel title="What it checks" flush>
-            <ChecksTable rows={overview.checks} label="What Kennel Club checks" />
-          </Panel>
+          {@render checkList(overview.checks)}
         {:else}
           {#if floorText}
             <p class="floor" role="note">{floorText}</p>

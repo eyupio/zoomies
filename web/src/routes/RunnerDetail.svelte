@@ -22,6 +22,7 @@
   import { router } from '$lib/router';
   import { fleet } from '$lib/state/fleet.svelte';
   import { session } from '$lib/state/session.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import Button from '$lib/components/Button.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import ErrorState from '$lib/components/ErrorState.svelte';
@@ -383,9 +384,89 @@
   </p>
 {/if}
 
+<!-- What a phone opens this page for, so it is drawn first there. Drawn in two places
+     rather than reordered in CSS, which would leave Tab in the order of the desk. -->
+{#snippet output()}
+  {#if runner}
+    <div class="output">
+      <Panel title="Job output" description="Build output streamed live from this runner.">
+        {#snippet actions()}
+          {#if runner?.current_job?.html_url}
+            <Button href={runner.current_job.html_url} newTab iconAfter={ExternalLink}
+              >Open on GitHub</Button
+            >
+          {/if}
+        {/snippet}
+        <div class="job-output">
+          {#if runner.current_job}
+            {#if (runner.current_job.steps ?? []).length > 0}
+              <details class="steps-summary">
+                <summary>Step summary</summary>
+                <JobSteps
+                  steps={runner.current_job.steps ?? []}
+                  failedStep={runner.current_job.failed_step ?? null}
+                  running={runner.current_job.state === 'in_progress'}
+                />
+              </details>
+            {:else}
+              <p>GitHub has not reported any steps yet.</p>
+            {/if}
+            {#if !runner.current_job.html_url}<p>
+                GitHub has not supplied an output link for this job yet.
+              </p>{/if}
+          {:else}
+            <p>{noJobDescription}</p>
+            {#if terminal}<div><Button href="/workflows">View workflows</Button></div>{/if}
+          {/if}
+          {#if hasBuild || shownLog === 'build'}
+            {#if runner.logs_available === false && shownLog !== 'build'}
+              <EmptyState
+                icon={Unplug}
+                title="Live output is unavailable"
+                description={logsReason}
+              />
+            {:else}
+              {#key id}<div class="log-frame">
+                  <LogViewer runnerId={id} runnerName={runner.name} buildOutput />
+                </div>{/key}
+            {/if}
+          {/if}
+        </div>
+      </Panel>
+      {#if !hasBuild && shownLog !== 'build'}
+        <details class="diagnostics" bind:open={diagnosticsOpen}>
+          <summary>Runner diagnostics</summary>
+          <p class="diagnostics-note">
+            Raw startup, registration and worker messages for troubleshooting this runner. Workflow
+            step output is available on GitHub.
+          </p>
+          {#if diagnosticsOpen && runner.logs_available === false && shownLog !== 'diagnostics'}
+            <div class="unavailable">
+              <EmptyState
+                icon={Unplug}
+                title="The log cannot be read right now"
+                description={logsReason}
+              >
+                {#if liveState !== 'removed'}<Button variant="secondary" href="/hosts"
+                    >Check the hosts</Button
+                  >{/if}
+              </EmptyState>
+            </div>
+          {:else if diagnosticsOpen}
+            {#key id}<div class="log-frame">
+                <LogViewer runnerId={id} runnerName={runner.name} />
+              </div>{/key}
+          {/if}
+        </details>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 {#if error}
   <ErrorState {error} title="That runner could not be loaded" onretry={() => void refreshPage()} />
 {:else if loading && !runner}
+  {#if viewport.phone}<div class="log-skeleton"><Skeleton height="24rem" /></div>{/if}
   <div class="layout" aria-busy="true">
     <div class="column">
       <Skeleton height="8rem" />
@@ -396,9 +477,10 @@
       <Skeleton height="18rem" />
     </div>
   </div>
-  <div class="log-skeleton"><Skeleton height="24rem" /></div>
+  {#if !viewport.phone}<div class="log-skeleton"><Skeleton height="24rem" /></div>{/if}
   <span class="sr-only">Loading this runner</span>
 {:else if runner}
+  {#if viewport.phone}{@render output()}{/if}
   <div class="layout">
     <div class="column">
       <Panel
@@ -431,8 +513,8 @@
         {/if}
         {#if runner.resource_sample?.sampled_at}
           <p class="text-sm text-muted-foreground">
-            Last successful sample: {formatAbsolute(runner.resource_sample.sampled_at)}.
-            Values may be retained if sampling fails.
+            Last successful sample: {formatAbsolute(runner.resource_sample.sampled_at)}. Values may
+            be retained if sampling fails.
           </p>
         {:else}
           <p class="text-sm text-muted-foreground">Sample freshness is unknown.</p>
@@ -479,74 +561,7 @@
     </div>
   </div>
 
-  <div class="output">
-    <Panel title="Job output" description="Build output streamed live from this runner.">
-      {#snippet actions()}
-        {#if runner?.current_job?.html_url}
-          <Button href={runner.current_job.html_url} newTab iconAfter={ExternalLink}
-            >Open on GitHub</Button
-          >
-        {/if}
-      {/snippet}
-      <div class="job-output">
-        {#if runner.current_job}
-          {#if (runner.current_job.steps ?? []).length > 0}
-            <details class="steps-summary">
-              <summary>Step summary</summary>
-              <JobSteps
-                steps={runner.current_job.steps ?? []}
-                failedStep={runner.current_job.failed_step ?? null}
-                running={runner.current_job.state === 'in_progress'}
-              />
-            </details>
-          {:else}
-            <p>GitHub has not reported any steps yet.</p>
-          {/if}
-          {#if !runner.current_job.html_url}<p>
-              GitHub has not supplied an output link for this job yet.
-            </p>{/if}
-        {:else}
-          <p>{noJobDescription}</p>
-          {#if terminal}<div><Button href="/workflows">View workflows</Button></div>{/if}
-        {/if}
-        {#if hasBuild || shownLog === 'build'}
-          {#if runner.logs_available === false && shownLog !== 'build'}
-            <EmptyState icon={Unplug} title="Live output is unavailable" description={logsReason} />
-          {:else}
-            {#key id}<div class="log-frame">
-                <LogViewer runnerId={id} runnerName={runner.name} buildOutput />
-              </div>{/key}
-          {/if}
-        {/if}
-      </div>
-    </Panel>
-    {#if !hasBuild && shownLog !== 'build'}
-      <details class="diagnostics" bind:open={diagnosticsOpen}>
-        <summary>Runner diagnostics</summary>
-        <p class="diagnostics-note">
-          Raw startup, registration and worker messages for troubleshooting this runner. Workflow
-          step output is available on GitHub.
-        </p>
-        {#if diagnosticsOpen && runner.logs_available === false && shownLog !== 'diagnostics'}
-          <div class="unavailable">
-            <EmptyState
-              icon={Unplug}
-              title="The log cannot be read right now"
-              description={logsReason}
-            >
-              {#if liveState !== 'removed'}<Button variant="secondary" href="/hosts"
-                  >Check the hosts</Button
-                >{/if}
-            </EmptyState>
-          </div>
-        {:else if diagnosticsOpen}
-          {#key id}<div class="log-frame">
-              <LogViewer runnerId={id} runnerName={runner.name} />
-            </div>{/key}
-        {/if}
-      </details>
-    {/if}
-  </div>
+  {#if !viewport.phone}{@render output()}{/if}
 {/if}
 
 <RunnerConfirm
@@ -630,20 +645,20 @@
     gap: var(--z-space-4);
     align-items: start;
   }
+  .layout + :is(.output, .log-skeleton),
+  :is(.output, .log-skeleton) + .layout {
+    margin-top: var(--z-space-6);
+  }
   .column {
     display: flex;
     flex-direction: column;
     gap: var(--z-space-4);
     min-width: 0;
   }
-  .log-skeleton {
-    margin-top: var(--z-space-6);
-  }
   .output {
     display: flex;
     flex-direction: column;
     gap: var(--z-space-3);
-    margin-top: var(--z-space-6);
   }
   .job-output {
     display: flex;

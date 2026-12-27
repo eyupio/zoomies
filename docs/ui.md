@@ -412,7 +412,8 @@ name. When the stream drops and reopens, the build log marks the join with a dim
 *reconnected to the log stream* line, because the relay sends its backlog again
 and what follows may repeat what is above it. **Save log** keeps the build
 output received in that view, and **Open on GitHub** is the complete archived
-log.
+log. On a phone the output is the first thing on the page, with the current job,
+the timeline and the rest under it.
 
 ![A busy runner's page: its current job, a timeline of its states, details and resource usage](screenshots/runner-dark.webp#only-dark){ .zoomies-shot }
 ![A busy runner's page: its current job, a timeline of its states, details and resource usage](screenshots/runner-light.webp#only-light){ .zoomies-shot }
