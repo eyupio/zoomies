@@ -1,29 +1,34 @@
 <!--
   What needs a person, as rows: the worst three with the fix the controller
   suggests beside each, a way to the thing each is about, and a way to put each
-  one down.
+  one down. Problems alike share a row, so one fault over many hosts cannot take
+  all three and hide a different one.
 
   The card is shut by default and its header says what it holds (how many of
   each severity, and the worst problem by name), so the page says what is
   wrong before anything is opened and the pools stay on the first screen
   whatever the fleet is carrying; a reader who wants the fix opens it, and the
   choice is remembered like the other sections'. Everything past three is
-  still the drawer's, and the card says how many are there. With nothing wrong,
+  still the drawer's. With nothing wrong,
   or only notes to read, there is no card at all, only the quiet line the summary has always been, so
   a working fleet is never announced with a banner.
 
   Each row carries the drawer's own dismiss menu (snooze for a while, snooze
   every problem of this kind, or dismiss until resolved) so a decision made
-  here means exactly what it means there, and is listed there as dismissed.
+  here means exactly what it means there, and is listed there as dismissed. A
+  public view's visitor has no menu: they answer for nothing here.
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { TriangleAlert, X } from '@lucide/svelte';
   import type { Problem } from '$lib/api/types';
   import { formatNumber } from '$lib/format';
+  import { giveFocusBack } from '$lib/keys';
   import { severityStatus } from '$lib/status';
   import { notifications } from '$lib/state/notifications.svelte';
+  import { session } from '$lib/state/session.svelte';
   import { needsSomeone } from '$lib/problems/attention';
-  import { rowKeys } from '$lib/problems/identity';
+  import { foldLike, rowKeys } from '$lib/problems/identity';
   import { dismissMenuItems } from '$lib/problems/dismiss-menu';
   import { problemTarget } from '$lib/problems/targets';
   import Badge from '$lib/components/Badge.svelte';
@@ -34,7 +39,7 @@
   import OverviewDisclosure from './OverviewDisclosure.svelte';
   import ProblemsSummary from './ProblemsSummary.svelte';
   import { attentionSummary } from './attention';
-  import { ATTENTION_SHOWN, cap } from './panels';
+  import { ATTENTION_SHOWN } from './panels';
 
   interface Props {
     loading?: boolean;
@@ -47,16 +52,29 @@
   // The groups are already worst first, so flattening them is the order the
   // drawer shows and the one the cap cuts.
   const ordered = $derived(notifications.groups.flatMap((group) => group.items));
-  const { shown, more } = $derived(cap(ordered, ATTENTION_SHOWN));
-  const keys = $derived(rowKeys(shown));
+  const shown = $derived(foldLike(ordered).slice(0, ATTENTION_SHOWN));
+  const keys = $derived(rowKeys(shown.flatMap((fold) => fold.slice(0, 1))));
   const worst = $derived(notifications.worst ?? 'info');
   const summary = $derived(attentionSummary(notifications.groups));
 
-  const handlers = {
-    ondismiss: (p: Problem) => notifications.dismiss(p),
-    onsnooze: (p: Problem, ms: number) => notifications.snooze(p, ms),
-    onsnoozetype: (p: Problem, ms: number) => notifications.snoozeType(p, ms),
-  };
+  let card = $state<HTMLElement>();
+  /**
+   * The button pressed goes with its row, so the keyboard moves on to the row that took its
+   * place, or to the page's heading once the card has gone.
+   */
+  async function andMoveOn(act: () => void, at: number): Promise<void> {
+    const node = card;
+    act();
+    await tick();
+    const left = [...(card?.querySelectorAll<HTMLElement>('.actions button') ?? [])];
+    if (node) giveFocusBack(left[at] ?? left.at(-1) ?? null, node);
+  }
+  const handlers = (at: number) => ({
+    ondismiss: (p: Problem) => void andMoveOn(() => notifications.dismiss(p), at),
+    onsnooze: (p: Problem, ms: number) => void andMoveOn(() => notifications.snooze(p, ms), at),
+    onsnoozetype: (p: Problem, ms: number) =>
+      void andMoveOn(() => notifications.snoozeType(p, ms), at),
+  });
 
   function open(): void {
     notifications.open = true;
@@ -69,7 +87,7 @@
   <!-- A phone draws no band and keeps the pools on its first screen, so it
        keeps the one-line summary; the card is for the screens with room. -->
   <div class="phone"><ProblemsSummary {loading} {setupPending} class={className} /></div>
-  <div class="attention wide {className}" data-severity={worst}>
+  <div class="attention wide {className}" data-severity={worst} bind:this={card}>
     <OverviewDisclosure id="attention" title="Needs attention" icon={TriangleAlert} {summary}>
       {#snippet actions()}
         <!-- Everything on the card can be put away from its header, shut or
@@ -83,10 +101,12 @@
             event.stopPropagation();
           }}
         >
-          <BulkDismiss />
+          {#if !session.visitor}<BulkDismiss
+              ongone={() => card && giveFocusBack(null, card)}
+            />{/if}
         </span>
-        <!-- The rest are the drawer's; the line says how many, or that there
-             are none, and is the way in either way, shut or open. -->
+        <!-- No count here: the summary beside it has the whole one, and a second
+             made of what is not drawn reads as a count of something else. -->
         <button
           type="button"
           class="more"
@@ -96,17 +116,21 @@
             open();
           }}
         >
-          {more > 0 ? `and ${formatNumber(more)} more` : 'Open the drawer'}
+          Open the drawer
         </button>
       {/snippet}
       <section class="card" aria-label="Needs attention">
         <ul class="rows">
-          {#each shown as problem, i (keys[i])}
+          {#each shown as fold, i (keys[i])}
+            {@const problem = fold[0]!}
             {@const target = problemTarget(problem)}
             <li class="row">
               <Badge status={severityStatus(problem.severity)} size="sm" />
               <div class="words">
                 <p class="title">{problem.title}</p>
+                {#if fold.length > 1}
+                  <p class="fix">and {formatNumber(fold.length - 1)} more like this</p>
+                {/if}
                 {#if problem.fix}<p class="fix"><RemedyText text={problem.fix} /></p>{/if}
               </div>
               <span class="actions">
@@ -118,12 +142,14 @@
                     ariaLabel="{target.label}: {problem.title}">Open</Button
                   >
                 {/if}
-                <DropdownMenu
-                  label="Dismiss or snooze: {problem.title}"
-                  triggerIcon={X}
-                  items={dismissMenuItems(problem, handlers)}
-                  size="sm"
-                />
+                {#if !session.visitor}
+                  <DropdownMenu
+                    label="Dismiss or snooze: {problem.title}"
+                    triggerIcon={X}
+                    items={dismissMenuItems(problem, handlers(i))}
+                    size="sm"
+                  />
+                {/if}
               </span>
             </li>
           {/each}

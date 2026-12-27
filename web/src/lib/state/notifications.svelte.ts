@@ -55,6 +55,7 @@ import {
 import { problemKey, problemTypeKey, targetKey } from '../problems/identity';
 import { fleet } from './fleet.svelte';
 import { storage } from './prefs.svelte';
+import { session } from './session.svelte';
 
 // One definition of "the same fault", shared with the Overview's feed, which
 // reports a problem the first time it is raised.
@@ -273,7 +274,7 @@ class Notifications {
   get sentence(): string {
     if (!fleet.loaded && this.active.length === 0)
       return fleet.error ? 'The problems could not be read.' : 'Checking for problems.';
-    return attentionSentence(this.active, this.dismissed);
+    return attentionSentence(this.active, this.dismissed, session.visitor);
   }
 
   /** The worst severity still active, or null when nothing is. */
@@ -364,22 +365,37 @@ class Notifications {
    * Put everything currently listed away for a fixed while: each problem's own
    * snooze, so one raised after it is not covered and one that gets worse
    * comes back, which is the rule a single snooze has. Not a snooze of whole
-   * kinds: "everything listed" is what was in front of the operator.
+   * kinds: "everything listed" is what was in front of the operator. Returns the undo.
    */
-  snoozeAll(ms: number): void {
+  snoozeAll(ms: number): () => void {
     const set: Dismissals = {};
     for (const problem of this.active) set[problemKey(problem)] = this.#snoozed(problem, ms);
-    this.#apply(set, []);
+    return this.#applyUndoable(set);
   }
 
-  /** Put away everything currently listed, until the controller stops reporting it. */
-  dismissAll(): void {
+  /** Put away everything currently listed, until the controller stops reporting it.
+   * Returns the undo. */
+  dismissAll(): () => void {
     const at = new Date().toISOString();
     const set: Dismissals = {};
     for (const problem of this.active) {
       set[problemKey(problem)] = this.#read(problem, at);
     }
+    return this.#applyUndoable(set);
+  }
+
+  /** The undo puts back what these keys held before rather than restoring the
+   * problems, which would lift the decisions made before this one too. */
+  #applyUndoable(set: Dismissals): () => void {
+    const held = this.#held();
+    const before: Dismissals = {};
+    for (const key of Object.keys(set)) if (held[key]) before[key] = held[key];
     this.#apply(set, []);
+    return () =>
+      this.#apply(
+        before,
+        Object.keys(set).filter((key) => !(key in before)),
+      );
   }
 
   /** Bring a problem back, lifting whichever decision was holding it: its

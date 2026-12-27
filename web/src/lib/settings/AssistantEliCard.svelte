@@ -26,8 +26,8 @@
     <h3 id="assistant-eli">Eli</h3>
     {#if answering}
       <p>
-        Eli answers through <strong>{answering.name}</strong>, {answering.model}, and is in the
-        corner of every page, or press <kbd>E</kbd>.
+        Eli answers through <strong>{answering.name}</strong>, {answering.model}, and is in the top
+        bar of every page, or press <kbd>E</kbd>.
         {#if answering.fleet_access}
           Eli can read this fleet through it, and cannot change anything.
         {:else}
@@ -37,7 +37,7 @@
       </p>
     {:else}
       <p>
-        Add a provider, test it and make it the default, and Eli appears in the corner of every
+        Add a provider, test it and make it the default, and Eli appears in the top bar of every
         page.
       </p>
     {/if}
@@ -57,7 +57,7 @@
     padding: var(--z-space-4);
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
   }
   .text {
     flex: 1;

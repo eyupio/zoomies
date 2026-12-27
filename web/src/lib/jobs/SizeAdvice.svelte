@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { readableJobText } from '$lib/jobs/name';
-  import { Pin, PinOff } from '@lucide/svelte';
+  import { ChevronRight, Pin, PinOff } from '@lucide/svelte';
   import {
     deleteSizePin,
     getAutoPools,
@@ -180,6 +180,7 @@
 {#if visible}
   <details class="advice" data-testid="size-advice">
     <summary>
+      <ChevronRight size={16} class="chev" aria-hidden="true" />
       Size labels and pins
       {#if advised > 0}<span class="count tabular" aria-label="{advised} jobs with advice"
           >{formatNumber(advised)}</span
@@ -399,7 +400,7 @@
     font-size: var(--z-text-sm);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .advice[open] summary {
@@ -418,7 +419,7 @@
     gap: var(--z-space-5);
     padding: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   h3 {

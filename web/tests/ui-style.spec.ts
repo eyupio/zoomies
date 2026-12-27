@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goto, useClassic } from './support/fixtures';
+import { goto, readThrough, useClassic, withoutTheStream } from './support/fixtures';
 
 const root = (page: import('@playwright/test').Page) => page.locator('html');
 
@@ -329,6 +329,20 @@ test('Mission Control reflows under a 200% zoom instead of pushing the page side
 test('Mission Control reflows enlarged text instead of clipping it', async ({ page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => localStorage.setItem('zoomies.ui-style', 'mission-control'));
+  // The top bar at its fullest: the bell counts errors and warnings apart.
+  await withoutTheStream(page);
+  await page.route('**/api/v1/problems', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const items = ['error', 'warning'].map((severity) => ({
+      code: `test.${severity}`,
+      severity,
+      audience: 'fleet',
+      title: `A planted ${severity}`,
+      detail: 'Written by the test.',
+    }));
+    await route.fulfill({ response: read.response, json: { ...read.body, items } });
+  });
   const routes = [
     ['/', 'Overview'],
     ['/jobs', 'Jobs'],

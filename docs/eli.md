@@ -740,7 +740,9 @@ PR offers are retired during reconciliation. External notifications are not sent
 
 **Needs you** also shows the latest failed, blocked, interrupted or unverified
 attempt for each PR. A newer attempt, including one cleared from history,
-supersedes an older failure. The same five-minute reconciliation asks GitHub
+supersedes an older failure. **Clear from history** on a row removes that one
+after a question; it cannot be undone from the page, and Eli will not repair its
+own commits from it again. The same five-minute reconciliation asks GitHub
 about each of them, and an attempt whose PR was closed or merged, has a newer
 commit than the one the attempt was about, or now passes its checks leaves
 **Needs you** and reads **No longer needed** in the history, with the reason

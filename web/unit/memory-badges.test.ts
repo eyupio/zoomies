@@ -219,7 +219,7 @@ const image = {
 };
 
 test('folders in memory are one pill with an icon for each and what they come to', () => {
-  const [badge] = memoryBadges({ scratch: scratch([work, tmp]) });
+  const [badge] = memoryBadges({ scratch: scratch([work, tmp]) }, { quiet: true });
   assert.equal(badge?.key, 'folders');
   assert.deepEqual(badge?.icons, ['folder', 'tmp']);
   assert.equal(badge?.label, '3.0 GB');
@@ -262,13 +262,23 @@ test('a pool that asked for memory and gave this runner none is a dashed pill, n
   assert.match(badge?.title ?? '', /Kept on disk, though its pool asked for memory/);
 });
 
+test('a list says nothing of folders that are all where the pool asked, and the runner’s page does', () => {
+  const asked = { scratch: scratch([work, tmp]) };
+  assert.deepEqual(memoryBadges(asked), []);
+  assert.equal(memoryBadges(asked, { quiet: true }).length, 1);
+  assert.equal(memoryBadges({ scratch: scratch([work, image]) }).length, 1);
+});
+
 test('a single folder in memory is named, not counted', () => {
-  const [badge] = memoryBadges({ scratch: scratch([{ ...tmp }]) });
+  const [badge] = memoryBadges({ scratch: scratch([{ ...tmp }]) }, { quiet: true });
   assert.equal(badge?.title, 'Temporary folder is in memory');
 });
 
 test('what the valve has done comes before the folders, because it changes and they do not', () => {
-  const badges = memoryBadges({ memory_resource: lentTwice, scratch: scratch([work]) });
+  const badges = memoryBadges(
+    { memory_resource: lentTwice, scratch: scratch([work]) },
+    { quiet: true },
+  );
   assert.deepEqual(
     badges.map((b) => b.key),
     ['memory', 'folders'],
@@ -301,8 +311,11 @@ test('the small words', () => {
 test('folders worked out by another build than the one that mounted them say they are an estimate', () => {
   const note =
     'An estimate: these folders were worked out by the controller, build main-sha-1c5b8378, and mounted by the agent on the host, which ran build main-sha-503de486 when this runner was created and may have placed them differently.';
-  const [badge] = memoryBadges({ scratch: { ...scratch([work, tmp]), estimated: true, note } });
+  const [badge] = memoryBadges(
+    { scratch: { ...scratch([work, tmp]), estimated: true, note } },
+    { quiet: true },
+  );
   assert.deepEqual(badge?.notes, [note]);
-  const [plain] = memoryBadges({ scratch: scratch([work, tmp]) });
+  const [plain] = memoryBadges({ scratch: scratch([work, tmp]) }, { quiet: true });
   assert.deepEqual(plain?.notes, []);
 });

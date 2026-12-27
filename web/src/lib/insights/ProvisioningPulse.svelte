@@ -18,8 +18,8 @@
   const demand = provisioningDemand(() => poolId);
 </script>
 
-<div class="pulse" aria-label="Provisioning demand context">
-  <span>Provisioning demand</span>
+<div class="pulse" aria-label="Queued demand context">
+  <span>Queued demand</span>
   {#if queued !== undefined}<a
       class="queued"
       data-tone={queuedTone}
@@ -50,7 +50,7 @@
     gap: var(--z-space-2);
     padding: var(--z-space-3) var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     margin-bottom: var(--z-space-4);
     font-size: var(--z-text-xs);

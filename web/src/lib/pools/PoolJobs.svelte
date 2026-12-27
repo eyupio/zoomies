@@ -60,8 +60,11 @@
           <span class="timing">
             {#if job.state === 'queued'}
               {queue ? 'queued' : 'waited'} <Duration from={job.queued_at} live />
+            {:else if job.state === 'in_progress' && job.started_at}
+              <Duration from={job.started_at} live /> so far
             {:else}
-              <Duration ms={job.duration_ms ?? null} />
+              <!-- Sent as 0 until a job completes, and for one that never started. -->
+              <Duration ms={job.duration_ms || null} />
             {/if}
           </span>
           <span class="when"><RelativeTime value={job.queued_at} plain /></span>

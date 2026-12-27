@@ -1556,12 +1556,16 @@ func PoolWarnings(p *store.Pool, inst *store.Installation, cfg *config.Config) [
 		if cfg != nil && cfg.Security.DockerInDockerExpected && d == store.DinDDanger {
 			continue
 		}
+		fix := fmt.Sprintf("edit the %s pool if this was not deliberate.", p.Name)
+		if d == store.DinDDanger {
+			fix += " If Docker-in-Docker is expected here, turn on security.docker_in_docker_expected and no pool is listed for it again; that takes the platform role."
+		}
 		out = append(out, Problem{
 			Code:       "pool.dangerous",
 			Severity:   config.SeverityWarning,
 			Title:      fmt.Sprintf("pool %s: %s", p.Name, d),
 			Detail:     "this pool was configured to weaken the isolation between a workflow job and the host it runs on.",
-			Fix:        fmt.Sprintf("edit the %s pool if this was not deliberate.", p.Name),
+			Fix:        fix,
 			TargetKind: "pool",
 			TargetID:   p.ID,
 		})

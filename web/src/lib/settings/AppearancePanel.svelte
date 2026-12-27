@@ -232,8 +232,8 @@
   <header class="section-head">
     <h2 id="bands-label">Page bands</h2>
     <p>
-      The band at the top of a page that says its answer in a sentence. Follows your account; a
-      phone never shows one
+      The band at the top of a page that says its answer in a sentence. Follows your account. A
+      phone draws it slim whatever size is set here, and on some pages not at all.
     </p>
   </header>
   <div class="settings bands" role="group" aria-labelledby="bands-label">
@@ -322,7 +322,8 @@
 <p class="note">
   Relative times refresh every {seconds} seconds and carry the exact timestamp in their tooltip. Animation
   follows the operating system's reduced-motion setting. Rows per page are set at the foot of each grid.
-  Drag a column heading to move it, or its right edge to resize it; both also work with arrow keys.
+  Drag a column heading to move it, or its right edge to resize it; the Columns menu above a grid does
+  both from the keyboard.
 </p>
 
 <style>
@@ -351,7 +352,7 @@
   }
   .settings {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .setting {
@@ -464,7 +465,7 @@
      the pages disagree, which is the honest reading. */
   .all-row {
     padding-block: var(--z-space-3);
-    border-radius: var(--z-radius-md) var(--z-radius-md) 0 0;
+    border-radius: var(--z-radius-xl) var(--z-radius-xl) 0 0;
     background: var(--z-surface-sunken);
   }
   .band-head {

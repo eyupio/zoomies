@@ -209,7 +209,7 @@
     gap: var(--z-space-3);
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     min-width: 0;
   }

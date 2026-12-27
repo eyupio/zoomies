@@ -1,5 +1,5 @@
 <!--
-  Draining and deleting runners, from the grid and from the detail page.
+  Draining and removing runners, from the grid and from the detail page.
 
   Both pages ask the same question, so they ask it in the same words. The two
   distinctions that matter to an operator are stated every time, with the count
@@ -8,7 +8,7 @@
     * draining stops a runner taking new work and gives the job it is on the
       drain grace (scheduler.drain_grace, five minutes by default) to finish,
       after which the runner is stopped and GitHub marks that job failed;
-    * deleting does the same, in the same words, unless "destroy immediately"
+    * removing does the same, in the same words, unless "destroy immediately"
       is ticked, which interrupts the job now.
 
   Typing the name is required only for the destructive combination, which is
@@ -47,7 +47,7 @@
   const single = $derived(count === 1);
   const first = $derived(targets[0]);
   const name = $derived(single ? (first?.name ?? '') : '');
-  // A draining runner may still have its job, and deleting it stops that job too.
+  // A draining runner may still have its job, and removing it stops that job too.
   const busy = $derived(
     targets.filter(
       (runner) =>
@@ -64,8 +64,8 @@
         ? 'Drain runner'
         : 'Drain runners'
       : single
-        ? 'Delete runner'
-        : 'Delete runners',
+        ? 'Remove runner'
+        : 'Remove runners',
   );
 
   const description = $derived.by(() => {
@@ -75,8 +75,8 @@
         : `${pluralise(count, 'runner')} are given time to finish their jobs, then exit.`;
     }
     return single
-      ? `Deleting ${name || 'this runner'} removes it from the fleet and deregisters it from GitHub.`
-      : `Deleting ${pluralise(count, 'runner')} removes them from the fleet and deregisters them from GitHub.`;
+      ? `Removing ${name || 'this runner'} takes it out of the fleet and deregisters it from GitHub.`
+      : `Removing ${pluralise(count, 'runner')} takes them out of the fleet and deregisters them from GitHub.`;
   });
 
   const busyNow = $derived(`${busy} of them ${busy === 1 ? 'is' : 'are'} running a job now.`);
@@ -138,12 +138,12 @@
         ? 'Drain runner'
         : `Drain ${pluralise(count, 'runner')}`
       : single
-        ? 'Delete runner'
-        : `Delete ${pluralise(count, 'runner')}`,
+        ? 'Remove runner'
+        : `Remove ${pluralise(count, 'runner')}`,
   );
 
   /** Typing is asked for only when work in progress is about to be interrupted. */
-  const typedName = $derived(action === 'delete' && force ? (single ? name : 'delete') : undefined);
+  const typedName = $derived(action === 'delete' && force ? (single ? name : 'remove') : undefined);
 
   async function runSingle(runner: Runner): Promise<boolean> {
     const id = runner.id ?? '';
@@ -167,12 +167,12 @@
     try {
       await deleteRunner(id, { force, confirm: true });
       toasts.success(
-        `Deleting ${runner.name ?? 'the runner'}`,
+        `Removing ${runner.name ?? 'the runner'}`,
         force || busy === 0 ? 'It is being removed now.' : AFTER_GRACE,
       );
       return true;
     } catch (cause) {
-      toasts.fromError(cause, 'That runner was not deleted');
+      toasts.fromError(cause, 'That runner was not removed');
       return false;
     }
   }
@@ -187,13 +187,13 @@
       });
       const results = response.results ?? [];
       const failed = results.filter((result) => result.ok === false);
-      const verb = action === 'drain' ? 'draining' : 'deleting';
+      const verb = action === 'drain' ? 'draining' : 'removing';
       if (failed.length === 0) {
         toasts.success(`${pluralise(ids.length, 'runner')} ${verb}`);
       } else {
         const reason = failed[0]?.error;
         toasts.error(
-          `${failed.length} of ${pluralise(ids.length, 'runner')} could not be ${action === 'drain' ? 'drained' : 'deleted'}`,
+          `${failed.length} of ${pluralise(ids.length, 'runner')} could not be ${action === 'drain' ? 'drained' : 'removed'}`,
           reason
             ? `The first failure said: ${reason}. The rest went through.`
             : 'The rest went through. Open one that did not change to see what the controller said.',
@@ -203,7 +203,7 @@
     } catch (cause) {
       toasts.fromError(
         cause,
-        action === 'drain' ? 'Those runners were not drained' : 'Those runners were not deleted',
+        action === 'drain' ? 'Those runners were not drained' : 'Those runners were not removed',
       );
       return false;
     }

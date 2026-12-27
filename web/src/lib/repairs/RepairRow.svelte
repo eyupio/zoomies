@@ -10,11 +10,13 @@
 
   In Select mode a box chooses the row. A repair Eli is still on has a box that
   cannot be ticked, and says why: clearing hides a repair from the history, and a
-  running one is still being written to.
+  running one is still being written to. In Needs you a row carries its own way to
+  clear it instead, because that is where a person has just dealt with it.
 -->
 <script lang="ts">
   import { ChevronRight } from '@lucide/svelte';
   import type { Schemas } from '$lib/api/types';
+  import Button from '$lib/components/Button.svelte';
   import Checkbox from '$lib/components/Checkbox.svelte';
   import RelativeTime from '$lib/components/RelativeTime.svelte';
   import StatusDot from '$lib/components/StatusDot.svelte';
@@ -35,6 +37,7 @@
     selected,
     waiting,
     onselect,
+    onclear,
   }: {
     repair: Schemas['EliRepair'];
     /** Select mode is on, so the row has its box. */
@@ -43,6 +46,7 @@
     /** The list is being re-read for new filters, and this row is the old filters'. */
     waiting: boolean;
     onselect: (on: boolean) => void;
+    onclear?: () => void;
   } = $props();
 
   const running = $derived(isActive(r.state));
@@ -104,6 +108,16 @@
       {/if}
       {#if r.message}<span class="message">{r.message}</span>{/if}
     </div>
+    {#if onclear}
+      <div class="clear">
+        <Button
+          variant="ghost"
+          size="sm"
+          ariaLabel="Clear from history: {r.repo} #{r.pull_number || '?'}"
+          onclick={onclear}>Clear from history</Button
+        >
+      </div>
+    {/if}
   </div>
   <div class="foot">
     <div class="by">{r.trigger === 'automatic' ? 'Automatic' : `@${r.github_login}`}</div>
@@ -167,9 +181,14 @@
     box-shadow: inset var(--z-focus-ring);
   }
   .pick,
+  .clear,
   .commit a {
     position: relative;
     z-index: 1;
+  }
+  /* Its words, not its padding, line up with the ones above. */
+  .clear {
+    margin: var(--z-space-1) 0 0 calc(-1 * var(--z-space-2));
   }
   .meta {
     display: flex;

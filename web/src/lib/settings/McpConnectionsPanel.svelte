@@ -131,7 +131,7 @@
      page with nothing on it still reads as a page and not as a gap. */
   .panel {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
 </style>

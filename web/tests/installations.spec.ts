@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goto, readThrough, reload } from './support/fixtures';
+import { goto, readThrough, reload, signedInAs } from './support/fixtures';
 
 /*
  * The figures used to sit inside the loading skeleton, so an operator saw four
@@ -89,4 +89,29 @@ test('the webhook panel says what is watching for jobs, and what is not', async 
   status = 'accepted';
   await reload(page, 'Installations');
   await expect(panel).not.toContainText('no queued job will be noticed');
+});
+
+/*
+ * Verify, Replace key and Disconnect stood greyed for a viewer with nothing to
+ * say why, and a natively disabled button cannot even be focused to ask.
+ */
+test('an action a viewer may not take says which role it needs, to the keyboard too', async ({
+  page,
+}) => {
+  await signedInAs(page, 'viewer');
+  await goto(page, '/installations', 'Installations');
+  for (const [name, role] of [
+    ['Verify', 'operator'],
+    ['Replace key', 'administrator'],
+    ['Disconnect', 'administrator'],
+    ['Check reachability', 'operator'],
+  ] as const) {
+    const button = page.getByRole('button', { name }).first();
+    await button.focus();
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await expect(button).toHaveAccessibleDescription(
+      `Needs the ${role} role. An administrator can grant it under Settings.`,
+    );
+  }
 });

@@ -31,6 +31,13 @@
     /** Rich cell content -- a badge, a link, a duration. */
     cell?: Snippet<[T]>;
     sortable?: boolean;
+    /**
+     * What the sort reads as, where that is not a figure or a date. `text`
+     * starts from A on the first press. `elapsed` is a time since, sorted by
+     * the moment it began: earliest first is longest first, so the arrow is
+     * turned to match what is on screen.
+     */
+    sorts?: 'text' | 'elapsed';
     /** Whether the operator may hide it. Defaults to true. */
     hideable?: boolean;
     /**
@@ -118,8 +125,16 @@
   Shift with the arrows extends the selection, Home and End jump to the ends.
 -->
 <script lang="ts" generics="T extends Record<string, unknown>">
-  import { untrack } from 'svelte';
-  import { ChevronRight, Columns3, GripVertical, Maximize2, RotateCcw } from '@lucide/svelte';
+  import { tick, untrack } from 'svelte';
+  import {
+    ChevronRight,
+    ChevronsLeftRight,
+    ChevronsRightLeft,
+    Columns3,
+    GripVertical,
+    Maximize2,
+    RotateCcw,
+  } from '@lucide/svelte';
   import {
     columnVisibilityFeature,
     createTable,
@@ -277,6 +292,11 @@
    * operator made -- a filter, a page, a sort -- still does.
    */
   let quiet = $state(false);
+  /**
+   * The count read out: what the operator last asked for, and not what a live
+   * refresh made of it, or a busy list is a voice counting to itself.
+   */
+  let announced = $state('');
   let lastFilterKey = '';
 
   /** A short debounce so a burst of changes costs one request, not forty. */
@@ -298,6 +318,15 @@
   let lastLiveAt = 0;
   /** A live change landed while a fetch was in flight: refresh once it lands. */
   let liveAgain = false;
+  /**
+   * When a mouse last moved over a row's own controls. A live change waits this
+   * long after it, so a row does not move between the aim and the press; no
+   * longer, or a mouse left lying there would stop the list.
+   */
+  let aimedAt = 0;
+  const AIM_MS = 1500;
+  const onControls = (target: EventTarget | null): boolean =>
+    target instanceof Element && Boolean(target.closest('td.pick, td.expand, td.acts'));
   /** Tells a refresh that asked for a live read to wait for it. */
   const later = laterRead();
 
@@ -313,11 +342,13 @@
         rows = page.items;
         total = page.total;
         error = null;
+        if (!quiet || !announced) announced = `${page.total} ${noun}`;
         onrows?.(page.items, page.total);
       } catch (cause) {
         if (controller.signal.aborted) return;
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
         error = cause;
+        announced = '';
       } finally {
         if (!controller.signal.aborted) {
           loading = false;
@@ -341,7 +372,12 @@
     later.ask();
     if (liveTimer !== null) return;
     const wait = Math.max(DEBOUNCE_MS, lastLiveAt + LIVE_EVERY_MS - Date.now());
-    liveTimer = setTimeout(() => {
+    const refresh = (): void => {
+      const aiming = aimedAt + AIM_MS - Date.now();
+      if (aiming > 0) {
+        liveTimer = setTimeout(refresh, aiming);
+        return;
+      }
       liveTimer = null;
       const query = current;
       if (!query) return later.send();
@@ -352,7 +388,8 @@
       lastLiveAt = Date.now();
       quiet = true;
       later.send(() => fetchNow(query));
-    }, wait);
+    };
+    liveTimer = setTimeout(refresh, wait);
   }
 
   $effect(() => {
@@ -591,6 +628,7 @@
   const phoneRows = $derived(viewport.phone && view === 'rows');
 
   const byId = $derived(new Map(orderedColumns.map((c) => [c.id, c])));
+  const sortColumn = $derived(columns.find((c) => c.id === sort));
   const visibleColumns = $derived(
     table
       .getVisibleLeafColumns()
@@ -791,11 +829,13 @@
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     event.stopPropagation();
+    resizeBy(column, event.key === 'ArrowRight' ? 1 : -1);
+  }
+
+  function resizeBy(column: GridColumn<T>, by: -1 | 1): void {
     const current =
-      (event.currentTarget as HTMLElement).closest('th')?.getBoundingClientRect().width ??
-      layoutWidths[column.id] ??
-      share(column.width, remPx);
-    setLayoutWidth(column, current + (event.key === 'ArrowRight' ? 8 : -8), true);
+      drawnWidths()[column.id] ?? layoutWidths[column.id] ?? share(column.width, remPx);
+    setLayoutWidth(column, current + by * 8, true);
   }
 
   function resetColumnWidth(column: GridColumn<T>): void {
@@ -853,7 +893,12 @@
     );
     const index = order.indexOf(column.id);
     const target = order[index + by];
-    if (target) moveColumn(column.id, target);
+    if (!target) return;
+    // The control pressed moves in the document with its column, which drops the
+    // focus on it, and the next press would go nowhere.
+    const pressed = document.activeElement as HTMLElement | null;
+    moveColumn(column.id, target);
+    void tick().then(() => pressed?.focus());
   }
 
   function moveByKey(event: KeyboardEvent, column: GridColumn<T>): void {
@@ -878,9 +923,14 @@
 
   function toggleSort(column: GridColumn<T>): void {
     if (!column.sortable) return;
-    const next = sort === column.id && order === 'desc' ? 'asc' : 'desc';
+    const first = column.sorts ? 'asc' : 'desc';
+    const next = sort !== column.id ? first : order === 'asc' ? 'desc' : 'asc';
     router.setQuery({ sort: column.id, order: next, offset: null });
   }
+
+  /** The order as it looks on screen, for the arrow and for what is announced. */
+  const shownOrder = (column: GridColumn<T>): 'asc' | 'desc' =>
+    (order === 'asc') === (column.sorts !== 'elapsed') ? 'asc' : 'desc';
 
   function goTo(nextOffset: number): void {
     router.setQuery({ offset: nextOffset || null });
@@ -1122,7 +1172,6 @@
     };
   });
 
-  const hideable = $derived(orderedColumns.filter((c) => c.hideable !== false));
   // `total === 0` as well: an empty page beside a positive total is a page past
   // the end, which the effect above steps back from, not a list with nothing in it.
   const isEmpty = $derived(settled && !error && modelRows.length === 0 && total === 0);
@@ -1197,6 +1246,12 @@
           onchange={(next) => prefs.setGridView(gridId, next as GridView)}
         />
       {/if}
+      {#if sortColumn && !visibleColumns.includes(sortColumn)}
+        <!-- The heading that would say so is hidden or folded away. -->
+        <span class="sorted-by"
+          >Sorted by {sortColumn.header} {shownOrder(sortColumn) === 'asc' ? '↑' : '↓'}</span
+        >
+      {/if}
       {#if tableFocus.shell && !inFocus}
         <!-- A link, because it goes somewhere: the same page, with this table alone. -->
         <Button
@@ -1224,7 +1279,7 @@
         </Button>
         {#if chooserOpen}
           <div class="chooser" id="{gridId}-columns" role="group" aria-label="Column layout">
-            {#each hideable as column (column.id)}
+            {#each orderedColumns as column (column.id)}
               <!--
               A column the window is too narrow for is still listed, and still
               takes the operator's choice, because that choice is theirs and
@@ -1233,11 +1288,16 @@
               is the kind of control that gets reported as broken.
             -->
               <div class="chooser-row">
+                <!-- One that cannot be hidden is listed all the same: this is
+                     where a keyboard moves and sizes every column. -->
                 <Checkbox
                   label={column.header}
-                  description={narrowDesktop && column.priority === 'wide'
-                    ? 'Shown when the window is wider'
-                    : undefined}
+                  disabled={column.hideable === false}
+                  description={column.hideable === false
+                    ? 'Always shown'
+                    : narrowDesktop && column.priority === 'wide'
+                      ? 'Shown when the window is wider'
+                      : undefined}
                   checked={visibility[column.id] !== false}
                   onchange={(on) => toggleColumn(column.id, on)}
                 />
@@ -1256,6 +1316,32 @@
                       onclick={() => moveColumnBy(column, 1)}>→</button
                     >
                   </Tooltip>
+                  <!-- A card has no columns to size. -->
+                  {#if !cards}
+                    {@const undrawn = visibleColumns.includes(column)
+                      ? undefined
+                      : visibility[column.id] === false
+                        ? 'Hidden. Show the column to size it.'
+                        : 'Shown when the window is wider.'}
+                    <Tooltip bare title="Make {column.header} narrower" reason={undrawn}>
+                      <button
+                        type="button"
+                        aria-label="Make {column.header} narrower"
+                        aria-disabled={undrawn ? 'true' : undefined}
+                        onclick={() => !undrawn && resizeBy(column, -1)}
+                        ><ChevronsRightLeft size={14} aria-hidden="true" /></button
+                      >
+                    </Tooltip>
+                    <Tooltip bare title="Make {column.header} wider" reason={undrawn}>
+                      <button
+                        type="button"
+                        aria-label="Make {column.header} wider"
+                        aria-disabled={undrawn ? 'true' : undefined}
+                        onclick={() => !undrawn && resizeBy(column, 1)}
+                        ><ChevronsLeftRight size={14} aria-hidden="true" /></button
+                      >
+                    </Tooltip>
+                  {/if}
                 </span>
               </div>
             {/each}
@@ -1326,19 +1412,20 @@
               class:dragging={draggedColumn === column.id}
               class:drop-target={dropColumn === column.id && draggedColumn !== column.id}
               aria-sort={sort === column.id
-                ? order === 'asc'
+                ? shownOrder(column) === 'asc'
                   ? 'ascending'
                   : 'descending'
                 : undefined}
             >
               <div class="heading">
-                <Tooltip
-                  bare
-                  text="Drag to reposition {column.header}; use left and right arrow keys for keyboard control"
-                >
+                <!-- Neither this nor the resize edge is a Tab stop: two on every
+                     heading put twenty presses before the first row. The Columns
+                     menu does both jobs from the keyboard. -->
+                <Tooltip bare text="Drag to reposition {column.header}">
                   <button
                     type="button"
                     class="move"
+                    tabindex={-1}
                     aria-label="Reposition {column.header} column"
                     onkeydown={(event) => moveByKey(event, column)}
                     onpointerdown={(event) => beginMove(event, column)}
@@ -1364,7 +1451,7 @@
                       >
                         {@render headingLabel(column.header)}
                         <span class="arrow" aria-hidden="true">
-                          {#if sort === column.id}{order === 'asc' ? '↑' : '↓'}{/if}
+                          {#if sort === column.id}{shownOrder(column) === 'asc' ? '↑' : '↓'}{/if}
                         </span>
                       </button>
                     {:else}
@@ -1375,7 +1462,7 @@
                   <button type="button" class="sort" onclick={() => toggleSort(column)}>
                     {@render headingLabel(column.header)}
                     <span class="arrow" aria-hidden="true">
-                      {#if sort === column.id}{order === 'asc' ? '↑' : '↓'}{/if}
+                      {#if sort === column.id}{shownOrder(column) === 'asc' ? '↑' : '↓'}{/if}
                     </span>
                   </button>
                 {:else}
@@ -1386,6 +1473,7 @@
                 <button
                   type="button"
                   class="resizer"
+                  tabindex={-1}
                   aria-label="Resize {column.header} column"
                   onpointerdown={(event) => beginResize(event, column)}
                   onkeydown={(event) => resizeByKey(event, column)}
@@ -1397,7 +1485,16 @@
         </tr>
       </thead>
       <!-- svelte-ignore a11y_no_redundant_roles -->
-      <tbody role="rowgroup" bind:this={body}>
+      <tbody
+        role="rowgroup"
+        bind:this={body}
+        onpointermove={(event) => {
+          if (event.pointerType === 'mouse' && onControls(event.target)) aimedAt = Date.now();
+        }}
+        onclickcapture={(event) => {
+          if (onControls(event.target)) aimedAt = 0;
+        }}
+      >
         {#if !settled}
           {#each Array.from({ length: 8 }, (_, i) => i) as line (line)}
             <!-- svelte-ignore a11y_no_redundant_roles -->
@@ -1567,7 +1664,7 @@
   {/if}
   <Pagination {total} {limit} {offset} {noun} onpage={goTo} onlimit={setLimit} />
   <p class="sr-only" aria-live="polite">
-    {loading && !quiet ? 'Loading' : `${total} ${noun}`}
+    {loading && !quiet ? 'Loading' : announced}
   </p>
 </div>
 
@@ -1576,7 +1673,7 @@
     display: flex;
     flex-direction: column;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     min-width: 0;
   }
@@ -1609,6 +1706,11 @@
     gap: var(--z-space-2);
   }
 
+  .sorted-by {
+    font-size: var(--z-text-xs);
+    color: var(--z-text-muted);
+    white-space: nowrap;
+  }
   .bulk-count {
     font-size: var(--z-text-xs);
     font-weight: var(--z-weight-medium);
@@ -1618,6 +1720,7 @@
   .tools {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--z-space-1);
     margin-left: auto;
   }
@@ -1632,7 +1735,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--z-space-2);
-    min-width: 260px;
+    min-width: min(320px, calc(100vw - var(--z-space-10)));
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
     border-radius: var(--z-radius-md);
@@ -1666,7 +1769,14 @@
     border-radius: var(--z-radius-sm);
     cursor: pointer;
   }
-  .chooser-move button:hover,
+  .chooser-move button :global(svg) {
+    display: inline-block;
+  }
+  .chooser-move button[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .chooser-move button:not([aria-disabled='true']):hover,
   .move:hover {
     background: var(--z-surface-hover);
     color: var(--z-text);
@@ -1797,8 +1907,7 @@
     /*
       Reordering is the least frequent of the three things a heading does, and
       a grip in front of every one of them took 20px of a 78px cell from the
-      name. It keeps its box, so nothing moves when it appears, and arrives
-      with the pointer or with the keyboard's focus inside the heading.
+      name. It arrives with the pointer or with the focus inside the heading.
     */
     opacity: 0;
     transition: opacity var(--z-motion-fast) var(--z-ease);
@@ -1815,6 +1924,16 @@
   }
   .move:active {
     cursor: grabbing;
+  }
+  /* Under a mouse the grip lives in the cell's own padding, so the name starts
+     where the values under it do. A finger's grip is too big for that. */
+  @media (pointer: fine) {
+    .move {
+      position: absolute;
+      left: var(--z-space-1);
+      width: var(--z-space-3);
+      margin: 0;
+    }
   }
   .resizer {
     position: absolute;
@@ -1879,6 +1998,13 @@
   th.end,
   td.end {
     text-align: right;
+  }
+  th.end .heading {
+    justify-content: flex-end;
+  }
+  /* The room kept for the arrow falls on the inside, off the values' edge. */
+  th.end .sort {
+    flex-direction: row-reverse;
   }
   th.pick,
   td.pick {
@@ -2131,6 +2257,7 @@
     /* Each sort reads as the small control it now is, rather than as the
        heading of a column that is no longer beside it. */
     .grid:not(.rows) thead th.sortable .sort {
+      flex-direction: row;
       height: var(--z-control-touch);
       padding: 0 var(--z-space-3);
       border: var(--z-border-width) solid var(--z-border);
@@ -2329,8 +2456,15 @@
       them side by side once rows are selected. They wrap instead of pushing
       the Columns button off the edge.
     */
-    .toolbar {
+    .toolbar,
+    .tools {
       flex-wrap: wrap;
+    }
+    /* The layout choice and both buttons fill a phone's line already. */
+    .sorted-by {
+      order: 1;
+      flex-basis: 100%;
+      text-align: right;
     }
     /*
       A phone in focus: the card's search, menus and chips take most of a
@@ -2341,6 +2475,19 @@
       flex: none;
       min-height: 0;
       overflow-y: visible;
+    }
+  }
+  /*
+    A card on an upright tablet is twice a phone's width. The value stands
+    beside its name there: at the far edge, the eye loses the line between them.
+  */
+  @media (min-width: 600px) and (max-width: 768px) {
+    .grid:not(.rows) tbody tr[data-row] td:not(.lead, .acts, .pick, .expand) {
+      justify-content: flex-start;
+      text-align: left;
+    }
+    .grid:not(.rows) tbody tr[data-row] td:not(.lead, .acts, .pick, .expand)::before {
+      flex: 0 0 8rem;
     }
   }
 </style>

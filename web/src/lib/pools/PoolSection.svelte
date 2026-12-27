@@ -18,7 +18,7 @@
   below is the same arrangement the choice cards use.
 
   A closed section is not mounted. The draft is one object held by the editor,
-  so nothing typed is lost by closing one, and a page of six sections that all
+  so nothing typed is lost by closing one, and a page of seven sections that all
   carried a slider apiece would be paid for by every phone that never opened
   most of them.
 -->
@@ -106,7 +106,7 @@
   .section {
     min-width: 0;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     /* Clear of the sticky top bar when a jump scrolls here. */
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));

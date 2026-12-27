@@ -198,8 +198,8 @@
   });
 
   // The chips' counts are the fleet's, so they are shown only while the rows
-  // under them are the fleet's too.
-  const counted = $derived(poolId === '' && hostId === '');
+  // under them are the fleet's too. Its total leaves removed runners out.
+  const counted = $derived(search === '' && poolId === '' && hostId === '');
   const filtered = $derived(
     search !== '' || poolId !== '' || hostId !== '' || includeRemoved || states.length > 0,
   );
@@ -253,6 +253,8 @@
         label: 'State',
         value: runnerStatus(state, prefs.quirkyStatus).label,
         onremove: () => router.setQuery({ state: states.filter((s) => s !== state) }),
+        // Its own chip is pressed, unless it is the one state that has none.
+        focusOnly: state !== 'removed',
       });
     }
     if (includeRemoved) {
@@ -332,7 +334,7 @@
     return ids.map((id) => onScreen.find((row) => row.id === id) ?? fleet.runner(id) ?? { id });
   }
 
-  /* -- drain and delete ------------------------------------------------------- */
+  /* -- drain and remove ------------------------------------------------------- */
 
   let confirmOpen = $state(false);
   let confirmAction = $state<'drain' | 'delete'>('drain');
@@ -374,7 +376,7 @@
           },
           {
             id: 'delete',
-            label: 'Delete',
+            label: 'Remove',
             icon: Trash2,
             danger: true,
             run: (ids) => ask('delete', resolve(ids)),
@@ -398,7 +400,7 @@
       },
       {
         id: 'delete',
-        label: 'Delete',
+        label: 'Remove',
         icon: Trash2,
         danger: true,
         separated: true,
@@ -415,6 +417,7 @@
         id: 'state',
         header: 'Status',
         sortable: true,
+        sorts: 'text',
         hideable: false,
         width: '11.5rem',
         fixed: true,
@@ -426,6 +429,7 @@
         id: 'name',
         header: 'Name',
         sortable: true,
+        sorts: 'text',
         hideable: false,
         width: '18rem',
         value: (row) => row.name ?? '',
@@ -437,6 +441,7 @@
         id: 'pool',
         header: 'Pool',
         sortable: true,
+        sorts: 'text',
         width: '11rem',
         value: (row) => row.pool_name ?? '',
         cell: poolCell,
@@ -446,6 +451,7 @@
         header: 'Host',
         priority: 'wide',
         sortable: true,
+        sorts: 'text',
         width: '10rem',
         value: (row) => row.host_name ?? '',
       },
@@ -462,6 +468,7 @@
         priority: 'wide',
         hiddenByDefault: true,
         sortable: true,
+        sorts: 'elapsed',
         align: 'end',
         width: '7rem',
         value: (row) => row.created_at ?? '',
@@ -625,7 +632,7 @@
      and the way to the rest is beside it. -->
 <PageBand
   page="runners"
-  stats={viewport.phone ? bandFigures.slice(0, 1) : bandFigures}
+  stats={viewport.phone || viewport.short ? bandFigures.slice(0, 1) : bandFigures}
   more={demandMore(poolId)}
   line={fleet.stats?.runners
     ? runnersLine({
@@ -651,89 +658,6 @@
 <!-- The filters in effect, each removable; it draws nothing when there are none. -->
 <FilterBar {chips} onclear={clearFilters} class="in-effect" />
 
-{#if failedShown}
-  <div class="startup">
-    <AnalysisCard
-      title="What keeps failing to start"
-      finding={startup}
-      error={startupError}
-      loading={startupLoading}
-      scope={startupScope.scope}
-      note={startupScope.unapplied}
-      narrowedTo={startupNarrowed}
-    >
-      {#if startup}
-        {@const ev = startup.evidence}
-        <dl class="facts">
-          <div>
-            <dt>Starts</dt>
-            <dd class="figure">
-              {formatNumber(ev.starts)} with an outcome, {formatNumber(ev.failures)} failed, {formatNumber(
-                ev.unknown,
-              )} with no outcome on record
-            </dd>
-          </div>
-        </dl>
-        {#if ev.groups.length}
-          <p class="rows-label" id="startup-groups">Where they fail</p>
-          <ul class="rows" aria-labelledby="startup-groups">
-            {#each ev.groups as g (g.scope + g.id + g.pool_id)}
-              <li>
-                <span>
-                  {g.scope === 'host' ? 'Host' : 'Pool'}
-                  <a href="/{g.scope === 'host' ? 'hosts' : 'pools'}/{g.id}">{g.name || g.id}</a>
-                  {#if g.pool_id}
-                    <!-- A host's group that counts one pool's starts alone. Bare, its
-                         figures read as the host's own across every pool, which is the
-                         one thing the route says they are not. -->
-                    <span class="muted">
-                      (starts of pool <a href="/pools/{g.pool_id}"
-                        >{fleet.pool(g.pool_id)?.name ?? g.pool_id}</a
-                      > alone)
-                    </span>
-                  {/if}
-                </span>
-                <span class="figure muted">
-                  {g.failures} of {pluralise(g.starts, 'start')} failed, failing since {formatAbsolute(
-                    g.failing_since,
-                  )}{g.recovered_at
-                    ? `, recovered ${formatAbsolute(g.recovered_at)}`
-                    : ', still failing'}
-                </span>
-                <span class="muted">
-                  Mostly {wordFor(STAGE_WORDS, g.stage)}{g.fault_kind
-                    ? `, ${faultLabel(g.fault_kind).toLowerCase()}`
-                    : ''}{g.explanation
-                    ? `; ${g.explained} put down to ${wordFor(EXPLANATION_WORDS, g.explanation)}`
-                    : ''}
-                </span>
-                {#if g.last_message}
-                  <!-- A host wrote this; it is shown as the characters it is. -->
-                  <span class="quoted">{g.last_message}</span>
-                {/if}
-                {#if g.last_runner_id}
-                  <a href="/runners/{g.last_runner_id}">Open its last failed runner</a>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        {#if ev.groups_cut > 0}
-          <p class="evidence-note">
-            {pluralise(ev.groups_cut, 'more host or pool', 'more hosts and pools')} left out; filter to
-            one to read it.
-          </p>
-        {/if}
-        {#if ev.truncated}
-          <p class="evidence-note">
-            The runner read stopped at its limit, so the newest were read.
-          </p>
-        {/if}
-      {/if}
-    </AnalysisCard>
-  </div>
-{/if}
-
 <!--
   The list as one card: the count over the title, the search and the menus
   opposite it, the states as chips in the grid's own toolbar, and the grid bare
@@ -743,7 +667,7 @@
 {#snippet stateChips()}
   <FilterChips
     label="Filter by runner state"
-    total={counted ? fleet.stats?.runners?.total : undefined}
+    total={counted && !includeRemoved ? fleet.stats?.runners?.total : undefined}
     options={runnerStateChips(fleet.stats?.runners, prefs.quirkyStatus, counted)}
     selected={states}
     onchange={(next) => router.setQuery({ state: next.length > 0 ? next : null })}
@@ -832,6 +756,90 @@
   </Panel>
 </div>
 
+<!-- After the list, so that pressing Failed does not push the chip and the rows off the screen. -->
+{#if failedShown}
+  <div class="startup">
+    <AnalysisCard
+      title="What keeps failing to start"
+      finding={startup}
+      error={startupError}
+      loading={startupLoading}
+      scope={startupScope.scope}
+      note={startupScope.unapplied}
+      narrowedTo={startupNarrowed}
+    >
+      {#if startup}
+        {@const ev = startup.evidence}
+        <dl class="facts">
+          <div>
+            <dt>Starts</dt>
+            <dd class="figure">
+              {formatNumber(ev.starts)} with an outcome, {formatNumber(ev.failures)} failed, {formatNumber(
+                ev.unknown,
+              )} with no outcome on record
+            </dd>
+          </div>
+        </dl>
+        {#if ev.groups.length}
+          <p class="rows-label" id="startup-groups">Where they fail</p>
+          <ul class="rows" aria-labelledby="startup-groups">
+            {#each ev.groups as g (g.scope + g.id + g.pool_id)}
+              <li>
+                <span>
+                  {g.scope === 'host' ? 'Host' : 'Pool'}
+                  <a href="/{g.scope === 'host' ? 'hosts' : 'pools'}/{g.id}">{g.name || g.id}</a>
+                  {#if g.pool_id}
+                    <!-- A host's group that counts one pool's starts alone. Bare, its
+                         figures read as the host's own across every pool, which is the
+                         one thing the route says they are not. -->
+                    <span class="muted">
+                      (starts of pool <a href="/pools/{g.pool_id}"
+                        >{fleet.pool(g.pool_id)?.name ?? g.pool_id}</a
+                      > alone)
+                    </span>
+                  {/if}
+                </span>
+                <span class="figure muted">
+                  {g.failures} of {pluralise(g.starts, 'start')} failed, failing since {formatAbsolute(
+                    g.failing_since,
+                  )}{g.recovered_at
+                    ? `, recovered ${formatAbsolute(g.recovered_at)}`
+                    : ', still failing'}
+                </span>
+                <span class="muted">
+                  Mostly {wordFor(STAGE_WORDS, g.stage)}{g.fault_kind
+                    ? `, ${faultLabel(g.fault_kind).toLowerCase()}`
+                    : ''}{g.explanation
+                    ? `; ${g.explained} put down to ${wordFor(EXPLANATION_WORDS, g.explanation)}`
+                    : ''}
+                </span>
+                {#if g.last_message}
+                  <!-- A host wrote this; it is shown as the characters it is. -->
+                  <span class="quoted">{g.last_message}</span>
+                {/if}
+                {#if g.last_runner_id}
+                  <a href="/runners/{g.last_runner_id}">Open its last failed runner</a>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if ev.groups_cut > 0}
+          <p class="evidence-note">
+            {pluralise(ev.groups_cut, 'more host or pool', 'more hosts and pools')} left out; filter to
+            one to read it.
+          </p>
+        {/if}
+        {#if ev.truncated}
+          <p class="evidence-note">
+            The runner read stopped at its limit, so the newest were read.
+          </p>
+        {/if}
+      {/if}
+    </AnalysisCard>
+  </div>
+{/if}
+
 <!--
   Everything that is context rather than the list, folded under it: the
   scope line, the lifecycle, and the last day's activity. The band carries
@@ -860,7 +868,7 @@
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));
   }
   .startup {
-    margin: 0 0 var(--z-space-4);
+    margin: var(--z-space-4) 0 0;
   }
   .fold {
     margin: var(--z-space-4) 0 var(--z-space-5);
@@ -871,7 +879,7 @@
     font-size: var(--z-text-sm);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .fold[open] summary {

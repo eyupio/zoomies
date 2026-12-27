@@ -12,8 +12,8 @@
   the week as a punch card says when the fleet is busy, in the same blue; an hour
   of it opens History with that hour selected.
 
-  A phone stacks everything and the pools must still be on its first screen, which
-  even a slim band costs, so the hero is for the screens that have room for both.
+  A phone stacks everything, so it draws the slim cut whatever size is set, with the
+  figures in a panel of their own under it.
   The stage itself is the shared PageBand, so this page's size, switch and dismiss
   behave as every other page's do; only its sentence, its four figures and its
   Review button are its own.
@@ -25,12 +25,13 @@
   import { fleet } from '$lib/state/fleet.svelte';
   import { notifications } from '$lib/state/notifications.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
+  import { session } from '$lib/state/session.svelte';
   import FleetPunchCard from './FleetPunchCard.svelte';
   import { overviewMetrics, runningJobs } from './metric-stats';
   import { statusLine } from './status-line';
 
   interface Props {
-    /** The first-run checklist is on screen: nothing is configured yet. */
+    /** This fleet has not run a job yet: the first-run checklist, or its line, is on screen. */
     setupPending?: boolean;
     /** An hour of the punch card was chosen: the page shows its detail in History. */
     onpick?: (at: Date) => void;
@@ -53,6 +54,7 @@
       slotsUsed: fleet.stats?.hosts?.used ?? 0,
       slots: fleet.stats?.hosts?.capacity ?? 0,
       setupPending,
+      visitor: session.visitor,
     }),
   );
   // The four figures the page is judged on, carried by its band as every other

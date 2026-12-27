@@ -175,6 +175,8 @@ var problemAudience = map[string]Audience{
 	// Restarting the controller is for whoever runs it, and the note names
 	// settings the fleet is not shown.
 	"settings.restart_pending": AudiencePlatform,
+	// The listener and its files are the process's, as the tls.* findings are.
+	"tls.certificate_expiring": AudiencePlatform,
 	// The credential-minting limit is scheduler.registration_concurrency,
 	// which only the platform can change. A fleet told its runners are being
 	// held back at a number it cannot reach would go looking for hosts, which
@@ -500,6 +502,7 @@ func (c *Controller) Problems(ctx context.Context) ([]Problem, error) {
 	gather("host updates", c.hostUpdateProblems)
 	out = append(out, c.fenceProblems()...)
 	out = append(out, c.ssoProblems()...)
+	out = append(out, c.certificateProblems()...)
 	out = append(out, c.bootstrapProblems()...)
 	gather("webhook deliveries", c.webhookProblems)
 	gather("jobs", c.jobProblems)
@@ -996,6 +999,10 @@ func (c *Controller) hostProblems(ctx context.Context, out *[]Problem) error {
 			})
 		}
 		if !h.Healthy(now) {
+			// Cordoned and emptied is how a host is switched off on purpose.
+			if h.Cordoned && h.ActiveRunners == 0 {
+				continue
+			}
 			since := h.LastHeartbeat
 			severity := config.SeverityWarning
 			// The time of the last heartbeat rather than how long ago it was:
@@ -1551,6 +1558,10 @@ func (c *Controller) keyProblems(ctx context.Context, out *[]Problem) error {
 	return nil
 }
 
+// firstWebhookGrace is how long a new installation is given to hear its first webhook,
+// so that connecting GitHub is not at once a fault.
+const firstWebhookGrace = 10 * time.Minute
+
 func (c *Controller) webhookProblems(ctx context.Context, out *[]Problem) error {
 	rejected, err := c.st.CountDeliveriesWithStatus(ctx, "rejected", c.Now().Add(-problemWindow))
 	if err != nil {
@@ -1603,7 +1614,9 @@ func (c *Controller) webhookProblems(ctx context.Context, out *[]Problem) error 
 	if err != nil {
 		return fmt.Errorf("listing installations: %w", err)
 	}
-	if last.IsZero() && len(insts) > 0 {
+	if last.IsZero() && slices.ContainsFunc(insts, func(i *store.Installation) bool {
+		return !c.cfg().GitHub.PollFallback || c.Now().Sub(i.CreatedAt) >= firstWebhookGrace
+	}) {
 		p := Problem{
 			Code:     "webhook.never_received",
 			Severity: config.SeverityWarning,
@@ -2303,7 +2316,7 @@ func (c *Controller) jobProblems(ctx context.Context, out *[]Problem) error {
 	// this is expected" about such a job would send the operator looking in
 	// the wrong place entirely.
 	tail := " If another runner provider serves those labels, this is expected."
-	fix := "create or enable a pool advertising those labels, or change the workflow's runs-on; if another provider takes these jobs, nothing needs doing."
+	fix := "create or resume a pool advertising those labels, or change the workflow's runs-on; if another provider takes these jobs, nothing needs doing."
 	if reason := unmatched[0].Reason; reason != "" {
 		tail = fmt.Sprintf(" %s.", capitalise(reason))
 		fix = "point the workflow at a pool on the installation covering that repository, or add a pool there; a pool only ever runs work in its own GitHub target."
@@ -2718,7 +2731,7 @@ func (c *Controller) runnerProblems(ctx context.Context, out *[]Problem) error {
 			Severity:   config.SeverityWarning,
 			Title:      plural(g.Count, "runner") + " in the failed state" + inBrackets(g.Kind),
 			Detail:     fmt.Sprintf("the most recent is %s: %s", g.Latest.Name, g.Latest.Message),
-			Fix:        "look at the runner's logs on the Runners page; failed runners are cleaned up automatically but the cause is not.",
+			Fix:        startFailureFix(g.Kind),
 			TargetKind: "runner", TargetID: g.Latest.ID, Since: &g.Latest.CreatedAt,
 			about: "fault " + string(g.Kind),
 		})

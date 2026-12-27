@@ -10,7 +10,7 @@
  * otherwise.
  */
 import type { Host, Job, Runner } from '../api/types';
-import { holdOn, openSlots, type Hold } from '../hosts/slots';
+import { holdOn, openSlots, slotsOf, type Hold } from '../hosts/slots';
 import { pluralise } from '../format';
 import { hostHref, runnerHref } from './links';
 
@@ -203,7 +203,8 @@ export function lanes(
     })
     .sort(
       (a, b) =>
-        b.slots - a.slots ||
+        // The machine's size, not the room on it, which goes when it falters.
+        slotsOf(b.host) - slotsOf(a.host) ||
         (a.host.name || a.host.id || '').localeCompare(b.host.name || b.host.id || ''),
     );
 }

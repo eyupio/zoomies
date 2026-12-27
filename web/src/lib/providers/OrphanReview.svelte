@@ -13,6 +13,7 @@
 <script lang="ts">
   import type { Machine, Orphan, ProviderOrphans } from '$lib/api/types';
   import { pluralise } from '$lib/format';
+  import { needsRole } from '$lib/roles';
   import { machineStatus } from '$lib/status';
   import Badge from '$lib/components/Badge.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -88,7 +89,7 @@
     // be squeezed out of its own column on a narrow desktop.
     {
       id: 'release',
-      header: '',
+      header: 'Actions',
       fixed: true,
       overflows: true,
       width: '7rem',
@@ -132,6 +133,8 @@
     variant="secondary"
     ariaLabel="Forget {row.name ?? 'this machine'}"
     disabled={!canAdmin}
+    reason={canAdmin ? undefined : needsRole('admin')}
+    lock
     onclick={() => release(row)}
   >
     Forget

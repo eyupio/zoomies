@@ -186,6 +186,17 @@ func TestAFleetCanSayDockerInDockerIsExpected(t *testing.T) {
 	if got := dangers(socket, quiet); len(got) != 1 {
 		t.Errorf("the host socket warns %v, want it said whatever the fleet asked about dind", got)
 	}
+	// The way to be told no more is named where it works and nowhere else.
+	for _, tc := range []struct {
+		pool store.Pool
+		want bool
+	}{{dind, true}, {socket, false}} {
+		for _, w := range PoolWarnings(&tc.pool, nil, config.Default()) {
+			if w.Code == "pool.dangerous" && strings.Contains(w.Fix, "security.docker_in_docker_expected") != tc.want {
+				t.Errorf("%s: names the setting = %t, want %t: %q", tc.pool.DockerMode, !tc.want, tc.want, w.Fix)
+			}
+		}
+	}
 	persistent := store.Pool{Name: "builders", DockerMode: store.DockerDinD}
 	if got := dangers(persistent, quiet); len(got) != 1 {
 		t.Errorf("persistent runners warn %v, want the sentence that is not about Docker kept", got)

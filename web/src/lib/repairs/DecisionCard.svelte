@@ -225,7 +225,7 @@
     min-width: 0;
     border: var(--z-border-width) solid var(--z-border);
     border-top: var(--z-border-width-rail) solid var(--tone);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .next[data-stage='checking'] {

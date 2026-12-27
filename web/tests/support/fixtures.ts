@@ -682,6 +682,23 @@ export async function signedInAs(
   );
 }
 
+/** Pretend the page was opened, on a public view, by somebody who is not signed in. */
+export async function asVisitor(page: Page): Promise<void> {
+  await page.route('**/api/v1/meta', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    Object.assign(read.body, {
+      auth_disabled: false,
+      bootstrap_required: false,
+      public_view: true,
+    });
+    await route.fulfill({ response: read.response, json: read.body });
+  });
+  await page.route('**/api/v1/auth/session', (route) =>
+    route.fulfill({ json: { kind: 'public', id: 'public', name: 'Visitor', role: 'viewer' } }),
+  );
+}
+
 /** The page is no wider than its window, so nothing makes it scroll sideways. */
 export async function expectNoSidewaysScroll(page: Page, where: string): Promise<void> {
   const { scrollWidth, clientWidth } = await documentWidth(page);

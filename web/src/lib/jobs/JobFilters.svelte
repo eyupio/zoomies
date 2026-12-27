@@ -107,7 +107,7 @@
   Nothing is stored here: the page owns the state and puts it in the URL.
 -->
 <script lang="ts">
-  import { Search } from '@lucide/svelte';
+  import { ChevronRight, Search } from '@lucide/svelte';
   import { registerSearch } from '$lib/keys';
   import { JOB_STATES, PROVISIONING_STATUSES } from '$lib/api/types';
   import type { Host, Pool } from '$lib/api/types';
@@ -405,7 +405,9 @@
       open={expanded}
       ontoggle={(event) => (expanded = event.currentTarget.open)}
     >
-      <summary>Filters ({foldedCount})</summary>
+      <summary
+        ><ChevronRight size={16} class="chev" aria-hidden="true" />Filters ({foldedCount})</summary
+      >
       <div class="advanced-controls">{@render controls()}</div>
     </details>
   {:else if foldFacets}
@@ -416,7 +418,9 @@
       open={expanded}
       ontoggle={(event) => (expanded = event.currentTarget.open)}
     >
-      <summary>Filters ({foldedCount})</summary>
+      <summary
+        ><ChevronRight size={16} class="chev" aria-hidden="true" />Filters ({foldedCount})</summary
+      >
       <div class="advanced-controls">
         {@render facetMenus()}
         <div class="scope">{@render narrowings()}</div>
@@ -627,6 +631,7 @@
   summary {
     display: inline-flex;
     align-items: center;
+    gap: var(--z-space-1);
     height: var(--z-space-6);
     padding: 0 var(--z-space-2);
     cursor: pointer;

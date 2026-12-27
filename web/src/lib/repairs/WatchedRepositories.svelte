@@ -106,8 +106,9 @@
   <p class="note">Reading what Eli is watching.</p>
 {:else if state === 'quiet'}
   <p class="note">
-    Nothing is being watched. Choose repositories in <a href="/repairs/setup">repair settings</a> to have
-    Eli follow their pull requests.
+    No pull request is being followed from start to finish. A repository set to fix failed checks
+    automatically still has them repaired. Edit and save it above to have its pull requests followed
+    too.
   </p>
 {:else}
   {#if fleetWatching > 1}

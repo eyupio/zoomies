@@ -493,7 +493,7 @@
     padding: var(--z-space-6);
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     min-width: 0;
   }
   .fields {

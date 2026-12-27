@@ -60,8 +60,8 @@
   }
 
   const columns: GridColumn<GalleryRow>[] = [
-    { id: 'name', header: 'Runner', sortable: true, value: (row) => row.name },
-    { id: 'pool', header: 'Pool', sortable: true, value: (row) => row.pool },
+    { id: 'name', header: 'Runner', sortable: true, sorts: 'text', value: (row) => row.name },
+    { id: 'pool', header: 'Pool', sortable: true, sorts: 'text', value: (row) => row.pool },
     { id: 'state', header: 'State', cell: stateCell },
     { id: 'age', header: 'Age', align: 'end', value: (row) => row.age },
   ];

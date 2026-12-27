@@ -566,6 +566,8 @@ const SHOTS = [
     repairs: true,
     device: { viewport: { width: DESKTOP.width, height: 1200 }, deviceScaleFactor: SCALE },
     async prepare(page) {
+      // Shut to begin with, since the sample repairs come with set-up repositories.
+      await page.getByRole('heading', { name: 'Add repository repairs' }).click();
       await page
         .getByRole('group', { name: 'Select repositories', exact: true })
         .getByRole('checkbox', { name: 'acme/widgets', exact: true })

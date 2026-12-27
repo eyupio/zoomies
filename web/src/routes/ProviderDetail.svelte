@@ -58,6 +58,7 @@
   import TemplateAgent from '$lib/providers/TemplateAgent.svelte';
   import TestMachine from '$lib/providers/TestMachine.svelte';
   import ProviderForm from '$lib/providers/ProviderForm.svelte';
+  import { needsRole } from '$lib/roles';
 
   const id = $derived(router.params.id ?? '');
   const canOperate = $derived(session.can('operator'));
@@ -315,12 +316,20 @@
           · swept <RelativeTime value={p.last_sweep_at} plain />{/if}
       </p>
     {/snippet}
-    <Button icon={Stethoscope} disabled={!canOperate || checking} onclick={() => void check()}>
+    <Button
+      icon={Stethoscope}
+      disabled={!canOperate || checking}
+      reason={canOperate ? undefined : needsRole('operator')}
+      lock
+      onclick={() => void check()}
+    >
       {checking ? 'Checking…' : 'Check'}
     </Button>
     <Button
       icon={p.paused ? Play : Pause}
       disabled={!canOperate || pausing}
+      reason={canOperate ? undefined : needsRole('operator')}
+      lock
       onclick={() => void pause(!p.paused)}
     >
       {#if pausing}
@@ -566,7 +575,7 @@
   }
   .frame {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .settings {

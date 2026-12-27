@@ -19,6 +19,14 @@ export function isAutomatic(pool: Pick<Pool, 'auto'> | null | undefined): boolea
 }
 
 /**
+ * Off because its hosts went, and not because anybody paused it, so it is not
+ * called Paused. The controller puts it back itself, if it is still keeping it.
+ */
+export function isOutOfUse(pool: Pick<Pool, 'enabled' | 'auto'>): boolean {
+  return pool.enabled === false && isAutomatic(pool) && pool.auto?.paused !== true;
+}
+
+/**
  * An architecture as the controller's own sentences say it, which is the word
  * GitHub's runner label uses: amd64 is "x64" there, and a panel that called it
  * one thing beside a sentence that called it another would read as two kinds.

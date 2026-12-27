@@ -72,7 +72,7 @@
   details {
     min-width: 0;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-control-touch) + var(--z-space-3));
   }
@@ -83,12 +83,18 @@
     gap: var(--z-space-1) var(--z-space-2);
     min-height: var(--z-control-touch);
     padding: var(--z-space-2) var(--z-space-3);
+    /* The hover's fill follows the card's corner. */
+    border-radius: inherit;
     cursor: pointer;
     list-style: none;
     font-size: var(--z-text-sm);
   }
   summary::-webkit-details-marker {
     display: none;
+  }
+  details[open] > summary {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
   }
   summary:hover {
     background: var(--z-surface-hover);
@@ -139,6 +145,10 @@
   .content {
     padding: var(--z-space-3);
     border-top: var(--z-border-width) solid var(--z-border);
+  }
+  /* Inside this card, so not the page's corner. */
+  .content :global(:is(.panel, .chart-panel, .metric)) {
+    border-radius: var(--z-radius-md);
   }
   @media (max-width: 768px) {
     .context {

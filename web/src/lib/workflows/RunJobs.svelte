@@ -391,7 +391,7 @@
   name={readableJobText(provisioning?.job.job_name) || 'this job'}
   description={`${provisioning?.job.repo ?? ''} / ${readableJobText(provisioning?.job.job_name) || 'this job'}. ${provisioningDescription(provisioning?.action)}`}
   consequences={[
-    'Only this job\u2019s provisioning demand changes. Its siblings in the run, existing runners and GitHub\u2019s view of the job are unaffected.',
+    'Only this job\u2019s queued demand changes. Its siblings in the run, existing runners and GitHub\u2019s view of the job are unaffected.',
     'If the job starts or finishes before this reaches the server, nothing changes and the refusal is reported.',
   ]}
   confirmLabel={provisioningActionLabel(provisioning?.action)}

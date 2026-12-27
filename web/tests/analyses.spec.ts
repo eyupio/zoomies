@@ -482,9 +482,7 @@ async function missionControl(page: Page): Promise<void> {
 const top = (locator: import('@playwright/test').Locator) =>
   locator.evaluate((node) => node.getBoundingClientRect().top);
 
-test('on a Mission Control phone the queued jobs come before the card', async ({ page }) => {
-  // docs/ui-guidelines.md: on a Mission Control phone, records come before
-  // supplementary analytics; the card is one.
+test('the list comes before the card that explains it, at every width', async ({ page }) => {
   await missionControl(page);
   await goto(page, '/jobs?state=queued', 'Jobs');
   const found = card(page, 'Why jobs waited');
@@ -492,11 +490,33 @@ test('on a Mission Control phone the queued jobs come before the card', async ({
   await expect(found.getByTestId('analysis-summary')).toBeVisible();
   await expect(grid).toBeVisible();
   expect(await top(grid)).toBeLessThan(await top(found));
-  // A wide window keeps the card beside the filters it reads, above the list.
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(found.getByTestId('analysis-summary')).toBeVisible();
-  expect(await top(found)).toBeLessThan(await top(grid));
+  expect(await top(grid)).toBeLessThan(await top(found));
 });
+
+for (const [path, name, title] of [
+  ['/jobs', 'Jobs', 'Which jobs keep failing'],
+  ['/runners', 'Runners', 'What keeps failing to start'],
+] as const) {
+  test(`pressing Failed on ${name} keeps the filter and the list on the screen`, async ({
+    page,
+  }) => {
+    // The card used to open above the list, and took the filter just pressed and
+    // every row off the screen with it.
+    await goto(page, path, name);
+    // The chip alone: a failed runner's own status button starts with the word too.
+    const chip = page.locator('.list-card').getByRole('button', { name: /^Failed( \d+)?$/ });
+    await expect(chip).toBeVisible();
+    const before = await top(chip);
+    await chip.click();
+    const found = card(page, title);
+    await expect(found.getByTestId('analysis-summary')).toBeVisible();
+    // Runners also says the filter in force on one line above its list.
+    expect(Math.abs((await top(chip)) - before)).toBeLessThan(40);
+    expect(await top(page.locator('.list-card'))).toBeLessThan(await top(found));
+  });
+}
 
 test('the card is the Queued view’s alone', async ({ page }) => {
   await goto(page, '/jobs', 'Jobs');

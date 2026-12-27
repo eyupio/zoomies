@@ -16,6 +16,7 @@
   import { BadgeCheck, Building2, ExternalLink, KeyRound, Puzzle, Trash2 } from '@lucide/svelte';
   import type { Installation } from '$lib/api/types';
   import { formatNumber, pluralise } from '$lib/format';
+  import { needsRole } from '$lib/roles';
   import { installationStatus } from '$lib/status';
   import { prefs } from '$lib/state/prefs.svelte';
   import Badge from '$lib/components/Badge.svelte';
@@ -126,6 +127,8 @@
         icon={BadgeCheck}
         loading={verifying}
         disabled={!canOperate}
+        reason={canOperate ? undefined : needsRole('operator')}
+        lock
         onclick={() => onverify(installation)}
       >
         Verify
@@ -140,6 +143,8 @@
         variant="ghost"
         icon={KeyRound}
         disabled={!canAdmin}
+        reason={canAdmin ? undefined : needsRole('admin')}
+        lock
         onclick={() => onreplacekey(installation)}
       >
         Replace key
@@ -149,6 +154,8 @@
         variant="ghost"
         icon={Trash2}
         disabled={!canAdmin}
+        reason={canAdmin ? undefined : needsRole('admin')}
+        lock
         onclick={() => ondelete(installation)}
       >
         Disconnect
@@ -290,7 +297,7 @@
     gap: var(--z-space-4);
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     min-width: 0;
   }

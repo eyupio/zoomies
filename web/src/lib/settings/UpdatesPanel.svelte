@@ -43,7 +43,6 @@
     controllerOffer,
     describeMode,
     modeLabel,
-    modeSettingHref,
     releaseHref,
     restoreCommand,
     rollbackNote,
@@ -80,7 +79,6 @@
   const badge = $derived(status ? updateState(status) : null);
   const line = $derived(status ? targetLine(status) : '');
   const href = $derived(releaseHref(status?.latest?.url));
-  const settingHref = $derived(modeSettingHref((role) => session.can(role)));
 
   const canUpdate = $derived(session.can('platform'));
   const canAdmin = $derived(session.can('admin'));
@@ -251,69 +249,6 @@
         {#if checkError}<p class="refusal" role="alert">{checkError}</p>{/if}
       </Panel>
 
-      <!--
-        The mode comes second, before the panels it decides. While it is off
-        the two below say only "set the mode", and the control they were
-        pointing at used to be four panels further down the page.
-      -->
-      <Panel title="Update mode">
-        <dl class="facts">
-          <dt>Mode</dt>
-          <dd>
-            <Badge tone="neutral" label={modeLabel(status.mode)} dot={false} />
-            <p class="detail">{describeMode(status.mode)}</p>
-          </dd>
-          <dt>Soak</dt>
-          <dd>
-            {soakText(status.soak)}
-            <p class="detail">{soakNote(status.mode)}</p>
-          </dd>
-        </dl>
-        {#if canUpdate}
-          <UpdateSettings />
-        {:else}
-          <p class="note">
-            The platform role changes both, as the settings <code>updates.mode</code> and
-            <code>updates.soak</code>{#if settingHref}, on
-              <a href={settingHref}>the Configuration page</a>{/if}.
-          </p>
-        {/if}
-      </Panel>
-
-      <Panel title="Standard releases">
-        {#snippet actions()}
-          {#if badge}<Badge tone={badge.tone} label={badge.label} dot={false} />{/if}
-        {/snippet}
-
-        {#if line}<p class="line">{line}</p>{/if}
-        <p class="reason" id="update-reason">{status.reason}</p>
-
-        {#if status.latest || status.checked_at}
-          <dl class="facts">
-            {#if status.latest}
-              <dt>Newest release</dt>
-              <dd>
-                {#if href}
-                  <a class="release" {href} target="_blank" rel="noopener noreferrer">
-                    <span class="mono">{status.latest.tag}</span>
-                    <ExternalLink size={13} aria-hidden="true" />
-                    <span class="sr-only"> (opens in a new tab)</span>
-                  </a>
-                {:else}
-                  <span class="mono">{status.latest.tag}</span>
-                {/if}
-              </dd>
-              <dt>Published</dt>
-              <dd><RelativeTime value={status.latest.published_at} /></dd>
-            {/if}
-            {#if status.checked_at}
-              <dt>Last checked</dt>
-              <dd><RelativeTime value={status.checked_at} /></dd>
-            {/if}
-          </dl>
-        {/if}
-      </Panel>
-
       <Panel title="Update this controller">
         {#if attempt && attemptText}
           {#if restarting && attemptText.open}
@@ -427,6 +362,70 @@
               showLabel
             />
           </div>
+        {/if}
+      </Panel>
+
+      <!--
+        The mode is high on the page because, while it is off, the panels either
+        side of it say only "set the mode". It is under the update itself, which
+        is what somebody comes here to press. The order holds whatever is on
+        offer: a panel that moved as an update started would take the keyboard's
+        place with it.
+      -->
+      <Panel title="Update mode">
+        <dl class="facts">
+          <dt>Mode</dt>
+          <dd>
+            <Badge tone="neutral" label={modeLabel(status.mode)} dot={false} />
+            <p class="detail">{describeMode(status.mode)}</p>
+          </dd>
+          <dt>Soak</dt>
+          <dd>
+            {soakText(status.soak)}
+            <p class="detail">{soakNote(status.mode)}</p>
+          </dd>
+        </dl>
+        {#if canUpdate}
+          <UpdateSettings />
+        {:else}
+          <p class="note">
+            The platform role changes both, as the settings <code>updates.mode</code> and
+            <code>updates.soak</code>.
+          </p>
+        {/if}
+      </Panel>
+
+      <Panel title="Standard releases">
+        {#snippet actions()}
+          {#if badge}<Badge tone={badge.tone} label={badge.label} dot={false} />{/if}
+        {/snippet}
+
+        {#if line}<p class="line">{line}</p>{/if}
+        <p class="reason" id="update-reason">{status.reason}</p>
+
+        {#if status.latest || status.checked_at}
+          <dl class="facts">
+            {#if status.latest}
+              <dt>Newest release</dt>
+              <dd>
+                {#if href}
+                  <a class="release" {href} target="_blank" rel="noopener noreferrer">
+                    <span class="mono">{status.latest.tag}</span>
+                    <ExternalLink size={13} aria-hidden="true" />
+                    <span class="sr-only"> (opens in a new tab)</span>
+                  </a>
+                {:else}
+                  <span class="mono">{status.latest.tag}</span>
+                {/if}
+              </dd>
+              <dt>Published</dt>
+              <dd><RelativeTime value={status.latest.published_at} /></dd>
+            {/if}
+            {#if status.checked_at}
+              <dt>Last checked</dt>
+              <dd><RelativeTime value={status.checked_at} /></dd>
+            {/if}
+          </dl>
         {/if}
       </Panel>
 

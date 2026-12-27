@@ -225,9 +225,10 @@ the answer reaches.
 
 Where a page used to spend a row of its height on a panel of figures, the band
 carries them in a strip along its lower edge. The Runners band holds the
-provisioning demand (jobs queued, ready, run now, paused, removed and the age of the
-oldest) and the Queue band holds the provisioning status figures, which still filter
-the list: pressing one presses the matching chip on the queue's card alone. Providers holds its provider, machine and needing-review counts. A band
+queued demand (jobs queued, ready, run now, paused, removed and the age of the
+oldest) and the Queue band holds the queue status figures, which still filter
+the list: pressing one presses the matching chip on the queue's card alone. Providers holds its provider, machine and needing-review counts, and Hosts its available
+slots, the hosts that need attention, the cordoned and those at slot capacity. A band
 that is switched off shows those same figures in a plain panel in its place, so
 nothing disappears with the dog. A phone shows them in a panel under the band; on
 Runners that is the jobs queued alone, with the way to the Queue for the rest.
@@ -244,9 +245,10 @@ switch it off.
 ## Tables
 
 Every list (Runners, Jobs, Queue, Pools, Workflows, Audit and the rest) is the
-same table. **Columns** above it shows and hides columns, moves them and resets
-the layout; a column's heading can be dragged to move it, and its right edge
-dragged (or moved eight pixels at a time with the arrow keys) to resize it.
+same table. **Columns** above it shows and hides columns, moves them, makes them
+narrower or wider and resets the layout, all from the keyboard too; with a
+pointer, a column's heading can be dragged to move it and its right edge dragged
+to resize it. Press `J` to go to the rows, then `J` and `K` to move down and up.
 Double-clicking the edge gives the column its default width back. The layout is
 kept for each table, with your account where there is one.
 
@@ -275,8 +277,8 @@ how queue pressure compares with configured headroom is behind a disclosure,
 **How pool demand compares with headroom**, as the Runners page keeps its
 lifecycle.
 
-![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Disabled as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
-![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Disabled as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
+![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
+![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
 
 The page that creates one is the pool editor. It is six sections (**Name and
 labels**, **Hosts**, **Runner**, **Size**, **Scaling** and **Speed-ups**) and
@@ -306,7 +308,10 @@ its runners keep failing to start. The pool's page opens with the whole of it, *
 is stopping this pool**, and what to change. A pool with a runner idle or starting is
 not blocked, and neither is one waiting on something that lifts by itself, such as a
 full fleet, a busy host starting runners one at a time or GitHub's rate limit; the
-Queue gives that as the reason its jobs wait.
+Queue gives that as the reason its jobs wait. A pool you hold with **Pause** says
+**Paused** until **Resume**: its runners finish and no new ones are made. The CLI and
+the API call the same thing `disable` and `enable`. An automatic pool none of whose
+hosts counts any more is **Out of use** instead, and comes back by itself when one does.
 
 A pool's own page shows its runners and recent jobs, the exact `runs-on:` line
 a workflow writes to land here, and its configuration with the warnings, if
@@ -341,15 +346,15 @@ deleted.
 
 Every runner that exists right now and what each one is doing. Removed runners
 are hidden by default, because a busy fleet makes and destroys thousands of
-them and they are all history. Rows select for bulk drain or delete, and the
+them and they are all history. Rows select for bulk drain or remove, and the
 state filter is a real filter: it narrows the set rather than repainting it.
 Above the grid is a band that says how many runners are live and how they
 split, with the jobs queued, running, ready, run now, paused and removed figures
 along its lower edge and a way to the queue. The list is one card: a count of
 the runners the controller knows and the ones that are live over its title, the
 search and the pool and host menus opposite, and the runner states as chips
-with their counts, more than one at a time; a pool or host filter takes the
-counts away, since they are the fleet's. Under the card, **Fleet context** folds
+with their counts, more than one at a time; a search, or a pool or host filter,
+takes the counts away, since they are the fleet's. Under the card, **Fleet context** folds
 the scope line, the runner lifecycle (the controller's own state machine drawn
 out, provisioning, registering, idle, busy, draining, with how many runners are
 at each step this moment and a link into each, and under it a bar of the same
@@ -361,7 +366,7 @@ minutes; with **Include removed** on it is still there, marked **Had failed**, a
 its page still says what went wrong and what to do.
 
 When the state filter includes failed runners, a **What keeps failing to start**
-card above the grid names the host or pool that keeps failing to start runners
+card under the list names the host or pool that keeps failing to start runners
 over the last day: since when, at which stage, and whether the image, an
 incident on its host or a throttle explains it. It says which pool and host the
 list is narrowed to, and that the list's search is not applied to it. It is the
@@ -394,10 +399,10 @@ A runner the memory valve has something to say about wears a small pill in the
 **Memory** column, under its figure, **+1.5 GB** for memory it was lent,
 **Swap** where it may also use swap, **At ceiling** or **Host full** where it
 wanted more and was refused, and a dashed **~1.0 GB** where a pool that is only
-observing would have lent that much. A runner whose pool keeps folders in memory
-wears one more, with a folder icon for each folder that is, and what they come
-to. Hover, focus or tap a pill for its card; the runner's page repeats them
-beside its status and draws the cards open in a **Memory and folders** panel.
+observing would have lent that much. A runner whose pool asked for folders in
+memory wears one more when any of them stayed on disk, with a folder icon for each
+that is in memory, and what they come to. Hover, focus or tap a pill for its card; the runner's page has them
+beside its status, the folders included wherever they are, and draws the cards open in a **Memory and folders** panel.
 [Elastic memory](elastic-memory.md#what-you-see) has the whole list.
 
 The output on a runner's page opens on the **Build log** while the runner has a
@@ -408,7 +413,8 @@ name. When the stream drops and reopens, the build log marks the join with a dim
 *reconnected to the log stream* line, because the relay sends its backlog again
 and what follows may repeat what is above it. **Save log** keeps the build
 output received in that view, and **Open on GitHub** is the complete archived
-log.
+log. On a phone the output is the first thing on the page, with the current job,
+the timeline and the rest under it.
 
 ![A busy runner's page: its current job, a timeline of its states, details and resource usage](screenshots/runner-dark.webp#only-dark){ .zoomies-shot }
 ![A busy runner's page: its current job, a timeline of its states, details and resource usage](screenshots/runner-light.webp#only-light){ .zoomies-shot }
@@ -426,19 +432,19 @@ of grid filters, while selecting a pool scopes the headline runner metrics.
 
 ## Queue
 
-Provisioning demand has its own view: the job filters, then one card with the
-active demand over its title, the four provisioning statuses as chips with
+Queued demand has its own view: the job filters, then one card with the
+active demand over its title, the four queue statuses as chips with
 their counts, and the table with its filtering and bulk controls inside. How
-demand splits and how provisioning is ordered sit in a disclosure under the
+demand splits and how the queue is ordered sit in a disclosure under the
 card. Job queue depth can remain high
-when provisioning demand is paused; these are separate measures. Removing an
+when queued demand is paused; these are separate measures. Removing an
 item is the exception: an operator who takes work out of the queue has said it
 is not for this fleet, so it stops counting as queued everywhere; the
 Overview's queue depth and pool bars, `zoomies_jobs_queued` and the queue age
 with it. Restoring it from the Removed view puts it back.
 
-![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four provisioning statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-dark.webp#only-dark){ .zoomies-shot }
-![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four provisioning statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-light.webp#only-light){ .zoomies-shot }
+![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four queue statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-dark.webp#only-dark){ .zoomies-shot }
+![The Queue page: a band saying how many jobs are waiting, the job filters, then one card with the active demand over its title, the four queue statuses as chips and the table inside, with demand and ordering folded under it](screenshots/queue-light.webp#only-light){ .zoomies-shot }
 
 Each row says why the job is waiting. **Waiting** is one that a runner should
 reach by itself; **No matching pool** is one whose labels no pool here carries;
@@ -469,7 +475,7 @@ Pressing a job opens the same drawer the Jobs page opens. Nothing here is a
 second copy of anything: a run is derived from its jobs, and the jobs under it
 are the same rows, so the two cannot disagree.
 
-A run's row carries the [Queue](#provisioning-queue) page's controls for every
+A run's row carries the [Queue](#managing-the-queue) page's controls for every
 queued job of the run at once (**Run now**, **Pause** and **Resume**, one
 press each, and **Cancel** beside them where the deployment allows it) and
 each job inside an opened run carries the same three for itself. They are the
@@ -552,8 +558,7 @@ page's dates (the last day when none are set) down to its causes, for every
 pool or for the one pool the list is narrowed to, and names any of the list's
 other filters it does not apply. Like the list, it leaves out the jobs another
 vendor's runners ran; with **Include other runners** on, it says the list holds
-jobs it does not. It sits above the grid, and below it on a
-Mission Control phone, and it is the answer
+jobs it does not. It sits under the list, and it is the answer
 [`zoomies analyse queue-wait`](cli.md#zoomies-analyse) prints.
 
 On the *Failed* filter, a **Which jobs keep failing** card lists the jobs that
@@ -796,7 +801,7 @@ time, and recovery happens automatically and keeps any manual cordon. See
 [current usage and automatic holds](hosts-and-pools.md#current-usage-and-automatic-holds)
 for the thresholds and the limits of these measurements.
 
-The page opens on its tiles, a row of filters and the cards, and the capacity map
+The page opens on its band, a row of filters and the cards, and the capacity map
 is folded behind a **Host capacity map** button above them: the cards are what
 somebody came to act on, and the browser remembers whether the map was open. A
 host's status pill reads **Connected** while its agent is sending heartbeats and
@@ -809,7 +814,7 @@ container's partial report and a host whose only finding is a reboot get no such
 line. The pill reads **Report stale** for a connected host with an old report,
 **Last known report** for one that is not connected, and **Partial report** for a
 container or a native report that skipped half or more of its checks, all
-neutral. The **Need attention** tile counts the hosts
+neutral. The band's **Need attention** figure counts the hosts
 something is wrong with (a warning or an error the problems list files against that
 host, an agent that has stopped answering or that this controller cannot place on, a
 throttle, or a health pill that reads warnings, errors or a pending reboot) and opens
@@ -1054,7 +1059,9 @@ behind **More**.
   head. Each says which pull request it is about (its title and number, the
   repository and the branch), when it failed, and which jobs stopped at which
   step, so the decision to look can be made from the list. **Review fix** opens
-  the repair page for that failure, and **Dismiss** hides it for that commit.
+  the repair page for that failure, and **Dismiss** hides it for that commit. It
+  also lists the repairs that ended needing somebody, and **Clear from history**
+  removes one of those after asking, as Select does in History.
 * **In progress** appears while a repair is running, with the step it is on and
   how long it has been going. **Follow** opens it. You can leave: the result
   appears here and in History.
@@ -1131,10 +1138,10 @@ Eli did on its own.
 A repair has a page of its own, at `/repairs/<id>`, that follows it from the
 moment it is queued. While Eli works it says one line: the current step, how
 long it has been going, and that nobody has to watch. The full five-step track
-is always shown beneath it and stays after the repair ends, with each step's
-final status; a step that stopped the repair says **Stopped at this step** and
-the steps after it were never started. The page asks again every few seconds
-for as long as the tab is open and the repair has not finished. When it has
+is always shown beneath it and stays after the repair ends, below how it ended
+and what to do next, with each step's final status; a step that stopped the
+repair says **Stopped at this step** and the steps after it were never started.
+The page asks again every few seconds for as long as the tab is open and the repair has not finished. When it has
 finished it says how it ended in the controller's own words and what to try
 next. **What Eli was asked to fix** is a closed summary that opens the pull
 request, the run and the failed jobs as they were when the repair began, so the
@@ -1163,8 +1170,10 @@ it says that stopping now also stops this repair.
 ![An automatic repair that did not fix its failure: Started automatically, the outcome and next steps, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-light.webp#only-light){ .zoomies-shot }
 
 **Repair settings** has its own **On this page** navigation for the account, the
-repositories and the people. It is where administrators choose the repositories
-and **When should Eli help?**, and link each requester's GitHub account to their
+repositories and the people. The repositories already set up come first; the form
+that adds more is shut below them until **Add repository repairs** or **Edit**
+opens it, and is open to begin with when there are none. It is where
+administrators choose the repositories and **When should Eli help?**, and link each requester's GitHub account to their
 Zoomies user; the requester then confirms that their own provider pays for the
 repairs they ask for. Start with **Ask me first** to review fixes before spending
 tokens. Workflow edits sit behind **Advanced** and stay off until somebody changes them. When a repair page is blocked
@@ -1228,7 +1237,8 @@ source reader sees just the repositories shared with them.
 
 Every change made through this controller and who made it (users, API tokens
 and the system itself) with the target and the source address. Open an event
-to see exactly what changed. Secrets were redacted when the row was written,
+to see exactly what changed; a settings change names the first settings it
+touched in the list itself. Secrets were redacted when the row was written,
 so nothing here can leak one.
 
 ![The Audit page: one card with the event count over its title, the kinds of thing acted on as chips, and the grid of when, actor, action, target and source address for each change](screenshots/audit-dark.webp#only-dark){ .zoomies-shot }
@@ -1280,7 +1290,7 @@ local-only switches remain administrator settings.
 
 **Ask Eli** opens the conversation from the top bar of every page. The command
 centre, which has no top bar, keeps the circular dog button on a desktop and
-offers the same button in its own bar on a phone. Compact, Default, Expanded and
+offers the same button in its own bar on a phone or in a short window. Compact, Default, Expanded and
 fullscreen are one click away, with left or right placement and a resize handle. Drafts and conversation history survive minimisation and navigation;
 conversation text is held in memory and cleared on sign-out. The fullscreen and
 mobile panels keep keyboard focus inside and restore it on close.
@@ -1348,7 +1358,8 @@ claim that a dev image has finished publishing. Administrators can choose
 **Check for updates** to ask the release source now. The header's Refresh
 control rereads the saved status.
 
-Standard releases then says what the mode does about the newest release
+**Update this controller**, with the buttons above, comes next, then the update
+mode, whatever is on offer. Standard releases then says what the mode does about the newest release
 that can be installed on this system (*Manual offers v1.3.2 and waits for a
 person to take it*, or *Auto would take v1.3.2 in 18 hours*) and under it the
 controller's own sentence for what happens next and why, exactly as the API
@@ -1360,17 +1371,18 @@ it. Then the release
 itself, linked to its notes when the address GitHub gave for it is an `https`
 one, with how long ago it was published and when the list was last read.
 
-The mode and the soak follow, as text with a sentence of what each does.
+The mode and the soak are text, with a sentence of what each does.
 Auto's says what it does by itself (this controller first, through its update
 helper, then every host behind it, one at a time), what its wait costs (a newer
 release restarts the wait, so if releases are published faster than the soak,
 auto never takes one) and what stops it: a host whose update fails halts the
 rollout until an administrator resumes or cancels it. Both are
-settings that only the platform role changes, here or on the Configuration page.
+settings that only the platform role changes, and only here: the Configuration
+page points to this one, as it does to Backups for the backup schedule.
 Everybody can read the effective values, including administrators who cannot
 change them. The platform role gets the controls under them: the mode as a
-choice of Off, Manual or Auto, and the soak and check interval as the same rows
-the Configuration page shows. A value the environment is holding reads as
+choice of Off, Manual or Auto, and the soak and check interval as the same kind
+of row the Configuration page draws. A value the environment is holding reads as
 pinned and cannot be changed here. Choosing Auto asks first, since it lets the
 controller restart itself without another request. One built
 from `main` is offered the newest release as a replacement, with a warning in
@@ -1387,8 +1399,9 @@ only a person confirming it does.
 account on it. GitHub tells a developer whose job has queued for twenty
 minutes only "queued"; this page says whether the fleet is **healthy**,
 **degraded** or **blocked**, since when, roughly how many jobs are waiting and
-running, how long the typical and the longest waits have been, and one plain
-sentence for each problem the fleet has; no room on any machine, labels
+running, how long the longest wait right now has lasted, how long the typical and
+the longest waits of the last hour were (left out when no job was there to
+measure), and one plain sentence for each problem the fleet has; no room on any machine, labels
 nothing here offers, a permission the fleet has lost on GitHub, notifications
 that stopped verifying. It names no pool, host, repository, runner or job, and
 it never shows a problem with the controller itself.
@@ -1434,17 +1447,17 @@ Nothing here needs a GitHub App to look at: [`zoomies demo`](cli.md) runs a
 throwaway controller with the same fleet these screenshots were taken from, and
 the [quick start](quickstart.md) sets up a real one.
 
-## Provisioning queue
+## Managing the queue
 
 Open **Queue** to manage the demand that causes Zoomies to create runners. Each
-row represents a queued GitHub job's provisioning demand, rather than a runner
+row represents a queued GitHub job's demand, rather than a runner
 that already exists.
 
 | Action | Effect |
 | --- | --- |
 | Pause | Stop counting the selected items towards new runner demand. |
-| Resume | Restore normal demand and clear Run now priority. Also restores deleted items. |
-| Delete from queue | Suppress demand persistently, and stop the item counting as queued work anywhere. Use the Removed view to find and restore it. |
+| Resume | Restore normal demand and clear Run now priority. Also restores removed items. |
+| Remove from queue | Suppress demand persistently, and stop the item counting as queued work anywhere. Use the Removed view to find and restore it. |
 | Run now | Resume and expedite demand within the pool's priority tier, bypassing the scale-up delay. |
 
 All four are buttons on the row itself, one press each, as well as on the bulk
@@ -1456,18 +1469,19 @@ run, under the same names and through the same controls.
 
 These controls do not cancel GitHub jobs or retract provisioning tasks already
 issued to agents. Pool minimums and normal runner lifecycle rules still apply;
-existing runners may pick up a GitHub job whose provisioning demand is paused.
+existing runners may pick up a GitHub job whose demand is paused.
 Run now respects disabled pools, host capacity, runner maximums, repository
 limits, failure backoff and recovery fencing.
 
 Filter by repository, workflow, pool, all required labels, exact branch, queued
-dates, unmatched work and provisioning status. Multiple values within repository,
+dates, unmatched work and queue status. Multiple values within repository,
 workflow, pool or status filters match any selected value; different filters
 combine. Labels must all match. The four status cards retain the other filters
-and show their counts independently of the status filter. Deleted items are
+and show their counts independently of the status filter. Removed items are
 excluded from the initial view.
 
-Checkboxes select individual rows; **Select all matching** snapshots up to 5,000
+Checkboxes select individual rows; **Select all matching**, opposite the card's
+title, snapshots up to 5,000
 matching IDs across every page. The confirmation applies to those IDs only, so
 later arrivals cannot be included silently. Items that start or finish before
 the action commits are skipped, with individual results. Changing filters clears
@@ -1490,7 +1504,7 @@ Pool priority and an explicit Run now preference can defer ordinary work.
 
 This is an order for provisioning capacity. GitHub chooses which compatible job
 an available runner actually executes. Open a queue row for its current waiting
-explanation, including explicit paused/deleted demand.
+explanation, including explicit paused/removed demand.
 
 
 Historical comparison reports show recorded workflow evidence beside runner facts.

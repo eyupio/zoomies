@@ -73,7 +73,7 @@ export function demandStats(input: DemandInput): BandStat[] {
       label: input.labels[status],
       // Not zero while the answer is on its way: zero is a claim.
       value: input.counts ? formatNumber(input.counts[status] ?? 0) : undefined,
-      hint: `Provisioning demand that is ${input.labels[status].toLowerCase()}. Open it in the queue.`,
+      hint: `Queued demand that is ${input.labels[status].toLowerCase()}. Open it in the queue.`,
       href: `/queue?provisioning=${status}${poolQuery(input.poolId)}#queue-list`,
     });
   }

@@ -40,3 +40,39 @@ test('the log source tabs claim no panel that is not on the page', async ({ page
     ).toHaveCount(1);
   }
 });
+
+test('turning a tablet keeps the log that is open, and what has been read of it', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!!isMobile, 'it sets both widths itself');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await goto(page, `/runners/${FIXTURE.busyRunnerId}`, FIXTURE.busyRunner);
+  await expect(page.getByText('Attached to the log stream.', { exact: true })).toBeAttached();
+  const diagnostics = page.getByRole('tab', { name: 'Runner diagnostics' });
+  await diagnostics.click();
+  await expect(diagnostics).toHaveAttribute('aria-selected', 'true');
+  // A viewer built again starts from nothing, so it is this one that has to stay.
+  await page.locator('.log-frame').evaluate((node) => node.setAttribute('data-first', ''));
+
+  const outputFirst = () =>
+    page.evaluate(() => {
+      const output = document.querySelector('.output')!;
+      const facts = document.querySelector('.layout')!;
+      return Boolean(output.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+  for (const [width, first] of [
+    [768, true],
+    [1024, false],
+    [700, true],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(outputFirst, `the order at ${width}`).toBe(first);
+    await expect(page.locator('.log-frame[data-first]')).toBeVisible();
+    await expect(diagnostics).toHaveAttribute('aria-selected', 'true');
+  }
+
+  // The page still leaves whole, with its two halves the other way round.
+  await page.locator('nav').getByRole('link', { name: 'Runners', exact: true }).first().click();
+  await expect(page.locator('.output, .layout')).toHaveCount(0);
+});

@@ -7454,10 +7454,14 @@ export interface components {
             version: string;
             queued: components["schemas"]["CountBand"];
             running: components["schemas"]["CountBand"];
-            /** @description The median queue wait over the last hour */
+            /** @description The median queue wait over the last hour, rounded to the minute; 0 when `waits_measured` is false. */
             median_wait_minutes: number;
-            /** @description The 95th-percentile queue wait over the last hour */
+            /** @description The 95th-percentile queue wait over the last hour, rounded to the minute; 0 when `waits_measured` is false. */
             p95_wait_minutes: number;
+            /** @description Whether any job queued in the last hour has reached a runner. When false there is no figure to give, and the median and the 95th percentile are 0 because nothing was measured, not because the wait was short. */
+            waits_measured: boolean;
+            /** @description How long the fleet's oldest queued job has been waiting so far, rounded to the minute; 0 when none waits. */
+            oldest_wait_minutes: number;
             /** @description The fleet's current problems, one per code, worst first. */
             reasons: components["schemas"]["FleetStatusReason"][];
             /** @description The public sentence for each code in reasons, from docs/problem-codes.md. */

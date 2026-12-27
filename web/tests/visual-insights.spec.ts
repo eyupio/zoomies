@@ -21,7 +21,7 @@ test('the provisioning figures are in the Runners band, with the way to the queu
     '/queue#queue-list',
   );
   // And the strip that used to stand between the band and the list is not there twice.
-  await expect(page.getByLabel('Provisioning demand context')).toHaveCount(0);
+  await expect(page.getByLabel('Queued demand context')).toHaveCount(0);
   // The activity disclosure sits inside Fleet context, under the list.
   await openFleetContext(page);
   await page.getByText('Explore fleet activity over the last 24 hours', { exact: true }).click();
@@ -227,7 +227,7 @@ for (const route of [
   { path: '/pools', heading: 'Pools', panel: 'Pool demand and headroom' },
   { path: '/jobs', heading: 'Jobs', panel: 'Job outcomes' },
   { path: '/hosts', heading: 'Hosts', panel: 'Host capacity map' },
-  { path: '/queue', heading: 'Queue', panel: 'Provisioning demand' },
+  { path: '/queue', heading: 'Queue', panel: 'Queued demand' },
 ])
   for (const theme of ['light', 'dark'] as const) {
     test(`${route.path} operational visuals fit the ${theme} layout`, async ({
@@ -247,7 +247,7 @@ for (const route of [
       // The Queue page keeps demand and ordering behind a disclosure.
       if (route.path === '/queue')
         await page
-          .getByText('How provisioning is ordered, and how demand splits', { exact: true })
+          .getByText('How the queue is ordered, and how demand splits', { exact: true })
           .click();
       // And Mission Control folds the Jobs page's context away on a phone.
       if (route.path === '/jobs') await openFleetContext(page);

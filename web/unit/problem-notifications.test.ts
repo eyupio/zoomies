@@ -108,6 +108,28 @@ test('dismissing the last problem still closes the drawer', async () => {
   assert.equal(notifications.open, false);
 });
 
+// A snoozed warning that became an error is listed again with its snooze still held.
+// Undoing "dismiss all" by restoring the problem would have lost that snooze.
+test('undoing a bulk dismissal puts back exactly what was held before it', async () => {
+  const a = problem('a', { severity: 'warning' });
+  problems = [a, problem('b'), problem('c')];
+  const { notifications } = await openTab();
+  notifications.snooze(a, HOUR);
+  notifications.dismiss(problems[2]!);
+  const before = browser.get(COPY);
+  problems = [{ ...a, severity: 'error' }, problems[1]!, problems[2]!];
+  for (const putAway of [() => notifications.dismissAll(), () => notifications.snoozeAll(HOUR)]) {
+    const undo = putAway();
+    assert.equal(notifications.active.length, 0);
+    undo();
+    assert.deepEqual(JSON.parse(browser.get(COPY)!), JSON.parse(before!));
+  }
+  assert.deepEqual(
+    notifications.active.map((p) => p.target_id),
+    ['a', 'b'],
+  );
+});
+
 // A tab's list and its dismissals arrive separately, and either can be the older.
 test('only what a person does in a tab is sent to the account', async () => {
   const here = problem('a');

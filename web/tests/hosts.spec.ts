@@ -98,6 +98,11 @@ test('the page comes filled in and hands over a command carrying the token', asy
   await page.getByRole('button', { name: 'Get the command' }).click();
   await expect(page.getByRole('heading', { name: 'Run this on the new host' })).toBeVisible();
   const command = installCommand(page);
+  // The address is a loopback one, so the command only works on this machine.
+  // The first step says so beside the field; the screen it is copied from says it too.
+  await expect(
+    page.getByText(/which only the controller's own machine can reach/).first(),
+  ).toBeVisible();
   // The command is shown in the window the operator will run it in: the
   // terminal on the dark stage, with the copy control inside it.
   const terminal = page
@@ -132,10 +137,14 @@ test('the page comes filled in and hands over a command carrying the token', asy
       .getByRole('link', { name: 'written down in the security guide' }),
   ).toHaveAttribute('href', 'https://zoomies.sh/security/#what-the-agent-owns-on-a-host');
   // The page has other live regions -- the connection, the problems count --
-  // so the waiting view is reached inside the panel that holds it.
+  // so the waiting view is reached inside the panel that holds it, which also
+  // says that this test's own address answers only on this machine.
   await expect(
-    page.getByRole('region', { name: 'Run this on the new host' }).getByRole('status'),
-  ).toContainText('Waiting for the host to join');
+    page
+      .getByRole('region', { name: 'Run this on the new host' })
+      .getByRole('status')
+      .filter({ hasText: 'Waiting for the host to join' }),
+  ).toBeVisible();
 
   // Going back keeps what was typed and revokes the token, so the settings
   // cost one click to fix and no credential is left lying about.
@@ -1348,6 +1357,14 @@ test('a health filter that matches nothing says so, and offers every host back',
   );
   await expect(page.getByRole('article')).toHaveCount(total);
 
+  // A chip pressed again lets go, as on every other list.
+  const silent = chips.getByRole('button', { name: /^No report \d+$/ });
+  await silent.click();
+  await expect(silent).toHaveAttribute('aria-pressed', 'true');
+  await silent.click();
+  await expect(silent).toHaveAttribute('aria-pressed', 'false');
+  await expect(page).not.toHaveURL(/health=/);
+
   // An address that names no filter is every host, not an empty page.
   await goto(page, '/hosts?health=bogus', 'Hosts');
   await expect(page.getByRole('article')).toHaveCount(total);
@@ -1403,4 +1420,30 @@ test('a host whose agent cannot lend CPU says so, until its agent can', async ({
   } finally {
     if (hostId) await page.request.delete(`/api/v1/hosts/${hostId}?force=true`);
   }
+});
+
+test('a join token that leaves the runner count to the agent says Automatic, not 0', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/join-tokens', async (route) => {
+    if (route.request().method() !== 'GET') return route.abort();
+    const read = await readThrough(route);
+    if (!read) return;
+    const token = { prefix: 'zoojoin_auto', created_by: 'ops', labels: {}, usable: true };
+    const expires_at = new Date(Date.now() + 900_000).toISOString();
+    await route.fulfill({
+      response: read.response,
+      json: {
+        items: [
+          { ...token, id: 'join_auto', capacity: 0, expires_at },
+          { ...token, id: 'join_four', prefix: 'zoojoin_four', capacity: 4, expires_at },
+        ],
+      },
+    });
+  });
+  await goto(page, '/hosts', 'Hosts');
+  const capacity = (prefix: string) =>
+    page.getByRole('row').filter({ hasText: prefix }).locator('td[data-label="Capacity"]');
+  await expect(capacity('zoojoin_auto')).toHaveText('Automatic');
+  await expect(capacity('zoojoin_four')).toHaveText('4');
 });

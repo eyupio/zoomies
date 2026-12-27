@@ -45,7 +45,7 @@ func TestProvisioningAPIControlsOnlyDemand(t *testing.T) {
 		}
 		if action == "pause" {
 			explain := h.do(request{method: "GET", path: "/api/v1/jobs/" + job.ID + "/explanation", cookie: viewer})
-			if !strings.Contains(string(explain.body), "Provisioning is paused") {
+			if !strings.Contains(string(explain.body), "An operator paused this job") {
 				t.Fatalf("explanation: %s", explain.body)
 			}
 		}

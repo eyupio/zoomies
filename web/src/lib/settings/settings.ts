@@ -227,8 +227,11 @@ export function matches(setting: Setting, query: string): boolean {
  * backup schedule's effects are a list of backups. So the three `backup.*`
  * keys are edited on the Backups page, beside the copies they produce, and
  * this page links there rather than offering a second set of editors that
- * would disagree with the first the moment one of them was left open.
+ * would disagree with the first the moment one of them was left open. The
+ * update settings go to the Updates page for the same reason and one more:
+ * that page asks before Auto, which lets the controller restart itself.
  */
 export const SECTIONS_ELSEWHERE: Record<string, { href: string; page: string }> = {
   backup: { href: '/settings/backups', page: 'Backups' },
+  updates: { href: '/settings/updates', page: 'Updates' },
 };

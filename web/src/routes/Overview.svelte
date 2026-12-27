@@ -9,6 +9,7 @@
   import HostCapacityMap from '$lib/insights/HostCapacityMap.svelte';
   import { ApiError } from '$lib/api/client';
   import { navigate } from '$lib/router';
+  import { session } from '$lib/state/session.svelte';
   import { fleet } from '$lib/state/fleet.svelte';
   import { formatDuration } from '$lib/format';
   import { prefs } from '$lib/state/prefs.svelte';
@@ -267,7 +268,9 @@
 <div class="overview">
   <PageHeader
     title="Overview"
-    subtitle="What the fleet is doing, and what needs you."
+    subtitle="What the fleet is doing, and {session.visitor
+      ? 'which problems are open'
+      : 'what needs you'}."
     onrefresh={() =>
       Promise.all([
         fleet.reconcile(),
@@ -279,8 +282,8 @@
     <!--
       The connection used to be said here as well as in the top bar's dot,
       which is 100px above it and says the same thing in the vocabulary every
-      other page uses. One status, said once; the stale banner below is what
-      raises its voice when it matters.
+      other page uses. One status, said once; the shell's line under the top bar
+      is what raises its voice when it matters.
     -->
     <span bind:this={arrangeButton} class="arrange-toggle">
       <Button variant="secondary" pressed={arranging} onclick={() => void arrange()}>Arrange</Button
@@ -353,14 +356,10 @@
     <FleetStatus bind:this={status} {setupPending} onpick={pick} />
     <div class="stack">
       <section id="now" tabindex="-1" aria-label="Fleet now" class="now">
-        <FirstRun onpending={(pending) => (setupPending = pending)} />
-        {#if fleet.loaded && ((fleet.connection !== 'live' && fleet.connection !== 'connecting') || fleet.error)}<p
-            class="stale"
-            role="status"
-          >
-            {fleet.error ? 'The last refresh failed.' : 'Live updates are interrupted.'} Showing the last
-            known figures; they may be out of date.
-          </p>{/if}
+        <!-- Setting it up is for the people who run it: a visitor has the page without. -->
+        {#if !session.visitor}
+          <FirstRun onpending={(pending) => (setupPending = pending)} />
+        {/if}
       </section>
       <!--
         One grid, drawn from the list: a full panel spans both columns, and a
@@ -452,7 +451,7 @@
                     title="Startup and registration"
                     icon={Gauge}
                     summary={timingSummary}
-                    class="performance"><StartupTimings {loading} /></OverviewDisclosure
+                    class="performance"><StartupTimings /></OverviewDisclosure
                   >
                 </section>
               {/if}
@@ -634,13 +633,6 @@
   .now {
     min-width: 0;
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-control-touch) + var(--z-space-3));
-  }
-  .stale {
-    margin: 0;
-    padding: var(--z-space-2) var(--z-space-3);
-    border-left: var(--z-border-width-rail) solid var(--z-pending);
-    color: var(--z-text-muted);
-    font-size: var(--z-text-sm);
   }
   @media (pointer: coarse) {
     .scope :global(select) {

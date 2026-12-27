@@ -20,6 +20,7 @@
   import { TriangleAlert } from '@lucide/svelte';
   import type { Machine, Provider } from '$lib/api/types';
   import { formatNumber, pluralise } from '$lib/format';
+  import { needsRole } from '$lib/roles';
   import { machineStatus } from '$lib/status';
   import { lifecycleCounts, machinesNeedingReview } from './machines';
   import StatusDot from '$lib/components/StatusDot.svelte';
@@ -75,39 +76,42 @@
       checked={paused}
       disabled={!canOperate}
       label="Pause new machines"
-      description={paused
+      description={(paused
         ? `Nothing new is being bought. ${carryOn}`
         : partly
           ? 'One provider is already paused. Switching this on pauses the rest.'
-          : `Stops anything new being bought. ${carryOn}`}
+          : `Stops anything new being bought. ${carryOn}`) +
+        (canOperate ? '' : ` ${needsRole('operator')}`)}
       onchange={(next) => onpause(next)}
     />
   </header>
 
-  <ol class="steps" aria-label="Machine lifecycle, in order">
-    {#each steps as step, i (step.state)}
-      {@const status = machineStatus(step.state)}
-      <li class="step" data-tone={status.tone} class:empty={step.count === 0}>
-        <Tooltip text="{status.label}: {pluralise(step.count, 'machine')}. {status.hint ?? ''}">
-          {#snippet content()}
-            <strong>{status.label}</strong>
-            <span class="hint">{status.hint}</span>
-          {/snippet}
-          <a href="/providers?state={step.state}" aria-label="{status.label} machines">
-            <span class="head"><StatusDot {status} size="sm" />{status.label}</span>
-            <span class="count">{formatNumber(step.count)}</span>
-          </a>
-        </Tooltip>
-        <!-- Draining goes back to ready when work returns, which is what stops
+  {#if live > 0}
+    <ol class="steps" aria-label="Machine lifecycle, in order">
+      {#each steps as step, i (step.state)}
+        {@const status = machineStatus(step.state)}
+        <li class="step" data-tone={status.tone} class:empty={step.count === 0}>
+          <Tooltip text="{status.label}: {pluralise(step.count, 'machine')}. {status.hint ?? ''}">
+            {#snippet content()}
+              <strong>{status.label}</strong>
+              <span class="hint">{status.hint}</span>
+            {/snippet}
+            <a href="/providers?state={step.state}" aria-label="{status.label} machines">
+              <span class="head"><StatusDot {status} size="sm" />{status.label}</span>
+              <span class="count">{formatNumber(step.count)}</span>
+            </a>
+          </Tooltip>
+          <!-- Draining goes back to ready when work returns, which is what stops
              a quiet ten minutes costing the price of a new machine. Every other
              step is one way. The arrow past the last one holds its column so
              each card is the same width however many the flow wraps to. -->
-        <span class="arrow" aria-hidden="true" class:spent={i === steps.length - 1}
-          >{step.state === 'ready' ? '⇄' : '→'}</span
-        >
-      </li>
-    {/each}
-  </ol>
+          <span class="arrow" aria-hidden="true" class:spent={i === steps.length - 1}
+            >{step.state === 'ready' ? '⇄' : '→'}</span
+          >
+        </li>
+      {/each}
+    </ol>
+  {/if}
 
   {#if review.length > 0}
     <p class="review">
@@ -127,7 +131,7 @@
   .band {
     padding: var(--z-space-4) var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   header {
@@ -221,6 +225,10 @@
   }
   [data-tone='neutral'] {
     --tone: var(--z-neutral);
+  }
+  /* Nothing is in an empty step, so its rail has no state to colour. */
+  .step.empty {
+    --tone: var(--z-border);
   }
   .head {
     display: inline-flex;

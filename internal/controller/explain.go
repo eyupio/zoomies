@@ -345,12 +345,12 @@ func (c *Controller) explainQueued(ctx context.Context, job *store.Job, out *Job
 	}
 	if job.Provisioning != "" {
 		out.Blocked = true
-		out.Summary = "Provisioning is paused for this item."
+		out.Summary = "An operator paused this job."
 		if job.Provisioning == "deleted" {
-			out.Summary = "This item was deleted from the provisioning queue."
+			out.Summary = "An operator removed this job from the queue."
 		}
 		out.Detail = "It contributes no new runner demand. Existing runners and the pool's warm capacity can still pick up the GitHub job."
-		out.Fix = "Resume the item in Queue to restore its provisioning demand."
+		out.Fix = "Resume the job in Queue to restore its demand."
 		return
 	}
 	plan, planAt := c.getLastPlan()
@@ -371,7 +371,7 @@ func (c *Controller) explainQueued(ctx context.Context, job *store.Job, out *Job
 				}
 			}
 		}
-		out.Fix = "create or enable a pool advertising those labels, or change the workflow's runs-on. If another runner provider takes these jobs, nothing needs doing."
+		out.Fix = "create or resume a pool advertising those labels, or change the workflow's runs-on. If another runner provider takes these jobs, nothing needs doing."
 		// The scheduler's own reason is the one that is true of this job -- a pool
 		// that carries the label does exist, on another installation -- and the
 		// sentence about a class nobody answers would say the opposite.

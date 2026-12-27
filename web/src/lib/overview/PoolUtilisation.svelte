@@ -144,7 +144,7 @@
       icon={Boxes}
       compact
       title="No pools yet"
-      description="A pool decides what labels your runners answer to and how many of them exist."
+      description="A pool decides what labels its runners answer to and how many of them exist."
     >
       {#if canCreate}
         <!-- The checklist above owns the first-run path, and offers this step
@@ -204,14 +204,8 @@
               live={row.live}
               min={row.min}
               max={row.max}
-              showText={false}
               label="{row.name} utilisation"
             />
-            <p class="capacity tabular">
-              <strong>{formatNumber(row.busy)}</strong> of {formatNumber(row.live)} busy · {formatNumber(
-                row.live,
-              )} / {formatNumber(row.max)} live / max
-            </p>
           </div>
         </li>
       {/each}
@@ -226,12 +220,6 @@
   .view-all {
     color: var(--z-accent);
     font-size: var(--z-text-xs);
-  }
-  .capacity {
-    margin: var(--z-space-1) 0 0;
-    color: var(--z-text-muted);
-    font-size: var(--z-text-xs);
-    overflow-wrap: anywhere;
   }
   .cards {
     display: grid;

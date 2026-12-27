@@ -144,6 +144,26 @@ export function focusIsUnclaimed<T extends object>(
   return active === null || active === body || closing.contains(active);
 }
 
+/** Hand focus to `restoreTo` once `closing` has gone, unless something else has taken it. */
+export function giveFocusBack(restoreTo: HTMLElement | null, closing: HTMLElement): void {
+  // A frame's delay, because an overlay's own teardown also clears the
+  // `inert` it put on the rest of the page, and an inert element cannot
+  // take focus: restoring in the same turn silently did nothing.
+  requestAnimationFrame(() => {
+    if (!focusIsUnclaimed<Element>(document.activeElement, document.body, closing)) return;
+    // An overlay opened by a redirect rather than a click (GitHub sending
+    // the operator back with a code in the URL) was focused on <body>
+    // when it mounted, and focusing <body> back is a no-op that leaves the
+    // keyboard at the very top of the document. Fall back to the page's own
+    // landing points, the same chain a route change uses.
+    const target =
+      restoreTo && restoreTo !== document.body && document.contains(restoreTo)
+        ? restoreTo
+        : (document.getElementById('page-heading') ?? document.getElementById('main'));
+    if (target) placeFocus(target);
+  });
+}
+
 /**
  * A Svelte action that traps Tab inside `node` and restores focus to whatever
  * was focused before, on teardown. Dialogs and drawers both use it; nothing
@@ -218,22 +238,7 @@ export function trapFocus(
       document.removeEventListener('keydown', onKeydown, true);
       const i = traps.lastIndexOf(node);
       if (i >= 0) traps.splice(i, 1);
-      // A frame's delay, because the overlay's own teardown also clears the
-      // `inert` it put on the rest of the page, and an inert element cannot
-      // take focus -- restoring in the same turn silently did nothing.
-      requestAnimationFrame(() => {
-        if (!focusIsUnclaimed<Element>(document.activeElement, document.body, node)) return;
-        // An overlay opened by a redirect rather than a click -- GitHub sending
-        // the operator back with a code in the URL -- was focused on <body>
-        // when it mounted, and focusing <body> back is a no-op that leaves the
-        // keyboard at the very top of the document. Fall back to the page's own
-        // landing points, the same chain a route change uses.
-        const target =
-          restoreTo && restoreTo !== document.body && document.contains(restoreTo)
-            ? restoreTo
-            : (document.getElementById('page-heading') ?? document.getElementById('main'));
-        if (target) placeFocus(target);
-      });
+      giveFocusBack(restoreTo, node);
     },
   };
 }
@@ -268,6 +273,7 @@ export const GO_KEYS: ReadonlyArray<{ key: string; path: string; label: string }
   { key: 'h', path: '/hosts', label: 'Hosts' },
   { key: 'v', path: '/providers', label: 'Providers' },
   { key: 'i', path: '/installations', label: 'Installations' },
+  { key: 'e', path: '/repairs', label: 'Eli repairs' },
   { key: 'm', path: '/migrate', label: 'Migrate repositories' },
   { key: 'k', path: '/kennel', label: 'Kennel Club' },
   { key: 'c', path: '/kennel/ai-context', label: 'AI Context' },
@@ -303,6 +309,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
   {
     title: 'In a grid',
     items: [
+      { keys: ['J', 'K'], description: 'Go to the rows, then down and up' },
       { keys: ['↑', '↓'], description: 'Move between rows' },
       { keys: ['Enter'], description: 'Open the focused row' },
       { keys: ['Space'], description: 'Select the focused row' },
@@ -327,6 +334,21 @@ export interface ShortcutActions {
    */
   focus: () => boolean;
   go: (path: string) => void;
+}
+
+/** Focus the list's current row, or from inside a row the one beside it. */
+function stepRow(by: -1 | 1): boolean {
+  const row = document.activeElement?.closest<HTMLElement>('tr[data-row]');
+  // By number, since an opened row has a row of its own under it.
+  const next = row
+    ? row.parentElement?.querySelector<HTMLElement>(
+        `:scope > tr[data-row="${Number(row.dataset.row) + by}"]`,
+      )
+    : [...document.querySelectorAll<HTMLElement>('main tr[data-row][tabindex="0"]')].find(
+        (candidate) => candidate.offsetParent !== null,
+      );
+  next?.focus();
+  return Boolean(next);
 }
 
 /** How long the `g` prefix stays armed before it gives up. */
@@ -409,6 +431,11 @@ export function installShortcuts(actions: ShortcutActions): () => void {
     // F for focus: the letter was free, and it is what the control is called.
     if (e.key === 'f' || e.key === 'F') {
       if (actions.focus()) e.preventDefault();
+      return;
+    }
+    // Here and not in the grid, which would also hear the `j` of `g j`.
+    if (e.key === 'j' || e.key === 'J' || e.key === 'k' || e.key === 'K') {
+      if (stepRow(e.key.toLowerCase() === 'j' ? 1 : -1)) e.preventDefault();
       return;
     }
     if (e.key === '?') {

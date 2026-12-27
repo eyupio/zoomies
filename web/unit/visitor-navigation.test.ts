@@ -4,6 +4,7 @@ import {
   NAV_GROUPS,
   SECTIONS,
   hiddenFromVisitors,
+  isCurrentSection,
   navGroupsFor,
   sectionsFor,
 } from '../src/lib/shell/sections.ts';
@@ -46,4 +47,24 @@ test('a visitor sees no heading with nothing under it', () => {
     assert.ok(group.items.length > 0, `the ${group.label ?? 'top'} heading is empty`);
   }
   assert.ok(!navGroupsFor(true).some((group) => group.label === 'Administration'));
+});
+
+// A page with no entry of its own that lit none left the sidebar saying
+// nothing about where the reader was, and the top bar with no way back.
+test('a page outside the navigation belongs to exactly one section', () => {
+  for (const [here, section] of [
+    ['/', '/'],
+    ['/workflows', '/workflows'],
+    ['/jobs', '/workflows'],
+    ['/comparisons', '/workflows'],
+    ['/optimisations/checkout', '/workflows'],
+    ['/machines/mach_1', '/providers'],
+    ['/ai-context', '/kennel'],
+    ['/ai-context/setup', '/kennel'],
+    ['/kennel/ai-context', '/kennel'],
+    ['/jobsomething', undefined],
+  ] as const) {
+    const lit = SECTIONS.filter((item) => isCurrentSection(item.path, here)).map((i) => i.path);
+    assert.deepEqual(lit, section ? [section] : [], here);
+  }
 });

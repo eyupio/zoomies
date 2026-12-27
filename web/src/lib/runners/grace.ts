@@ -1,10 +1,10 @@
 /**
- * What happens to a running job when its runner is drained or deleted, said the
+ * What happens to a running job when its runner is drained or removed, said the
  * same way by every dialog that can cause it.
  *
  * The controller gives the job the drain grace and then stops the runner, which
  * fails it, and it stops the runner at once when it cannot first ask GitHub to
- * send that runner no more work. The Drain dialog said so and the Delete dialog
+ * send that runner no more work. The Drain dialog said so and the Remove dialog
  * promised that nothing was interrupted, for the same call to the controller.
  */
 const GRACE = 'the drain grace (five minutes by default) to finish';

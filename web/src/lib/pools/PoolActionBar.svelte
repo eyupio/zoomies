@@ -81,7 +81,7 @@
     gap: var(--z-space-3) var(--z-space-4);
     padding: var(--z-space-3) var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border-strong);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface-raised);
     box-shadow: var(--z-shadow-md);
   }

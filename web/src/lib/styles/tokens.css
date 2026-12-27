@@ -210,7 +210,7 @@
   --z-radius-sm: 4px;
   --z-radius-md: 8px;
   --z-radius-lg: 12px;
-  /* The stage: the dark panel the dog stands on, on the pages before sign-in. */
+  /* The outermost card on a page, and the stage. */
   --z-radius-xl: 14px;
   --z-radius-full: 9999px;
 
@@ -326,7 +326,9 @@
   --z-scrollbar-track: rgb(8 12 20 / 0.06);
 
   /* Layout --------------------------------------------------------------- */
-  --z-nav-width: 232px;
+  /* 232px at the normal text size, and wider with larger text, up to the 348px past which
+     a laptop has no room for the page beside it. */
+  --z-nav-width: min(14.5rem, 348px);
   --z-nav-width-collapsed: 56px;
   --z-topbar-height: 52px;
   --z-content-max: 1600px;
@@ -408,8 +410,8 @@
   /* Eli sits above every other layer, the palette included: an operator reads a
      problem in a drawer and asks about it at the same moment. */
   --z-layer-assistant: 90;
-  /* The circular dog button's edge: the one size the toast stack must clear,
-     because both sit in the bottom-right corner. */
+  /* The circular dog button's edge: the one size the toast stack must clear on
+     the command centre, where both sit in the bottom-right corner. */
   --z-eli-launcher: 3.5rem;
   /* The launcher's corner, reserved: its own width, the gap it sits in from the
      window's edge, and a little air. The command centre's ticker ends its last

@@ -149,7 +149,7 @@ test('the clear confirmation says how many go, that it cannot be undone here, an
   // One repair is not "1 repairs".
   assert.deepEqual(clearConsequences(1), [
     '1 repair will stop showing in this list, and this cannot be undone from this page.',
-    ...kept,
+    'Eli will not repair its own commits from it again.',
   ]);
 });
 

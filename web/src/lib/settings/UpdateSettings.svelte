@@ -3,15 +3,16 @@
 
   The mode, the soak and the check interval used to be found only on the
   Configuration page, so an operator reading "Manual offers v1.3.2" and wanting
-  Auto had to leave the page that prompted the thought. They are the same
-  settings, saved through the same PATCH, so a value the environment is holding
-  reads as pinned here exactly as it does there.
+  Auto had to leave the page that prompted the thought. Configuration points
+  here now rather than keeping a second editor, which saved Auto unasked. They
+  are saved through the same PATCH, so a value the environment is holding reads
+  as pinned here as any other setting does there.
 
   The mode is a choice among three and takes effect at once, so it is one
   segmented control. Choosing auto asks first, because it is the one choice that
   lets the controller restart itself with nobody pressing anything. The soak and
-  the interval are durations, and they use the Configuration page's own row
-  rather than a second editor that could disagree with it.
+  the interval are durations, and they use the Configuration page's own kind of
+  row.
 
   Only the platform role is sent these rows. Everyone else keeps the read-only
   description the page already had, which is why this is shown to that role alone.
@@ -160,7 +161,7 @@
     onconfirm={() => choose('auto')}
   />
 {:else}
-  <p class="detail">These settings could not be read. The Configuration page has them too.</p>
+  <p class="detail">These settings could not be read. Reload the page to try again.</p>
 {/if}
 
 <style>

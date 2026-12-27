@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasLayout, pinShown, shownAfterUpgrade } from '../src/lib/state/grid-defaults.ts';
+import {
+  hasLayout,
+  orderWith,
+  pinShown,
+  shownAfterUpgrade,
+} from '../src/lib/state/grid-defaults.ts';
 
 test('a grid record with any saved layout counts as arranged', () => {
   assert.equal(hasLayout(undefined), false);
@@ -34,4 +39,28 @@ test('a layout write pins the shown list, so a later default applies to a grid a
     widths: { name: 1 },
   });
   assert.deepEqual(pinShown(undefined), { shown: [] });
+});
+
+test('a column added after the columns were arranged lands where the page declares it', () => {
+  const declared = ['name', 'owner', 'prefix', 'role', 'actions'];
+  assert.deepEqual(orderWith(undefined, declared), declared);
+  assert.deepEqual(orderWith(['role', 'name', 'prefix', 'actions'], declared), [
+    'role',
+    'name',
+    'owner',
+    'prefix',
+    'actions',
+  ]);
+  // Two in a row keep their own order, and a new first column comes first.
+  assert.deepEqual(orderWith(['prefix', 'actions'], ['pick', 'owner', 'prefix', 'x', 'actions']), [
+    'pick',
+    'owner',
+    'prefix',
+    'x',
+    'actions',
+  ]);
+});
+
+test('a saved order never repeats a column or keeps one the page has dropped', () => {
+  assert.deepEqual(orderWith(['b', 'gone', 'b', 'a'], ['a', 'b']), ['b', 'a']);
 });

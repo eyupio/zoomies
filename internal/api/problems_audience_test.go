@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eyupio/zoomies/internal/config"
 	"github.com/eyupio/zoomies/internal/store"
 )
 
@@ -36,7 +37,9 @@ func problemsSeenBy(t *testing.T, h *harness, role store.Role) problemsBody {
 // wrong and two people to tell. A fleet told the controller's lease was lost
 // can do nothing about it; it also learns how the process is deployed.
 func TestTheProblemsDrawerIsTwoListsNotOne(t *testing.T) {
-	h := newHarness(t)
+	// Nothing polls, so a fleet this new is told at once that no webhook has
+	// arrived.
+	h := newHarness(t, func(c *config.Config) { c.GitHub.PollFallback = false })
 	// A fleet problem to actually have one. A bare harness raises none, so
 	// the comparison below was passing by iterating over nothing -- which is
 	// how "the platform sees the fleet's too" went out believed and wrong.

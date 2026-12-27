@@ -17,11 +17,11 @@
     FileDown,
     FileUp,
     Gauge,
+    Pause,
     Pencil,
+    Play,
     Plug,
     Plus,
-    Power,
-    PowerOff,
     Search,
     Trash2,
     Boxes,
@@ -44,7 +44,14 @@
   import { isBlocked, poolBlock } from '$lib/pools/block';
   import FilterChips from '$lib/components/FilterChips.svelte';
   import Panel from '$lib/components/Panel.svelte';
-  import { parseStatus, pickStatus, poolStatusChips, poolsEyebrow } from '$lib/pools/status-chips';
+  import {
+    POOL_STATUS_LABELS,
+    parseStatus,
+    pickStatus,
+    poolStatusChips,
+    poolStatusValue,
+    poolsEyebrow,
+  } from '$lib/pools/status-chips';
   import type { PoolStatusFilter } from '$lib/pools/status-chips';
   import { fleet } from '$lib/state/fleet.svelte';
   import { session } from '$lib/state/session.svelte';
@@ -70,7 +77,8 @@
   import AutoPoolsPanel from '$lib/pools/AutoPoolsPanel.svelte';
   import ImportPoolsDialog from '$lib/pools/ImportPoolsDialog.svelte';
   import PoolAutoDialog from '$lib/pools/PoolAutoDialog.svelte';
-  import PoolLabels from '$lib/pools/PoolLabels.svelte';
+  import JobLabels from '$lib/jobs/JobLabels.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import PoolRunnerLimitsDialog from '$lib/pools/PoolRunnerLimitsDialog.svelte';
   import PoolRiskBadge from '$lib/pools/PoolRiskBadge.svelte';
   import { backendLabel, dockerModeLabel, platformLabelOrAny } from '$lib/pools/vocabulary';
@@ -169,6 +177,9 @@
     router.setQuery({ q: null, status: null });
   }
 
+  const searched = $derived(fleet.pools.filter(matchesSearch));
+  const statusChips = $derived(poolStatusChips(searched, fleet.loaded));
+
   let searchField = $state<HTMLInputElement | null>(null);
 
   $effect(() => registerSearch(searchField));
@@ -186,15 +197,20 @@
       active.push({
         id: 'status',
         label: 'Status',
-        value: status === 'enabled' ? 'Enabled' : 'Disabled',
+        value: POOL_STATUS_LABELS[status],
         onremove: () => router.setQuery({ status: null }),
+        // Its own chip is pressed, when that chip is drawn.
+        focusOnly: statusChips.some((chip) => chip.value === status),
       });
     return active;
   });
 
   function matches(pool: Pool): boolean {
-    if (status === 'enabled' && pool.enabled === false) return false;
-    if (status === 'disabled' && pool.enabled !== false) return false;
+    if (status && poolStatusValue(pool) !== status) return false;
+    return matchesSearch(pool);
+  }
+
+  function matchesSearch(pool: Pool): boolean {
     const needle = search.trim().toLowerCase();
     if (needle === '') return true;
     const haystack = [
@@ -279,7 +295,7 @@
       pool.id,
       { enabled },
       () => (enabled ? enablePool(pool.id ?? '') : disablePool(pool.id ?? '')),
-      enabled ? 'That pool was not enabled' : 'That pool was not disabled',
+      enabled ? 'That pool was not resumed' : 'That pool was not paused',
     );
   }
 
@@ -288,7 +304,7 @@
       ids.map((id) => (enabled ? enablePool(id) : disablePool(id))),
     );
     const failed = results.filter((result) => result.status === 'rejected').length;
-    const verb = enabled ? 'enabled' : 'disabled';
+    const verb = enabled ? 'resumed' : 'paused';
     if (failed === 0) {
       toasts.success(`${pluralise(ids.length, 'pool')} ${verb}`);
     } else {
@@ -304,21 +320,21 @@
     canOperate
       ? [
           {
-            id: 'enable',
-            label: 'Enable',
-            icon: Power,
+            id: 'resume',
+            label: 'Resume',
+            icon: Play,
             run: (ids) => bulkSetEnabled(ids, true),
           },
           {
-            id: 'disable',
-            label: 'Disable',
-            icon: PowerOff,
+            id: 'pause',
+            label: 'Pause',
+            icon: Pause,
             run: (ids) => bulkSetEnabled(ids, false),
           },
           {
             // Editing is the third thing an operator wants from a ticked row,
             // and it was only on the row's own menu -- so having ticked a pool
-            // to disable it, changing its image meant untick, find the row
+            // to pause it, changing its image meant untick, find the row
             // again, open the menu. One at a time, because there is nothing
             // sensible to show for five pools at once.
             id: 'edit',
@@ -345,13 +361,13 @@
           ? {
               id: 'resume',
               label: 'Resume',
-              icon: Power,
+              icon: Play,
               onSelect: () => setPaused(pool, false),
             }
           : {
               id: 'pause',
               label: 'Pause',
-              icon: PowerOff,
+              icon: Pause,
               onSelect: () => setPaused(pool, true),
             },
         {
@@ -380,15 +396,15 @@
     return [
       enabled
         ? {
-            id: 'disable',
-            label: 'Disable',
-            icon: PowerOff,
+            id: 'pause',
+            label: 'Pause',
+            icon: Pause,
             onSelect: () => setEnabled(pool, false),
           }
         : {
-            id: 'enable',
-            label: 'Enable',
-            icon: Power,
+            id: 'resume',
+            label: 'Resume',
+            icon: Play,
             onSelect: () => setEnabled(pool, true),
           },
       {
@@ -493,6 +509,7 @@
         id: 'name',
         header: 'Name',
         sortable: true,
+        sorts: 'text',
         hideable: false,
         width: '16rem',
         value: (row) => row.name ?? '',
@@ -502,6 +519,7 @@
       {
         id: 'labels',
         header: 'Labels',
+        width: '9rem',
         value: (row) => (row.labels ?? []).join(', '),
         cell: labelsCell,
       },
@@ -510,6 +528,7 @@
         header: 'Target',
         priority: 'wide',
         sortable: true,
+        sorts: 'text',
         value: (row) => row.installation_target ?? '',
       },
       {
@@ -518,6 +537,7 @@
         priority: 'wide',
         hiddenByDefault: true,
         sortable: true,
+        sorts: 'text',
         value: (row) => backendLabel(row.backend),
       },
       {
@@ -526,13 +546,14 @@
         priority: 'wide',
         hiddenByDefault: true,
         sortable: true,
+        sorts: 'text',
         value: (row) => platformLabelOrAny(row.platform),
       },
       {
         id: 'live',
         header: 'Runners',
         sortable: true,
-        width: '13rem',
+        width: '12rem',
         value: (row) => formatNumber(row.counts?.live ?? 0),
         cell: runnersCell,
       },
@@ -642,7 +663,8 @@
 {/snippet}
 
 {#snippet labelsCell(pool: Pool)}
-  <PoolLabels labels={pool.labels ?? []} />
+  <!-- A phone's card has room for them all; the column has room for one and the count. -->
+  <JobLabels labels={pool.labels ?? []} max={viewport.phone ? 0 : 1} />
 {/snippet}
 
 {#snippet runnersCell(pool: Pool)}
@@ -683,7 +705,7 @@
 
 <PageHeader
   title="Pools"
-  subtitle="A pool decides what labels your runners answer to, and how many of them exist."
+  subtitle="A pool decides what labels its runners answer to, and how many of them exist."
   onrefresh={() => fleet.reconcile()}
 >
   <DropdownMenu
@@ -720,7 +742,7 @@
 
 <!--
   The list card: the pools' tile, the count over the title, the search
-  opposite it, and Enabled and Disabled as chips where the status menu was.
+  opposite it, and Enabled and Paused as chips where the status menu was.
   The size-class panel stays above the card: it opens by itself when a change
   waits on an operator, which a fold under the list would hide.
 -->
@@ -750,8 +772,8 @@
     {#snippet toolbar()}
       <FilterChips
         label="Filter by status"
-        total={fleet.loaded && fleet.pools.length > 0 ? fleet.pools.length : undefined}
-        options={poolStatusChips(fleet.pools, fleet.loaded)}
+        total={fleet.loaded && fleet.pools.length > 0 ? searched.length : undefined}
+        options={statusChips}
         selected={status ? [status] : []}
         onchange={(next) => router.setQuery({ status: pickStatus(status, next) || null })}
       />
@@ -777,8 +799,8 @@
       emptyDescription={filtering
         ? 'Every pool is hidden by the search or the status filter currently applied.'
         : noInstallation
-          ? 'A pool decides what labels your runners answer to and how many of them exist. It registers those runners with a GitHub App installation, so that comes first.'
-          : 'A pool decides what labels your runners answer to and how many of them exist.'}
+          ? 'A pool decides what labels its runners answer to and how many of them exist. It registers those runners with a GitHub App installation, so that comes first.'
+          : 'A pool decides what labels its runners answer to and how many of them exist.'}
     >
       {#snippet emptyAction()}
         {#if filtering}
@@ -838,7 +860,7 @@
   .demand summary {
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     color: var(--z-accent);
     font-size: var(--z-text-sm);

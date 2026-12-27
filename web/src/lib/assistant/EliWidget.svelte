@@ -32,7 +32,7 @@
   // The launcher belongs to the immersive command centre, and only where the
   // window has room for it. Every page with the top bar opens Eli from there,
   // so a floating paw cannot cover a row action or a phone's first tile.
-  const hideLauncher = $derived(!router.route.immersive || viewport.phone);
+  const hideLauncher = $derived(!router.route.immersive || viewport.phone || viewport.short);
   let loading = $state(false);
   const answering = $derived(loading ? undefined : eli.answering);
   let error = $state('');

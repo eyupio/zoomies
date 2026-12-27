@@ -422,7 +422,7 @@
 
 <PageHeader
   title="Configuration"
-  subtitle="What Zoomies runs with, and where each value came from. Changes are kept in the database; the environment has the last word."
+  subtitle="What Zoomies runs with, and where each value came from. A value set in the environment cannot be changed here."
   onrefresh={() => {
     reload += 1;
   }}
@@ -729,7 +729,7 @@
 <style>
   .panel {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .pad {
@@ -752,7 +752,7 @@
     margin-bottom: var(--z-space-4);
     padding: var(--z-space-3) var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     box-shadow: var(--z-shadow-sm);
   }
@@ -809,7 +809,7 @@
   .notes {
     margin-bottom: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .notes.attention {
@@ -827,7 +827,7 @@
     min-height: var(--z-control-touch);
     padding: var(--z-space-2) var(--z-space-4);
     border: 0;
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -949,7 +949,7 @@
   .group {
     min-width: 0;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     overflow: hidden;
   }
@@ -1010,6 +1010,10 @@
     padding: var(--z-space-3) var(--z-space-4);
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
+  }
+  .elsewhere .pointer a {
+    color: var(--z-accent);
+    text-decoration: underline;
   }
 
   .empty-group {

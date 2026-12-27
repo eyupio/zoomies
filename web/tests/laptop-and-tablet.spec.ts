@@ -111,6 +111,23 @@ test('the Command centre keeps its way out clear of the page on a phone on its s
   const exit = (await page.getByRole('link', { name: 'Exit', exact: true }).boundingBox())!;
   const hero = (await page.locator('.hero').boundingBox())!;
   expect(exit.y + exit.height).toBeLessThanOrEqual(hero.y);
+
+  // The page scrolls here, so the round button would sit on whatever is behind it.
+  const eli = page.getByRole('button', { name: 'Ask Eli', exact: true });
+  await expect(eli.filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator('.eli-bar').getByRole('button', { name: 'Ask Eli' })).toBeVisible();
+});
+
+test('a list on a phone on its side opens with the sentence, and keeps its figures', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await goto(page, '/runners', 'Runners');
+  const band = page.getByTestId('band-runners');
+  await expect(band).toBeVisible();
+  await expect(band.locator('.aside')).toHaveCount(0);
+  expect((await band.boundingBox())!.height).toBeLessThan(195);
+  await expect(page.locator('.alone').getByText('Jobs queued')).toBeVisible();
 });
 
 // 1181 is where the sidebar opens beside the list, so it has less room than at 1180.
@@ -156,9 +173,7 @@ for (const width of [820, 1024]) {
 test('Eli and the queue agree with the page that 768 pixels is a phone', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await goto(page, '/queue', 'Queue');
-  const row = dataRows(page.getByRole('main')).first();
-  await expect(row).toBeVisible();
-  await row.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Select all matching', exact: true }).click();
   await expect(page.locator('.selection-bar')).toHaveCSS('position', 'static');
 
   await page.getByRole('button', { name: 'Ask Eli', exact: true }).click();
@@ -238,4 +253,54 @@ test('Settings still shows which page it is after the tablet is turned', async (
   await expect(here).toBeInViewport();
   await page.setViewportSize({ width: 834, height: 1194 });
   await expect(here).toBeInViewport({ ratio: 0.99 });
+});
+
+// A state cut to "Awaiting revie" is still guessed at; one cut to its icon is not.
+for (const width of [1181, 1440]) {
+  test(`a job held for review says so whole in the Jobs list, ${width} pixels wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await withoutTheStream(page);
+    await page.route('**/api/v1/jobs?*', async (route) => {
+      const read = await readThrough(route);
+      if (!read) return;
+      Object.assign(read.body.items[0] ?? {}, { state: 'waiting', conclusion: '' });
+      await route.fulfill({ response: read.response, json: read.body });
+    });
+    await goto(page, '/jobs', 'Jobs');
+    const words = dataRows(grid(page, 'Jobs')).getByText('Awaiting review', { exact: true });
+    await expect(words).toBeVisible();
+    const past = await words.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().right - el.closest('td')!.getBoundingClientRect().right;
+    });
+    expect(past).toBeLessThanOrEqual(0);
+  });
+}
+
+// A card is the phone's, and a tablet upright is twice a phone's width: with the
+// label at one edge and the value at the other, the eye lost the line between.
+test('a card on a tablet keeps each value beside its name', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await goto(page, '/runners', 'Runners');
+  const cell = dataRows(grid(page, 'Runners')).first().locator('td[data-label="Pool"]');
+  await expect(cell).toBeVisible();
+  const gap = await cell.evaluate((td) => {
+    const words = document.createRange();
+    words.selectNodeContents(td);
+    return words.getBoundingClientRect().left - td.getBoundingClientRect().left;
+  });
+  expect(gap).toBeLessThan(200);
+});
+
+test("a page's buttons sit beside its name, not under its description", async ({ page }) => {
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await goto(page, '/pools', 'Pools');
+    const button = await page.locator('.page-header .actions :is(button, a)').first().boundingBox();
+    const name = await page.getByRole('heading', { level: 1 }).boundingBox();
+    expect(button!.y, `at ${width} pixels`).toBeLessThan(name!.y + name!.height);
+  }
 });

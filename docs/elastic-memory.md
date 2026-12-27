@@ -261,7 +261,8 @@ pool is saved.
 ## What you see
 
 **On the Runners page**, a runner the valve has something to say about wears a
-small pill, and a runner whose pool keeps folders in memory wears another. The
+small pill, and a runner whose pool asked for folders in memory wears another when
+one of them stayed on disk. The
 pills are in the Memory column, under the figure; a column a narrow window
 leaves out, in which case they are on the runner's page. Hover, focus, or tap a pill
 for its card: what it means, the runner's memory as a bar and three figures
@@ -277,13 +278,13 @@ for its card: what it means, the runner's memory as a bar and three figures
 | **At ceiling**, **Host full** | The runner wanted more and was refused, with no loan to show for it: it holds the most it may, or its host had no spare memory. |
 | **Unmeasured**, **Unsupported**, **Raise failed** | The valve could not act on this runner: its host's memory could not be read, its runtime cannot change a live limit, or the runtime refused. |
 | **~1.0 GB**, dashed | An `observe` pool's valve would have lent this much. Nothing was lent. |
-| A folder and a clock, with a size | The runner was given its work folder and `/tmp` in memory, and the pill says what they come to. One icon for each folder that is in memory. |
+| A folder and a clock, with a size | The runner was given its work folder and `/tmp` in memory, and the pill says what they come to. One icon for each folder that is in memory. The Runners list draws it only when another folder stayed on disk; the runner's page always does. |
 | **On disk**, dashed | The pool asked for folders in memory and this runner was not given any, as its card says why. |
 
-A runner the valve has nothing to say about wears nothing, so a pool that uses
-none of this reads as the grid always has.
+A runner with none of this to say wears nothing, so a pool that uses none of it,
+or whose folders are all in memory as asked, reads as the grid always has.
 
-**On a runner's page** the same pills sit beside its status, and a **Memory and
+**On a runner's page** the pills sit beside its status, and a **Memory and
 folders** panel draws the cards open. Under **Resource usage**, the memory figure
 is measured against what the runner may hold now, with the loan counted: *4.9 GB
 of 5.5 GB allowed, 1.5 GB of it lent*.

@@ -156,6 +156,6 @@ export function clearConsequences(count: number): readonly string[] {
   const how = `${formatNumber(count)} ${count === 1 ? 'repair' : 'repairs'}`;
   return [
     `${how} will stop showing in this list, and this cannot be undone from this page.`,
-    'Eli will not repair its own commits from them again.',
+    `Eli will not repair its own commits from ${count === 1 ? 'it' : 'them'} again.`,
   ];
 }

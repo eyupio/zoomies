@@ -49,3 +49,8 @@ export function roleDescription(role: string | undefined | null): string {
   if (!role) return '';
   return ROLE_OPTIONS.find((option) => option.value === role)?.description ?? '';
 }
+
+/** Why a control that needs `role` is refused, and who can change that. */
+export function needsRole(role: Role): string {
+  return `Needs the ${roleLabel(role).toLowerCase()} role. An administrator can grant it under Settings.`;
+}

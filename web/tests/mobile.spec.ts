@@ -101,6 +101,12 @@ test('migration labels and job exceptions stay readable', async ({ page }) => {
   await expectNoSidewaysScroll(page, 'the migration wizard');
 });
 
+test('the AI Context views scroll inside their card, not the page with them', async ({ page }) => {
+  await goto(page, '/ai-context', 'AI Context');
+  await expect(page.getByRole('group', { name: 'AI Context views' })).toBeVisible();
+  await expectNoSidewaysScroll(page, 'AI Context');
+});
+
 test('the navigation is a bar at the bottom, aligned and reaching every page', async ({ page }) => {
   // Ten sections, each reached from a fresh Overview and most through the sheet
   // twice, is a few dozen navigations in one test. Every step passes on a
@@ -518,7 +524,7 @@ test('every text control is at least 16px, so tapping one does not zoom the page
 });
 
 /*
- * The pool editor is the widest form in the product -- six sections, two
+ * The pool editor is the widest form in the product -- seven sections, two
  * dozen sliders, selectors and paths -- and the one an operator is most likely
  * to use on a phone to change a single figure. It is checked section by
  * section, in the states that widen it, because a form that is fine as it opens
@@ -1178,14 +1184,12 @@ test('a host card sets its three bars side by side, under a summary and chips th
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'false');
 
-  // Over the cards: the summary is figures alone, with what each means kept for
-  // a screen reader, and the chips share one row under a heading that carries
+  // Over the cards: the summary is the band's figures, with what each means in
+  // its description, and the chips share one row under a heading that carries
   // Expand all.
-  const summary = page.locator('dl.metrics.strip').first();
+  const summary = page.getByRole('list', { name: 'Key figures' });
   expect((await summary.boundingBox())?.height ?? 0, 'the summary strip').toBeLessThan(200);
-  const meaning = summary.locator('.detail').first();
-  await expect(meaning).toHaveText(/\S/);
-  expect((await meaning.boundingBox())?.height ?? 0, 'an explanation is not drawn').toBeLessThan(2);
+  await expect(summary.getByRole('link', { name: /^Cordoned/ })).toHaveAccessibleDescription(/\S/);
   const chips = page.getByRole('group', { name: 'Show hosts by OS health' }).getByRole('button');
   const tops = await chips.evaluateAll((nodes) =>
     nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
@@ -1239,6 +1243,23 @@ test('the Settings default decides for every grid that has not chosen', async ({
   await goto(page, '/jobs', 'Jobs');
   await openColumnPanel(page);
   await expect(layout(page, 'Rows')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test("a runner's output is the first thing on its page", async ({ page }) => {
+  // It is what somebody opens a runner on a phone for, and it was three screens down.
+  await goto(page, `/runners/${FIXTURE.busyRunnerId}`, FIXTURE.busyRunner);
+  const output = page.getByRole('region', { name: 'Job output', exact: true });
+  const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
+  await expect(output).toBeVisible();
+  await expect(timeline).toBeVisible();
+  // The order in the document, so that Tab and a screen reader follow the screen.
+  expect(
+    await output.evaluate(
+      (node, other) =>
+        Boolean(node.compareDocumentPosition(other as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
+      await timeline.elementHandle(),
+    ),
+  ).toBe(true);
 });
 
 /*
@@ -1899,11 +1920,52 @@ test('an opened run keeps its jobs inside the card', async ({ page }) => {
 test('the top bar fits the narrowest phone while it reconnects', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  // The widest the bell gets on a bad day: a number for each severity, two figures long.
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        items: Array.from({ length: 69 }, (_, i) => ({
+          code: `x.${i}`,
+          severity: i < 57 ? 'error' : 'warning',
+          title: `it is odd ${i}`,
+          audience: 'fleet',
+        })),
+      },
+    }),
+  );
   await goto(page, '/settings/tokens', 'API tokens');
+  await expect(page.locator('.bell .count')).toHaveText(['57', '12']);
   await expect(page.locator('.topbar').getByText('Reconnecting', { exact: true })).toBeVisible();
   await expectNoSidewaysScroll(page, 'a page while it reconnects');
   // A way back with no room for its word left its chevron pointing at nothing.
   await expect(page.locator('.topbar .crumb-sep')).toBeHidden();
+});
+
+test('the way back in the top bar is whole, as an arrow where its word does not fit', async ({
+  page,
+}) => {
+  for (const [path, heading, back] of [
+    ['/comparisons', 'Comparisons', 'Workflows'],
+    ['/optimisations/checkout', 'Checkout preview', 'Workflows'],
+    ['/settings/tokens', 'API tokens', 'Settings'],
+  ] as const) {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await goto(page, path, heading);
+    const way = page.locator('.topbar').getByRole('link', { name: back, exact: true });
+    const cut = () => way.evaluate((a) => a.scrollWidth - a.clientWidth);
+    expect(await cut(), `the way back from ${path} is cut`).toBeLessThanOrEqual(0);
+    const box = (await way.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+    // Wide enough for the word, it is the word.
+    await page.setViewportSize({ width: 600, height: 780 });
+    await expect.poll(async () => (await way.boundingBox())!.width).toBeGreaterThan(50);
+    expect(await cut()).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.locator('.topbar').getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
 });
 
 test('saving a list setting is not laid over the field being typed in', async ({ page }) => {
@@ -1965,4 +2027,31 @@ test("a card's values stand under their own headings", async ({ page }) => {
       .evaluateAll((all) => all.map((el) => el.getAttribute('data-label')));
     expect(headings, title).toEqual(cells);
   }
+});
+
+// It was lifted over a button a phone never draws, into the middle of the page.
+test('a toast sits just above the navigation', async ({ page }) => {
+  await withoutTheStream(page);
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        items: [{ code: 'x.odd', severity: 'error', title: 'it is odd', audience: 'fleet' }],
+      },
+    }),
+  );
+  await goto(page, '/runners', 'Runners');
+  await page.getByRole('button', { name: /^Problems\./ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Dismiss all' }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const toast = page.locator('.toast');
+  await expect(toast).toBeVisible();
+  const top = (await nav(page).boundingBox())!.y;
+  const bottom = async () => {
+    const box = (await toast.boundingBox())!;
+    return top - (box.y + box.height);
+  };
+  await expect.poll(bottom).toBeGreaterThanOrEqual(0);
+  expect(await bottom()).toBeLessThanOrEqual(24);
 });

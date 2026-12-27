@@ -363,7 +363,7 @@
       : filters.unmatched
         ? 'No unmatched jobs'
         : filters.attention
-          ? 'No failure is waiting on you'
+          ? `No failure is waiting ${session.visitor ? 'to be looked at' : 'on you'}`
           : filters.faulted
             ? 'This fleet has broken nothing'
             : filters.failed
@@ -606,7 +606,7 @@
       liveKey += 1;
       toasts.success(
         'Marked as known',
-        'The failure stays in the failed view; a re-run that passes is what settles it.',
+        'Off the attention list for everybody. The failure stays in the failed view; a re-run that passes is what settles it.',
         { label: 'Undo', run: () => void reopen(job) },
       );
     } catch (cause) {
@@ -686,6 +686,7 @@
       id: 'repo',
       header: 'Repository',
       sortable: true,
+      sorts: 'text',
       width: '8rem',
       value: (job) => job.repo ?? '',
     },
@@ -693,6 +694,7 @@
       id: 'workflow',
       header: 'Workflow',
       sortable: true,
+      sorts: 'text',
       width: '7.5rem',
       value: (job) => job.workflow ?? '',
     },
@@ -873,7 +875,8 @@
 {/snippet}
 
 {#snippet labelsCell(job: Job)}
-  <JobLabels labels={job.labels} />
+  <!-- As on Pools: the column has room for one label whole and the count. -->
+  <JobLabels labels={job.labels} max={compact ? 0 : 1} />
 {/snippet}
 
 {#snippet poolCell(job: Job)}
@@ -987,11 +990,6 @@
         onclear={clearFilters}
       />
 
-      <!-- Before the list, where its question is asked; on a Mission Control
-           phone after it, since records come before supplementary analytics
-           there (docs/ui-guidelines.md). -->
-      {#if !compact}{@render queuedCard()}{@render failingCard()}{/if}
-
       {#if filters.unmatched && unmatchedOnPage > 0}
         <UnmatchedNote count={unmatchedOnPage} />
       {/if}
@@ -1071,7 +1069,9 @@
         </Panel>
       </div>
 
-      {#if compact}{@render queuedCard()}{@render failingCard()}{/if}
+      <!-- After the list, so that pressing the filter that brings one moves neither
+           the filter nor the rows. -->
+      {@render queuedCard()}{@render failingCard()}
 
       <p class="footnote">
         Sort by queue wait to find work that waited, or by duration to find work that took its time.
@@ -1287,7 +1287,7 @@
     color: var(--z-accent);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .fleet-context[open] > summary {
@@ -1303,7 +1303,7 @@
     font-size: var(--z-text-sm);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .activity-history[open] summary {
@@ -1319,7 +1319,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--z-space-1) var(--z-space-2);
+    max-width: 100%;
     white-space: nowrap;
+  }
+  /* A state of two long words takes two lines before it is cut short. */
+  .state :global(.cell) {
+    max-width: 100%;
+    white-space: normal;
   }
   a {
     color: var(--z-accent);

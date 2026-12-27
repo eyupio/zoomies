@@ -20,7 +20,7 @@
   import { Eye, EyeOff, TriangleAlert } from '@lucide/svelte';
   import { tick } from 'svelte';
   import { ApiError } from '$lib/api/client';
-  import { authFailureText } from '$lib/errors';
+  import { authFailureText, sentence } from '$lib/errors';
   import { MIN_PASSWORD_LENGTH, passwordStrength } from '$lib/passwords';
   import { router } from '$lib/router';
   import { session } from '$lib/state/session.svelte';
@@ -179,6 +179,10 @@
     } finally {
       submitting = false;
     }
+    if (failure?.fieldErrors().setup_token) {
+      await tick();
+      setupTokenInput?.focus();
+    }
   }
 </script>
 
@@ -201,7 +205,8 @@
       knows you are the one who deployed Zoomies.
     </p>
 
-    {#if failure}
+    <!-- A failure that names a field is said on that field, and only there. -->
+    {#if failure && Object.keys(fieldErrors).length === 0}
       <div class="failure" role="alert">
         <TriangleAlert size={15} aria-hidden="true" />
         <div>
@@ -224,7 +229,7 @@
         label="Setup token"
         hint="From the controller's log: docker compose logs zoomies | grep 'setup token'"
         help="On a line beginning “setup token”. Installed with zoomies init: zoomies logs. Docker Compose: docker compose logs zoomies. Another container: docker logs and its name. systemd: journalctl -u zoomies. A PaaS: its log viewer."
-        error={setupTokenError ?? fieldErrors.setup_token}
+        error={setupTokenError ?? sentence(fieldErrors.setup_token ?? '')}
         required
       >
         {#snippet children({ id, describedBy, invalid })}

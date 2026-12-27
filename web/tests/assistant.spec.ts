@@ -2,7 +2,7 @@
  * Settings: Eli assistant. The demo ships with a built-in model, and this adds a
  * local one on top of it, so the three things the page promises get a test:
  * a private address is refused until its switch is on, a key is never shown
- * again once saved, and removing a provider takes its name typed out.
+ * again once saved, and removing a provider names it and asks first.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { dialog, goto, readThrough } from './support/fixtures';
@@ -38,7 +38,7 @@ test('the demo model is the default and its check reads on the card', async ({ p
   await expect(card.getByText(/Answered as demo/)).toBeVisible();
 });
 
-test('a private address is refused until the switch is on, the key is never shown, and removal takes the name', async ({
+test('a private address is refused until the switch is on, the key is never shown, and removal asks first', async ({
   page,
 }) => {
   await allowPrivate(page, false);
@@ -65,10 +65,8 @@ test('a private address is refused until the switch is on, the key is never show
 
   await card.getByRole('button', { name: 'Remove' }).click();
   const confirm = dialog(page, 'Remove provider');
-  const typed = confirm.getByRole('textbox');
-  await typed.fill('Local Olama');
-  await expect(confirm.getByRole('button', { name: 'Remove' })).toBeDisabled();
-  await typed.fill('Local Ollama');
+  await expect(confirm).toContainText('Local Ollama');
+  await expect(confirm).toContainText('Automatic repairs that use it stop');
   await confirm.getByRole('button', { name: 'Remove' }).click();
   await expect(confirm).toBeHidden();
   await expect(card).toHaveCount(0);

@@ -42,7 +42,7 @@ const PROVISIONING = {
   paused: { provisioning: 'paused' },
   deleted: { provisioning: 'deleted' },
 } as const;
-const { jobEventStatus } = await import('../src/lib/status.ts');
+const { jobEventStatus, jobStatus } = await import('../src/lib/status.ts');
 
 test('queue cancellation overrides priority and pause without claiming work is running', () => {
   for (const demand of Object.values(PROVISIONING)) {
@@ -140,7 +140,7 @@ test('turning the kennel vocabulary off gives the plain status word instead, mot
 
 /*
  * The Queue's and the Workflows page's row actions: Run now, Pause, Resume,
- * Delete from queue and Re-run. A status drawn with one of them reads as that
+ * Remove from queue and Re-run. A status drawn with one of them reads as that
  * action -- a paused job with a Pause glyph beside it looked like a button to
  * pause it.
  */
@@ -209,4 +209,11 @@ test('a queued job whose pool cannot run it gives the pool its own words', () =>
   const full = queuedActivity(claimed, false, { ...block, severity: 'warning' });
   assert.equal(full.label, 'Waiting');
   assert.match(full.detail, /No host matches the selector\./);
+});
+
+// One is waiting for a runner here and the other for a person on GitHub, and a
+// row that calls both Waiting sends somebody to look at the wrong thing.
+test('a job GitHub holds for review is not called what a queued job is called', () => {
+  assert.equal(jobStatus('waiting').label, 'Awaiting review');
+  assert.notEqual(jobStatus('waiting').label, queuedActivity({}, false).label);
 });

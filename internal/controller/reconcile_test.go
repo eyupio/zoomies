@@ -267,7 +267,7 @@ func TestSchedulerDrainsIdleRunnersAndNeverBusyOnes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListScalingEvents: %v", err)
 	}
-	if len(evs) != 1 || !strings.Contains(evs[0].Reason, "pool is disabled") {
+	if len(evs) != 1 || !strings.Contains(evs[0].Reason, "pool is paused or out of use") {
 		t.Fatalf("scaling events = %+v, want one naming the disabled pool", evs)
 	}
 }

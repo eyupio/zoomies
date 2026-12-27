@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import PageBand from '$lib/bands/PageBand.svelte';
   import type { BandStat } from '$lib/bands/stats';
   import { revealHash } from '$lib/bands/jump';
@@ -76,13 +77,21 @@
   // filter chip and the badge on a job row all call the same state the same
   // thing.
   const statuses: { value: Status; label: string; hint: string }[] = [
-    { value: 'ready', label: QUEUE_STATUS_LABELS.ready, hint: 'Normal provisioning demand' },
+    {
+      value: 'ready',
+      label: QUEUE_STATUS_LABELS.ready,
+      hint: 'Waiting for a runner in the normal order',
+    },
     {
       value: 'expedited',
       label: QUEUE_STATUS_LABELS.expedited,
       hint: 'Prioritised within pool priority',
     },
-    { value: 'paused', label: QUEUE_STATUS_LABELS.paused, hint: 'Demand on hold' },
+    {
+      value: 'paused',
+      label: QUEUE_STATUS_LABELS.paused,
+      hint: 'Demand paused until you resume it',
+    },
     {
       value: 'deleted',
       label: QUEUE_STATUS_LABELS.deleted,
@@ -114,6 +123,13 @@
       : [...QUEUE_DEFAULT_QUERY.provisioning],
   );
   const branch = $derived(router.param('branch'));
+  // Whether an empty list may be the filters' doing. Every default status being
+  // shown is the whole queue, with Removed beside them or without it.
+  const narrowed = $derived(
+    Boolean(filters.q || filters.since || filters.until || filters.unmatched || branch) ||
+      [filters.repo, filters.workflow, filters.pool_id, filters.label].some((v) => v.length > 0) ||
+      QUEUE_DEFAULT_QUERY.provisioning.some((status) => !provisioning.includes(status)),
+  );
   const query = $derived<Query<'listProvisioning'>>({
     q: filters.q,
     repo: filters.repo,
@@ -133,6 +149,7 @@
   let facets = $state<{ repos?: string[]; workflows?: string[] }>({});
   let snapshot = $state<string[]>([]);
   let selecting = $state(false);
+  let selectionSaid = $state<HTMLElement>();
   let selectionAbort: AbortController | undefined;
   let selectedJob = $state<Job | null>(null);
   let drawerOpen = $state(false);
@@ -247,7 +264,12 @@
     selecting = true;
     try {
       const result = await selectProvisioning(query, abort.signal);
-      if (!abort.signal.aborted) snapshot = result.ids;
+      if (abort.signal.aborted) return;
+      snapshot = result.ids;
+      // The pressed button gives way to the bar, so the keyboard goes there too,
+      // which is also what has a screen reader say how many were selected.
+      await tick();
+      selectionSaid?.focus();
     } catch (e) {
       if (!abort.signal.aborted) toasts.fromError(e, 'Could not select matching items');
     } finally {
@@ -267,7 +289,7 @@
     pending = {
       action,
       ids: [...ids],
-      name: ids.length === 1 && shown[0] ? shown[0] : `${ids.length} provisioning items`,
+      name: ids.length === 1 && shown[0] ? shown[0] : `${ids.length} queued jobs`,
       // A count cannot be checked against what somebody meant to tick, and the
       // rows are behind the dialog by the time it is read.
       which:
@@ -300,7 +322,7 @@
   const columns = $derived<GridColumn<Job>[]>([
     {
       id: 'provisioning',
-      header: 'Provisioning',
+      header: 'Queue status',
       width: '9rem',
       hideable: false,
       cell: statusCell,
@@ -316,6 +338,7 @@
       id: 'repo',
       header: 'Repository',
       sortable: true,
+      sorts: 'text',
       cell: repoCell,
       value: (j) => j.repo ?? '',
     },
@@ -337,7 +360,14 @@
     // The mock's table has no labels column, and a row's labels are a press
     // away in its drawer; Columns brings the column back.
     { id: 'labels', header: 'Labels', priority: 'wide', hiddenByDefault: true, cell: labelsCell },
-    { id: 'queued_at', header: 'Waiting', sortable: true, cell: waitCell, width: '7rem' },
+    {
+      id: 'queued_at',
+      header: 'Waiting',
+      sortable: true,
+      sorts: 'elapsed',
+      cell: waitCell,
+      width: '7rem',
+    },
     ...(canOperate
       ? [
           {
@@ -392,7 +422,7 @@
 
   // The band's figures are this fleet's, as the Overview's are.
   const bandStats = $derived(fleet.stats?.fleet ?? fleet.stats);
-  // The provisioning status filters, carried by the band (and by a plain panel when it is
+  // The queue status filters, carried by the band (and by a plain panel when it is
   // off). Pressing one filters the list below, as the cards they replace did.
   const statusFigures = $derived<BandStat[]>(
     statuses.map((item) => ({
@@ -409,9 +439,7 @@
       ? queueLine({
           queued: bandStats.queued_jobs ?? 0,
           running: bandStats.running_jobs ?? 0,
-          medianWait: fleet.stats?.median_wait_ms
-            ? formatDuration(fleet.stats.median_wait_ms)
-            : null,
+          medianWait: bandStats.median_wait_ms ? formatDuration(bandStats.median_wait_ms) : null,
         })
       : null,
   );
@@ -455,7 +483,7 @@
     >
   </div>
 {/snippet}
-{#snippet labelsCell(job: Job)}<JobLabels labels={job.labels} />{/snippet}
+{#snippet labelsCell(job: Job)}<JobLabels labels={job.labels} max={compact ? 0 : 1} />{/snippet}
 {#snippet waitCell(job: Job)}<Duration from={job.queued_at} live />{/snippet}
 {#snippet actionCell(job: Job)}
   <RowActions actions={rowActions(job)} subject={subjectOf(job)} />
@@ -527,37 +555,23 @@
       >
     </div>
   {/if}
-  {#if canOperate}
-    <div class="selection-bar" aria-live="polite" data-focus-keep>
-      {#if snapshot.length}
-        <strong>{snapshot.length.toLocaleString()} matching items selected</strong>
-        <span>Snapshot across all pages</span>
-        <div class="selection-actions">
-          {#each actions as action (action.id)}<Button
-              size="sm"
-              variant={action.danger ? 'danger' : 'secondary'}
-              icon={action.icon}
-              onclick={() => {
-                void ask(action.id, snapshot);
-              }}>{action.label}</Button
-            >{/each}
-          <Button size="sm" variant="ghost" onclick={() => (snapshot = [])}>Clear selection</Button>
-        </div>
-      {:else}
-        <span
-          ><strong>{total.toLocaleString()}</strong> matching items · select rows or the full filtered
-          set</span
-        >
-        <Button
-          size="sm"
-          variant="secondary"
-          loading={selecting}
-          disabled={total === 0}
-          onclick={() => {
-            void selectAll();
-          }}>Select all matching</Button
-        >
-      {/if}
+  {#if canOperate && snapshot.length}
+    <div class="selection-bar" data-focus-keep>
+      <strong bind:this={selectionSaid} tabindex="-1"
+        >{snapshot.length.toLocaleString()} matching items selected</strong
+      >
+      <span>Snapshot across all pages</span>
+      <div class="selection-actions">
+        {#each actions as action (action.id)}<Button
+            size="sm"
+            variant="secondary"
+            icon={action.icon}
+            onclick={() => {
+              void ask(action.id, snapshot);
+            }}>{action.label}</Button
+          >{/each}
+        <Button size="sm" variant="ghost" onclick={() => (snapshot = [])}>Clear selection</Button>
+      </div>
     </div>
   {/if}
   <!--
@@ -569,7 +583,7 @@
   -->
   <div id="queue-list" class="jump-target" tabindex="-1" use:revealHash>
     <Panel
-      title="Provisioning queue"
+      title="Queued jobs"
       icon={ListOrdered}
       eyebrow={queueEyebrow(counts)}
       flush
@@ -603,6 +617,15 @@
               }}
             />
           </div>{/if}
+        {#if canOperate && !snapshot.length}<Button
+            size="sm"
+            variant="secondary"
+            loading={selecting}
+            disabled={total === 0}
+            onclick={() => {
+              void selectAll();
+            }}>Select all matching</Button
+          >{/if}
         <Button variant="ghost" size="sm" onclick={clear}>Reset filters</Button>
         <!--
           The sentence about how filters combine used to stand in a box of its own
@@ -624,7 +647,7 @@
       {/snippet}
       {#snippet toolbar()}
         <FilterChips
-          label="Filter by provisioning status"
+          label="Filter by queue status"
           total={queueTotal(counts)}
           options={queueStatusChips(counts)}
           selected={queueChipSelection(provisioning)}
@@ -634,7 +657,7 @@
       {#key snapshot.length > 0}
         <DataGrid
           gridId="provisioning-queue"
-          label="Provisioning queue"
+          label="Queued jobs"
           {columns}
           fetcher={fetchRows}
           {rowId}
@@ -649,35 +672,40 @@
           {bulkActions}
           onopen={openJob}
           onrows={takeRows}
-          emptyTitle="No provisioning items match"
-          emptyDescription="New demand appears here when GitHub queues work for this fleet. Widen your filters or review removed items."
+          emptyTitle={narrowed
+            ? 'No queued jobs match these filters'
+            : 'Nothing is waiting for a runner'}
+          emptyDescription={narrowed
+            ? 'Clear them to see the whole queue. Jobs somebody removed are under Removed.'
+            : 'A job appears here when GitHub queues work for this fleet.'}
         >
-          {#snippet emptyAction()}<Button variant="secondary" onclick={clear}>Reset filters</Button
-            >{/snippet}
+          {#snippet emptyAction()}{#if narrowed}<Button variant="secondary" onclick={clear}
+                >Clear filters</Button
+              >{/if}{/snippet}
         </DataGrid>
       {/key}
     </Panel>
   </div>
-  <!-- The table is the page. How demand is split and how provisioning is ordered are one
+  <!-- The table is the page. How demand is split and how the queue is ordered are one
        fold under it. -->
   <details class="how">
-    <summary>How provisioning is ordered, and how demand splits</summary>
+    <summary>How the queue is ordered, and how demand splits</summary>
     {#if Object.keys(counts).length}
       <ChartPanel
-        title="Provisioning demand"
+        title="Queued demand"
         description="Counts match your repository, workflow, pool and other filters across all pages. Status filters do not narrow this breakdown. Ready and Run now remain subject to scheduling limits."
       >
         <div class="demand-heading">
           <strong
             >{((counts.ready ?? 0) + (counts.expedited ?? 0)).toLocaleString()} active demand</strong
           ><span
-            >{(counts.paused ?? 0).toLocaleString()} on hold · {(
+            >{(counts.paused ?? 0).toLocaleString()} paused · {(
               counts.deleted ?? 0
             ).toLocaleString()} removed</span
           >
         </div>
         <StateBreakdown
-          label="Provisioning states"
+          label="Queue statuses"
           segments={[
             { label: QUEUE_STATUS_LABELS.ready, value: counts.ready ?? 0, tone: 'idle' },
             { label: QUEUE_STATUS_LABELS.expedited, value: counts.expedited ?? 0, tone: 'accent' },
@@ -690,7 +718,7 @@
     <div class="policy">
       <ListOrdered size={20} />
       <div>
-        <strong>Predictable provisioning, within your limits</strong>
+        <strong>A predictable order, within your limits</strong>
         <p>
           Higher pool priority first. Run now takes precedence within a priority tier; other pools
           take turns, least recently provisioned first. Within a pool, demand is oldest first with a
@@ -716,11 +744,11 @@
   description={`${pending?.name ?? ''}. ${description}`}
   consequences={[
     ...(pending?.which ? [pending.which] : []),
-    'Only the selected provisioning demand changes. Existing runners and GitHub jobs are unaffected.',
+    'Only the selected queued demand changes. Existing runners and GitHub jobs are unaffected.',
     'Items that start or finish before this action reaches the server are skipped and reported.',
   ]}
   confirmLabel={provisioningActionLabel(pending?.action)}
-  tone={pending?.action === 'delete' ? 'danger' : 'default'}
+  tone="default"
   onconfirm={confirm}
   oncancel={cancel}
 />
@@ -791,7 +819,7 @@
     padding: var(--z-space-4);
     background: var(--z-surface);
     border: 1px solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     font-size: var(--z-text-sm);
   }
   .policy :global(svg) {
@@ -838,7 +866,7 @@
     padding: var(--z-space-3) var(--z-space-4);
     background: var(--z-surface);
     border: 1px solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     font-size: var(--z-text-sm);
   }
   /*

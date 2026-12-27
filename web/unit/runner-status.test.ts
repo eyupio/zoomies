@@ -98,7 +98,7 @@ test('turning the kennel vocabulary off gives every state a plain label, lifecyc
 });
 
 /*
- * The Runners grid's own buttons: Drain and Delete. A state drawn with one of
+ * The Runners grid's own buttons: Drain and Remove. A state drawn with one of
  * them, or with a media control, reads as something to press -- busy runners
  * drawn with Play looked like runners waiting to be started.
  */

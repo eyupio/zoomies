@@ -899,7 +899,7 @@
     min-height: 0;
     height: 100%;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     overflow: hidden;
     /* The one colour the token file has no name for: ANSI magenta, mixed from

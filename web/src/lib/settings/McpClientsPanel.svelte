@@ -24,6 +24,7 @@
   import Badge from '$lib/components/Badge.svelte';
   import Button from '$lib/components/Button.svelte';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+  import CopyButton from '$lib/components/CopyButton.svelte';
   import Dialog from '$lib/components/Dialog.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import Field from '$lib/components/Field.svelte';
@@ -365,7 +366,10 @@
 >
   {#if shown}
     <div class="form">
-      <OneTimeSecret what="client ID" value={shown.client_id} copyLabel="Copy the client ID" />
+      <div class="client-id">
+        <span>Client ID</span>
+        <CopyButton value={shown.client_id} label="Copy the client ID" showValue showLabel />
+      </div>
       {#if shown.client_secret}
         <OneTimeSecret
           what="client secret"
@@ -524,7 +528,7 @@
      page with nothing on it still reads as a page and not as a gap. */
   .panel {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .block {
@@ -562,6 +566,12 @@
     flex-direction: column;
     gap: var(--z-space-4);
     padding-bottom: var(--z-space-2);
+  }
+  .client-id {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--z-space-2) var(--z-space-3);
   }
   .usage {
     margin: 0;

@@ -620,7 +620,7 @@
             {:else}
               <span class="unset">Off</span>
               <span class="second">
-                <a href="/settings/configuration?setting=backup.interval">Set backup.interval</a>
+                <a href="#backup-schedule">Set backup.interval</a>
                 to have the controller take one itself.
               </span>
             {/if}
@@ -1115,7 +1115,7 @@
 <style>
   .panel {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .pad {

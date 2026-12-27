@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { goto, readThrough } from './support/fixtures';
 
 const distribution = (zero = false) => ({
@@ -231,6 +231,95 @@ test('runner evidence separates assignment, requests and claims with bounded cov
   await page.screenshot({ path: test.info().outputPath('runner-evidence.png'), fullPage: true });
 });
 
+/** The two lists the scope is picked from: names, so nobody has to know an ID. */
+async function offerScope(page: Page): Promise<void> {
+  await page.route('**/api/v1/installations', (route) =>
+    route.fulfill({ json: { items: [{ id: 'ins_fixture', target: 'acme' }] } }),
+  );
+  await page.route('**/api/v1/jobs/facets', (route) =>
+    route.fulfill({ json: { repos: ['acme/repo', 'acme/other'] } }),
+  );
+}
+
+test('a report opens from an address whose installation and repository are in neither list', async ({
+  page,
+}) => {
+  await offerScope(page);
+  await page.route('**/api/v1/comparisons/*?*', (route) => route.fulfill({ json: retained }));
+  await goto(
+    page,
+    '/comparisons?id=cmp_fixture&installation_id=ins_gone&repo=acme%2Fretired',
+    'Comparisons',
+  );
+  await expect(page.getByRole('heading', { name: 'Retained report' })).toBeVisible();
+  await expect(page.locator('select').filter({ hasText: 'ins_gone' })).toHaveValue('ins_gone');
+  await expect(page.getByLabel('Repository')).toHaveValue('acme/retired');
+});
+
+test('the scope can still be typed when the lists cannot be read', async ({ page }) => {
+  await page.route(/\/api\/v1\/(installations|jobs\/facets)$/, (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Later' } } }),
+  );
+  let asked = '';
+  await page.route('**/api/v1/comparisons/*?*', async (route) => {
+    asked = new URL(route.request().url()).search;
+    await route.fulfill({ json: retained });
+  });
+  await goto(page, '/comparisons', 'Comparisons');
+  await page.getByLabel('Installation ID').fill('ins_fixture');
+  await page.getByLabel('Repository').fill('acme/repo');
+  await page.getByLabel('Comparison ID').fill('cmp_fixture');
+  await page.getByRole('button', { name: 'Open report' }).click();
+  await expect(page.getByRole('heading', { name: 'Retained report' })).toBeVisible();
+  expect(asked).toBe('?installation_id=ins_fixture&repo=acme%2Frepo');
+});
+
+test('a repository its list does not have can be typed, and the list had back', async ({
+  page,
+}) => {
+  await offerScope(page);
+  let asked = '';
+  await page.route('**/api/v1/comparisons/*?*', async (route) => {
+    asked = new URL(route.request().url()).search;
+    await route.fulfill({ json: retained });
+  });
+  await goto(page, '/comparisons', 'Comparisons');
+  const repository = page.getByRole('combobox', { name: 'Repository' });
+  await page.getByLabel('Installation').selectOption('ins_fixture');
+  await repository.selectOption({ label: 'Type another…' });
+  await expect(page.getByRole('textbox', { name: 'Repository' })).toBeFocused();
+
+  await page.getByRole('button', { name: 'Choose from the list' }).click();
+  await expect(repository).toBeFocused();
+  await repository.selectOption('acme/other');
+  await expect(repository).toHaveValue('acme/other');
+
+  await repository.selectOption({ label: 'Type another…' });
+  await page.keyboard.type('acme/never-ran');
+  await page.getByLabel('Comparison ID').fill('cmp_fixture');
+  await page.getByRole('button', { name: 'Open report' }).click();
+  await expect(page.getByRole('heading', { name: 'Retained report' })).toBeVisible();
+  expect(asked).toBe('?installation_id=ins_fixture&repo=acme%2Fnever-ran');
+});
+
+test('each end of a range keeps its word beside it, however narrow the column', async ({
+  page,
+}) => {
+  await offerScope(page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await goto(page, '/comparisons', 'Comparisons');
+    const range = page.getByRole('group', { name: 'Window' });
+    for (const end of ['From', 'to']) {
+      const word = (await range.getByText(end, { exact: true }).boundingBox())!;
+      const input = (await range.getByLabel(end, { exact: true }).boundingBox())!;
+      expect(word.x + word.width, `${end} at ${width}`).toBeLessThanOrEqual(input.x);
+      expect(word.y + word.height, `${end} at ${width}`).toBeGreaterThan(input.y);
+      expect(word.y, `${end} at ${width}`).toBeLessThan(input.y + input.height);
+    }
+  }
+});
+
 // The real controller serves the application and role/session state. The
 // comparison response is a fixture for GitHub evidence unavailable in CI.
 test('operator capture is explicit, immutable replay is shareable and unknown stays distinct from zero', async ({
@@ -238,10 +327,13 @@ test('operator capture is explicit, immutable replay is shareable and unknown st
 }) => {
   let captures = 0,
     reads = 0;
+  let sent: Record<string, unknown> = {};
+  await offerScope(page);
   await page.route('**/api/v1/comparisons', async (route) => {
     captures++;
     expect(route.request().method()).toBe('POST');
     const b = route.request().postDataJSON();
+    sent = b;
     expect(b.baseline).toEqual([{ run_id: 10, attempt: 1 }]);
     expect(b.candidate).toEqual([{ run_id: 11, attempt: 1 }]);
     await route.fulfill({ status: 201, json: retained });
@@ -257,8 +349,11 @@ test('operator capture is explicit, immutable replay is shareable and unknown st
   await page.getByRole('link', { name: 'Compare runs' }).click();
   await expect(page.getByRole('heading', { name: 'Comparisons', exact: true })).toBeVisible();
   expect(captures).toBe(0);
-  await page.getByLabel('Installation ID').fill('ins_fixture');
-  await page.getByLabel('Repository').fill('acme/repo');
+  await page.getByLabel('Installation').selectOption({ label: 'acme' });
+  await page.getByLabel('Repository').selectOption('acme/repo');
+  const range = page.getByRole('group', { name: 'Window' });
+  await range.getByLabel('From').fill('2026-10-12T09:30');
+  await range.getByLabel('to', { exact: true }).fill('2026-10-13T17:00');
   await page.getByLabel('Hypothesis').fill('lower latency');
   await page.getByLabel('Intended change').fill('larger runner');
   await page.getByLabel('Baseline run attempts').fill('10:1');
@@ -267,6 +362,21 @@ test('operator capture is explicit, immutable replay is shareable and unknown st
   await expect(page.getByRole('heading', { name: 'Retained report' })).toBeVisible();
   expect(captures).toBe(1);
   expect(reads).toBe(0);
+  // The window is picked on this browser's clock and sent as instants. Its end is
+  // left out by the API, so it goes as the minute itself and not that minute's last second.
+  expect({
+    installation_id: sent.installation_id,
+    repository: sent.repository,
+    since: sent.since,
+    until: sent.until,
+  }).toEqual({
+    installation_id: 'ins_fixture',
+    repository: 'acme/repo',
+    ...(await page.evaluate(() => ({
+      since: new Date('2026-10-12T09:30').toISOString(),
+      until: new Date('2026-10-13T17:00').toISOString(),
+    }))),
+  });
   await expect(page.getByRole('heading', { name: 'Retained report' })).toBeFocused();
   await expect(
     page.getByText(
@@ -385,7 +495,7 @@ test('public visitors make no history request', async ({ page }) => {
     '/comparisons?id=cmp_fixture&installation_id=ins_fixture&repo=acme%2Frepo',
     'Comparisons',
   );
-  await expect(page.getByText('Sign in to read comparisons', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sign in to open this page.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open report' })).toHaveCount(0);
   expect(reads).toBe(0);
 });
@@ -592,12 +702,26 @@ for (const state of ['observed', 'unsupported', 'zero', 'absent']) {
 test('a link from a published preview fills the comparison scope, kind and reference', async ({
   page,
 }) => {
+  await offerScope(page);
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/installations', async (route) => {
+    await held;
+    await route.fallback();
+  });
   await goto(
     page,
     '/comparisons?installation_id=ins_fixture&repo=acme%2Frepo&kind=workflow&revision=opv_fixture',
     'Comparisons',
   );
-  await expect(page.getByLabel('Installation ID')).toHaveValue('ins_fixture');
+  // A box to type in is not drawn while the list is on its way, only to be taken
+  // from under whoever had started typing in it.
+  const installation = page.getByLabel('Installation');
+  await expect(installation).toHaveValue('ins_fixture');
+  await expect(page.getByLabel('Installation ID')).toHaveCount(0);
+  release();
+  await expect(installation.locator('option:checked')).toHaveText('acme');
+  await expect(installation).toHaveValue('ins_fixture');
   await expect(page.getByLabel('Repository')).toHaveValue('acme/repo');
   await expect(page.getByLabel('Comparison kind')).toHaveValue('workflow');
   await expect(page.getByLabel('Workflow revision-delta reference')).toHaveValue('opv_fixture');

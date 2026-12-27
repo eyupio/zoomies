@@ -812,7 +812,6 @@ web/src/lib/components/Field.svelte	3
 web/src/lib/components/FilterBar.svelte	1
 web/src/lib/components/IconButton.svelte	1
 web/src/lib/components/Input.svelte	4
-web/src/lib/components/MetricTile.svelte	1
 web/src/lib/components/PageHeader.svelte	3
 web/src/lib/components/Pagination.svelte	1
 web/src/lib/components/Panel.svelte	2
@@ -931,7 +930,6 @@ web/src/lib/pools/PoolConfig.svelte	1
 web/src/lib/pools/PoolEditor.svelte	18
 web/src/lib/pools/PoolFit.svelte	3
 web/src/lib/pools/PoolHostSizes.svelte	4
-web/src/lib/pools/PoolLabels.svelte	2
 web/src/lib/pools/PoolRiskBadge.svelte	1
 web/src/lib/pools/PoolRoom.svelte	2
 web/src/lib/pools/PoolSection.svelte	2

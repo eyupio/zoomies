@@ -7,7 +7,13 @@ test('repair settings discovers repositories and saves a manual policy without a
   await goto(page, '/repairs/setup', 'Repair settings');
   // The three behaviours are the front of the form; a manual policy and the
   // switches beside it are behind the fold, because they are the exceptions.
-  await page.getByText('When Eli acts, and what it may edit').click();
+  const fold = page.getByText('When Eli acts, and what it may edit');
+  // The phone's run follows the desktop's on one controller, whose repositories shut the form.
+  const add = page.getByRole('heading', { name: 'Add repository repairs' });
+  const configured = page.getByRole('heading', { name: 'Configured repositories' });
+  await expect(page.locator('details[open]', { has: add }).or(configured)).toBeVisible();
+  if (await configured.isVisible()) await add.click();
+  await fold.click();
   await page.locator('#repair-mode').selectOption('manual');
   const repositories = page.getByRole('group', { name: 'Select repositories', exact: true });
   await repositories.getByRole('checkbox', { name: 'acme/site', exact: true }).check();

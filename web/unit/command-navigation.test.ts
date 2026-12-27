@@ -21,6 +21,15 @@ test('no two sections and no two go keys share a letter', () => {
   assert.equal(new Set(SECTIONS.map((s) => s.key)).size, SECTIONS.length);
 });
 
+// The navigation prints each section's chord, so a letter with no key behind it
+// is a shortcut the product advertises and does not have.
+test('every section the navigation gives a letter answers to it', () => {
+  for (const section of SECTIONS) {
+    const jump = GO_KEYS.find((k) => k.key === section.key);
+    assert.equal(jump?.path, section.path, `g ${section.key} should open ${section.label}`);
+  }
+});
+
 // Whether the route is immersive rather than bare is held by
 // tests/command-centre.spec.ts: router.ts reaches a `.svelte.ts` module, which
 // this runner cannot load.

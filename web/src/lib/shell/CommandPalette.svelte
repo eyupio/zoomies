@@ -30,6 +30,7 @@
     Trophy,
     TriangleAlert,
     Workflow,
+    Wrench,
   } from '@lucide/svelte';
   import type { LucideIcon } from '@lucide/svelte';
   import { drainRunner } from '../api/client';
@@ -47,7 +48,7 @@
   import { toasts } from '../state/toasts.svelte';
   import { cordon } from '../hosts/actions';
   import { slotsOf } from '../hosts/slots';
-  import { runnerStatus } from '../status';
+  import { poolStatus, runnerStatus } from '../status';
   import EmptyState from '../components/EmptyState.svelte';
   import Logo from '../components/Logo.svelte';
   import { hiddenFromVisitors } from './sections';
@@ -178,7 +179,7 @@
         group: 'Go to',
         label: 'Eli repairs',
         about: 'Pull request repairs: catch failed PR checks and review repair offers.',
-        icon: GitPullRequestArrow,
+        icon: Wrench,
         path: '/repairs',
         run: () => router.navigate('/repairs'),
       },
@@ -328,7 +329,10 @@
         group: 'Pool',
         label: pool.name ?? id,
         keywords: `${id} ${(pool.labels ?? []).join(' ')}`,
-        detail: pool.enabled === false ? 'disabled' : `${pool.counts?.live ?? 0} live`,
+        detail:
+          pool.enabled === false
+            ? poolStatus(pool).label.toLowerCase()
+            : `${pool.counts?.live ?? 0} live`,
         icon: Boxes,
         run: () => router.navigate(`/pools/${id}`),
       });

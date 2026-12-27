@@ -10,7 +10,14 @@
  * and pressing it changes nothing about what the page says.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { FIXTURE, goto, readThrough, reload, useClassic } from './support/fixtures';
+import {
+  FIXTURE,
+  goto,
+  readThrough,
+  reload,
+  useClassic,
+  withoutTheStream,
+} from './support/fixtures';
 
 test.beforeEach(async ({ page }) => {
   // These checks exercise the detailed panels. Default disclosure state and
@@ -62,13 +69,13 @@ test('the four metric tiles carry the numbers the fleet is judged on', async ({ 
   await expect(wait).toBeVisible();
   await expect(wait.getByText(DURATION)).toBeVisible();
 
-  // Each figure lands on the rows it counted. The live figure is the four live
+  // Each figure lands on the rows it counted. The live figure is the five live
   // states and not the removed history a bare /runners would include, and a
   // queue wait is only measured on a job that finished, so the wait figure asks
   // for the completed ones in the window the controller reported.
   await expect(page.getByRole('link', { name: /^Live runners/ })).toHaveAttribute(
     'href',
-    /^\/runners\?state=provisioning&state=registering&state=idle&state=busy#runners-list$/,
+    /^\/runners\?state=provisioning&state=registering&state=idle&state=busy&state=draining#runners-list$/,
   );
   await expect(wait).toHaveAttribute('href', /^\/jobs\?state=completed&since=/);
   // The p95 is the reason the median is worth showing: one of them moving
@@ -245,11 +252,7 @@ test('the Overview says what needs a person in three rows at most, and the rest 
   // The fix is on the row now, where the drawer had it alone.
   await expect(rows.first().locator('.fix')).not.toBeEmpty();
   // The rest are behind the drawer, which the card's own action opens.
-  const problems = await page.request.get('/api/v1/problems').then((r) => r.json());
-  const active = (problems.items ?? []).length;
-  const action = page.locator('#attention').getByRole('button', {
-    name: active > 3 ? `and ${active - 3} more` : 'Open the drawer',
-  });
+  const action = page.locator('#attention').getByRole('button', { name: 'Open the drawer' });
   await expect(action).toBeVisible();
   await action.click();
   await expect(page.getByRole('dialog', { name: 'Problems' })).toBeVisible();
@@ -280,6 +283,15 @@ test('the top bar carries the count on every page and opens the list', async ({ 
   await page.goto('/runners');
   await expect(bell, 'the count follows the operator off the Overview').toBeVisible();
   await openProblems(page);
+});
+
+// One number in the colour of the worst made two errors and seven warnings a red nine.
+test('the bell counts errors and warnings apart', async ({ page }) => {
+  const counts = page.getByRole('button', { name: /^Problems\./ }).locator('.count');
+  await withProblems(page, [ODD, SETTING_A, SETTING_C]);
+  await expect(counts).toHaveText(['1', '2']);
+  await withProblems(page, [SETTING_A, SETTING_C]);
+  await expect(counts).toHaveText(['2']);
 });
 
 test('the problems drawer names the seeded faults, with a fix for each', async ({ page }) => {
@@ -425,6 +437,67 @@ test('dismissing by keyboard moves on to the problem that took its place', async
   await expect(problems).toHaveCount(0);
 });
 
+// A network fault over many hosts is a card for each of them, all alike, and the one
+// different thing wrong was after the last.
+test('many problems of a kind are one entry that opens', async ({ page }) => {
+  const silent = Array.from({ length: 57 }, (_, i) => ({
+    ...ODD,
+    code: 'host.unhealthy',
+    title: `host h${i} is silent`,
+    target_kind: 'host',
+    target_id: `h${i}`,
+  }));
+  await withProblems(page, [...silent, ODD]);
+  if ((page.viewportSize()?.width ?? 0) >= 769) {
+    const card = page.getByRole('region', { name: 'Needs attention', exact: true });
+    await expect(card.getByRole('listitem')).toHaveCount(2);
+    await expect(card).toContainText('and 56 more like this');
+    await expect(card).toContainText('the controller is odd');
+  }
+  const problems = await openProblems(page);
+  await expect(problems.getByRole('heading', { name: '58 errors' })).toBeVisible();
+  const dismiss = (title: string) =>
+    problems.getByRole('button', { name: `Dismiss or snooze: ${title}`, exact: true });
+  await expect(dismiss('host h0 is silent')).toBeVisible();
+  await expect(dismiss('host h1 is silent')).toBeHidden();
+  await expect(dismiss('the controller is odd')).toBeVisible();
+
+  // The next of the kind takes the first one's place, and the keyboard goes to it
+  // rather than to one nobody can see.
+  await dismiss('host h0 is silent').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss('host h1 is silent')).toBeFocused();
+
+  // Opened, it stays open while it is worked through.
+  await problems.getByText('and 55 more like this').click();
+  await dismiss('host h1 is silent').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss('host h2 is silent')).toBeFocused();
+  await dismiss('host h30 is silent').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss('host h31 is silent')).toBeFocused();
+});
+
+// Two are too few to fold, so every row is drawn again and none of the old buttons is left.
+test('dismissing one that takes a fold apart moves on to the one after it', async ({ page }) => {
+  const silent = [0, 1, 2].map((i) => ({
+    ...ODD,
+    code: 'host.unhealthy',
+    title: `host h${i} is silent`,
+    target_kind: 'host',
+    target_id: `h${i}`,
+  }));
+  await withProblems(page, [silent[0]!, ODD, silent[1]!, silent[2]!]);
+  const problems = await openProblems(page);
+  const dismiss = (title: string) =>
+    problems.getByRole('button', { name: `Dismiss or snooze: ${title}`, exact: true });
+  await problems.getByText('and 2 more like this').click();
+  await dismiss('host h1 is silent').press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss('host h1 is silent')).toHaveCount(0);
+  await expect(dismiss('host h2 is silent')).toBeFocused();
+});
+
 test('putting a whole kind away by keyboard skips none of the problems left', async ({ page }) => {
   const odd = (n: number) => ({
     ...SETTING_C,
@@ -546,6 +619,28 @@ test('everything listed can be snoozed at once from the drawer, and comes back o
   const dismissed = page.getByRole('dialog', { name: 'Problems' });
   await dismissed.getByRole('button', { name: /dismissed problem/ }).click();
   await expect(dismissed.getByText(/back in/i).first()).toBeVisible();
+});
+
+// Everything went at a press with nothing said, and the one way back brought back
+// what had been put away on purpose before it.
+test('putting everything away says what went, and Undo brings back only that', async ({ page }) => {
+  await withProblems(page, [ODD, SETTING_A, { ...SETTING_C, title: 'another setting is odd' }]);
+  const problems = await openProblems(page);
+  await problems.getByRole('button', { name: 'Dismiss or snooze: a setting is odd' }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).click();
+  await problems.getByRole('button', { name: 'Dismiss all' }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).click();
+  await expect(problems).toHaveCount(0);
+
+  const toast = page.locator('.toast');
+  await expect(toast).toContainText('Dismissed 2 problems');
+  // The error is named: it is the one that must not go unnoticed.
+  await expect(toast).toContainText('1 error: the controller is odd. Hidden only for you.');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+
+  await openProblems(page);
+  await expect(problems.getByRole('button', { name: /^Dismiss or snooze:/ })).toHaveCount(2);
+  await expect(problems.getByRole('button', { name: /Show 1 dismissed problem/ })).toBeVisible();
 });
 
 test('per-pool utilisation shows both pools and marks the one at its ceiling', async ({ page }) => {
@@ -1530,12 +1625,13 @@ const SETTING_A = {
   audience: 'fleet',
 };
 const SETTING_C = { ...SETTING_A, setting: 'c.d' };
-const SETTING_E = { ...SETTING_A, setting: 'e.f' };
+/** Of a kind of its own: a third like the two above would be folded in with them. */
+const SETTING_E = { ...SETTING_A, code: 'config.strange', setting: 'e.f' };
 
 // Two problems can share a code and a title and differ only in the setting they
 // name, and a problem can be about something with no page of its own: the card
 // draws both without a row going missing or an Open link going nowhere.
-test('a problem with no page has no Open link, and exactly three is the drawer alone', async ({
+test('a problem with no page has no Open link, and the card names its way into the drawer', async ({
   page,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone keeps the summary line');
@@ -1551,16 +1647,13 @@ test('a problem with no page has no Open link, and exactly three is the drawer a
   ).toBeVisible();
 });
 
-test('a fourth problem is counted on the card, and none at all is one quiet line', async ({
+test('a fourth problem is left to the drawer, and none at all is one quiet line', async ({
   page,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone keeps the summary line');
   await withProblems(page, [ODD, SETTING_A, SETTING_C, SETTING_E]);
   const card = page.getByRole('region', { name: 'Needs attention', exact: true });
   await expect(card.getByRole('listitem')).toHaveCount(3);
-  await expect(
-    page.locator('#attention').getByRole('button', { name: 'and 1 more' }),
-  ).toBeVisible();
   await withProblems(page, []);
   await expect(page.getByRole('region', { name: 'Needs attention', exact: true })).toHaveCount(0);
   await expect(page.getByText('No fleet problems need your attention.')).toBeVisible();
@@ -1587,9 +1680,11 @@ test('the card opens shut with its counts and the worst problem in its header', 
   const header = disclosure.locator('> summary');
   await expect(header).toContainText('Needs attention');
   await expect(header).toContainText('1 error and 3 warnings · the controller is odd');
+  // It names one of the four, so a count of "more" beside it read as another sum.
+  await expect(header).not.toContainText('more');
   // The way to the rest is in the header, so it is there shut or open, and
   // pressing it opens the drawer rather than the card.
-  await header.getByRole('button', { name: 'and 1 more' }).click();
+  await header.getByRole('button', { name: 'Open the drawer' }).click();
   await expect(page.getByRole('dialog', { name: 'Problems' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(disclosure).not.toHaveAttribute('open');
@@ -1674,6 +1769,23 @@ test('the card puts everything on it away from its header, without opening or cl
   await expect(page.getByRole('button', { name: '4 problems dismissed' })).toBeVisible();
 });
 
+// The button pressed goes with its row, or with the whole card, and the focus with it.
+test('the card keeps the keyboard when it puts something away', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 769, 'a phone keeps the summary line');
+  await withProblems(page, [ODD, SETTING_A, SETTING_C]);
+  const card = page.locator('#attention');
+  const dismiss = card.getByRole('button', { name: /^Dismiss or snooze:/ });
+  await dismiss.first().press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss until resolved' }).press('Enter');
+  await expect(dismiss).toHaveCount(2);
+  await expect(dismiss.first()).toBeFocused();
+
+  await card.getByRole('button', { name: 'Dismiss all' }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('#page-heading')).toBeFocused();
+});
+
 // Six cards at most: a fleet with more pools is a count and a link, and a
 // disabled pool is not one of the six.
 test('a seventh pool becomes a count and a link, and a disabled pool is not drawn', async ({
@@ -1749,4 +1861,22 @@ test('an address for the host capacity map opens the page on it', async ({ page 
   const capacity = page.locator('#capacity');
   await expect(capacity.getByRole('group').first()).toBeVisible();
   await expect.poll(async () => (await capacity.boundingBox())!.y).toBeLessThan(250);
+});
+
+// The card reads fifty and counted only those, so sixty running jobs were "50 running".
+test('the active jobs card says its count is a floor when it did not fetch them all', async ({
+  page,
+}) => {
+  await withoutTheStream(page);
+  await page.route('**/api/v1/jobs?*state=in_progress*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const job = read.body.items[0];
+    const items = Array.from({ length: 50 }, (_, i) => ({ ...job, id: `job_many${i}` }));
+    await route.fulfill({ response: read.response, json: { ...read.body, items, total: 60 } });
+  });
+  await reload(page, 'Overview');
+  const card = page.getByRole('region', { name: 'Active jobs' });
+  await expect(card.getByText('50+ running', { exact: true })).toBeVisible();
+  await expect(card.getByRole('link', { name: 'and 44+ more on the jobs page' })).toBeVisible();
 });

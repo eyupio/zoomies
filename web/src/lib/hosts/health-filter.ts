@@ -66,7 +66,7 @@ export function healthFilterFrom(raw: string): HealthFilter {
 
 /** The OS pill as the filters read it; null where no report, or none that was counted, has come. */
 function pillOf(host: Judged, now: number) {
-  // "Health unavailable": no report, or one that arrived without the
+  // "No report" or "Health unavailable": no report, or one that arrived without the
   // controller's count of it. Asked first, because healthSummary also calls a
   // missing report stale and would put it under the wrong filter.
   return host.doctor?.summary ? healthSummary(host.doctor, now, host.healthy) : null;
@@ -153,10 +153,10 @@ export function filterSentence(filter: HealthFilter, shown: number, total: numbe
 }
 
 /**
- * What the "Need attention" tile says under its number.
+ * What the band's "Need attention" figure says beside its number.
  *
  * Zero beside hosts that have said nothing is not a clean bill of health, and a
- * tile that read "0" with the usual line under it would be the false calm the
+ * figure that read "0" with the usual line beside it would be the false calm the
  * filter exists to avoid. So at zero it says how many have no current report.
  */
 export function attentionDetail(counts: HealthCounts): string {

@@ -140,7 +140,7 @@
       : filters.unmatched
         ? 'No run is stuck'
         : filters.attention
-          ? 'No run is waiting on you'
+          ? `No run is waiting ${session.visitor ? 'to be looked at' : 'on you'}`
           : filters.faulted
             ? 'This fleet has broken nothing'
             : filters.failed
@@ -328,7 +328,7 @@
           : undefined;
       default:
         return paused + expedited === 0
-          ? 'Every queued job of this run is already provisioning normally, with nothing to restore.'
+          ? 'Every queued job of this run is already in the queue as normal, with nothing to restore.'
           : undefined;
     }
   }
@@ -445,6 +445,7 @@
       id: 'repo',
       header: 'Repository',
       sortable: true,
+      sorts: 'text',
       width: '8rem',
       value: (run) => run.repo ?? '',
       cell: repoCell,
@@ -453,6 +454,7 @@
       id: 'workflow',
       header: 'Workflow',
       sortable: true,
+      sorts: 'text',
       width: '7rem',
       value: (run) => run.workflow ?? '',
     },

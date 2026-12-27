@@ -10,7 +10,7 @@
  * Plain functions, as the sentences beside them are, so each figure can be
  * held to its input by a test.
  */
-import { formatDuration, formatNumber, NO_VALUE } from '../format';
+import { formatDuration, formatNumber, formatPercent, NO_VALUE } from '../format';
 import type { UsageRow } from '../api/types';
 import type { BandStat } from './stats';
 import type { BandLine } from './lines';
@@ -24,7 +24,11 @@ export interface UsageTotals {
   cancelled: number;
   unknown: number;
   seconds: number;
+  /** The runner time, and the execution inside it, of the groups that have a busy share. */
   allocated: number;
+  busy: number;
+  /** Groups with work and no share of their own to give. */
+  withheld: number;
   wait: number;
 }
 
@@ -32,18 +36,24 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 export function usageTotals(rows: readonly UsageRow[]): UsageTotals {
   return rows.reduce(
-    (a, r) => ({
-      jobs: a.jobs + r.jobs,
-      started: a.started + r.jobs_started,
-      completed: a.completed + r.jobs_completed,
-      succeeded: a.succeeded + (r.succeeded ?? 0),
-      failed: a.failed + (r.failed ?? 0),
-      cancelled: a.cancelled + (r.cancelled ?? 0),
-      unknown: a.unknown + (r.unknown ?? 0),
-      seconds: a.seconds + r.job_execution_seconds,
-      allocated: a.allocated + (r.allocated_runner_seconds ?? 0),
-      wait: a.wait + (r.average_queue_wait_seconds ?? 0) * r.jobs_started,
-    }),
+    (a, r) => {
+      const allocated = r.allocated_runner_seconds ?? 0;
+      const shares = busyShare(r.job_execution_seconds, allocated) !== null;
+      return {
+        jobs: a.jobs + r.jobs,
+        started: a.started + r.jobs_started,
+        completed: a.completed + r.jobs_completed,
+        succeeded: a.succeeded + (r.succeeded ?? 0),
+        failed: a.failed + (r.failed ?? 0),
+        cancelled: a.cancelled + (r.cancelled ?? 0),
+        unknown: a.unknown + (r.unknown ?? 0),
+        seconds: a.seconds + r.job_execution_seconds,
+        allocated: a.allocated + (shares ? allocated : 0),
+        busy: a.busy + (shares ? r.job_execution_seconds : 0),
+        withheld: a.withheld + (!shares && r.job_execution_seconds > 0 ? 1 : 0),
+        wait: a.wait + (r.average_queue_wait_seconds ?? 0) * r.jobs_started,
+      };
+    },
     {
       jobs: 0,
       started: 0,
@@ -54,9 +64,20 @@ export function usageTotals(rows: readonly UsageRow[]): UsageTotals {
       unknown: 0,
       seconds: 0,
       allocated: 0,
+      busy: 0,
+      withheld: 0,
       wait: 0,
     },
   );
+}
+
+/**
+ * How much of a runner's life was spent executing a job, which answers "are we
+ * paying for idle runners?". Null where fewer runner-hours than execution hours
+ * are on record: the ratio then means nothing.
+ */
+export function busyShare(executed: number, allocated: number | null): number | null {
+  return allocated && allocated >= executed ? executed / allocated : null;
 }
 
 /**
@@ -112,17 +133,15 @@ export function usageStats(
   if (attributable) {
     stats.push({
       label: 'Runner busy share',
-      // A share only while the runner records are all there. A range that
-      // reaches past runner retention has some of its jobs' hours and only
-      // some of its runners', and the ratio then means nothing.
-      value:
-        total.allocated && total.allocated >= total.seconds
-          ? `${((100 * total.seconds) / total.allocated).toFixed(1)}%`
-          : NO_VALUE,
+      value: formatPercent(busyShare(total.busy, total.allocated), 1),
       hint:
-        total.allocated && total.allocated < total.seconds
-          ? 'Runner records for part of this range are no longer retained.'
-          : `${(total.allocated / 3600).toFixed(2)} allocated runner-hours.`,
+        total.withheld && !total.allocated
+          ? 'Fewer runner-hours than execution hours are on record for this range, so there is no share to give.'
+          : `${(total.allocated / 3600).toFixed(2)} allocated runner-hours.${
+              total.withheld
+                ? ` Leaves out ${count(total.withheld, 'group', 'groups')} with fewer runner-hours than execution hours on record.`
+                : ''
+            }`,
       ...onPage,
     });
   }
@@ -147,6 +166,7 @@ export function usageLine(total: UsageTotals, when: string): BandLine {
     accent: total.completed
       ? `${((100 * total.succeeded) / total.completed).toFixed(1)}% succeeded.`
       : 'Nothing has finished yet.',
-    lede: `${total.failed} failed. ${(total.seconds / 3600).toFixed(2)} execution hours.`,
+    // The failures and the hours are figures right beside this.
+    lede: '',
   };
 }

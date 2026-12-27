@@ -83,6 +83,21 @@ tr > *:last-child .managed-table-resizer {
 .managed-table-heading.managed-table-drop-target {
   box-shadow: inset var(--z-focus-width) 0 var(--z-focus-colour);
 }
+/* Under a mouse the grip lives in the heading's own padding: in the line it
+   pushed a short name on to a second one. */
+@media (pointer: fine) {
+  .managed-table-move {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--z-space-3);
+    height: 100%;
+    margin: 0;
+    letter-spacing: -0.25rem;
+    text-align: left;
+    white-space: nowrap;
+  }
+}
 /* Read by a finger: the heading takes the touch height the rest of the product
    uses, and both controls grow into it. See the same block in DataGrid.svelte. */
 @media (pointer: coarse) {
@@ -236,6 +251,19 @@ body {
   font-feature-settings:
     'cv05' 1,
     'ss03' 1; /* single-storey g, rounded quotes */
+}
+
+/*
+ * The mark that says a summary opens. Laying a summary out as a flex box takes
+ * the browser's triangle away, so a component that does it puts a chevron first.
+ */
+summary > .chev {
+  flex: none;
+  color: var(--z-text-subtle);
+  transition: transform var(--z-motion-fast) var(--z-ease);
+}
+details[open] > summary > .chev {
+  transform: rotate(90deg);
 }
 
 /* Numbers in tables must line up. */

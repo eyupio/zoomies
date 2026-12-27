@@ -1,7 +1,8 @@
 <!--
   Where a repair has got to, and where it ended. The answer comes first while it
   runs: the current step, how long it has been, and the promise that nobody has
-  to watch. The full five-step track stays beneath it for good, with the mark on
+  to watch. Once it has ended the page says how above this panel. The full
+  five-step track stays for good, with the mark on
   the step the worker is on while it runs and the final status of every step
   once it stops, because the sequence is the repair's process and a person
   reading it should never have to ask to see it. The controller cannot report

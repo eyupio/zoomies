@@ -473,6 +473,9 @@ export function memoryBadges(runner: Source, options: { quiet?: boolean } = {}):
   if (runner.memory_resource)
     out.push(...valveBadges(runner.memory_resource, options.quiet ?? false));
   const folders = runner.scratch ? folderBadge(runner.scratch) : null;
-  if (folders) out.push(folders);
+  // The same pill down every row of a pool says nothing: a list has one only
+  // when a folder stayed on disk.
+  if (folders && (options.quiet || runner.scratch?.folders?.some((f) => !f.in_memory)))
+    out.push(folders);
   return out;
 }

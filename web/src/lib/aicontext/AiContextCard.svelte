@@ -9,6 +9,7 @@
   and not the page's: what it offers is decided by the record it is given.
 -->
 <script lang="ts">
+  import { ChevronRight } from '@lucide/svelte';
   import { recheckAIContext, regenerateAIContext } from '$lib/api/client';
   import type { AIContextRepository } from '$lib/api/types';
   import { formatAbsolute } from '$lib/format';
@@ -210,7 +211,7 @@
     </div>
     {#if item.setup_state}
       <details class="more-actions">
-        <summary>More actions</summary>
+        <summary><ChevronRight size={16} class="chev" aria-hidden="true" />More actions</summary>
         <div class="actions">
           {#if !amendPromoted}
             <Button
@@ -268,6 +269,7 @@
   .more-actions summary {
     display: inline-flex;
     align-items: center;
+    gap: var(--z-space-1);
     min-height: var(--z-space-6);
     padding: 0 var(--z-space-2);
     border: var(--z-border-width) solid var(--z-border);
@@ -329,7 +331,7 @@
     min-width: 0;
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     padding: var(--z-space-5);
     overflow-wrap: anywhere;
   }

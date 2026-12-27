@@ -80,7 +80,7 @@ func TestTheStatusBodyNamesNothingInTheFleet(t *testing.T) {
 
 	var body map[string]json.RawMessage
 	resp.into(t, &body)
-	for _, key := range []string{"state", "since", "version", "queued", "running", "median_wait_minutes", "p95_wait_minutes", "reasons", "explanations"} {
+	for _, key := range []string{"state", "since", "version", "queued", "running", "median_wait_minutes", "p95_wait_minutes", "waits_measured", "oldest_wait_minutes", "reasons", "explanations"} {
 		if _, ok := body[key]; !ok {
 			t.Errorf("the body has no %q: %s", key, resp.body)
 		}

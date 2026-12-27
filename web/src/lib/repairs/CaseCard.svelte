@@ -182,7 +182,7 @@
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
     border-left: var(--z-border-width-rail) solid var(--z-danger);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .over {

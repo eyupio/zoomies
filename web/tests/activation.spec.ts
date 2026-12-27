@@ -22,6 +22,9 @@ for (const [width, style] of [
       body.runners = { ...body.runners, busy: 0 };
       await route.fulfill({ response, json: body });
     });
+    await page.route(/\/api\/v1\/jobs\?/, (route) =>
+      route.fulfill({ json: { items: [], total: 0 } }),
+    );
     await page.route('**/api/v1/installations', (route) =>
       route.fulfill({
         json: {
@@ -78,11 +81,16 @@ for (const [width, style] of [
     await page.getByLabel('Destination pool').selectOption('second');
     await expect(repository).toHaveValue('');
     await expect(page.getByRole('status').filter({ hasText: 'This pool is paused' })).toBeVisible();
+    // The Pools page it sends them to has to offer the word it used.
+    await expect(page.getByText(/Resume it on the Pools page/)).toBeVisible();
     await expect(page.getByRole('group', { name: 'The test workflow' })).toContainText(
       'runs-on: zoomies-second',
     );
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    await goto(page, '/pools', 'Pools');
+    await page.getByRole('button', { name: 'Actions for Paused pool' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Resume' })).toBeVisible();
   });
 }

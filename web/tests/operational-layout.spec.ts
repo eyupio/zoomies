@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goto, readThrough, useClassic, layoutChoice } from './support/fixtures';
+import {
+  goto,
+  readThrough,
+  reload,
+  signedInAs,
+  useClassic,
+  layoutChoice,
+} from './support/fixtures';
 
 /** Whether the named layout is the one pressed, read where the choice lives: the grid's toolbar. */
 async function expectLayout(page: Page, name: 'Cards' | 'Rows'): Promise<void> {
@@ -37,8 +44,8 @@ test('Mission Control shows current work before activity history and retains tim
   const timing = page.locator('details.performance');
   await expect(timing).not.toHaveAttribute('open');
   await timing.locator('summary').click();
-  await expect(page.getByText('Runner startup p50', { exact: true })).toBeVisible();
-  await expect(page.getByText('Registration p50', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Runner startup p50:/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Registration p50:/ })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 900 });
   const active = page.getByRole('heading', { name: 'Active jobs', exact: true });
   const events = page.getByRole('heading', { name: 'Recent events', exact: true });
@@ -138,9 +145,13 @@ test('Classic shares the current-work-first overview, retains its Rows fallback 
 test('saved column order and widths survive the Mission Control defaults and a style change', async ({
   page,
 }) => {
+  // Every column, as a move saves them: one left out is drawn where the page declares it.
+  const moved = ['state', 'job_name', 'repo'];
+  const rest =
+    'workflow labels pool class runner controller_version queue_wait duration queued_at triage';
   await mission(page, {
     grids: {
-      jobs: { view: 'rows', order: ['state', 'job_name', 'repo'], widths: { job_name: 240 } },
+      jobs: { view: 'rows', order: [...moved, ...rest.split(' ')], widths: { job_name: 240 } },
     },
   });
   await goto(page, '/jobs', 'Jobs');
@@ -150,11 +161,11 @@ test('saved column order and widths survive the Mission Control defaults and a s
       .evaluateAll((nodes) =>
         nodes.slice(0, 3).map((node) => node.getAttribute('data-table-column')),
       );
-  await expect.poll(order).toEqual(['state', 'job_name', 'repo']);
+  await expect.poll(order).toEqual(moved);
   await goto(page, '/settings/appearance', 'Appearance');
   await page.getByRole('radio', { name: /^Classic/ }).check();
   await goto(page, '/jobs', 'Jobs');
-  await expect.poll(order).toEqual(['state', 'job_name', 'repo']);
+  await expect.poll(order).toEqual(moved);
   expect(
     await page.evaluate(
       () => JSON.parse(localStorage.getItem('zoomies.prefs') || '{}').grids.jobs.widths.job_name,
@@ -162,11 +173,8 @@ test('saved column order and widths survive the Mission Control defaults and a s
   ).toBe(240);
 });
 
-test('Mission Control keeps first-run guidance first when this fleet has not run a job', async ({
-  page,
-}) => {
-  await mission(page);
-  await page.route('**/api/v1/events*', (route) => route.abort());
+/** The fixture's fleet when its counters' hour holds no job. */
+async function nothingRanThisHour(page: Page): Promise<void> {
   await page.route('**/api/v1/stats*', async (route) => {
     const read = await readThrough(route);
     if (!read) return;
@@ -182,6 +190,22 @@ test('Mission Control keeps first-run guidance first when this fleet has not run
       },
     });
   });
+}
+
+/** The fixture's fleet as it was before its first job. */
+async function nothingHasRun(page: Page): Promise<void> {
+  await nothingRanThisHour(page);
+  await page.route(/\/api\/v1\/jobs\?/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+}
+
+test('Mission Control keeps first-run guidance first when this fleet has not run a job', async ({
+  page,
+}) => {
+  await mission(page);
+  await page.route('**/api/v1/events*', (route) => route.abort());
+  await nothingHasRun(page);
   await goto(page, '/', 'Overview');
   const setup = page.getByRole('heading', { name: 'Finish setting up', exact: true });
   await expect(setup).toBeVisible();
@@ -191,6 +215,71 @@ test('Mission Control keeps first-run guidance first when this fleet has not run
   expect(await setup.evaluate((node) => node.getBoundingClientRect().top)).toBeLessThan(
     await pools.evaluate((node) => node.getBoundingClientRect().top),
   );
+});
+
+// The counters cover an hour, so a new browser on a fleet that had been quiet for
+// longer read that it had never run a job, and lost its problems, failures and history.
+test('a fleet that has only been quiet is not told that its setup is unfinished', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/events*', (route) => route.abort());
+  await nothingRanThisHour(page);
+  await goto(page, '/', 'Overview');
+  await expect(page.locator('#history')).toBeVisible();
+  await expect(page.getByText('Setup is not finished.')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Finish setting up' })).toHaveCount(0);
+  // Nor is a job from last week announced as its first.
+  await expect(page.getByRole('heading', { name: /first job/ })).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('zoomies.firstrun.dismissed')))
+    .toBe('1');
+});
+
+// The address belongs to whoever runs the controller, so an administrator who does not
+// was offered a button to a setting the server would not let them change.
+test('an administrator who cannot set the address is offered the connection instead', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/events*', (route) => route.abort());
+  await nothingHasRun(page);
+  await signedInAs(page, 'admin');
+  await page.route(/\/api\/v1\/installations(\?|$)/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await goto(page, '/', 'Overview');
+  const steps = page.getByRole('region', { name: 'Finish setting up' });
+  await expect(steps.getByRole('link', { name: 'Connect GitHub' })).toHaveAttribute(
+    'href',
+    '/installations?connect=1',
+  );
+  await expect(steps).toContainText('Whoever runs this controller has to set it');
+  await expect(steps.getByRole('link', { name: 'Set the external URL' })).toHaveCount(0);
+});
+
+// The X was for good: a browser that had pressed it was never told again that the
+// fleet was not set up, nor how to finish.
+test('the setup steps can be hidden, and brought back', async ({ page }) => {
+  await page.route('**/api/v1/events*', (route) => route.abort());
+  await nothingHasRun(page);
+  await goto(page, '/', 'Overview');
+  const steps = page.getByRole('region', { name: 'Finish setting up' });
+  const hidden = page.getByRole('region', { name: 'Setup', exact: true });
+  await steps.getByRole('button', { name: 'Hide this checklist' }).press('Enter');
+  await expect(steps).toHaveCount(0);
+  await expect(hidden).toContainText('Setup is not finished.');
+  // The keyboard is not left on a button that has gone.
+  const show = hidden.getByRole('button', { name: 'Show the steps' });
+  await expect(show).toBeFocused();
+
+  await reload(page, 'Overview');
+  await expect(show).toBeVisible();
+  await expect(steps).toHaveCount(0);
+  await show.press('Enter');
+  await expect(steps).toBeVisible();
+  await expect(hidden).toHaveCount(0);
+  await expect(steps.getByRole('button', { name: 'Hide this checklist' })).toBeFocused();
+  await reload(page, 'Overview');
+  await expect(steps).toBeVisible();
 });
 
 test.describe('touch phone', () => {

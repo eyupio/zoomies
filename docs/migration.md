@@ -364,6 +364,6 @@ Nothing else to do. The next `workflow_job` webhook for that repository arrives
 with your pool's label on it, the scheduler matches it, and a runner starts. If
 a job queues and nothing happens, the **Jobs** page has an "unmatched" filter
 that finds *queued* jobs no pool claims and says why, usually a label typo, or a
-pool that is disabled. A job that already ran is never listed there, however its
+pool that is paused. A job that already ran is never listed there, however its
 labels read: half-migrated repositories are the normal state of a migration, and
 their jobs run on somebody else's machines rather than being stuck.

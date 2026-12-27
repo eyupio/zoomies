@@ -296,7 +296,7 @@ test('editing another repository brings the form back on screen when it already 
   // Safari, and Firefox on macOS, do not focus a button when it is clicked, so
   // after one edit the heading keeps focus while the operator scrolls back to
   // the list. Focusing it again cannot scroll: it already has focus. The form
-  // is above the list, so without an explicit scroll a second Edit changes a
+  // is below the list, so without an explicit scroll a second Edit changes a
   // form nobody can see and reads as a button that does nothing.
   const policy: Schemas['EliRepairPolicy'] = {
     repo: 'acme/site',
@@ -313,14 +313,77 @@ test('editing another repository brings the form back on screen when it already 
   }));
   await repositorySetup(page, { policies });
   await page.goto('/repairs/setup');
-  await page.getByRole('button', { name: 'Edit repair settings for acme/site' }).click();
-  const heading = page.getByRole('heading', { name: 'Editing acme/site' });
+  await page.getByRole('button', { name: 'Edit repair settings for acme/repo-14' }).click();
+  const heading = page.getByRole('heading', { name: 'Editing acme/repo-14' });
   await expect(heading).toBeFocused();
 
-  const second = page.getByRole('button', { name: 'Edit repair settings for acme/repo-14' });
+  const second = page.getByRole('button', { name: 'Edit repair settings for acme/site' });
   await second.scrollIntoViewIfNeeded();
   await expect(heading).not.toBeInViewport();
   // A DOM click, which does not move focus, as those browsers' own would not.
   await second.evaluate((el) => (el as HTMLElement).click());
-  await expect(page.getByRole('heading', { name: 'Editing acme/repo-14' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Editing acme/site' })).toBeInViewport();
+});
+
+test('repositories already set up come first, and the form waits until it is asked for', async ({
+  page,
+}) => {
+  // The page opened on the form for adding more, and somebody who had come to
+  // read or change what they had set up scrolled past all of it.
+  await repositorySetup(page, {
+    policies: [
+      {
+        repo: 'acme/widgets',
+        installation_id: 'inst-1',
+        provider_id: 'provider-1',
+        enabled: true,
+        automatic: true,
+        ask_first: false,
+        allow_workflows: false,
+      },
+    ],
+  });
+  await page.goto('/repairs/setup');
+  const edit = page.getByRole('button', { name: 'Edit repair settings for acme/widgets' });
+  await expect(edit).toBeVisible();
+  const picker = page.getByRole('group', { name: 'Select repositories', exact: true });
+  await expect(picker).toBeHidden();
+  const add = page.getByRole('heading', { name: 'Add repository repairs' });
+  expect((await edit.boundingBox())!.y).toBeLessThan((await add.boundingBox())!.y);
+
+  // What was chosen is still chosen after the form has been shut and opened.
+  await add.click();
+  await picker.getByRole('checkbox', { name: 'acme/site', exact: true }).check();
+  await add.click();
+  await expect(picker).toBeHidden();
+  await add.click();
+  await expect(picker.getByRole('checkbox', { name: 'acme/site', exact: true })).toBeChecked();
+
+  await add.click();
+  await edit.click();
+  await expect(page.getByRole('button', { name: 'Save in 1 repository' })).toBeVisible();
+});
+
+// A link from an offer or a panel names one repository. Its form is under the
+// list now, so opening it out of sight read as a link that did nothing.
+test('a link about a set-up repository brings its form on screen', async ({ page }) => {
+  await repositorySetup(page, {
+    policies: Array.from({ length: 15 }, (_, i) => ({
+      repo: `acme/repo-${i}`,
+      installation_id: 'inst-1',
+      provider_id: 'provider-1',
+      enabled: true,
+      automatic: true,
+      ask_first: false,
+      allow_workflows: false,
+    })),
+  });
+  for (const [repo, heading] of [
+    ['acme/repo-9', 'Editing acme/repo-9'],
+    ['acme/site', 'Add repository repairs'],
+  ] as const) {
+    await page.goto(`/repairs/setup?repo=${encodeURIComponent(repo)}`);
+    await expect(page.getByRole('heading', { name: heading })).toBeInViewport();
+    await expect(page.getByRole('heading', { name: heading })).toBeFocused();
+  }
 });

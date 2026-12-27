@@ -9,6 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import {
+  asVisitor,
   FIXTURE,
   goto,
   isFocused,
@@ -38,7 +39,7 @@ test('the entry after Overview opens a page of its own, with no navigation aroun
   await navEntry(page, '/command').click();
   await expect(page).toHaveURL(/\/command$/);
   await expect(pageHeading(page, 'Command centre')).toBeVisible();
-  await expect(page).toHaveTitle('Command centre · Zoomies');
+  await expect(page).toHaveTitle(/^(\(\d+\) )?Command centre · Zoomies$/);
   // The keyboard lands on the page's own heading, as on every other page.
   expect(await isFocused(pageHeading(page, 'Command centre'))).toBe(true);
   await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -776,21 +777,7 @@ for (const style of ['classic', 'mission-control']) {
 test("a public view's visitor is told what the page is, without the shell's notice", async ({
   page,
 }) => {
-  await page.route('**/api/v1/meta', async (route) => {
-    const read = await readThrough(route);
-    if (!read) return;
-    read.body.auth_disabled = false;
-    read.body.bootstrap_required = false;
-    read.body.public_view = true;
-    await route.fulfill({ response: read.response, json: read.body });
-  });
-  await page.route('**/api/v1/auth/session', async (route) => {
-    const read = await readThrough(route);
-    if (!read) return;
-    read.body.role = 'viewer';
-    read.body.kind = 'public';
-    await route.fulfill({ response: read.response, json: read.body });
-  });
+  await asVisitor(page);
   await goto(page, '/command', 'Command centre');
   const note = page.getByRole('note');
   await expect(note).toContainText('Public, read-only view');

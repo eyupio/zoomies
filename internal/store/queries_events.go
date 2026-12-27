@@ -1268,6 +1268,8 @@ type JobStats struct {
 	P95Wait      time.Duration `json:"-"`
 	MedianWaitMS int64         `json:"median_wait_ms"`
 	P95WaitMS    int64         `json:"p95_wait_ms"`
+	// WaitsMeasured is false when no job had a wait to measure, and the waits are 0.
+	WaitsMeasured bool `json:"-"`
 }
 
 // StatsSince computes queue and outcome statistics over a rolling window.
@@ -1533,6 +1535,7 @@ func (s *Store) StatsSince(ctx context.Context, since time.Time, managedOnly boo
 	st.P95Wait = percentile(waits, 0.95)
 	st.MedianWaitMS = st.MedianWait.Milliseconds()
 	st.P95WaitMS = st.P95Wait.Milliseconds()
+	st.WaitsMeasured = len(waits) > 0
 	return st, nil
 }
 

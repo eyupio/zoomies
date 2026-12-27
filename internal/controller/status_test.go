@@ -80,6 +80,19 @@ func TestAnAIContextFailureNeverMovesThePublicStatus(t *testing.T) {
 	}
 }
 
+// How isolated a pool's runners are is something its operator chose, and no job
+// waits for it. A fleet with one deliberate Docker-in-Docker pool read as
+// degraded in public for ever, and told a stranger where it was weakest.
+func TestIsolationSomebodyChoseNeverMovesThePublicStatus(t *testing.T) {
+	st := ProjectStatus([]Problem{
+		{Code: "pool.dangerous", Severity: config.SeverityWarning, Audience: AudienceFleet},
+		{Code: "pool.cache_shared", Severity: config.SeverityWarning, Audience: AudienceFleet},
+	}, nil)
+	if st.State != FleetHealthy || len(st.Reasons) != 0 || len(st.Explanations) != 0 {
+		t.Fatalf("status = %+v, want healthy with no reasons", st)
+	}
+}
+
 // The state is the worst severity among the fleet's own problems, and a code
 // that several pools share is one reason, not one per pool -- a count of
 // reasons would be a count of pools.
@@ -153,6 +166,34 @@ func TestCountsAreBandsAndWaitsAreWholeMinutes(t *testing.T) {
 		if st.MedianWaitMinutes != 1 || st.P95WaitMinutes != 0 {
 			t.Errorf("waits = %d/%d minutes, want 1/0", st.MedianWaitMinutes, st.P95WaitMinutes)
 		}
+	}
+}
+
+// A median of nothing is 0, which a reader takes for no wait at all: the page said
+// "under a minute" of an hour in which no job had started.
+func TestTheStatusSaysWhetherAnyWaitWasMeasured(t *testing.T) {
+	h := newHarness(t)
+	st, err := h.c.Status(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.WaitsMeasured {
+		t.Error("waits are measured on a fleet that has run no job")
+	}
+
+	now := h.c.Now()
+	_, pool := h.namedFleet()
+	if _, err := h.st.UpsertJob(h.ctx, &store.Job{
+		GitHubJobID: 9001, Repo: fixtureRepo, JobName: fixtureJob, State: store.JobInProgress,
+		PoolID: pool.ID, Matched: true, RunnerName: "runner-1", QueuedAt: now.Add(-time.Minute), StartedAt: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = h.c.Status(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !st.WaitsMeasured || st.MedianWaitMinutes != 1 {
+		t.Errorf("measured %v, median %d minutes; want true and 1", st.WaitsMeasured, st.MedianWaitMinutes)
 	}
 }
 
@@ -316,6 +357,31 @@ func TestTheStatusNamesNothingAndTellsTheFourWaitsApart(t *testing.T) {
 				t.Errorf("a fleet whose jobs wait on %s reads as healthy", f.name)
 			}
 		})
+	}
+}
+
+// The percentiles count only jobs that got a runner, so a page with a job
+// twenty minutes into its wait said the longest was under a minute.
+func TestTheStatusSaysHowLongTheOldestWaitingJobHasWaited(t *testing.T) {
+	h := newHarness(t)
+	_, p := h.namedFleet()
+	wait := func() int {
+		t.Helper()
+		st, err := h.c.Status(h.ctx)
+		if err != nil {
+			t.Fatalf("Status: %v", err)
+		}
+		return st.OldestWaitMinutes
+	}
+	// Somebody else's runners are somebody else's queue.
+	h.queueNamedJob(1, []string{"ubuntu-latest"}, h.c.Now().Add(-time.Hour))
+	if got := wait(); got != 0 {
+		t.Errorf("oldest wait = %d minutes with only a job for GitHub's own runners, want 0", got)
+	}
+	h.queueNamedJob(2, p.Labels, h.c.Now().Add(-20*time.Minute))
+	h.queueNamedJob(3, p.Labels, h.c.Now().Add(-5*time.Minute))
+	if got := wait(); got != 20 {
+		t.Errorf("oldest wait = %d minutes, want 20", got)
 	}
 }
 

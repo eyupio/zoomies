@@ -7,14 +7,20 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { Lock } from '@lucide/svelte';
   import { onUnauthorized } from '$lib/api/client';
+  import { isHidden } from '$lib/api/sight';
   import { installShortcuts, focusSearch } from '$lib/keys';
   import { router } from '$lib/router';
   import { feed } from '$lib/state/feed.svelte';
   import { fleet } from '$lib/state/fleet.svelte';
+  import { notifications } from '$lib/state/notifications.svelte';
   import { refresh } from '$lib/state/refresh.svelte';
   import { session } from '$lib/state/session.svelte';
+  import Button from '$lib/components/Button.svelte';
+  import EmptyState from '$lib/components/EmptyState.svelte';
   import ErrorState from '$lib/components/ErrorState.svelte';
+  import PageHeader from '$lib/components/PageHeader.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Toaster from '$lib/components/Toaster.svelte';
   import Logo from '$lib/components/Logo.svelte';
@@ -26,6 +32,7 @@
   import { eli } from '$lib/assistant/eli.svelte';
   import ProblemsDrawer from '$lib/problems/ProblemsDrawer.svelte';
   import ShortcutSheet from '$lib/shell/ShortcutSheet.svelte';
+  import { signIn } from '$lib/shell/signout';
   import TopBar from '$lib/shell/TopBar.svelte';
   import VisitorNotice from '$lib/shell/VisitorNotice.svelte';
   import Bootstrap from './routes/Bootstrap.svelte';
@@ -99,7 +106,7 @@
     // runner they were looking at once they have signed in again. Navigating
     // to /login here threw that away and landed everyone on the Overview.
     onUnauthorized(() => {
-      session.clear();
+      session.expire();
       fleet.stop();
       feed.stop();
     });
@@ -148,6 +155,38 @@
     fleet.start();
     feed.start();
   });
+
+  // The errors this person has not put away, in front of the page's name: the
+  // tab is all of Zoomies that can be seen while they are looking at another.
+  $effect(() => {
+    const page = router.title === 'Overview' ? 'Zoomies' : `${router.title} · Zoomies`;
+    const errors = notifications.errorCount;
+    document.title = errors > 0 ? `(${errors}) ${page}` : page;
+  });
+
+  // A tab nobody can see lets its stream go, so that count would stand at
+  // whatever it was when they left. One short read a minute keeps it true and
+  // holds no connection open.
+  $effect(() => {
+    if (!authenticated) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const check = () => {
+      clearInterval(timer);
+      if (isHidden()) timer = setInterval(() => void fleet.glanceAtProblems(), 60_000);
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  });
+
+  // `connecting` and `slow` are a stream on its way back, not a fault.
+  const stale = $derived(
+    fleet.loaded &&
+      (fleet.connection === 'reconnecting' || fleet.connection === 'offline' || !!fleet.error),
+  );
 
   // Each account's provider list is private. Signing out forgets the conversation, so the next person on
   // this tab does not start in the last one's.
@@ -321,8 +360,29 @@
         <TopBar onpalette={() => (paletteOpen = true)} onshortcuts={() => (shortcutsOpen = true)} />
       {/if}
       {#if session.visitor && router.pathname !== '/login' && !focusing}<VisitorNotice />{/if}
+      <!-- The rows go on looking current while nothing arrives, on every page.
+           The command centre says it itself. -->
+      {#if stale}
+        <p class="stale" role="status">
+          {fleet.error ? 'The last refresh failed.' : 'Live updates are interrupted.'} What is shown may
+          be out of date.
+        </p>
+      {/if}
       <main id="main" tabindex="-1">
-        {#if router.error}
+        {#if session.visitor && hiddenFromVisitors(router.pathname)}
+          <!-- No link leads here, but an address can be typed or kept, and the
+               page would speak to a visitor as one of the people who run it. -->
+          <div class="page">
+            <PageHeader title={router.route.title} />
+            <EmptyState
+              icon={Lock}
+              title="This is a public, read-only view"
+              description="Sign in to open this page."
+            >
+              <Button onclick={signIn}>Sign in</Button>
+            </EmptyState>
+          </div>
+        {:else if router.error}
           <div class="page">
             <ErrorState
               error={router.error}
@@ -410,6 +470,14 @@
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+  }
+  .stale {
+    margin: 0;
+    padding: var(--z-space-2) var(--z-space-4);
+    border-bottom: var(--z-border-width) solid var(--z-pending-border);
+    background: var(--z-pending-subtle);
+    color: var(--z-text);
+    font-size: var(--z-text-sm);
   }
   main {
     flex: 1;
