@@ -356,7 +356,6 @@ test('Enter submits a dialog with text fields, and a typed-name confirmation onl
 
 test('a scope breaks between its words and never inside one', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'a phone draws each token as a card');
-  await page.setViewportSize({ width: 1440, height: 900 });
   const token = (id: string, scopes: string[]) => ({
     id,
     name: id,
@@ -364,6 +363,8 @@ test('a scope breaks between its words and never inside one', async ({ page, isM
     role: 'admin',
     scopes,
     created_at: new Date().toISOString(),
+    // Old enough to be a whole date, which wants more room than "4m ago".
+    last_used_at: new Date(Date.now() - 10 * 86_400_000).toISOString(),
   });
   await page.route('**/api/v1/tokens', (route) =>
     route.fulfill({
@@ -375,27 +376,30 @@ test('a scope breaks between its words and never inside one', async ({ page, isM
       },
     }),
   );
-  await goto(page, '/settings/tokens', 'API tokens');
-  const cells = page.locator('td.scopes');
-  await expect(cells).toHaveCount(2);
-  await expect(cells.first()).toHaveText('pools:read runners:drain hosts:cordon');
-  const broken = await cells.evaluateAll((all) =>
-    all.flatMap((cell) => {
-      const out: string[] = [];
-      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        for (const word of (node.textContent ?? '').matchAll(/[^\s:]+:?/g)) {
-          const range = document.createRange();
-          range.setStart(node, word.index);
-          range.setEnd(node, word.index + word[0].length);
-          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1)
-            out.push(word[0]);
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await goto(page, '/settings/tokens', 'API tokens');
+    const cells = page.locator('td.scopes');
+    await expect(cells).toHaveCount(2);
+    await expect(cells.first()).toHaveText('pools:read runners:drain hosts:cordon');
+    const broken = await cells.evaluateAll((all) =>
+      all.flatMap((cell) => {
+        const out: string[] = [];
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (const word of (node.textContent ?? '').matchAll(/[^\s:]+:?/g)) {
+            const range = document.createRange();
+            range.setStart(node, word.index);
+            range.setEnd(node, word.index + word[0].length);
+            if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1)
+              out.push(word[0]);
+          }
         }
-      }
-      return out;
-    }),
-  );
-  expect(broken).toEqual([]);
+        return out;
+      }),
+    );
+    expect(broken, `at ${width}`).toEqual([]);
+  }
 });
 
 test('a token is shown once, in plain text, and says so', async ({ page }) => {

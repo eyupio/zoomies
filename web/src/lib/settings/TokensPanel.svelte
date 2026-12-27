@@ -553,7 +553,7 @@
   .scopes::after,
   .expires::after {
     display: block;
-    width: 8.25rem;
+    width: 10rem;
     content: '';
   }
   .second {
@@ -561,8 +561,9 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-subtle);
   }
-  /* A whole date is wider than its column, which would cut the time off. */
-  .second :global(time) {
+  /* A whole date on one line is cut at its column, and takes the room the
+     scopes need. */
+  td :global(time.relative) {
     white-space: normal;
   }
   .muted {
