@@ -516,6 +516,11 @@ func (c *Controller) applyWorkflowJob(ctx context.Context, e *github.WorkflowJob
 			if c.runnerServesDelivery(ctx, r, claimable, job) {
 				job.RunnerID = r.ID
 				runner = r
+				// A pool switched off after its runner took the job claims
+				// nothing any more, and it is still the pool that ran it.
+				if job.PoolID == "" {
+					job.PoolID, job.Matched = r.PoolID, true
+				}
 			} else {
 				c.log.Warn("a delivery names a runner that does not belong to the installation covering its repository; the runner was left alone",
 					"runner", r.ID, "pool", r.PoolID, "repo", job.Repo, "job", e.JobID, "installation", job.InstallationID)

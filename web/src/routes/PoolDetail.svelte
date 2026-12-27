@@ -55,6 +55,7 @@
   import { backendLabel } from '$lib/pools/vocabulary';
   import { isAutomatic } from '$lib/pools/auto';
   import { deletionConsequences } from '$lib/pools/consequences';
+  import { poolFigures } from '$lib/pools/figures';
   import { FORCE_HELP } from '$lib/runners/grace';
 
   const JOB_LIMIT = 10;
@@ -103,13 +104,8 @@
     pool?.installation_id ? `/migrate?installation_id=${pool.installation_id}` : '/migrate',
   );
   const runners = $derived(fleet.runnersInPool(id));
-  const counts = $derived(pool?.counts ?? {});
-  // A pool is only sent again when somebody changes it, so its own count of the
-  // jobs waiting is as old as that.
-  const queued = $derived(
-    fleet.stats?.pools?.find((s) => s.pool_id === id)?.queued ?? pool?.queued_jobs ?? 0,
-  );
-  const blocked = $derived(isBlocked(poolBlock(id, fleet.problems, fleet.stats?.pools)));
+  const figures = $derived(poolFigures(pool, fleet.stats?.pools));
+  const blocked = $derived(isBlocked(poolBlock(id, fleet.problems, fleet.runners)));
   // What is stopping the pool, from the live list and not from the pool's own
   // copy, which is only sent again when somebody changes the pool.
   const faults = $derived(
@@ -303,9 +299,7 @@
     deleteOpen = true;
   }
 
-  const consequences = $derived(
-    deletionConsequences({ ...counts, queued: pool?.queued_jobs }, forceDelete),
-  );
+  const consequences = $derived(deletionConsequences(figures, forceDelete));
 
   async function confirmDelete(): Promise<boolean> {
     if (!pool?.id) return false;
@@ -355,8 +349,8 @@
         <span class="target">{pool.installation_target}</span>
       {/if}
       <span class="counts tabular">
-        {formatNumber(counts.live ?? 0)} live · {formatNumber(counts.busy ?? 0)} busy ·
-        {formatNumber(queued)} queued
+        {formatNumber(figures.live)} live · {formatNumber(figures.busy)} busy ·
+        {formatNumber(figures.queued)} queued
       </span>
     {/if}
   {/snippet}
@@ -391,7 +385,7 @@
     >
   {/if}
   {#if pool && !editing}
-    <AskEli context={poolContext(pool, counts)} />
+    <AskEli context={poolContext(pool, pool.counts ?? {})} />
   {/if}
 </PageHeader>
 
@@ -429,8 +423,8 @@
         </div>
         <div class="utilisation">
           <UtilisationBar
-            busy={counts.busy ?? 0}
-            live={counts.live ?? 0}
+            busy={figures.busy}
+            live={figures.live}
             min={pool.min_runners}
             max={pool.max_runners}
             label="Runners in {pool.name ?? 'this pool'}"
@@ -438,7 +432,7 @@
         </div>
         <PoolRunners
           {runners}
-          {queued}
+          queued={figures.queued}
           loading={!fleet.loaded}
           allHref="/runners?pool_id={pool.id}"
         />

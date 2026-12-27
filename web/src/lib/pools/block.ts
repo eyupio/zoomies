@@ -5,7 +5,7 @@
  * again when somebody changes it, so a row read from them would keep saying a
  * pool is stuck after the host came back.
  */
-import type { Problem, Stats } from '../api/types';
+import type { Problem, Runner } from '../api/types';
 
 /** Nearest cause first: a pool with nowhere to run has no runner to fail. */
 const BLOCKS: Record<string, string> = {
@@ -14,25 +14,28 @@ const BLOCKS: Record<string, string> = {
   'pool.github_rate_limited': "Waiting on GitHub's rate limit",
 };
 
+/** The states of a runner that can still take a waiting job. */
+const COMING: readonly string[] = ['provisioning', 'registering', 'idle'];
+
 type Block = Pick<Problem, 'code' | 'severity'>;
 
 /**
- * `pools` is the fleet's live counts. A pool with a runner idle or on its way is
+ * `runners` is the fleet's live ones. A pool with a runner idle or on its way is
  * not stopped, so its error is eased to a warning: one arm64 job that no host can
- * serve used to turn every x64 job of the pool red while their runners started.
+ * serve used to turn every x64 job of the pool red while their runners started. A
+ * draining runner is live too, and takes no other job.
  */
 export function poolBlock(
   poolId: string | undefined,
   problems: readonly Problem[],
-  pools?: readonly Pick<NonNullable<Stats['pools']>[number], 'pool_id' | 'live' | 'busy'>[],
+  runners: readonly Pick<Runner, 'pool_id' | 'state'>[] = [],
 ): Problem | undefined {
   if (!poolId) return undefined;
   const own = problems.filter((p) => p.target_kind === 'pool' && p.target_id === poolId);
   for (const code of Object.keys(BLOCKS)) {
     const found = own.find((p) => p.code === code);
     if (!found) continue;
-    const row = pools?.find((p) => p.pool_id === poolId);
-    const coming = (row?.live ?? 0) > (row?.busy ?? 0);
+    const coming = runners.some((r) => r.pool_id === poolId && COMING.includes(r.state ?? ''));
     return coming && found.severity === 'error' ? { ...found, severity: 'warning' } : found;
   }
   return undefined;

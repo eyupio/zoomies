@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blockSummary, isBlocked, poolBlock } from '../src/lib/pools/block.ts';
+import { poolFigures } from '../src/lib/pools/figures.ts';
+import type { RunnerState } from '../src/lib/api/types.ts';
 import { splitRunnerName } from '../src/lib/runners/name.ts';
 
 const problem = (code: string, severity: 'error' | 'warning', target = 'pool_a') => ({
@@ -53,14 +55,36 @@ test('a full fleet is said, and is not a blocked pool', () => {
 // their runners were starting.
 test('a pool with a runner idle or on its way is not blocked, whatever else it cannot start', () => {
   const problems = [problem('pool.no_capacity', 'error')];
-  const blocked = (live: number, busy: number) =>
-    isBlocked(poolBlock('pool_a', problems, [{ pool_id: 'pool_a', live, busy }]));
-  assert.equal(blocked(0, 0), true);
-  assert.equal(blocked(2, 2), true);
-  assert.equal(blocked(2, 1), false);
+  const runner = (state: RunnerState, pool_id = 'pool_a') => ({ pool_id, state });
+  const blocked = (...runners: ReturnType<typeof runner>[]) =>
+    isBlocked(poolBlock('pool_a', problems, runners));
+  assert.equal(blocked(), true);
+  assert.equal(blocked(runner('busy'), runner('busy')), true);
+  for (const state of ['provisioning', 'registering', 'idle'] as const) {
+    assert.equal(blocked(runner('busy'), runner(state)), false, state);
+  }
+  // A draining runner takes no other job, however long the one it has runs, and
+  // another pool's runner takes none of this one's.
+  assert.equal(blocked(runner('draining')), true);
+  assert.equal(blocked(runner('idle', 'pool_b')), true);
   // The reason is still there to be read.
-  const eased = poolBlock('pool_a', problems, [{ pool_id: 'pool_a', live: 1, busy: 0 }]);
-  assert.equal(eased?.detail, 'why');
+  assert.equal(poolBlock('pool_a', problems, [runner('idle')])?.detail, 'why');
+});
+
+/*
+ * A pool is sent again only when somebody changes it, so its own counts are as
+ * old as that. One figure from it beside another from the live row had the page
+ * say two runners busy and none live.
+ */
+test("a pool's figures all come from the live row, and from its own copy only without one", () => {
+  const pool = { id: 'pool_a', counts: { live: 1, busy: 1 }, queued_jobs: 7 };
+  const row = { pool_id: 'pool_a', live: 4, busy: 3, queued: 0 };
+  assert.deepEqual(poolFigures(pool, [{ ...row, pool_id: 'pool_b' }, row]), {
+    live: 4,
+    busy: 3,
+    queued: 0,
+  });
+  assert.deepEqual(poolFigures(pool, undefined), { live: 1, busy: 1, queued: 7 });
 });
 
 test('a runner name is cut before the two parts that tell it from its neighbours', () => {

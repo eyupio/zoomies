@@ -1894,8 +1894,8 @@ type blockage struct {
 	// host that can run the pool does, whether an operator adds it or a
 	// provider rents it.
 	noEligibleHost bool
-	// clearsItself is a host that is holding or pacing its starts, which lifts
-	// without anybody doing anything and without a job finishing.
+	// clearsItself is a host big enough for this pool that is holding or pacing
+	// its starts for a load that ends, so nobody has to do anything.
 	clearsItself bool
 	// alternatives are the backends offered by the hosts that match this pool
 	// in every other way, in the order a pool would sensibly move to them.
@@ -1927,6 +1927,8 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 	// below are asked of these, so that a host that could never run the pool is
 	// counted neither as full nor as a reason the fleet is not.
 	var candidates, waiting, slotsOut int
+	// lifts is a held or warming host that could start this pool once it lets go.
+	var lifts bool
 	var detail string
 	for _, h := range hs.hosts {
 		// waits is set where a job finishing would give this host back what it
@@ -1966,11 +1968,15 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 			}
 		case HostAdmissionReason(h, hs.now) != "":
 			held++
+			// Memory at the reserve with no runner of ours on the host was taken
+			// from outside the fleet, and no job of ours finishing returns it.
+			lifts = lifts || HostFits(h, p) && (hs.ours[h.ID] || !memoryAtReserve(h))
 			if detail == "" {
 				detail = naming.ForSentence(h.Name) + ": " + HostAdmissionReason(h, hs.now)
 			}
 		case hs.startsFull(h):
 			warming++
+			lifts = lifts || HostFits(h, p)
 		case h.Throttle.Active() && hs.free[h.ID] <= 0 && h.ActiveRunners < h.Slots():
 			// Slots the operator configured and the throttle has taken back.
 			// It is its own count because "at capacity" would send an
@@ -2137,7 +2143,7 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 		// machine a provider would rent is judged against the pool alone, so
 		// arm64 jobs on an amd64 fleet rented amd64 machines they cannot use.
 		noEligibleHost: full+throttled+committed+held+warming+jobPlatformMismatch == 0,
-		clearsItself:   held+warming > 0,
+		clearsItself:   lifts,
 	}
 	if detail != "" {
 		// The agent's own words about the backend it could not use. They name

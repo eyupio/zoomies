@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eyupio/zoomies/internal/auth"
+	"github.com/eyupio/zoomies/internal/events"
 	"github.com/eyupio/zoomies/internal/scheduler"
 	"github.com/eyupio/zoomies/internal/store"
 )
@@ -462,9 +463,12 @@ func (c *Controller) syncClaims(ctx context.Context, snap scheduler.Snapshot, pl
 	if !c.mayAct() {
 		return
 	}
+	var moved []*store.Job
 	put := func(j *store.Job) {
 		if fresh := c.reclaim(ctx, snap.Pools, j); fresh != j {
-			c.publishJob(ctx, fresh)
+			// Said here or never: a later delivery finds the row already claimed.
+			c.appendJobEvent(ctx, fresh, c.claimKind(fresh), c.claimMessage(ctx, fresh))
+			moved = append(moved, fresh)
 		}
 	}
 	for poolID, jobs := range plan.Claimed {
@@ -478,6 +482,19 @@ func (c *Controller) syncClaims(ctx context.Context, snap scheduler.Snapshot, pl
 		if u.Job.Matched || u.Job.PoolID != "" {
 			put(u.Job)
 		}
+	}
+	// Switching a pool moves its whole queue at once: see announceEach.
+	if len(moved) > announceEach {
+		if c.bus != nil {
+			c.bus.PublishTransient(events.KindResync, "", map[string]any{
+				"reason": "many waiting jobs changed pool at once; fetch the resources again",
+				"count":  len(moved),
+			})
+		}
+		return
+	}
+	for _, j := range moved {
+		c.publishJob(ctx, j)
 	}
 }
 

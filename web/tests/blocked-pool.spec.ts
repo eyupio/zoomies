@@ -39,13 +39,14 @@ async function blockAPool(page: Page): Promise<{ id: string; name: string }> {
     });
   });
   // Nor a runner to spare: a pool with one idle or starting is not stopped.
-  await page.route(/\/api\/v1\/stats(?:\?.*)?$/, async (route) => {
+  await page.route(/\/api\/v1\/runners(?:\?.*)?$/, async (route) => {
     const read = await readThrough(route);
     if (!read) return;
-    const pools = (read.body.pools as { pool_id: string; busy: number }[]).map((row) =>
-      row.pool_id === pool.id ? { ...row, live: row.busy } : row,
+    const items = (read.body.items as { pool_id: string; state: string }[]).filter(
+      (row) =>
+        row.pool_id !== pool.id || !['provisioning', 'registering', 'idle'].includes(row.state),
     );
-    return route.fulfill({ response: read.response, json: { ...read.body, pools } });
+    return route.fulfill({ response: read.response, json: { ...read.body, items } });
   });
   return pool;
 }

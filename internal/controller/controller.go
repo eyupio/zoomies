@@ -1353,8 +1353,8 @@ func (c *Controller) publishRunnerDeleted(id string) {
 	c.publish(events.KindRunnerDeleted, "runner:"+id, deletedPayload{ID: id})
 }
 
-// announceEach is the most individual deletions worth putting on the bus in one
-// go.
+// announceEach is the most individual deletions, or jobs changing pool, worth
+// putting on the bus in one go.
 //
 // A subscriber's queue is 256 deep and the bus drops a subscriber that falls
 // behind it. The hourly prune deletes everything past the retention window in
