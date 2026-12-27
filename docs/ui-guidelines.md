@@ -85,7 +85,7 @@ The Eli repairs pages use the same grammar: a sticky **On this page** navigation
 with counts, native disclosures whose closed summaries stay useful, and the
 supporting detail (History, Automatic repairs, the attempt's case and technical
 details) closed until somebody asks for it. A section that holds live work opens
-by itself; a quiet History does too, because then it is the content. A browser's
+by itself; History stays one line until it is pressed. A browser's
 explicit open or closed choice is remembered, and the phone keeps the last two
 destinations behind **More**.
 
@@ -593,7 +593,7 @@ is laid beside the rail rather than in its grid so that each scrolls alone.
 full-screen focus) keeps clear at its foot, and the length its last lines fade
 over, so the pager that floats there never covers a lane or a row.
 
-A host with nothing running on it is one line in the deck (its name, its note,
+A host with no runner on it is one line in the deck (its name, its note,
 its CPU and the free slots as a chip), so a quiet fleet is a short list and the
 working hosts are the tall ones. A fleet still taller than the deck is toured a
 page at a time, ten seconds a page, since nobody scrolls a wall: a page begins

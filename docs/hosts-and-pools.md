@@ -431,13 +431,13 @@ architecture and size class among the hosts it has, sized by those hosts, and
 never touches a pool you made. See
 [Size classes and automatic pools](auto-pools.md).
 
-### One page, six sections
+### One page, seven sections
 
-Creating a pool and editing one are the same page. It is made of six sections,
-each one a decision (**Name and labels**, **Hosts**, **Runner**, **Size**,
-**Scaling** and **Speed-ups**) and each is a row that says its current answer
-without being opened: *One share of each host · elastic CPU observing*, *0 to 10
-runners · idle 5m*. Opening a row shows the controls that change the answer, and
+Creating a pool and editing one are the same page. It is made of seven
+sections, each one a decision (**Name and labels**, **Hosts**, **Providers**,
+**Runner**, **Size**, **Scaling** and **Speed-ups**) and each is a row that says
+its current answer without being opened: *One share of each host · elastic CPU
+observing*, *0 to 10 runners · idle 5m*. Opening a row shows the controls that change the answer, and
 any section is one tap from any other, so there is no order to follow and
 nothing to press Next through. A link to one opens it: `/pools/new#size`.
 
