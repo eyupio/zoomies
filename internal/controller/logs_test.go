@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -529,5 +530,93 @@ func TestASecondViewerGetsTheTailItAskedFor(t *testing.T) {
 	}
 	if tailAt > liveAt {
 		t.Fatalf("the tail arrived after the live output: %q", got)
+	}
+}
+
+// A later viewer's history comes over a relay of its own, which starts only once
+// the agent has picked it up. Output written in that moment used to reach the
+// viewer first, and the history after it, so the log read out of order and a
+// viewer joining the history to what it already showed could not.
+func TestALaterViewerGetsTheHistoryBeforeOutputThatArrivedFirst(t *testing.T) {
+	merged, live, tail := make(chan []byte, 8), make(chan []byte, 8), make(chan []byte, 8)
+	go mergeLogRelays(merged, live, tail, make(chan struct{}), time.Minute)
+
+	live <- []byte("new\n")
+	select {
+	case got := <-merged:
+		t.Fatalf("the viewer was sent %q before the history it asked for", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+	tail <- []byte("old 1\n")
+	tail <- []byte("old 2\n")
+	close(tail)
+	close(live)
+
+	if got, want := string(drain(t, merged, 2*time.Second)), "old 1\nold 2\nnew\n"; got != want {
+		t.Fatalf("the later viewer received %q, want %q", got, want)
+	}
+}
+
+// An agent that never answers the request for history must not silence the
+// runner: the live output is what the viewer came for.
+func TestAHistoryThatNeverComesDoesNotHoldTheLiveOutput(t *testing.T) {
+	merged, live, tail := make(chan []byte, 8), make(chan []byte, 8), make(chan []byte)
+	go mergeLogRelays(merged, live, tail, make(chan struct{}), 20*time.Millisecond)
+
+	live <- []byte("new\n")
+	close(live)
+	if got := string(drain(t, merged, 2*time.Second)); got != "new\n" {
+		t.Fatalf("the viewer received %q, want the live output", got)
+	}
+}
+
+// The history can take seconds to reach a slow viewer, and a busy runner goes on
+// writing. The live queue is short and drops what does not fit without a word, so
+// whoever holds the output back has to go on taking it.
+func TestOutputWrittenWhileTheHistoryIsDeliveredIsNotLost(t *testing.T) {
+	merged, live, tail := make(chan []byte, 8), make(chan []byte), make(chan []byte)
+	go mergeLogRelays(merged, live, tail, make(chan struct{}), time.Minute)
+
+	// The viewer is not reading yet, so the history is waiting on it.
+	want := ""
+	for i := range 9 {
+		line := fmt.Sprintf("old %d\n", i)
+		want += line
+		tail <- []byte(line)
+	}
+	for i := range 4000 {
+		line := fmt.Sprintf("new %d\n", i)
+		want += line
+		select {
+		case live <- []byte(line):
+		case <-time.After(5 * time.Second):
+			t.Fatalf("nothing took live line %d while the history was being delivered", i)
+		}
+	}
+	close(tail)
+	close(live)
+	if got := string(drain(t, merged, 10*time.Second)); got != want {
+		t.Fatalf("the viewer received %d bytes, want %d with the history first", len(got), len(want))
+	}
+}
+
+// What is held for a viewer who may never read it has a limit, and going past it
+// is said in the log rather than left as a gap that reads as the whole output.
+func TestOutputPastWhatIsHeldForAViewerIsMarkedAsDropped(t *testing.T) {
+	merged, live, tail := make(chan []byte), make(chan []byte), make(chan []byte)
+	go mergeLogRelays(merged, live, tail, make(chan struct{}), time.Minute)
+
+	chunk := bytes.Repeat([]byte("x"), 1<<20)
+	for range logHeldBytes/len(chunk) + 2 {
+		live <- chunk
+	}
+	close(live)
+	close(tail)
+	got := string(drain(t, merged, 10*time.Second))
+	if n := strings.Count(got, "x"); n != logHeldBytes {
+		t.Fatalf("the viewer received %d bytes of output, want the %d that are held", n, logHeldBytes)
+	}
+	if want := fmt.Sprintf("\n[log stream fell behind, %d bytes dropped]\n", 2<<20); !strings.HasSuffix(got, want) {
+		t.Fatalf("the log ends %q, want it to end %q", got[max(0, len(got)-80):], want)
 	}
 }
