@@ -93,7 +93,7 @@ test('the drawer stays open when a snooze is ended with nothing else active', as
   const [key] = Object.keys(JSON.parse(browser.get(COPY)!));
   browser.set(
     COPY,
-    JSON.stringify({ [key!]: { severity: 'error', at: ago(HOUR), until: ago(1) } }),
+    JSON.stringify({ [key!]: { severity: 'error', at: ago(2 * HOUR), until: ago(HOUR) } }),
   );
   look();
   assert.equal(notifications.standing.length, 0);
