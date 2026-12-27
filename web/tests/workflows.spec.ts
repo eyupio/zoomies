@@ -224,6 +224,10 @@ test('an opened run shows how long each job waited and ran, and what was not the
   await expect(bars.getByRole('listitem').first()).toHaveText(
     /shard 1\s*2m 00s waiting, 3m 00s running/,
   );
+  await expect(bars.getByRole('listitem').first().locator('strong')).toHaveText([
+    '2m 00s',
+    '3m 00s',
+  ]);
   await expect(bars.getByRole('listitem').nth(1)).toContainText('paused by an operator');
   const jobs = page.getByRole('table', { name: `Jobs in run #${FIXTURE.faultedRun}` });
   await expect(jobs.locator('td[data-label="Queue wait"]')).toHaveCount(0);
@@ -231,7 +235,7 @@ test('an opened run shows how long each job waited and ran, and what was not the
   const more = page.getByRole('button', { name: 'Show all 14 jobs' });
   const [button, key] = [
     await more.boundingBox(),
-    await page.getByText('Waiting for something else', { exact: true }).boundingBox(),
+    await page.getByText('Not waiting for a runner', { exact: true }).boundingBox(),
   ];
   expect(button!.y, 'the button is under the key').toBeGreaterThan(key!.y + key!.height - 1);
   await more.click();
@@ -240,6 +244,38 @@ test('an opened run shows how long each job waited and ran, and what was not the
   await expect(bars.getByRole('button', { name: 'shard 13' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+// Long names and long sentences beside them left the bars 8rem of a tablet.
+test('the bars of an opened run have most of a tablet, whatever the names beside them', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a phone gives each bar a line of its own already');
+  await page.route(/\/api\/v1\/jobs\?.*run_id=/, async (route) => {
+    const answer = await (await route.fetch()).json();
+    const now = Date.now();
+    const item = {
+      ...answer.items[0],
+      job_name: 'Browser tests (ubuntu-24.04, chromium, shard 3 of 8)',
+      run_attempt: 1,
+      state: 'completed',
+      conclusion: 'success',
+      matched: true,
+      runner_name: 'one',
+      queued_at: new Date(now - 900_000).toISOString(),
+      eligible_at: new Date(now - 600_000).toISOString(),
+      started_at: new Date(now - 300_000).toISOString(),
+      completed_at: new Date(now).toISOString(),
+    };
+    await route.fulfill({ json: { items: [item], total: 1 } });
+  });
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await goto(page, '/workflows?faulted=true', 'Workflows');
+  await dataRows(runs(page)).first().getByRole('button', { name: 'Show jobs' }).click();
+  const row = page.getByRole('list', { name: /^Time in run/ }).getByRole('listitem');
+  const [bar, whole] = [await row.locator('.track').boundingBox(), await row.boundingBox()];
+  expect(bar!.width / whole!.width).toBeGreaterThan(0.5);
 });
 
 test('leaving out hosted runners leaves the runs all on them out of the list, as its chip says', async ({

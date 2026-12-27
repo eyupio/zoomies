@@ -58,7 +58,11 @@
             ></i>
           {/each}
         </span>
-        <span class="words">{bar.words}</span>
+        <span class="words">
+          {#each bar.words as word, i (i)}{i ? ', ' : ''}{#if word.figure}<strong
+                class:live={word.live}>{word.figure}</strong
+              >{/if}{word.figure ? ` ${word.text}` : word.text}{/each}
+        </span>
       </li>
     {/each}
   </ol>
@@ -72,7 +76,7 @@
       <div class="key" aria-hidden="true">
         <span><i class="wait"></i>Waiting for a runner</span>
         <span><i class="run"></i>Running</span>
-        <span><i class="other"></i>Waiting for something else</span>
+        <span><i class="other"></i>Not waiting for a runner</span>
       </div>
     {/if}
     {#if shown.length < chart.bars.length}
@@ -155,6 +159,13 @@
     font-size: var(--z-text-xs);
     font-variant-numeric: tabular-nums;
   }
+  .words strong {
+    color: var(--z-text);
+    font-weight: var(--z-weight-medium);
+  }
+  .words strong.live {
+    color: var(--z-pending);
+  }
   .foot {
     display: grid;
     grid-template-columns: subgrid;
@@ -188,11 +199,11 @@
     height: var(--z-space-3);
     border-radius: var(--z-radius-sm);
   }
-  /* The name and its figures share a line, and the bar has the next to itself. */
-  @media (max-width: 768px) {
+  /* The name and its figures share a line, and the bar has the next to itself: beside
+     them a tablet leaves it an eighth of the panel. */
+  @media (max-width: 1180px) {
     .bars {
       grid-template-columns: minmax(0, 1fr) fit-content(65%);
-      padding-inline: 0;
     }
     .track {
       grid-row: 2;
@@ -203,6 +214,11 @@
     }
     .foot > :global(*) {
       grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 768px) {
+    .bars {
+      padding-inline: 0;
     }
   }
 </style>

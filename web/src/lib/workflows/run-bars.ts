@@ -9,6 +9,7 @@
  */
 import type { Job } from '$lib/api/types';
 import { NO_VALUE, formatDuration, toMillis } from '$lib/format';
+import { neverRan } from '$lib/jobs/never-ran';
 
 export interface BarPart {
   kind: 'other' | 'wait' | 'run';
@@ -17,11 +18,19 @@ export interface BarPart {
   to: number;
 }
 
+/** One figure of a bar and what it counts. A wait that was nobody's here is text alone. */
+export interface BarWord {
+  figure?: string;
+  text: string;
+  /** Still counting. */
+  live?: boolean;
+}
+
 export interface RunBar {
   job: Job;
   parts: BarPart[];
   /** The figures beside the bar, which say all that the bar does. */
-  words: string;
+  words: BarWord[];
 }
 
 export interface RunBars {
@@ -49,18 +58,22 @@ function otherWait(job: Job, started: number | null): string {
 }
 
 function barOf(job: Job, now: number): RunBar {
-  // GitHub gives a job cancelled in the queue a start too: the time it was queued.
-  const unstarted = job.conclusion === 'cancelled' && !job.runner_name && !job.runner_id;
-  const started = unstarted ? null : toMillis(job.started_at);
+  const started = neverRan(job) ? null : toMillis(job.started_at);
   const queued = toMillis(job.queued_at) ?? started;
   if (queued === null || job.conclusion === 'skipped')
-    return { job, parts: [], words: job.conclusion === 'skipped' ? 'Skipped' : NO_VALUE };
+    return {
+      job,
+      parts: [],
+      words: [{ text: job.conclusion === 'skipped' ? 'Skipped' : NO_VALUE }],
+    };
 
   const parts: BarPart[] = [];
-  const words: string[] = [];
-  const add = (kind: BarPart['kind'], from: number, to: number, what: string) => {
+  const words: BarWord[] = [];
+  const add = (kind: BarPart['kind'], from: number, to: number, what: string, live = false) => {
     if (to > from) parts.push({ kind, from, to });
-    words.push(`${formatDuration(to - from)} ${what}`);
+    const figure = formatDuration(to - from);
+    if (kind === 'other') words.push({ text: `${figure} ${what}` });
+    else words.push({ figure, text: live ? `${what} so far` : what, live });
   };
 
   const done = toMillis(job.completed_at) ?? now;
@@ -76,17 +89,15 @@ function barOf(job: Job, now: number): RunBar {
     const from = late ? eligible : queued;
     const until = Math.max(from, Math.min(toMillis(job.cancel_requested_at) ?? waitEnd, waitEnd));
     if (late) add('other', queued, from, 'before a pool could take it');
-    if (until > from || !late)
-      add('wait', from, until, waiting && until === waitEnd ? 'waiting so far' : 'waiting');
+    if (until > from || !late) add('wait', from, until, 'waiting', waiting && until === waitEnd);
     if (until < waitEnd) add('other', until, waitEnd, 'being cancelled');
   }
   if (started !== null) {
-    const running = job.state !== 'completed';
-    add('run', waitEnd, Math.max(waitEnd, done), running ? 'running so far' : 'running');
+    add('run', waitEnd, Math.max(waitEnd, done), 'running', job.state !== 'completed');
   } else if (!waiting) {
-    words.push('never started');
+    words.push({ text: 'never started' });
   }
-  return { job, parts, words: words.join(', ') };
+  return { job, parts, words };
 }
 
 /** The latest attempt of a run's jobs, in the order they were queued. */
