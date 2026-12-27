@@ -1,6 +1,7 @@
 package aicontext
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -259,6 +260,24 @@ func TestEveryOlderGeneratorLockStaysRecognisedAndDistinct(t *testing.T) {
 	}
 	if previous, err := PreviousGeneratorLock(); err != nil || previous == string(current) {
 		t.Errorf("the previous lockfile must be a different file from the current one: %v", err)
+	}
+}
+
+// This repository's own installed copy moves only when a release reinstalls it,
+// so it is a lockfile Zoomies really shipped. A change to the template that did
+// not keep the file it replaced shows up here, before it closes the access gate
+// of every repository that has the same copy.
+func TestTheLockInstalledInThisRepositoryIsStillRecognised(t *testing.T) {
+	installed, err := os.ReadFile("../../" + GeneratorLockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := setupTemplates.ReadFile("templates/package-lock.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(installed) != string(current) && !IsOlderGeneratorLock(string(installed)) {
+		t.Errorf("%s is neither the current lockfile nor one in olderGeneratorLocks: keep the lockfile a change replaces", GeneratorLockPath)
 	}
 }
 
