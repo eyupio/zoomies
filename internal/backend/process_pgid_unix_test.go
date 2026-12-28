@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -110,5 +111,58 @@ func TestWhateverAFinishedRunnerLeftBehindIsStopped(t *testing.T) {
 	}
 	if stillRuns(straggler) {
 		t.Errorf("process %d, started by the runner and left in its group, is still running after the runner exited", straggler)
+	}
+}
+
+// A runner exits whenever it likes, so its status is sometimes asked for in the
+// moment it goes. That answer used to be an error, which hid every other runner
+// on the host from the same List, and must not become an unknown exit either:
+// the code is about to be recorded.
+func TestARunnerThatExitsWhileItsStatusIsReadIsNeverLost(t *testing.T) {
+	requireUnix(t)
+	b, _ := newStubProcessBackend(t)
+	for i := range 200 {
+		dir := filepath.Join(t.TempDir(), "runner")
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", "exit 3")
+		detachRunner(cmd)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		pid := cmd.Process.Pid
+		identity, err := processIdentity(pid)
+		if err != nil {
+			t.Skipf("process birth identity is unavailable here: %v", err)
+		}
+		if err := writeMeta(dir, processMeta{Name: "r", PID: pid, ProcessIdentity: identity}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, runnerPIDFile), []byte(strconv.Itoa(pid)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// In the order the backend's own create and waiter do it. The status is
+		// already being asked for, as it can be before a create has finished.
+		go func() {
+			b.mu.Lock()
+			b.running[dir] = &child{cmd: cmd}
+			b.mu.Unlock()
+			_ = cmd.Wait()
+			writeExit(dir, 3)
+			b.mu.Lock()
+			delete(b.running, dir)
+			b.mu.Unlock()
+		}()
+
+		for phase := PhaseRunning; phase != PhaseFailed; {
+			st, err := b.Status(context.Background(), Handle(dir))
+			if err != nil {
+				t.Fatalf("runner %d: %v", i, err)
+			}
+			if phase = st.Phase; phase != PhaseRunning && phase != PhaseFailed {
+				t.Fatalf("runner %d: phase = %q (%s), want its exit code", i, phase, st.Message)
+			}
+		}
 	}
 }

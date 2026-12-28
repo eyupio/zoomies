@@ -36,3 +36,18 @@ func TestCloudPriceHookReadsOnePriceOrNone(t *testing.T) {
 		t.Fatalf("Cloud price hook tests: %v\n%s", err, output)
 	}
 }
+
+// A deploy reaches the site's edge a few seconds after it is reported done, and
+// the check that follows it failed seven good deploys for that. The test serves
+// an edge that is late, caches what it answered, or never changes at all.
+func TestTheLiveSiteCheckWaitsForTheEdgeToTakeADeploy(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("Python is required to exercise the live site check")
+	}
+	cmd := exec.Command(python, "-I", "check_live_test.py")
+	cmd.Dir = "../../hooks/tests"
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("live site check tests: %v\n%s", err, output)
+	}
+}

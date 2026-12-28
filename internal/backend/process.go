@@ -539,6 +539,20 @@ func (b *ProcessBackend) Status(ctx context.Context, h Handle) (Status, error) {
 		return Status{}, err
 	}
 
+	// Three questions, in this order. A runner's process goes only once our
+	// waiter, already registered, has reaped it; the waiter then writes the exit
+	// file, and only then lets go. So one that is gone here, owned by nobody and
+	// without an exit file has no exit still to come. (Windows reaps nothing, so
+	// there one that dies before its create has registered it can still read so.)
+	pid := readPID(dir)
+	identityErr := errProcessGone
+	if pid > 0 {
+		identityErr = verifyProcessIdentity(meta, pid)
+	}
+	b.mu.Lock()
+	_, owned := b.running[dir]
+	b.mu.Unlock()
+
 	st := Status{Handle: h, StartedAt: meta.StartedAt}
 	if ex, ok := readExit(dir); ok {
 		st.ExitedAt = ex.ExitedAt
@@ -552,19 +566,17 @@ func (b *ProcessBackend) Status(ctx context.Context, h Handle) (Status, error) {
 		return st, nil
 	}
 
-	pid := readPID(dir)
-	reused := false
-	if pid > 0 && processAlive(pid) {
-		switch err := verifyProcessIdentity(meta, pid); {
-		case errors.Is(err, errProcessReused):
-			reused = true
-		case err != nil:
-			return Status{}, err
-		}
-	}
+	reused := errors.Is(identityErr, errProcessReused)
+	gone := errors.Is(identityErr, errProcessGone)
 	switch {
 	case pid <= 0:
 		st.Phase = PhaseStarting
+	case identityErr == nil:
+		st.Phase = PhaseRunning
+	case owned && (gone || reused):
+		// Our waiter is still recording the exit. Do not turn that tiny
+		// handover into an unknown outcome and lose a real non-zero code.
+		st.Phase = PhaseRunning
 	case reused:
 		// The PID now belongs to something else, so the runner it was recorded
 		// for is gone. Reporting that as an error instead froze List, and with
@@ -572,23 +584,14 @@ func (b *ProcessBackend) Status(ctx context.Context, h Handle) (Status, error) {
 		st.Phase = PhaseExitUnknown
 		st.ExitCode = -1
 		st.Message = fmt.Sprintf("runner process %d is gone (its PID now belongs to another process) and recorded no exit code; see %s", pid, filepath.Join(dir, runnerLogFile))
-	case processAlive(pid):
-		st.Phase = PhaseRunning
-	default:
-		b.mu.Lock()
-		_, owned := b.running[dir]
-		b.mu.Unlock()
-		if owned {
-			// Our waiter is still recording the exit. Do not turn that tiny
-			// handover into an unknown outcome and lose a real non-zero code.
-			st.Phase = PhaseRunning
-			return st, nil
-		}
+	case gone:
 		// No exit file and no process: the agent was restarted while the runner
 		// died, so nobody recorded the code.
 		st.Phase = PhaseExitUnknown
 		st.ExitCode = -1
 		st.Message = fmt.Sprintf("runner process %d is gone and recorded no exit code; see %s", pid, filepath.Join(dir, runnerLogFile))
+	default:
+		return Status{}, identityErr
 	}
 	return st, nil
 }
@@ -676,7 +679,7 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 	if err != nil {
 		return err
 	}
-	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) {
+	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) || errors.Is(err, errProcessGone) {
 		return nil
 	} else if err != nil {
 		return err
@@ -693,13 +696,13 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 		// There is no interrupt to send: a service has no console to raise
 		// Ctrl-C on, so a drain is a kill here. The runner's ephemeral
 		// registration is single-use and the reaper removes it either way.
-		return b.kill(ctx, proc, dir)
+		return b.kill(ctx, proc, dir, meta)
 	}
 	// The whole group, not the listener alone: the job runs in a worker the
 	// listener spawned, and it is the worker that has to be told to stop.
 	if err := signalRunner(proc, syscall.SIGINT); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		b.log.Warn("could not interrupt the runner; killing it", "dir", dir, "pid", pid, "error", err)
-		return b.kill(ctx, proc, dir)
+		return b.kill(ctx, proc, dir, meta)
 	}
 	// The group, not the listener alone. A listener that exits on the
 	// interrupt can leave the worker running the job behind it, and for a
@@ -710,7 +713,7 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 	}
 
 	b.log.Warn("runner did not exit after SIGINT; killing it", "dir", dir, "pid", pid, "timeout", timeout)
-	return b.kill(ctx, proc, dir)
+	return b.kill(ctx, proc, dir, meta)
 }
 
 // killGrace is how long to wait for a killed runner to actually be gone.
@@ -720,24 +723,19 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 // zero.
 const killGrace = 5 * time.Second
 
-func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string) error {
-	if !processAlive(proc.Pid) {
+func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string, meta processMeta) error {
+	switch err := verifyProcessIdentity(meta, proc.Pid); {
+	case errors.Is(err, errProcessGone):
 		// Stop verified this leader before it exited, and a group with a
 		// member in it keeps its number from being handed out again, so what
 		// is left in the group is still the runner's and is killed below.
 		if !runnerGroupAlive(proc.Pid) {
 			return nil
 		}
-	} else {
-		meta, err := readMeta(dir)
-		if err != nil {
-			return err
-		}
-		if err := verifyProcessIdentity(meta, proc.Pid); errors.Is(err, errProcessReused) {
-			return nil
-		} else if err != nil {
-			return err
-		}
+	case errors.Is(err, errProcessReused):
+		return nil
+	case err != nil:
+		return err
 	}
 	if err := signalRunner(proc, syscall.SIGKILL); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		// The group could not be signalled; the leader alone is better than
@@ -1569,19 +1567,33 @@ func seekToLastLines(f *os.File, n int) error {
 // fails closed.
 var errProcessReused = errors.New("PID was reused")
 
+// errProcessGone is the other proof: nothing answers for the PID any more. A
+// runner exits whenever it likes, so it can be there when a caller looks and
+// gone before its birth time is read, and one such exit reported as an error
+// hid every process runner on the host from that List.
+var errProcessGone = errors.New("process is gone")
+
 // An existing PID alone is never authority to signal a process after restart.
 // Legacy metadata remains visible for operator recovery, but cannot kill a PID
 // whose birth identity was never recorded.
 func verifyProcessIdentity(meta processMeta, pid int) error {
-	if meta.PID != pid || meta.ProcessIdentity == "" {
+	recorded := meta.PID == pid && meta.ProcessIdentity != ""
+	identity, err := processIdentity(pid)
+	// First, because it stays true if that other process then exits: its group
+	// may outlive it, and what is left in it is not ours to kill.
+	if recorded && err == nil && identity != meta.ProcessIdentity {
+		return fmt.Errorf("%w: native runner %w; refusing to signal or adopt it", ErrUnavailable, errProcessReused)
+	}
+	// Asked after the read and not before it, so that there is no moment left
+	// for the process to go in.
+	if !processAlive(pid) {
+		return errProcessGone
+	}
+	if !recorded {
 		return fmt.Errorf("%w: native runner process identity is unverified; inspect the runner before cleanup", ErrUnavailable)
 	}
-	identity, err := processIdentity(pid)
 	if err != nil {
 		return fmt.Errorf("%w: reading native process identity: %v", ErrUnavailable, err)
-	}
-	if identity != meta.ProcessIdentity {
-		return fmt.Errorf("%w: native runner %w; refusing to signal or adopt it", ErrUnavailable, errProcessReused)
 	}
 	return nil
 }
