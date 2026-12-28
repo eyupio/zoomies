@@ -1716,11 +1716,10 @@ jobs:
   runner-images:
     name: Runner image (${{ matrix.tag }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || (((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64') }}
-    # A leg whose layer cache missed rebuilds the toolchains and writes them
-    # back to the cache, and on the pool's slowest host that alone is 35
-    # minutes before runner-full starts: ubuntu-2604 on amd64 was cancelled at
-    # 60 minutes while pulling the image it had already pushed, with every
-    # check before that passed, and the variant went unpublished for it.
+    # Every leg builds its image from nothing. On the pool's slowest host
+    # ubuntu-2604 on amd64 was once cancelled at 60 minutes while pulling the
+    # image it had already pushed, with every check before that passed, and the
+    # variant went unpublished for it.
     timeout-minutes: 90 # the longest successful run seen was 34 minutes (ubuntu-2404 on amd64, nothing cached)
     # It waits for the plan and for nothing else, so that a pull request builds
     # these beside the tests, as it always has. On main the tests gate the
@@ -1824,10 +1823,12 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           # Pushed by digest and named by nothing yet; see the tags step.
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_IMAGE) || 'type=cacheonly' }}
-          # Separate variants, architectures and targets so matrix jobs cannot
-          # replace one another's cache. GitHub also isolates PR caches from main.
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
-          cache-to: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }},mode=max,timeout=5m,ignore-error=true
+          # No layer cache in GitHub's Actions cache, here or below. GitHub
+          # evicts entries one at a time, and BuildKit fails the build when the
+          # index names a layer that is gone, which stopped the dev channel
+          # publishing. It saved nothing either: half the legs missed it, and on
+          # amd64 a miss spent eight minutes writing the layers back. The steps
+          # below reuse this one's layers from the job's own builder.
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -1848,8 +1849,6 @@ jobs:
           target: runner-docker
           platforms: linux/${{ matrix.arch }}
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_DOCKER_IMAGE) || 'type=cacheonly' }}
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
-          cache-to: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }},mode=max,timeout=5m,ignore-error=true
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -1860,10 +1859,8 @@ jobs:
             DATE=${{ needs.image-plan.outputs.date }}
 
       # The language toolchains on top of runner-docker, for the Ubuntu rows.
-      # Its layers are several gigabytes of downloads, so they are not written
-      # to the Actions cache, whose limit they would fill by themselves and
-      # push everything else out of; everything beneath them is the
-      # runner-docker build above, from the same builder.
+      # Everything beneath them is the runner-docker build above, from the same
+      # builder.
       - id: runner-full
         if: matrix.full
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -1873,7 +1870,6 @@ jobs:
           target: runner-full
           platforms: linux/${{ matrix.arch }}
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_FULL_IMAGE) || 'type=cacheonly' }}
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -1890,9 +1886,9 @@ jobs:
       # one this catalogue row names. test/runner-image/check.sh says where
       # each expectation comes from.
       #
-      # The same build arguments, platform and cache scope as the build above,
-      # so each load is a cache hit rather than a rebuild -- and each leg checks
-      # the image of its own architecture, natively. These steps once named
+      # The same build arguments, platform and builder as the build above, so
+      # each load reuses its layers rather than rebuilding them, and each leg
+      # checks the image of its own architecture, natively. These steps once named
       # linux/amd64 outright, from when every leg shared an x64 builder; once
       # the arm64 legs moved to arm64 runners that meant rebuilding the amd64
       # image under emulation there, where git-lfs's installer crashes, and
@@ -1906,7 +1902,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: false
           load: true
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -1929,7 +1924,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: false
           load: true
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -1963,9 +1957,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: false
           load: true
-          # Reuse the base, but do not replace its cache with this temporary
-          # image.
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -2017,7 +2008,6 @@ jobs:
           platforms: linux/amd64
           push: false
           load: true
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
