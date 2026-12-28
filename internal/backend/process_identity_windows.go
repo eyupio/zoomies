@@ -19,3 +19,7 @@ func processIdentity(pid int) (string, error) {
 	}
 	return fmt.Sprintf("%08x%08x", created.HighDateTime, created.LowDateTime), nil
 }
+
+// groupStartedByRunner needs another process's environment, which only Linux
+// hands over plainly, so here nothing is proved and nothing is killed on it.
+func groupStartedByRunner(int, string) bool { return false }

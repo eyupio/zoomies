@@ -75,7 +75,8 @@ func adoptRunner(*exec.Cmd) {}
 // whatever has it now, which on an agent is quite possibly another runner. A
 // group with nobody in it answers ESRCH, which is the usual case and is not an
 // error. Only a runner this process started and reaped comes through here; one
-// adopted after an agent restart is stopped by Stop, which checks its identity.
+// adopted after an agent restart is stopped by Stop, which checks its identity
+// or, once it has ended, that its group carries its name (killLeftovers).
 func releaseRunner(pid int) {
 	if pid <= 1 {
 		return
