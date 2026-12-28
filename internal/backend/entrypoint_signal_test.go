@@ -52,6 +52,13 @@ func TestTheEntrypointPassesTheStopSignalToTheRunner(t *testing.T) {
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"TEST_RUNNER_HOME="+dir, "DOCKER_HOST=tcp://127.0.0.1:2375", "ZOOMIES_JITCONFIG=test-only")
+	// A file and not a buffer: Wait would stay for whatever still held the pipe.
+	said, err := os.Create(filepath.Join(dir, "said"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer said.Close()
+	cmd.Stdout, cmd.Stderr = said, said
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +69,8 @@ func TestTheEntrypointPassesTheStopSignalToTheRunner(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			_ = cmd.Process.Kill()
-			t.Fatal("the stub listener never started")
+			out, _ := os.ReadFile(said.Name())
+			t.Fatalf("the stub listener never started; the entrypoint said:\n%s", out)
 		}
 	}
 	if err := cmd.Process.Signal(syscall.SIGINT); err != nil {
