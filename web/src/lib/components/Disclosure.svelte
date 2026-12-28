@@ -99,10 +99,14 @@
   }
   .disclosure {
     border: var(--z-border-width) solid var(--z-border);
-    border-left: var(--z-border-width-rail) solid transparent;
     border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     box-shadow: var(--z-shadow-sm);
+  }
+  .disclosure.danger,
+  .disclosure.busy,
+  .disclosure.pending {
+    border-left-width: var(--z-border-width-rail);
   }
   .disclosure.danger {
     border-left-color: var(--z-danger);

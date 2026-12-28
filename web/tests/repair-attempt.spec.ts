@@ -264,7 +264,18 @@ test('a repair that could not fix the failure says why and what to try next', as
   await expect(steps.nth(2)).toContainText('Stopped at this step');
   await expect(steps.nth(3)).toContainText('Not started');
   await expect(steps.nth(3)).not.toContainText('Done');
+  // Its line parts it from the sentence of a running repair, and there is none here.
+  await expect(progress.getByRole('list', { name: 'What Eli is doing' })).toHaveCSS(
+    'border-top-width',
+    '0px',
+  );
   const asked = page.getByRole('region', { name: 'What Eli was asked to fix' });
+  // Outlined all round, like the cards above and below it.
+  const card = asked.locator('details');
+  await expect(card).toHaveCSS(
+    'border-left-color',
+    await card.evaluate((el) => getComputedStyle(el).borderTopColor),
+  );
   await expect(asked).toContainText('acme/widgets #17');
   await asked.locator('summary').first().click();
   await expect(asked.getByRole('heading', { name: 'Retry transient 502s' })).toBeVisible();

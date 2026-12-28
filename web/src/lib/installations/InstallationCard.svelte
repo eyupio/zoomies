@@ -232,7 +232,7 @@
               aria-label="GitHub API requests remaining">{rate.remaining} of {rate.limit}</meter
             >{/if}
           {#if rate.reset_at}
-            <span class="muted">· resets <RelativeTime value={rate.reset_at} plain /></span>
+            <span class="muted">Resets <RelativeTime value={rate.reset_at} plain /></span>
           {/if}
         {/if}
       </dd>
