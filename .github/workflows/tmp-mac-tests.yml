@@ -20,8 +20,25 @@ jobs:
       - uses: ./.github/actions/setup-go
       - name: The three that failed
         run: go test -count=5 -v -run 'TwoNetworksShare|EntrypointPassesTheStop' ./internal/backend
+      - name: What the entrypoint does here
+        if: failure()
+        run: |
+          dir=$(mktemp -d); cd "$dir"
+          sed 's|^cd /home/runner|cd "$TEST_RUNNER_HOME"|' "$GITHUB_WORKSPACE/deploy/runner-entrypoint.sh" > entrypoint.sh
+          printf '#!/usr/bin/env bash\nexit 0\n' | tee docker > timeout
+          printf '#!/usr/bin/env bash\ntouch listener-started\nsleep 2\n' > run.sh
+          chmod +x docker timeout run.sh
+          for b in $(which -a bash); do
+            echo "== $b"; "$b" --version | head -1
+            env PATH="$dir:$PATH" TEST_RUNNER_HOME="$dir" DOCKER_HOST=tcp://127.0.0.1:2375 ZOOMIES_JITCONFIG=test-only \
+              SHELLOPTS=xtrace "$b" "$dir/entrypoint.sh" < /dev/null > out.txt 2>&1 || echo "exit $?"
+            cat out.txt; ls -l
+            rm -f listener-started
+          done
       - name: The whole package
+        if: always()
         run: go test -count=1 ./internal/backend
       - name: Another test that dials 127.0.0.2, for information
+        if: always()
         continue-on-error: true
         run: go test -count=1 -v -run 'FallsBackToTheNextAddress' ./internal/assistant
