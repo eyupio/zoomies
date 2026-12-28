@@ -234,15 +234,10 @@ const SHOTS = [
     path: '/jobs?repo=acme%2Fnothing-here',
     heading: 'Jobs',
     noRows: true,
-    // A filter that matches nothing is not an empty fleet, and says so. The
-    // page is taller than the fold, so the shot is taken where the empty
-    // result is rather than of the metrics above it.
-    async prepare(page) {
-      // Centred, because the sentence saying what to do next is under it.
-      await page
-        .getByText('No jobs match these filters', { exact: true })
-        .evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    },
+    // A filter that matches nothing is not an empty fleet, and says so. Tall
+    // enough for the sentence saying what to do next: scrolled to it, the page's
+    // black band showed through the top bar as a smear.
+    device: { viewport: { width: DESKTOP.width, height: 1100 }, deviceScaleFactor: SCALE },
   },
   {
     name: 'activity',
@@ -296,7 +291,13 @@ const SHOTS = [
       await palette.getByRole('combobox').fill('demo');
     },
   },
-  { name: 'pools', path: '/pools', heading: 'Pools' },
+  {
+    name: 'pools',
+    path: '/pools',
+    heading: 'Pools',
+    // A little taller, so the folded box at the foot is not sliced through its words.
+    device: { viewport: { width: DESKTOP.width, height: 940 }, deviceScaleFactor: SCALE },
+  },
   { name: 'pool', path: `/pools/${FIXTURE.linuxPool}` },
   { name: 'runners', path: '/runners', heading: 'Runners' },
   {
@@ -413,7 +414,15 @@ const SHOTS = [
     },
   },
   { name: 'providers', path: '/providers', heading: 'Providers' },
-  { name: 'machine', path: `/machines/${FIXTURE.buildingMachine}` },
+  {
+    name: 'machine',
+    path: `/machines/${FIXTURE.buildingMachine}`,
+    // The seed's last step begins some seconds after the controller does, and until
+    // then the timeline ends in the future.
+    async prepare(page) {
+      await page.getByText('0ms', { exact: true }).waitFor({ state: 'detached', timeout: 90_000 });
+    },
+  },
   { name: 'installations', path: '/installations', heading: 'Installations' },
   {
     name: 'migrate',
@@ -650,6 +659,8 @@ const SHOTS = [
     async prepare(page) {
       await page.locator('#failures > summary').click();
       await page.getByRole('link', { name: 'Review with Eli' }).waitFor();
+      // Off the row it pressed, which is filled while it is pointed at.
+      await page.mouse.move(0, 0);
     },
     clip: (page) => page.locator('#failures'),
   },
@@ -747,7 +758,7 @@ const SHOTS = [
     // is cut off below its name and the bar lies across the last row, which is
     // the opposite of what the shot is for: one section to read, six rows that
     // already say their answer.
-    device: { viewport: { width: DESKTOP.width, height: 2000 }, deviceScaleFactor: SCALE },
+    device: { viewport: { width: DESKTOP.width, height: 2250 }, deviceScaleFactor: SCALE },
   },
   {
     name: 'add-host',
@@ -765,7 +776,7 @@ const SHOTS = [
     heading: 'Create a pool',
     // Tall enough to show the section from its heading to the controller's
     // note about what the setting cost, which is the sentence the shot is of.
-    device: { viewport: { width: DESKTOP.width, height: 1500 }, deviceScaleFactor: SCALE },
+    device: { viewport: { width: DESKTOP.width, height: 1790 }, deviceScaleFactor: SCALE },
     async prepare(page) {
       const row = (id) =>
         page.locator(`#pool-${id}`).getByRole('heading', { level: 2 }).getByRole('button');
@@ -812,6 +823,7 @@ const SHOTS = [
       const swap = valve.getByRole('textbox', { name: 'Swap as the last resort', exact: true });
       await swap.fill('2g');
       await swap.press('Enter');
+      await swap.blur();
       await valve.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     },
   },
@@ -833,7 +845,8 @@ const SHOTS = [
       const split = page.getByTestId('pool-split');
       await split.waitFor();
       await split.getByRole('radio', { checked: true }).waitFor();
-      await split.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      // The section's own scroll margin keeps its heading clear of the top bar.
+      await page.locator('#pool-size').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
   },
   {
@@ -853,6 +866,7 @@ const SHOTS = [
       await dialog.waitFor();
       await dialog.getByRole('textbox', { name: 'Work folder size (MB)' }).fill('16384');
       await dialog.getByRole('textbox', { name: 'Largest folder (MB)' }).fill('20000');
+      await dialog.getByRole('textbox', { name: 'Largest folder (MB)' }).blur();
       // The first size, not the section's heading: the explanation between them
       // fills the dialog, and the fields typed into would be under its foot.
       await dialog
@@ -861,11 +875,9 @@ const SHOTS = [
     },
   },
   {
-    // The first step, which opens on what the driver needs you to have done
-    // before the form is any use -- the token, the template, the block of
-    // VMIDs, each with the commands that make it. Nothing is typed: a
-    // screenshot of a half-filled form teaches the answers rather than the
-    // questions.
+    // The first step as it opens: the kind of provider and the ways to connect
+    // it, with automatic setup chosen. Nothing is typed: a screenshot of a
+    // half-filled form teaches the answers rather than the questions.
     name: 'provider-wizard',
     path: '/providers/new',
     heading: 'Add a provider',
@@ -1266,6 +1278,17 @@ function updatesEnv(dir) {
 }
 
 /**
+ * The zone where it is the middle of the afternoon now. The pages draw today by the
+ * hour, and a set taken just after midnight showed one bar and twenty-three gaps.
+ */
+function afternoon() {
+  let offset = 15 - new Date().getUTCHours();
+  if (offset > 14) offset -= 24;
+  // The names count west of Greenwich, so the sign is the other way round.
+  return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+}
+
+/**
  * Photograph `shots` in one colour scheme from a controller of their own. The
  * shots of updating are taken from a second one, since what it is told it runs
  * would otherwise show on every page.
@@ -1277,14 +1300,13 @@ async function capture(browser, scheme, pngDir, shots, { updates = false, repair
   // en-GB, and a fixed one: a runner with none set takes the machine's, and
   // this project's prose is British throughout. It settles the dates the page
   // writes; the ones in a native date input are settled by `launchOptions`. The
-  // timezone is pinned for the same reason: a screenshot of "3 minutes ago"
-  // should not depend on where CI is.
+  // timezone is chosen for the same reason: see `afternoon`.
   const common = {
     baseURL,
     colorScheme: scheme,
     reducedMotion: 'reduce',
     locale: 'en-GB',
-    timezoneId: 'Europe/London',
+    timezoneId: afternoon(),
   };
   // The emulated scheme above no longer reaches a browser that has chosen
   // nothing, and an empty one is Mission Control, so the look is stored.

@@ -99,7 +99,7 @@ func seed() error {
 		if sample.state != "blocked" {
 			r.Details.SourceBytes = 38912
 			r.Details.Steps = []store.EliRepairStep{
-				{InputTokens: 21400, OutputTokens: 1800, UsageReported: true, RequestBytes: 80312, ElapsedMS: 41000},
+				{InputTokens: 21400, OutputTokens: 1800, UsageReported: true, RequestBytes: 80312, ElapsedMS: 27000},
 				{RequestBytes: 91234, ElapsedMS: 9000},
 			}
 		}
