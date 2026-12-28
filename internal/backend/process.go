@@ -495,6 +495,7 @@ const reapGrace = 5 * time.Second
 func abandon(cmd *exec.Cmd, log *os.File) {
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
+	releaseRunner(cmd.Process.Pid)
 	_ = log.Close()
 }
 
@@ -682,9 +683,7 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 	if err != nil {
 		return err
 	}
-	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) {
-		return nil
-	} else if err != nil && !processAlive(pid) {
+	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) || (err != nil && !processAlive(pid)) {
 		return b.killLeftovers(ctx, dir, pid)
 	} else if err != nil {
 		return err
@@ -701,7 +700,12 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 		// There is no interrupt to send: a service has no console to raise
 		// Ctrl-C on, so a drain is a kill here. The runner's ephemeral
 		// registration is single-use and the reaper removes it either way.
-		return b.kill(ctx, proc, dir)
+		if err := b.kill(ctx, proc, dir); err != nil {
+			return err
+		}
+		// For an adopted runner that walked its tree by parentage, which loses
+		// a child whose parent has already exited.
+		return b.killLeftovers(ctx, dir, pid)
 	}
 	// The whole group, not the listener alone: the job runs in a worker the
 	// listener spawned, and it is the worker that has to be told to stop.
@@ -721,23 +725,6 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 	return b.kill(ctx, proc, dir)
 }
 
-// killLeftovers ends what a runner that has already finished left running in its
-// group. A dead leader cannot be identified, and once its group has emptied the
-// number may belong to somebody else's, so it is killed only when something in
-// it carries this runner's name. Without that proof it is left alone.
-func (b *ProcessBackend) killLeftovers(ctx context.Context, dir string, pid int) error {
-	meta, err := readMeta(dir)
-	if err != nil || !runnerGroupAlive(pid) || !groupStartedByRunner(pid, meta.Name) {
-		return nil
-	}
-	proc, err := os.FindProcess(pid)
-	if err != nil {
-		return nil
-	}
-	b.log.Info("stopping what a finished runner left running", "runner", meta.Name, "dir", dir, "pgid", pid)
-	return b.kill(ctx, proc, dir)
-}
-
 // killGrace is how long to wait for a killed runner to actually be gone.
 //
 // SIGKILL cannot be refused, so this is not a negotiation; it is the time the
@@ -748,7 +735,7 @@ const killGrace = 5 * time.Second
 func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string) error {
 	if !processAlive(proc.Pid) {
 		// Either Stop verified this leader before it exited, or killLeftovers
-		// found the runner's name in its group. A group with a member in it
+		// proved the runner's hold on its group. A group with a member in it
 		// keeps its number from being handed out again, so what is left is
 		// still the runner's and is killed below.
 		if !runnerGroupAlive(proc.Pid) {

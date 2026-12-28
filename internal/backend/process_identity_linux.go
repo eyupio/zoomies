@@ -35,9 +35,8 @@ func processIdentity(pid int) (string, error) {
 // this runner's name in its environment, which everything a runner starts
 // inherits. One is enough: a group with a member in it keeps its number, so the
 // rest of the group is the same runner's, whatever they did to their own.
-func groupStartedByRunner(pgid int, name string) bool {
-	// A job can have started this agent, which puts the agent in that group.
-	if name == "" || pgid == syscall.Getpgrp() {
+func groupStartedByRunner(pgid int, name, _ string) bool {
+	if name == "" {
 		return false
 	}
 	entries, err := os.ReadDir("/proc")
