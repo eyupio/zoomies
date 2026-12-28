@@ -672,17 +672,20 @@ func (b *ProcessBackend) Logs(ctx context.Context, h Handle, opts LogOptions) (i
 func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Duration) error {
 	dir := string(h)
 	pid := readPID(dir)
-	// A dead leader cannot be identified, and its number may already belong to
-	// another group, so whatever it left behind is not signalled from here.
-	if pid <= 0 || !processAlive(pid) {
+	if pid <= 0 {
 		return nil
+	}
+	if !processAlive(pid) {
+		return b.killLeftovers(ctx, dir, pid)
 	}
 	meta, err := readMeta(dir)
 	if err != nil {
 		return err
 	}
-	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) || (err != nil && !processAlive(pid)) {
+	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) {
 		return nil
+	} else if err != nil && !processAlive(pid) {
+		return b.killLeftovers(ctx, dir, pid)
 	} else if err != nil {
 		return err
 	}
@@ -718,6 +721,23 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 	return b.kill(ctx, proc, dir)
 }
 
+// killLeftovers ends what a runner that has already finished left running in its
+// group. A dead leader cannot be identified, and once its group has emptied the
+// number may belong to somebody else's, so it is killed only when something in
+// it carries this runner's name. Without that proof it is left alone.
+func (b *ProcessBackend) killLeftovers(ctx context.Context, dir string, pid int) error {
+	meta, err := readMeta(dir)
+	if err != nil || !runnerGroupAlive(pid) || !groupStartedByRunner(pid, meta.Name) {
+		return nil
+	}
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return nil
+	}
+	b.log.Info("stopping what a finished runner left running", "runner", meta.Name, "dir", dir, "pgid", pid)
+	return b.kill(ctx, proc, dir)
+}
+
 // killGrace is how long to wait for a killed runner to actually be gone.
 //
 // SIGKILL cannot be refused, so this is not a negotiation; it is the time the
@@ -727,9 +747,10 @@ const killGrace = 5 * time.Second
 
 func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string) error {
 	if !processAlive(proc.Pid) {
-		// Stop verified this leader before it exited, and a group with a
-		// member in it keeps its number from being handed out again, so what
-		// is left in the group is still the runner's and is killed below.
+		// Either Stop verified this leader before it exited, or killLeftovers
+		// found the runner's name in its group. A group with a member in it
+		// keeps its number from being handed out again, so what is left is
+		// still the runner's and is killed below.
 		if !runnerGroupAlive(proc.Pid) {
 			return nil
 		}
@@ -778,10 +799,8 @@ func (b *ProcessBackend) wipe(ctx context.Context, dir string) error {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if pid := readPID(dir); pid > 0 && processAlive(pid) {
-		if err := b.Stop(ctx, Handle(dir), 10*time.Second); err != nil {
-			return fmt.Errorf("refusing to remove a runner whose process could not be stopped: %w", err)
-		}
+	if err := b.Stop(ctx, Handle(dir), 10*time.Second); err != nil {
+		return fmt.Errorf("refusing to remove a runner whose process could not be stopped: %w", err)
 	}
 	// The process being gone is not the end of the writing. The goroutine
 	// reaping it records the exit code in this very directory, and it gets
