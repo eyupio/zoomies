@@ -337,7 +337,7 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # From Docker's own apt repository rather than Ubuntu's docker.io package,
 # because that one drags in the daemon, containerd and runc -- a few hundred MB
 # of software this image must never run.
-FROM runner-base AS runner-docker
+FROM runner-base AS docker-tools
 ARG OS_FAMILY
 ARG OS_ID
 USER root
@@ -354,7 +354,11 @@ RUN set -eux; \
 RUN mkdir -p /usr/local/share/zoomies && /usr/local/lib/zoomies/runner-inventory.sh > /usr/local/share/zoomies/installed-software.json
 USER runner
 
-# Stamp the finished image without invalidating its Docker CLI installation.
+# Stamp the finished image without invalidating its Docker CLI installation. In
+# a stage of its own because a stage inherits the arguments of the one it is
+# built FROM: runner-full built on the stamped image took this commit and date
+# into every toolchain step, so no build could ever reuse another's.
+FROM docker-tools AS runner-docker
 ARG VERSION=dev
 ARG COMMIT=""
 ARG DATE=""
@@ -384,7 +388,7 @@ LABEL org.opencontainers.image.title="zoomies-runner-docker" \
 #
 # One layer per toolchain, so a lock change that moves one Node patch rebuilds
 # that layer and not the other several gigabytes.
-FROM runner-docker AS runner-full
+FROM docker-tools AS runner-full
 ARG OS_VERSION
 ARG TARGETARCH
 USER root
