@@ -2543,3 +2543,21 @@ Validation: the browser tests for each of these in `repair-hub`, `repair-setting
 `repair-attempt` and `repair-watching` failed first and pass, on a Vite server with
 fixture answers. Not run: a live model, a live GitHub installation or a real pull
 request. The Eli repair screenshots have not been recaptured.
+
+## Repair pictures retaken from the script (interface and docs only)
+
+PR: https://github.com/eyupio/zoomies/pull/1716. Not a slice; S4's remaining
+items in the checkpoint table are unchanged and still the next unfinished step.
+No API, store or controller change to repairs.
+
+- Every Eli repair picture now comes from `web/tests/support/screenshots.mjs`, the
+  hand-made ones included, so the note above that they had not been recaptured no
+  longer holds. The sample history's times add up to the time the attempt took.
+- A finished repair's **Progress** card has one line above its steps, not two, and
+  a fold with nothing to report is outlined all round.
+- `docs/eli.md` says when the setup line appears, and its pictures' text names the
+  five steps.
+
+Validation: `repair-attempt` has the test for the line and the outline, which failed
+first and passes on desktop and phone. Not run: a live model, a live GitHub
+installation or a real pull request.
