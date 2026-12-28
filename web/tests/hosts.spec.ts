@@ -1152,6 +1152,158 @@ test('the host capacity map can draw a chart per host, sharing one crosshair', a
 });
 
 /*
+ * The chart says a machine was busy at a moment, and the next question is what it
+ * was running. The link carries the whole span the point covers, and the list it
+ * opens is held to it: not narrowed to what is running now, and not widened by the
+ * next filter somebody touches.
+ */
+test('a moment on the capacity map opens the jobs that were running on that host then', async ({
+  page,
+  isMobile,
+}) => {
+  // The moment is taken from a job, so the list it opens is known to hold one.
+  const ran = await page.request
+    .get('/api/v1/jobs?state=completed&managed=true&limit=200')
+    .then((r) => r.json() as Promise<{ items: { host_id?: string; started_at?: string }[] }>)
+    .then((body) =>
+      body.items.find(
+        (j) => j.host_id && Date.now() - new Date(j.started_at!).getTime() > 3_600_000,
+      ),
+    );
+  if (!ran) throw new Error('expected a job that ran on a host over an hour ago');
+  const name = await page.request
+    .get(`/api/v1/hosts/${ran.host_id}`)
+    .then((r) => r.json() as Promise<{ name: string }>)
+    .then((host) => host.name);
+
+  // A minute turning over part-way through would move the chosen moment.
+  await page.clock.setFixedTime(new Date());
+  await goto(page, '/hosts', 'Hosts');
+  const map = await openHostCapacityMap(page);
+  const link = map.getByRole('link', { name: new RegExp(`^Jobs on ${name}`) });
+  // Nothing chosen: what is running there now.
+  await expect(link).toHaveAccessibleName(`Jobs on ${name} now`);
+  await expect(link).toHaveAttribute('href', `/jobs?host_id=${ran.host_id}&state=in_progress`);
+
+  // The 24-hour window draws a quarter of an hour to a point. Where its last one ends
+  // is read from the page, whose clock may be a minute behind this one.
+  const slider = map.getByRole('slider', { name: 'Inspect a moment' });
+  const last = Number(await slider.getAttribute('max'));
+  await slider.fill(String(last));
+  await expect(link).toHaveAttribute('href', /running_until=/);
+  const newest = new URL((await link.getAttribute('href'))!, 'http://x');
+  const edge = new Date(newest.searchParams.get('running_until')!).getTime();
+  const back = Math.floor((edge - new Date(ran.started_at!).getTime()) / 900_000);
+  await slider.fill(String(last - back));
+  await expect(link).toHaveAccessibleName(new RegExp(`^Jobs on ${name} at `));
+  const href = new URL((await link.getAttribute('href'))!, 'http://x');
+  const since = new Date(href.searchParams.get('running_since')!).getTime();
+  const until = new Date(href.searchParams.get('running_until')!).getTime();
+  expect(until - since, 'the whole point, not the minute it is named for').toBe(900_000);
+  expect(href.searchParams.has('state'), 'a past moment asks for no status').toBe(false);
+
+  if (isMobile) {
+    const box = await link.boundingBox();
+    expect(box!.height, 'tall enough for a finger').toBeGreaterThanOrEqual(44);
+  }
+  // Every control of the row stays on the row, and the row on the screen.
+  for (const width of isMobile ? [390] : [834, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const over = await map
+      .getByRole('group', { name: 'Hosts shown' })
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(over, `the rows fit at ${width}`).toBeLessThanOrEqual(0);
+  }
+
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/jobs');
+  await link.focus();
+  await page.keyboard.press('Enter');
+  const sent = new URL((await asked).url()).searchParams;
+  expect(sent.get('host_id')).toBe(ran.host_id);
+  expect(new Date(sent.get('running_since')!).getTime()).toBe(since);
+  expect(new Date(sent.get('running_until')!).getTime()).toBe(until);
+  expect(sent.has('state'), 'the page does not add its own status').toBe(false);
+
+  await expect(pageHeading(page, 'Jobs')).toBeVisible();
+  const { total } = await page.request
+    .get(`/api/v1/jobs?managed=true&${href.searchParams}`)
+    .then((r) => r.json() as Promise<{ total: number }>);
+  expect(total, 'the job the moment was taken from ran in it').toBeGreaterThan(0);
+  await expect(page.locator('section.list-card .eyebrow')).toHaveText(
+    `${total} ${total === 1 ? 'job' : 'jobs'}`,
+  );
+  const chips = page.getByRole('group', { name: 'Filters in effect' });
+  const running = chips.getByRole('button', { name: /^Remove the Running filter .+ to / });
+  await expect(running).toHaveCount(1);
+  await expect(chips).toContainText(name);
+
+  // Another filter leaves it in force, and the status with it.
+  await page.getByRole('searchbox', { name: 'Search jobs' }).fill('a');
+  await expect(page).toHaveURL(/[?&]q=a/);
+  expect(new URL(page.url()).searchParams.get('running_since')).toBe(
+    href.searchParams.get('running_since'),
+  );
+  await expect(running).toHaveCount(1);
+  // One chip, so one press takes both ends off.
+  await running.click();
+  await expect(running).toHaveCount(0);
+  await expect(page).not.toHaveURL(/running_/);
+  await goto(page, `${href.pathname}${href.search}`, 'Jobs');
+  await expect(running).toHaveCount(1);
+  await chips.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page).not.toHaveURL(/running_|host_id/);
+});
+
+test('the map says which moment its Jobs links open, and a host off the chart is all now', async ({
+  page,
+}) => {
+  // A minute turning over part-way through would move the chosen moment.
+  await page.clock.setFixedTime(new Date());
+  await goto(page, '/hosts', 'Hosts');
+  const map = await openHostCapacityMap(page);
+  const said = map.getByText(/^Figures and Jobs links are for /);
+  await expect(said).toHaveText('Figures and Jobs links are for now.');
+  await map.getByRole('slider', { name: 'Inspect a moment' }).fill('10');
+  const at = (await map.locator('output').textContent())!.trim();
+  await expect(said).toHaveText(`Figures and Jobs links are for ${at}.`);
+
+  const row = map.getByRole('group', { name: 'Hosts shown' }).locator('.host').first();
+  const link = row.getByRole('link', { name: /^Jobs on / });
+  await expect(link).toHaveAttribute('href', /running_since=/);
+  await row.locator('button.toggle').click();
+  await expect(link).toHaveAttribute('href', /state=in_progress$/);
+  await expect(link).toHaveAccessibleName(/ now$/);
+  await expect(said).toHaveText(
+    `Figures and Jobs links are for ${at}. A host off the chart shows now.`,
+  );
+});
+
+test('the chosen moment is never written over the slider, however narrow the map', async ({
+  page,
+  isMobile,
+}) => {
+  await goto(page, '/hosts', 'Hosts');
+  const map = await openHostCapacityMap(page);
+  const slider = map.getByRole('slider', { name: 'Inspect a moment' });
+  // The longest label is a day and a time together.
+  await map.getByRole('button', { name: /^7d,/ }).click();
+  await slider.fill('10');
+  const back = map.getByRole('button', { name: 'Back to now' });
+  await expect(back).toBeVisible();
+  for (const width of isMobile ? [390, 320, 360, 430] : [600, 834, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [a, ...rest] = await Promise.all(
+      [slider, map.locator('output'), back].map(async (l) => (await l.boundingBox())!),
+    );
+    expect(a!.width, `room to drag at ${width}`).toBeGreaterThanOrEqual(100);
+    for (const b of rest) {
+      const apart = b.x >= a!.x + a!.width || b.y >= a!.y + a!.height || b.y + b.height <= a!.y;
+      expect(apart, `clear of the slider at ${width}`).toBe(true);
+    }
+  }
+});
+
+/*
  * Twenty lines on one chart are only readable if one can be singled out.
  * Pointing at a host's row brings its lines forward and steps the rest
  * back; pointing at a measurement's chip does the same for that

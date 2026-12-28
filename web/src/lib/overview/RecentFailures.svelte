@@ -6,6 +6,7 @@
   import { events } from '$lib/api/sse';
   import type { Job } from '$lib/api/types';
   import { formatNumber } from '$lib/format';
+  import { sayKnown } from '$lib/jobs/known';
   import { readableJobText } from '$lib/jobs/name';
   import { fleet } from '$lib/state/fleet.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
@@ -159,11 +160,7 @@
     if (held) void settleFocus(at);
     try {
       await acknowledgeJob(job.id);
-      toasts.success(
-        'Marked as known',
-        'Off the attention list for everybody. The failure stays in the failed view; a re-run that passes is what settles it.',
-        { label: 'Undo', run: () => void reopen(job) },
-      );
+      sayKnown(job, () => void reopen(job));
     } catch (cause) {
       jobs = before;
       total = beforeTotal;

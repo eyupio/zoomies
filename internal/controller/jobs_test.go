@@ -334,7 +334,7 @@ func TestForceRemovingABusyRunnerIsRecordedOnItsJob(t *testing.T) {
 func TestCompletionMessagesReadAsSentences(t *testing.T) {
 	started := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 	done := started.Add(3*time.Minute + 10*time.Second)
-	base := store.Job{State: store.JobCompleted, StartedAt: &started, CompletedAt: &done}
+	base := store.Job{State: store.JobCompleted, RunnerName: "r", QueuedAt: started, StartedAt: &started, CompletedAt: &done}
 	cases := []struct {
 		name string
 		mod  func(j *store.Job)
@@ -348,6 +348,8 @@ func TestCompletionMessagesReadAsSentences(t *testing.T) {
 		}, "failed at step 2, Run tests, after 3m 10s"},
 		{"timed out", func(j *store.Job) { j.Conclusion = "timed_out" }, "timed out after 3m 10s"},
 		{"cancelled", func(j *store.Job) { j.Conclusion = "cancelled" }, "cancelled after 3m 10s"},
+		{"cancelled in the queue", func(j *store.Job) { j.Conclusion, j.RunnerName = "cancelled", "" }, "cancelled after 3m 10s, before a runner took it"},
+		{"cancelled in a deployment review", func(j *store.Job) { j.Conclusion, j.RunnerName, j.QueuedAt = "cancelled", "", done }, "cancelled before a runner took it"},
 		{"runner lost", func(j *store.Job) { j.Conclusion = "failure"; j.RunnerFault = "x" }, "the runner had stopped under it"},
 	}
 	for _, tc := range cases {
@@ -359,6 +361,52 @@ func TestCompletionMessagesReadAsSentences(t *testing.T) {
 	}
 	if got := roundDuration(90 * time.Minute); got != "1h 30m" {
 		t.Errorf("roundDuration(90m) = %q", got)
+	}
+}
+
+// GitHub gives a job cancelled in the queue a start: the time it was queued. The
+// timeline used to say it started after no wait at all, and then ran for all of it.
+func TestAJobCancelledInTheQueueIsNeverSaidToHaveStarted(t *testing.T) {
+	h := newHarness(t)
+	queued := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	done := queued.Add(9 * time.Minute)
+	saved, change, err := h.st.ApplyJob(h.ctx, &store.Job{GitHubJobID: 7070, GitHubRunID: 7, Repo: "acme/widgets", Workflow: "CI", JobName: "test",
+		Labels: store.StringSlice{"self-hosted", "linux", "x64"}, State: store.JobCompleted, Conclusion: "cancelled",
+		QueuedAt: queued, StartedAt: &queued, CompletedAt: &done})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.c.recordJobChange(h.ctx, saved, change, sourceWebhook, nil)
+	events := h.timeline(saved.ID)
+	if slices.Contains(kindsOfEvents(events), store.JobEventStarted) {
+		t.Errorf("the timeline says it started: %v", kindsOfEvents(events))
+	}
+	if last := events[len(events)-1]; !strings.Contains(last.Message, "cancelled after 9m 00s, before a runner took it") {
+		t.Errorf("the last entry is %q", last.Message)
+	}
+	// One recorded before the timeline knew better still holds the line.
+	if err := h.st.AppendJobEvent(h.ctx, &store.JobEvent{JobID: saved.ID, Kind: store.JobEventStarted, At: queued, Message: "started after no time in the queue"}); err != nil {
+		t.Fatal(err)
+	}
+	if kinds := kindsOfEvents(h.timeline(saved.ID)); slices.Contains(kinds, store.JobEventStarted) {
+		t.Errorf("the timeline repeats an old start: %v", kinds)
+	}
+	for _, e := range baseEvidence(whySnapshot{Job: saved, Now: done.Add(time.Hour)}) {
+		if e.Kind == "queue_wait" && e.Value != "540" {
+			t.Errorf("the explanation says it waited %ss, want 540", e.Value)
+		}
+	}
+	if v := NewJobView(saved, ""); v.QueueWaitMS != 540_000 || v.DurationMS != 0 {
+		t.Errorf("the API says it waited %d and ran %d, want 540000 and 0", v.QueueWaitMS, v.DurationMS)
+	}
+
+	// The histograms go on counting the stamps, so that no series steps on an upgrade.
+	h.c.observeJobCompletion(saved)
+	if n, _, _ := gatherHistogram(t, h.c, "zoomies_job_queue_wait_seconds", nil); n != 0 {
+		t.Errorf("the queue wait histogram counted %d, want 0", n)
+	}
+	if n, sum, _ := gatherHistogram(t, h.c, "zoomies_job_duration_seconds", nil); n != 1 || sum != 540 {
+		t.Errorf("the duration histogram counted %d of %gs, want 1 of 540s", n, sum)
 	}
 }
 

@@ -469,7 +469,7 @@ export function finishedText(job: Job): string {
 }
 
 function finishedTook(job: Job): TipRow[] {
-  return row('Took', typeof job.duration_ms === 'number' ? formatDuration(job.duration_ms) : null);
+  return row('Took', job.duration_ms ? formatDuration(job.duration_ms) : null);
 }
 
 /** A finished row: how it ended, how long it took, and where it ran. */

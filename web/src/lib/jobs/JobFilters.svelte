@@ -37,6 +37,13 @@
      */
     completed_since: string;
     completed_until: string;
+    /**
+     * Only the jobs a runner was working on at some point between two instants, which a
+     * link from a moment on the capacity map sets. No input for it either: one chip says
+     * both ends.
+     */
+    running_since: string;
+    running_until: string;
     unmatched: boolean;
     /**
      * `'false'` leaves out the jobs that ran on somebody else's hosted runners, GitHub's
@@ -87,6 +94,8 @@
     until: '',
     completed_since: '',
     completed_until: '',
+    running_since: '',
+    running_until: '',
     unmatched: false,
     hosted: '',
     failed: false,
@@ -120,6 +129,7 @@
   import DateRange from './DateRange.svelte';
   import FacetMenu from './FacetMenu.svelte';
   import type { FacetOption } from './FacetMenu.svelte';
+  import { runningWords } from './running-window';
 
   interface Props {
     queue?: boolean;
@@ -221,6 +231,7 @@
   // force that the field does not.
   const withTime = $derived(value.since.includes('T') || value.until.includes('T'));
   const moment = (v: string) => v.replace('T', ' ');
+  const running = $derived(runningWords(value.running_since, value.running_until));
 
   const poolName = $derived(new Map(pools.map((p) => [p.id ?? '', p.name ?? p.id ?? ''])));
   // A host the fleet no longer has still filters, so its chip says the id rather than nothing.
@@ -315,6 +326,16 @@
           },
         ]
       : []),
+    ...(running
+      ? [
+          {
+            id: 'running',
+            label: 'Running',
+            value: running,
+            onremove: () => onchange({ running_since: '', running_until: '' }),
+          },
+        ]
+      : []),
     ...(value.unmatched
       ? [
           {
@@ -369,7 +390,8 @@
           (chip.id !== 'since' &&
             chip.id !== 'until' &&
             chip.id !== 'completed_since' &&
-            chip.id !== 'completed_until')),
+            chip.id !== 'completed_until' &&
+            chip.id !== 'running')),
     ).length,
   );
 </script>

@@ -65,6 +65,7 @@
   import { diskProblemFor } from '$lib/hosts/disk';
   import { remember, remembered } from '$lib/state/prefs.svelte';
   import { session } from '$lib/state/session.svelte';
+  import { hostJobsHref } from '$lib/jobs/running-window';
   import { hostStatus } from '$lib/status';
   import CapacityPlot from './CapacityPlot.svelte';
   import {
@@ -278,6 +279,11 @@
   const activeIndex = $derived(Math.min(count - 1, hover ?? selected ?? count - 1));
   /** The last slot of the active point, which is the moment its label names. */
   const activeAt = $derived(slots.end - (count - 1 - activeIndex) * bucketMs);
+  /** All the active point covers, to the end of that last slot. */
+  const activeSpan = $derived.by(() => {
+    const to = activeAt + slots.grain * 1000;
+    return { from: to - bucketMs, to };
+  });
 
   const fine = $derived(chosen.bucket < 60);
   const time = (at: number) =>
@@ -517,6 +523,10 @@
       {#if onmanage}<button type="button" class="text" onclick={() => onmanage?.(host)}
           >Manage</button
         >{/if}
+      <a
+        href={hostJobsHref(id, shown && reading ? activeSpan : null)}
+        aria-label={`Jobs on ${host.name ?? id} ${shown ? moment : 'now'}`}>Jobs</a
+      >
       <a href={`/usage?group_by=host&entity=${encodeURIComponent(id)}`}>History ↗</a>
     </span>
   </div>
@@ -720,6 +730,13 @@
         <button type="button" class="text" onclick={() => (selected = null)}>Back to now</button>
       {/if}
     </div>
+    {#if hosts.length > 0}
+      <!-- Said once here: a time in every row would move its columns under the pointer. -->
+      <p class="moment">
+        Figures and Jobs links are for {reading ? stamp(activeAt) : 'now'}.
+        {#if reading && visibleHosts.length < hosts.length}A host off the chart shows now.{/if}
+      </p>
+    {/if}
 
     {#if layout === 'overlay'}
       <div class="hosts" role="group" aria-label="Hosts shown">
@@ -750,6 +767,7 @@
     flex-direction: column;
     gap: var(--z-space-4);
     min-width: 0;
+    container-type: inline-size;
   }
   .toolbar {
     display: flex;
@@ -970,7 +988,8 @@
     display: flex;
     align-items: center;
     gap: var(--z-space-3);
-    flex: 1;
+    /* A width to ask for, so that the moment wraps under a short slider and not onto it. */
+    flex: 1 1 16rem;
     font-size: var(--z-text-xs);
     min-width: 0;
   }
@@ -1027,6 +1046,12 @@
   }
   .scrub input:focus-visible::-moz-range-thumb {
     box-shadow: var(--z-focus-ring);
+  }
+  .moment {
+    margin: 0;
+    font-size: var(--z-text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--z-text-muted);
   }
   output {
     min-width: 7ch;
@@ -1168,13 +1193,17 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
   }
-  @media (max-width: 768px) {
+  /* Asked of the map and not the window: beside the navigation a tablet's map is
+     too narrow for the row's three columns, whose controls ran off its right. */
+  @container (max-width: 43rem) {
     .host {
       grid-template-columns: 1fr;
     }
     .meters {
       justify-content: flex-start;
     }
+  }
+  @media (max-width: 768px) {
     .reading {
       max-width: none;
     }

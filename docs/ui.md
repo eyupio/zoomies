@@ -468,9 +468,16 @@ long it took, and links to the same run on GitHub.
 
 Each row opens in place (press it, or the chevron, or the right arrow) to
 the jobs inside the run: every job with its state, the pool that claimed it,
-the runner that ran it, the step it failed at, its queue wait and duration,
-and a link to it on GitHub. Earlier attempts are listed too, marked with their
-attempt, because the attempt that failed is usually why somebody is looking.
+the runner that ran it, the step it failed at, and a link to it on GitHub.
+Above them the latest attempt is drawn as time, one bar for each job on one
+axis from the moment the first was queued, with the figures beside it. Waiting
+for a runner of this fleet and running each have a colour. Stripes are a wait
+that no runner here could have shortened: a job that was paused, matched no
+pool, was held by GitHub, was being cancelled or was for a hosted runner. It is
+the answer to whether the fleet was slow or the workflow was. A run of more than
+twelve jobs has a button that draws the rest. Earlier attempts are listed in the table too,
+marked with their attempt, because the attempt that failed is usually why
+somebody is looking; the table then gives each job's queue wait and duration.
 Pressing a job opens the same drawer the Jobs page opens. Nothing here is a
 second copy of anything: a run is derived from its jobs, and the jobs under it
 are the same rows, so the two cannot disagree.
@@ -523,6 +530,15 @@ failures** counts, with room for the rest of it. **Our failures** is the half of
 **Failed** this fleet caused, a runner that never started or one that stopped
 under the job, which GitHub records as an ordinary failure.
 
+In **Needs attention**, an operator can work down the list from the keyboard.
+`J` and `K` move between the rows, `M` marks the row in focus as known and moves
+to the next, and `Enter` opens it. `M` does what the tick at the end of the row
+does, with the same message, which names the job, and the same *Undo*. If the
+controller refuses, the row comes back with the focus on it, and of several refused
+together the first in the list has it. A line above the list names the keys, except
+on a phone, on a device with a touch screen and nothing else, in the full-page view
+and for somebody whose role cannot mark a failure.
+
 The rest of the filters (repository, workflow, branch, pool, host, label, outcome,
 dates) live in the URL alongside it, so a view can be pasted into a chat. *Host* is the
 host a job ran on, so it is not offered on the Queue, whose jobs have not run yet.
@@ -539,11 +555,15 @@ with its row in view when it is on the page. A job that is no longer kept says s
 rather than opening nothing.
 `hosted=false` in the address leaves out the jobs that ran on somebody else's hosted
 runners, GitHub's own or a vendor's, and says so in a chip; it is the scope the
-Overview's figures count in, so a link from one lists the jobs it counted.
+Overview's figures count in, so a link from one lists the jobs it counted. On
+**Workflows** it leaves out the runs whose every job ran there.
 A date range takes a time of day as well (`since=2026-10-02T05:12`, on the
 operator's own clock), which is how a link from a figure that counts a moving
 window, such as the last seven days, opens exactly the jobs it counted; a bare
-date still means the whole of that day. A queued job
+date still means the whole of that day. `running_since` and `running_until` keep the
+jobs a runner was working on at some point between two instants, whatever became of
+them, and one chip says both ends (**Running 3:24 to 3:39 PM**) and takes both off;
+the capacity map on **Hosts** links here with them. A queued job
 that no enabled pool claims is one filter away, *Unmatched only*, and the
 problems drawer links straight to it: on an organisation that also rents
 runners elsewhere, most such jobs are somebody else's rather than a fault.
@@ -591,7 +611,8 @@ whenever GitHub gets round to it.
 Opening a job says where it went wrong first: the step that failed and how
 long it ran, with a link to that step's log on GitHub, or, when the runner
 died under it, that the failure is the fleet's and the workflow did nothing
-wrong.
+wrong. A job cancelled while it was still queued has the whole of its wait and no
+duration, there and in the tables: GitHub gives it a start, but it never ran.
 
 The drawer also shows the controller version that claimed the job, and the agent
 version of the host that ran it, so a slow or failed job can be placed on a
@@ -803,7 +824,12 @@ for the thresholds and the limits of these measurements.
 
 The page opens on its band, a row of filters and the cards, and the capacity map
 is folded behind a **Host capacity map** button above them: the cards are what
-somebody came to act on, and the browser remembers whether the map was open. A
+somebody came to act on, and the browser remembers whether the map was open. Each
+host's row under the chart has a **Jobs** link: with a moment chosen on the chart it
+opens the jobs that were running on that host during the whole of that point (a
+15-minute point covers its 15 minutes), and with none chosen, the ones running there
+now. A line under the slider says which. A host switched off on the chart shows its
+figures of now, and its link opens now too. A
 host's status pill reads **Connected** while its agent is sending heartbeats and
 **Unreachable** when it stops. The pill beside it is the host's own OS report,
 and "healthy" is kept for that. That pill is a link, 24 pixels high and ending in

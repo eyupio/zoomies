@@ -188,6 +188,11 @@
      * at most about once a second however fast the key moves.
      */
     liveKey?: number;
+    /**
+     * Ids of rows the page has already acted on, left out while the list's next
+     * answer, which will not have them, is on its way.
+     */
+    gone?: ReadonlyArray<string>;
     noun?: string;
     /** What a row is called, for the tick box that picks it. A selectable grid gives one. */
     rowName?: (row: T) => string | undefined;
@@ -235,6 +240,7 @@
     onopen,
     onrows,
     liveKey = 0,
+    gone = [],
     noun = 'rows',
     rowName,
     emptyTitle = `No ${noun} yet`,
@@ -274,6 +280,7 @@
   const filterKey = $derived(JSON.stringify(filters ?? null));
 
   let rows = $state<T[]>([]);
+  const shown = $derived(gone.length ? rows.filter((row) => !gone.includes(rowId(row))) : rows);
   let total = $state(0);
   let loading = $state(true);
   /**
@@ -506,7 +513,7 @@
   const table = createTable<typeof features, T>({
     features,
     get data() {
-      return rows;
+      return shown;
     },
     get columns() {
       return definitions;
@@ -1174,7 +1181,8 @@
 
   // `total === 0` as well: an empty page beside a positive total is a page past
   // the end, which the effect above steps back from, not a list with nothing in it.
-  const isEmpty = $derived(settled && !error && modelRows.length === 0 && total === 0);
+  // Every row the server has may be one the page has just taken away.
+  const isEmpty = $derived(settled && !error && modelRows.length === 0 && total <= rows.length);
 </script>
 
 {#snippet headingLabel(text: string)}

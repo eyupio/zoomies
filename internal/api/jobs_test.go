@@ -539,6 +539,10 @@ func TestCancellingAWorkflowRunClearsItsJobsFromTheFleetsFigures(t *testing.T) {
 		if !after.Cancelling() {
 			t.Fatalf("job %s does not report itself as cancelling: %+v", id, after)
 		}
+		// Every badge that says so reads it from here.
+		if got := h.do(request{method: "GET", path: "/api/v1/jobs/" + id, cookie: operator}); !strings.Contains(string(got.body), `"cancel_requested_at":"`) {
+			t.Errorf("the API does not say job %s is being cancelled: %s", id, got.body)
+		}
 	}
 
 	// The lists agree with the figures, and the history still holds both.

@@ -356,11 +356,11 @@ func baseEvidence(s whySnapshot) []Evidence {
 	// A held job's time is GitHub's: the wait for a runner has not started,
 	// and the sentence says so, so no figure here may say otherwise.
 	if !job.QueuedAt.IsZero() && job.State != store.JobWaiting {
-		end := s.Now
-		if job.StartedAt != nil {
-			end = *job.StartedAt
+		wait := s.Now.Sub(job.QueuedAt)
+		if job.StartedAt != nil || job.NeverRan() {
+			wait = job.QueueWait()
 		}
-		if wait := end.Sub(job.QueuedAt); wait >= 0 {
+		if wait >= 0 {
 			out = append(out, Evidence{Kind: "queue_wait", Label: "queue wait", Value: strconv.Itoa(int(wait.Seconds())), Unit: "s"})
 		}
 	}

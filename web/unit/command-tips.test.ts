@@ -502,6 +502,11 @@ test('each description is the steady rows alone', () => {
     finishedText(job({ conclusion: 'success', duration_ms: 125_000 })),
     'Result: Succeeded. Took: 2m 05s.',
   );
+  // One cancelled in the queue never ran, which is not the same as running for 0ms.
+  assert.equal(
+    finishedText(job({ conclusion: 'cancelled', duration_ms: 0 })),
+    'Result: Cancelled.',
+  );
   assert.equal(hostText(host({ cordoned: true })), 'Status: Cordoned.');
   assert.equal(
     tickerText({ detail: 'Registered with GitHub.' }),

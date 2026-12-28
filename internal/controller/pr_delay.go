@@ -133,6 +133,10 @@ func AnalysePRDelayEvidence(in PRDelayInput) (analysis.MergeDelayResult, error) 
 			Attempt: job.RunAttempt, HeadSHA: job.HeadSHA, QueuedAt: job.QueuedAt,
 			ProvisionedAt: observed.ProvisionedAt, StartedAt: job.StartedAt,
 			CompletedAt: job.CompletedAt, Conclusion: check.Conclusion}
+		if job.StartedAt != nil && job.NeverRan() {
+			// All of its time was the wait, whatever start GitHub gives it.
+			o.StartedAt = job.CompletedAt
+		}
 		o.CheckCompletedAt = check.CompletedAt
 		// A check result and a job delivery can race. Preserve known intervals,
 		// but do not infer a current pass from mismatched or unfinished evidence.

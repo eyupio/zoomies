@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -554,7 +555,7 @@ func (c *Controller) recordJobChange(ctx context.Context, j *store.Job, change s
 	// A job whose first delivery is already in progress or complete skipped
 	// straight past "queued" here: the controller was down, or the webhook
 	// never arrived. Each state it reached still gets its line.
-	if j.State == store.JobInProgress || (j.State == store.JobCompleted && j.StartedAt != nil &&
+	if j.State == store.JobInProgress || (j.State == store.JobCompleted && j.StartedAt != nil && !j.NeverRan() &&
 		(change.Created || change.PreviousState == store.JobQueued)) {
 		add(store.JobEventStarted, c.startMessage(ctx, j, runner))
 	}
@@ -695,6 +696,13 @@ func completionMessage(j *store.Job) string {
 	case "cancelled":
 		if step := j.FailedStep(); step != nil {
 			return fmt.Sprintf("cancelled after %s, during step %d, %s", took, step.Number, step.Name)
+		}
+		if j.NeverRan() {
+			// Not "in the queue": one held for a deployment review was never in it.
+			if j.QueueWait() <= 0 {
+				return "cancelled before a runner took it"
+			}
+			return fmt.Sprintf("cancelled after %s, before a runner took it", roundDuration(j.QueueWait()))
 		}
 		return fmt.Sprintf("cancelled after %s", took)
 	case "skipped":
@@ -885,10 +893,17 @@ func (c *Controller) noteRunnerStartFailure(ctx context.Context, before, failed 
 
 // JobEvents returns a job's timeline, oldest first.
 func (c *Controller) JobEvents(ctx context.Context, jobID string) ([]*store.JobEvent, error) {
-	if _, err := c.st.GetJob(ctx, jobID); err != nil {
+	j, err := c.st.GetJob(ctx, jobID)
+	if err != nil {
 		return nil, err
 	}
-	return c.st.ListJobEvents(ctx, jobID)
+	events, err := c.st.ListJobEvents(ctx, jobID)
+	if j.NeverRan() {
+		// A job cancelled in the queue before this was known of them has a start
+		// on record, beside figures that say it never had one.
+		events = slices.DeleteFunc(events, func(e *store.JobEvent) bool { return e.Kind == store.JobEventStarted })
+	}
+	return events, err
 }
 
 func jobTitle(j *store.Job) string {

@@ -3631,6 +3631,19 @@ paths:
             Only jobs that finished before this instant. The end is not included, so two
             windows cut at one instant count every job once.
           schema: { type: string, format: date-time }
+        - name: running_since
+          in: query
+          description: >-
+            With `running_until`, only jobs a runner was working on at some point between the
+            two instants: a job counts when it had not finished before this one and started
+            before the other. One still running counts, and one that never started does not.
+          schema: { type: string, format: date-time }
+        - name: running_until
+          in: query
+          description: >-
+            Only jobs that started before this instant. The end is not included. See
+            `running_since`.
+          schema: { type: string, format: date-time }
         - name: controller_version
           in: query
           description: >-
@@ -3827,6 +3840,17 @@ paths:
           description: >-
             Narrow the jobs counted to those that finished before this instant. The end is
             not included.
+          schema: { type: string, format: date-time }
+        - name: running_since
+          in: query
+          description: >-
+            Narrow the jobs counted to those that had not finished before this instant, inside
+            the window `since` and `until` already cut by queue time. With `running_until`,
+            the jobs that were running at some point between the two.
+          schema: { type: string, format: date-time }
+        - name: running_until
+          in: query
+          description: Narrow the jobs counted to those that started before this instant.
           schema: { type: string, format: date-time }
         - name: group_by
           in: query
@@ -4170,6 +4194,8 @@ paths:
         - { name: repo, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: workflow, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: pool_id, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
+        - { name: host_id, in: query, description: Runs with a job that ran on one of these hosts., schema: { type: array, items: { type: string } }, style: form, explode: true }
+        - { name: hosted, in: query, description: "`true` keeps the runs with a job on somebody else's hosted runners, `false` the runs with any other job.", schema: { type: boolean } }
         - { name: runner_id, in: query, schema: { type: array, items: { type: string } }, style: form, explode: true }
         - { name: run_id, in: query, schema: { type: array, items: { type: integer, format: int64 } }, style: form, explode: true }
         - name: state
@@ -4205,6 +4231,19 @@ paths:
           description: >-
             Only jobs that finished before this instant. The end is not included, so two
             windows cut at one instant count every job once.
+          schema: { type: string, format: date-time }
+        - name: running_since
+          in: query
+          description: >-
+            With `running_until`, only jobs a runner was working on at some point between the
+            two instants: a job counts when it had not finished before this one and started
+            before the other. One still running counts, and one that never started does not.
+          schema: { type: string, format: date-time }
+        - name: running_until
+          in: query
+          description: >-
+            Only jobs that started before this instant. The end is not included. See
+            `running_since`.
           schema: { type: string, format: date-time }
         - { name: unmatched, in: query, description: Runs with a job that is still queued and that no enabled pool claims., schema: { type: boolean } }
         - { name: managed, in: query, description: Runs Zoomies has a hand in, through any job of theirs., schema: { type: boolean } }
@@ -14742,8 +14781,8 @@ components:
         queued_at: { type: string, format: date-time }
         started_at: { type: [string, "null"], format: date-time }
         completed_at: { type: [string, "null"], format: date-time }
-        queue_wait_ms: { type: integer, format: int64 }
-        duration_ms: { type: integer, format: int64 }
+        queue_wait_ms: { type: integer, format: int64, description: "How long the job waited for a runner. A job cancelled while it was still queued waited until then, whatever `started_at` GitHub gives it." }
+        duration_ms: { type: integer, format: int64, description: "How long the job ran, or 0 when it has not finished or was cancelled before a runner took it." }
 
     SizeClass:
       type: string
@@ -15087,9 +15126,9 @@ components:
         cancelling: { type: boolean, description: Whether a cancellation of the run has been accepted by GitHub and not yet confirmed. }
         jobs: { $ref: "#/components/schemas/RunJobCounts" }
         queued_at: { type: string, format: date-time, description: When the first job was queued. }
-        started_at: { type: [string, "null"], format: date-time, description: When the first job started. }
+        started_at: { type: [string, "null"], format: date-time, description: When the first job started. A job cancelled while it was still queued never did. }
         completed_at: { type: [string, "null"], format: date-time, description: When the last job finished; null until every job has. }
-        queue_wait_ms: { type: integer, format: int64 }
+        queue_wait_ms: { type: integer, format: int64, description: "From the run being queued to its first job starting, or to the end of a run none of whose jobs did." }
         duration_ms: { type: integer, format: int64, description: From the first job starting to the last finishing. }
 
     RunJobCounts:
@@ -15134,8 +15173,8 @@ components:
         queued_at: { type: string, format: date-time }
         started_at: { type: [string, "null"], format: date-time }
         completed_at: { type: [string, "null"], format: date-time }
-        queue_wait_ms: { type: integer, format: int64 }
-        duration_ms: { type: integer, format: int64 }
+        queue_wait_ms: { type: integer, format: int64, description: "How long the job waited for a runner. A job cancelled while it was still queued waited until then, whatever `started_at` GitHub gives it." }
+        duration_ms: { type: integer, format: int64, description: "How long the job ran, or 0 when it has not finished or was cancelled before a runner took it." }
         pool: { type: string }
         host: { type: string }
         runner: { type: string }

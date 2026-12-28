@@ -16,7 +16,7 @@
 <Dialog
   bind:open
   title="Keyboard shortcuts"
-  description="Everything here works from any page."
+  description="Each of these works from any page unless it says where."
   size="md"
 >
   <div class="groups">

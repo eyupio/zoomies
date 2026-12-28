@@ -84,5 +84,10 @@
       bottom: calc(var(--z-space-12) + var(--z-space-4) + var(--z-safe-bottom));
       max-width: none;
     }
+    /* Four of them hid most of the list they were about. The newest is on top, and
+       dismissing it shows the one before; an error is never put under another. */
+    .region[aria-live='polite'] > :global(:not(:last-child)) {
+      display: none;
+    }
   }
 </style>

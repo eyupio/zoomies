@@ -33,7 +33,7 @@ test('Undo puts the failure back after the drawer it was marked in has closed', 
   await expect(rows).toHaveCount(before - 1);
 
   // It is the fleet's list and not this reader's, which only the toast says after the fact.
-  await expect(page.locator('.toast')).toContainText('Off the attention list for everybody.');
+  await expect(page.locator('.toast')).toContainText('Marked as known for everybody');
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('Back on the attention list')).toBeVisible();
   await expect(rows).toHaveCount(before);

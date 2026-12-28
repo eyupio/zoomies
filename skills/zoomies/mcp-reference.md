@@ -360,6 +360,7 @@ Arguments:
 * `conclusion` (string): only runs that finished this way One of `success`, `failure`, `cancelled`, `skipped`.
 * `failed` (boolean): only runs with a job that went wrong
 * `fault` (array): narrow a fleet failure to these categories One of `host_lost`, `out_of_memory`, `out_of_disk`, `removed`, `image`, `registration`, `backend`, `backend_busy`, `container_conflict`, `config`, `runner_exited`.
+* `hosted` (boolean): true: only runs with a job on somebody else's hosted runners; false: leave out the runs whose every job is on them. Leave out for both
 * `label` (array): only runs with a job that asked for these runs-on labels
 * `limit` (integer): how many to return (default 20)
 * `managed` (boolean): true: only runs Zoomies has a hand in

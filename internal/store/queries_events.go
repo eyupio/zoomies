@@ -299,6 +299,11 @@ func (s *Store) ApplyJob(ctx context.Context, j *Job, conditions ...JobCondition
 		if j.CompletedAt != nil && (current || merged.CompletedAt == nil) {
 			merged.CompletedAt = j.CompletedAt
 		}
+		if existing.State == JobWaiting && merged.State == JobCompleted && merged.NeverRan() && merged.CompletedAt != nil {
+			// It ended inside its review, so it never entered the queue: left where the
+			// review began, the boundary would report all of the review as queue wait.
+			merged.QueuedAt = *merged.CompletedAt
+		}
 		merged.Matched = merged.Matched || j.Matched
 		// Stamped on the transition, not on every delivery that finds the job
 		// matched: this is the moment the fleet could first have acted, and a
@@ -621,6 +626,11 @@ type JobFilter struct {
 	// missing from the list behind it.
 	CompletedSince *time.Time
 	CompletedUntil *time.Time
+	// RunningSince and RunningUntil keep the jobs a runner was working on at some
+	// point between the two: started before the end, and not finished before the
+	// start. A job still running counts, and one that never started does not.
+	RunningSince *time.Time
+	RunningUntil *time.Time
 	// ControllerVersions keeps the jobs stamped with one of these controller
 	// versions. UnknownVersion matches the jobs that were never stamped.
 	ControllerVersions []string
@@ -698,9 +708,13 @@ var jobSortCols = map[string]string{
 	"repo":         "repo",
 	"workflow":     "workflow",
 	"state":        "state",
-	"duration":     "(COALESCE(completed_at,0) - COALESCE(started_at,0))",
-	"queue_wait":   "(COALESCE(started_at,0) - queued_at)",
+	"duration":     "CASE WHEN " + neverRanJobSQL + " THEN 0 ELSE COALESCE(completed_at,0) - COALESCE(started_at,0) END",
+	"queue_wait":   "(COALESCE(CASE WHEN " + neverRanJobSQL + " THEN completed_at ELSE started_at END,0) - queued_at)",
 }
+
+// neverRanJobSQL is Job.NeverRan.
+const neverRanJobSQL = `(runner_id = '' AND runner_name = '' AND COALESCE(host_id,'') = ''
+	AND (conclusion = 'cancelled' OR (started_at IS NULL AND completed_at IS NOT NULL)))`
 
 // ListJobs returns a filtered page of jobs and the matching total.
 func (s *Store) ListJobs(ctx context.Context, f JobFilter, p Page) ([]*Job, int, error) {
@@ -972,6 +986,19 @@ func jobWhere(f JobFilter, now time.Time) (string, []any) {
 	if f.CompletedUntil != nil {
 		cond = append(cond, `completed_at < ?`)
 		args = append(args, ms(*f.CompletedUntil))
+	}
+	if f.RunningSince != nil || f.RunningUntil != nil {
+		// A runner or a host as well as the start, for the reason queueWaits gives:
+		// GitHub stamps started_at on a job that never reached one.
+		cond = append(cond, `started_at IS NOT NULL AND (runner_name != '' OR runner_id != '' OR host_id != '')`)
+	}
+	if f.RunningSince != nil {
+		cond = append(cond, `(completed_at IS NULL OR completed_at >= ?)`)
+		args = append(args, ms(*f.RunningSince))
+	}
+	if f.RunningUntil != nil {
+		cond = append(cond, `started_at < ?`)
+		args = append(args, ms(*f.RunningUntil))
 	}
 	if f.UnmatchedOnly {
 		cond = append(cond, `matched = 0 AND state = ? AND NOT `+hostedJobSQL("jobs"))

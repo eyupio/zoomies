@@ -570,4 +570,14 @@ test('the Failed card says it covers every job and names the filters it leaves o
     recurringFailuresScope({ ...none, branch: ['main'] }).unapplied ?? '',
     /branch filter/,
   );
+  // The capacity map links here with a window; the card reads its own period.
+  assert.match(
+    recurringFailuresScope({ ...none, host_id: ['h1'], running_since: '2026-12-27T15:24:00Z' })
+      .unapplied ?? '',
+    /host and running filters are/,
+  );
+  // An hour pressed on the activity squares narrows the list by when a job finished.
+  const finished = { ...none, completed_until: '2026-12-27T15:24' };
+  assert.match(recurringFailuresScope(finished).unapplied ?? '', /finished filter is/);
+  assert.match(queueWaitScope(finished, (id) => id).unapplied ?? '', /finished filter is/);
 });

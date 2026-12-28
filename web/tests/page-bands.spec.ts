@@ -864,7 +864,12 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
   // The browser's clock is put where the fixture's jobs are before the page is
   // opened. See newestFinish for why the real one cannot be relied on.
   await page.clock.setFixedTime(await newestFinish(page));
-  await goto(page, '/jobs', 'Jobs');
+  // Opened as the Hosts map does: a second window left in force would empty the hour.
+  await goto(
+    page,
+    '/jobs?running_since=2026-01-01T10:00:00Z&running_until=2026-01-01T10:15:00Z',
+    'Jobs',
+  );
   const today = page.getByTestId('band-jobs').getByTestId('fleet-punch-card');
   await expect(today).toBeVisible();
   await expect(today).toContainText('Today, by the hour');
@@ -875,8 +880,8 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
   await busy.click();
   await expect(page).toHaveURL(/completed_since=\d{4}-\d{2}-\d{2}T\d{2}%3A00/);
   await expect(page).toHaveURL(/completed_until=\d{4}-\d{2}-\d{2}T\d{2}%3A59/);
-  // The queued window is left out, and the shorter list says why.
-  await expect(page).not.toHaveURL(/[?&](since|until)=/);
+  // The other windows are left out, and the shorter list says why.
+  await expect(page).not.toHaveURL(/[?&](running_)?(since|until)=/);
   await expect(page.getByText('Finished from')).toBeVisible();
 
   await goto(page, '/workflows', 'Workflows');
