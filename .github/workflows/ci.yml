@@ -1604,13 +1604,13 @@ jobs:
           target: controller
           platforms: ${{ steps.platforms.outputs.list }}
           push: ${{ needs.image-plan.outputs.publish }}
-          # Export intermediate layers for the next ephemeral builder on main,
-          # where the next run is another commit whose layers can be reused.
-          # A pull request reads the cache and does not write it: its entries
-          # are scoped to a merge ref nothing else reads, and exporting them
-          # spends the same five minutes and disk the build is waiting on.
-          cache-from: type=gha,version=2,scope=ci-controller
-          cache-to: ${{ needs.image-plan.outputs.publish == 'true' && 'type=gha,version=2,scope=ci-controller,mode=max,timeout=5m,ignore-error=true' || '' }}
+          # No layer cache here or on the two images below. Exporting one took
+          # seven to eleven minutes of every publish on main and the next
+          # publish reused none of it. A pull request did reuse some, and spent
+          # as long fetching those layers as building them takes. The compile
+          # is the slow part, and a layer cache cannot keep it: every commit
+          # changes its input. All three have to stay without one, because they
+          # share their layers and the first to export pays for all of them.
           # Without these, `zoomies version` inside a published image reports
           # the Dockerfile's "dev" default, and nothing in the image says which
           # commit it came from.
@@ -1638,8 +1638,6 @@ jobs:
           target: agent
           platforms: ${{ steps.platforms.outputs.list }}
           push: ${{ needs.image-plan.outputs.publish }}
-          cache-from: type=gha,version=2,scope=ci-agent
-          cache-to: ${{ needs.image-plan.outputs.publish == 'true' && 'type=gha,version=2,scope=ci-agent,mode=max,timeout=5m,ignore-error=true' || '' }}
           build-args: |
             RUNNER_IMAGE_TAG=dev
             VERSION=${{ needs.image-plan.outputs.version }}
@@ -1658,8 +1656,6 @@ jobs:
           target: gitworker
           platforms: ${{ steps.platforms.outputs.list }}
           push: ${{ needs.image-plan.outputs.publish }}
-          cache-from: type=gha,version=2,scope=ci-gitworker
-          cache-to: ${{ needs.image-plan.outputs.publish == 'true' && 'type=gha,version=2,scope=ci-gitworker,mode=max,timeout=5m,ignore-error=true' || '' }}
           build-args: |
             VERSION=${{ needs.image-plan.outputs.version }}
             COMMIT=${{ github.sha }}
