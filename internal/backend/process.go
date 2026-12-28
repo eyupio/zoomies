@@ -558,7 +558,7 @@ func (b *ProcessBackend) Status(ctx context.Context, h Handle) (Status, error) {
 		switch err := verifyProcessIdentity(meta, pid); {
 		case errors.Is(err, errProcessReused):
 			reused = true
-		case err != nil:
+		case err != nil && processAlive(pid):
 			return Status{}, err
 		}
 	}
@@ -583,6 +583,11 @@ func (b *ProcessBackend) Status(ctx context.Context, h Handle) (Status, error) {
 			// handover into an unknown outcome and lose a real non-zero code.
 			st.Phase = PhaseRunning
 			return st, nil
+		}
+		// The waiter writes the exit down before it lets go, so a runner that
+		// ended since the top of this function has its code on disk by now.
+		if _, ok := readExit(dir); ok {
+			return b.Status(ctx, h)
 		}
 		// No exit file and no process: the agent was restarted while the runner
 		// died, so nobody recorded the code.
@@ -676,7 +681,7 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 	if err != nil {
 		return err
 	}
-	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) {
+	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) || (err != nil && !processAlive(pid)) {
 		return nil
 	} else if err != nil {
 		return err
@@ -733,9 +738,10 @@ func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string)
 		if err != nil {
 			return err
 		}
+		// A leader that ended since falls through, for its group to be killed.
 		if err := verifyProcessIdentity(meta, proc.Pid); errors.Is(err, errProcessReused) {
 			return nil
-		} else if err != nil {
+		} else if err != nil && processAlive(proc.Pid) {
 			return err
 		}
 	}
@@ -1569,14 +1575,21 @@ func seekToLastLines(f *os.File, n int) error {
 // fails closed.
 var errProcessReused = errors.New("PID was reused")
 
+// readProcessIdentity is processIdentity, for a test to end the process under it.
+var readProcessIdentity = processIdentity
+
 // An existing PID alone is never authority to signal a process after restart.
 // Legacy metadata remains visible for operator recovery, but cannot kill a PID
 // whose birth identity was never recorded.
+//
+// A process can end between a caller finding it alive and its identity being
+// read here, so a caller asks whether it is still alive before it reads an
+// error as doubt.
 func verifyProcessIdentity(meta processMeta, pid int) error {
 	if meta.PID != pid || meta.ProcessIdentity == "" {
 		return fmt.Errorf("%w: native runner process identity is unverified; inspect the runner before cleanup", ErrUnavailable)
 	}
-	identity, err := processIdentity(pid)
+	identity, err := readProcessIdentity(pid)
 	if err != nil {
 		return fmt.Errorf("%w: reading native process identity: %v", ErrUnavailable, err)
 	}

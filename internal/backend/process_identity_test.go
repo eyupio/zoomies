@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -105,5 +106,93 @@ func TestARunnerWithNoRecordedIdentityStillFailsClosed(t *testing.T) {
 	}
 	if err := b.Stop(context.Background(), Handle(dir), time.Second); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("stop err = %v, want ErrUnavailable", err)
+	}
+}
+
+// endsAsItsIdentityIsRead lays down a runner whose process ends between being
+// found alive and having its birth identity read, which is where a poll landing
+// on a runner's last moment finds it.
+func endsAsItsIdentityIsRead(t *testing.T, b *ProcessBackend, name string) string {
+	t.Helper()
+	dir := staleRunnerDir(t, b, name, "boot:start")
+	cmd := exec.Command("sleep", "300")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	if err := writeMeta(dir, processMeta{Name: name, RunnerID: "run_" + name, PID: pid, ProcessIdentity: "boot:start", StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, runnerPIDFile), []byte(strconv.Itoa(pid)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	was := readProcessIdentity
+	t.Cleanup(func() { readProcessIdentity = was })
+	readProcessIdentity = func(pid int) (string, error) {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return was(pid)
+	}
+	return dir
+}
+
+// A process that is gone by the time its identity is read is gone, not
+// unidentifiable. Read as doubt, one runner finishing at the wrong moment failed
+// the listing, and with it that pass over every process runner on the host.
+//
+// Not parallel: it replaces how an identity is read for the whole package.
+func TestARunnerThatEndsWhileItIsIdentifiedReadsAsGone(t *testing.T) {
+	requireUnix(t)
+	b, _ := newStubProcessBackend(t)
+	ctx := context.Background()
+
+	dir := endsAsItsIdentityIsRead(t, b, "ending")
+	ws, err := b.List(ctx)
+	if err != nil {
+		t.Fatalf("a runner that has just ended must not fail the listing: %v", err)
+	}
+	if len(ws) != 1 || ws[0].Status.Phase != PhaseExitUnknown {
+		t.Fatalf("list = %+v, want the ended runner reported as exit_unknown", ws)
+	}
+
+	// While its waiter is still writing the exit code down, it is not unknown.
+	owned := endsAsItsIdentityIsRead(t, b, "owned")
+	b.mu.Lock()
+	b.running[owned] = &child{}
+	b.mu.Unlock()
+	st, err := b.Status(ctx, Handle(owned))
+	if err != nil || st.Phase != PhaseRunning {
+		t.Fatalf("status = %q, %v, want running until its exit is recorded", st.Phase, err)
+	}
+
+	// And once the waiter has written it down, that code is the answer: the agent
+	// keeps the first outcome it hears, so an unknown here would lose the failure.
+	recorded := endsAsItsIdentityIsRead(t, b, "recorded")
+	end := readProcessIdentity
+	readProcessIdentity = func(pid int) (string, error) {
+		writeExit(recorded, 23)
+		return end(pid)
+	}
+	st, err = b.Status(ctx, Handle(recorded))
+	if err != nil || st.Phase != PhaseFailed || st.ExitCode != 23 {
+		t.Fatalf("status = %q code %d, %v, want the recorded failure, code 23", st.Phase, st.ExitCode, err)
+	}
+
+	stopped := endsAsItsIdentityIsRead(t, b, "stopped")
+	if err := b.Stop(ctx, Handle(stopped), time.Second); err != nil {
+		t.Fatalf("a runner that ended by itself is already stopped: %v", err)
+	}
+
+	killed := endsAsItsIdentityIsRead(t, b, "killed")
+	proc, err := os.FindProcess(readPID(killed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.kill(ctx, proc, killed); err != nil {
+		t.Fatalf("a runner that ended by itself needs no killing: %v", err)
+	}
+	if err := b.Remove(ctx, Handle(dir)); err != nil {
+		t.Fatalf("remove: %v", err)
 	}
 }
