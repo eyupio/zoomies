@@ -921,11 +921,9 @@ const SHOTS = [
     path: '/login',
     heading: 'Sign in to Zoomies',
     signedOut: true,
-    // Tall enough for the whole of the panel under the form.
-    device: {
-      ...devices['Pixel 7'],
-      viewport: { width: devices['Pixel 7'].viewport.width, height: 984 },
-    },
+    device: devices['Pixel 7'],
+    // The whole page: the panel under the form ends past any one screen of it.
+    clip: (page) => page.locator('body'),
   },
   // Read-only monitoring on a phone is a stated requirement, so it is shown.
   { name: 'overview-phone', path: '/', heading: 'Overview', device: devices['Pixel 7'] },
