@@ -642,7 +642,9 @@ sudo zoomies tune --tier aggressive --only tmp.tmpfs --dry-run
 ## Kernel checks appear in every tier
 
 `kernel.running` warns below Linux 6.8. `kernel.pending` compares the running
-kernel with installed kernels and reports a pending reboot. `kernel.hwe` checks
+kernel with installed kernels and reports a pending reboot, as it does when the
+distribution asks for one in `/var/run/reboot-required`. A native agent cannot see
+the installed kernels, so there that file is the only sign. `kernel.hwe` checks
 whether Ubuntu 24.04's official `linux-generic-hwe-24.04` package is installed
 or available in the locally cached package metadata. No package index is
 updated by doctor. When the package is available, the finding carries the command

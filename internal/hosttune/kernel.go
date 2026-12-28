@@ -32,8 +32,12 @@ func kernelChecks() []Check {
 			if err != nil {
 				return unavailable(err)
 			}
+			_, err = e.System.Stat("/var/run/reboot-required")
+			pending := err == nil
+			// The agent's unit hides /lib/modules from it (ProtectKernelModules), so
+			// there the distribution's own request is the only sign of a reboot.
 			entries, err := e.System.ReadDir("/lib/modules")
-			if err != nil {
+			if err != nil && !pending {
 				return Result{Status: Skip, Current: running, Reason: "installed host kernels are not visible"}
 			}
 			latest := running
@@ -43,10 +47,7 @@ func kernelChecks() []Check {
 				}
 			}
 			s := OK
-			pending := latest != running
-			if _, err := e.System.Stat("/var/run/reboot-required"); err == nil {
-				pending = true
-			}
+			pending = pending || latest != running
 			if pending {
 				s = Warn
 			}
