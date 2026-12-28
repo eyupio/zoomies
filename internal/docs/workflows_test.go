@@ -859,6 +859,25 @@ func TestTheImagesCarryTheBinariesCIAlreadyCompiled(t *testing.T) {
 	}
 }
 
+// The image plan, the images and the dev release run one after another, and each
+// spent over two minutes fetching every file of every old commit. None of them
+// reads one.
+func TestNoCIJobFetchesTheFilesOfEveryOldCommit(t *testing.T) {
+	ci := workflowFiles(t)["ci.yml"]
+	for _, with := range regexp.MustCompile(`(?m)^.*fetch-depth: 0.*$`).FindAllString(ci, -1) {
+		if !strings.Contains(with, `filter: "blob:none"`) {
+			t.Errorf("a checkout takes the whole history and its files: %q; add filter: \"blob:none\"", strings.TrimSpace(with))
+		}
+	}
+	// What a checkout without those files changes: the length Git shortens a
+	// commit to, and a rename search, which would go back for them.
+	for _, want := range []string{"git rev-parse --short=9 HEAD", `git diff --no-renames --name-only "$BASE" HEAD`} {
+		if !strings.Contains(ci, want) {
+			t.Errorf("ci.yml's image plan no longer runs %q", want)
+		}
+	}
+}
+
 // Every binary `make dist` builds is a binary the dev channel publishes.
 //
 // The publish names its files rather than globbing them, because a glob

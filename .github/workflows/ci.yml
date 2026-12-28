@@ -1217,8 +1217,10 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # The history, for moving the dev tag, without the files of every old commit:
+      # those are most of half a gigabyte and took this job over two minutes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, filter: "blob:none" }
       # The files the binaries job compiled. An upload cut short would otherwise
       # be attested and published as it is.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1464,9 +1466,11 @@ jobs:
       date: ${{ steps.tags.outputs.date }}
     steps:
       # Full history: the "what changed" step below diffs against a base commit
-      # that a shallow clone does not contain.
+      # that a shallow clone does not contain. The files of every old commit stay
+      # behind: they took over two minutes to fetch, and every build here waits
+      # for this job.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, filter: "blob:none" }
 
       # Whether this run publishes anything. Only main does. A pull request --
       # from a fork especially -- is untrusted code carrying a read-only token,
@@ -1497,7 +1501,9 @@ jobs:
       - id: tags
         name: Work out the tags
         run: |
-          short=$(git rev-parse --short HEAD)
+          # Nine characters whatever was fetched: Git picks a length from how many
+          # objects the clone holds, and one commit must not have two names.
+          short=$(git rev-parse --short=9 HEAD)
           echo "sha=sha-$short" >> "$GITHUB_OUTPUT"
           echo "version=main-sha-$short" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
@@ -1534,7 +1540,9 @@ jobs:
           # and the tool-cache lock it copies in, and the catalogue whose
           # base-image digests every variant is built FROM, which the weekly
           # refresh moves.
-          if git diff --name-only "$BASE" HEAD |
+          # Without renames, because looking for them reads files this checkout
+          # left behind.
+          if git diff --no-renames --name-only "$BASE" HEAD |
              grep -qE '^(deploy/(Dockerfile\.runner|runner-entrypoint\.sh|runner-[a-z-]+\.sh|toolcache\.lock)|internal/naming/images\.go|test/runner-image/.*)$'; then
             echo "runner=true" >> "$GITHUB_OUTPUT"
           else
@@ -1629,10 +1637,7 @@ jobs:
       RUNNER_IMAGE: ghcr.io/eyupio/zoomies-runner
       RUNNER_DOCKER_IMAGE: ghcr.io/eyupio/zoomies-runner-docker
     steps:
-      # Full history, as this job has always had: the decisions that needed it
-      # moved to image-plan, but nothing here has been shown not to want it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
 
       - if: needs.image-plan.outputs.publish == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
