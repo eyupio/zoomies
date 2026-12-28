@@ -1,0 +1,63 @@
+# Temporary: removed before this pull request merges. It runs the leftovers tests
+# on macOS, which CI has no leg for, and shows on both systems that they fail
+# without the fix.
+name: Leftovers on real machines
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  leftovers:
+    name: Leftovers (${{ matrix.os }})
+    if: github.event.action != 'closed'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      TESTS: 'RunnerThatEndedStops|LeftAlone|AgentStartedBy|LeftBehindIsStopped|HoweverThatIsSpelt|SomewhereElse|WhileItIsIdentified|ReusedPID|AdoptedRunnerWaits'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-go
+      - name: With the fix
+        run: go test -count=5 -v -run "$TESTS" ./internal/backend
+      - name: Without it
+        run: |
+          must_fail() {
+            if git diff --quiet; then echo "nothing was changed for: $1"; exit 1; fi
+            if go test -count=1 -run "$2" ./internal/backend > out.txt 2>&1; then cat out.txt; echo "passed without the fix: $1"; exit 1; fi
+            grep -E "_test.go:[0-9]+:" out.txt || { cat out.txt; echo "failed for another reason: $1"; exit 1; }
+            git checkout -q internal
+          }
+          if [ "$RUNNER_OS" = macOS ]; then
+            sed -i '' 's/return true/return false/' internal/backend/process_group_darwin.go
+            must_fail "no proof" 'RunnerThatEndedStops'
+            sed -i '' 's/EnvRunnerName+"="+name/"no such name"/' internal/backend/process_group_darwin.go
+            must_fail "the name is not looked for" 'SomewhereElse'
+            sed -i '' 's/, "-Fn")/, "-d", "cwd", "-Fn")/' internal/backend/process_group_darwin.go
+            must_fail "only the working directory is looked at" 'SomewhereElse'
+            sed -i '' 's/|| pid == syscall.Getpgrp() //' internal/backend/process_unix.go
+            must_fail "the agent's own group" 'AgentStartedBy'
+          else
+            sed -i 's/_ = windows.TerminateJobObject(r.job, 137)//' internal/backend/process_windows.go
+            must_fail "the job object is only closed" 'LeftBehindIsStopped'
+            sed -i 's/found = b.killIfStartedBy(name, dir, entry.ProcessID) || found//' internal/backend/process_windows.go
+            must_fail "nothing looks for the name" 'RunnerThatEndedStops'
+            sed -i 's/return b.killLeftovers(ctx, dir, pid)$/return nil/' internal/backend/process.go
+            must_fail "stopping a runner does not look for the name" 'RunnerThatEndedStops/(alive|ended)'
+            sed -i 's/runnerJob{job: job, proc: proc}/runnerJob{job: job}; _ = windows.CloseHandle(proc)/' internal/backend/process_windows.go
+            must_fail "the number is not held" 'LeftBehindIsStopped'
+          fi
+      - name: The whole package on macOS, for information
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: go test -count=1 ./internal/backend 2>&1 | tail -60
