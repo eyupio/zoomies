@@ -1,0 +1,79 @@
+name: Temporary leftovers test
+
+# Temporary: removed with the branch. One real job on a runner started without a
+# container, on a disposable machine that joins a live Zoomies for a few minutes.
+on:
+  push:
+    branches: [claude/loving-johnson-8pqwbc]
+    paths: [.github/workflows/tmp-leftovers-test.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  machine:
+    name: The machine
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The join details are sent back encrypted to this key, which never leaves
+      # this machine, because this repository and its logs are public.
+      - name: Make a key
+        run: |
+          set -eu
+          openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out "$RUNNER_TEMP/key.pem"
+          mkdir "$RUNNER_TEMP/pub"
+          openssl pkey -in "$RUNNER_TEMP/key.pem" -pubout -out "$RUNNER_TEMP/pub/pub.pem"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: leftovers-key-${{ github.run_id }}
+          path: ${{ runner.temp }}/pub/pub.pem
+          retention-days: 1
+
+      # Zoomies places other pools' jobs on any host that offers Docker, and
+      # this one must be offered to nothing but the test.
+      - name: Take Docker away
+        run: |
+          set -eu
+          sudo systemctl disable --now docker.socket docker.service containerd.service
+          sudo systemctl mask docker.socket docker.service containerd.service
+          sudo rm -f /var/run/docker.sock
+          test ! -e /var/run/docker.sock
+      - name: Install the build under test
+        run: |
+          set -eu
+          sudo sh install.sh --version dev --no-init --yes
+          zoomies version
+
+      - name: Join and run the test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: bash .github/tmp-leftovers.sh
+
+      - name: Leave the machine quiet
+        if: always()
+        run: sudo systemctl disable --now zoomies-agent || true
+
+  leaver:
+    name: A job that leaves something running
+    runs-on: [self-hosted, zoomies-tmp-leftovers-test]
+    timeout-minutes: 40
+    permissions: {}
+    steps:
+      # Without its tracking ID the runner's own clean-up at the end of a job
+      # does not see the process, which is how real jobs leave things behind.
+      - name: Leave a harmless program running, then wait
+        run: |
+          set -eu
+          RUNNER_TRACKING_ID='' nohup sleep 98765 >/dev/null 2>&1 &
+          for _ in $(seq 900); do
+            if [ -e go ]; then exit 0; fi
+            sleep 1
+          done
+          echo "nobody said go"
+          exit 1
