@@ -1,8 +1,7 @@
 package hosttune
 
 import (
-	"context"
-	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -11,16 +10,16 @@ import (
 // that passed it on had systemd log a refusal for every command it ran, about
 // forty lines each time, and those buried whatever else the host had to say.
 func TestAHostCommandIsNotGivenTheServicesNotifySocket(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("systemd does not run here, and neither does sh")
-	}
 	t.Setenv("NOTIFY_SOCKET", "/run/systemd/notify")
 
-	got, err := (LocalSystem{}).Run(context.Background(), "sh", "-c", `printf %s "$NOTIFY_SOCKET"`)
-	if err != nil {
-		t.Fatal(err)
+	got := "unset"
+	for _, kv := range commandEnv() {
+		// A name given twice has the value given last, as os/exec reads it.
+		if v, ok := strings.CutPrefix(kv, "NOTIFY_SOCKET="); ok {
+			got = v
+		}
 	}
 	if got != "" {
-		t.Errorf("the command was given NOTIFY_SOCKET=%q; it would answer systemd in the service's name", got)
+		t.Errorf("a host command is given NOTIFY_SOCKET=%q; it would answer systemd in the service's name", got)
 	}
 }
