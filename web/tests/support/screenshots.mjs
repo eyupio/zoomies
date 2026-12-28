@@ -171,6 +171,10 @@ const SHOTS = [
             fleet: { ...stats.fleet, queued_jobs: 0, running_jobs: 0, completed: 0 },
             // The Overview's running figure is this fleet's busy runners.
             runners: { ...stats.runners, busy: 0 },
+            hosts: {
+              ...stats.hosts,
+              used: Math.max(0, stats.hosts.used - stats.runners.busy),
+            },
           },
         });
       });
@@ -189,7 +193,7 @@ const SHOTS = [
     // The first fetch never answers, which is the loading state. Nothing is
     // refused: this is what the page looks like before the fleet arrives.
     stub: async (page) => {
-      await page.route('**/api/v1/events*', (route) => route.abort());
+      await page.route('**/api/v1/events*', () => {});
       await page.route('**/api/v1/stats*', () => {});
     },
   },
@@ -219,6 +223,8 @@ const SHOTS = [
     path: '/pools',
     heading: 'Pools',
     noRows: true,
+    // Tall enough for the whole of the button the empty state offers.
+    device: { viewport: { width: DESKTOP.width, height: 1000 }, deviceScaleFactor: SCALE },
     // No pools at all: the state a new fleet is in, and the one the empty
     // state's own words are written for.
     stub: async (page) => {
@@ -396,11 +402,11 @@ const SHOTS = [
       await page.getByRole('region', { name: 'Host capacity map', exact: true }).waitFor();
       // The cards sit below the map, off the first screen, so the pill link, its
       // chevron and the line naming what is wrong would never be in the picture.
-      // Scrolled to the cards' top edge, the chart's last rows and each card's
-      // header share the screen. The pointer is parked on the top bar: wherever
+      // Scrolled so that the list's heading and each card's header are on screen,
+      // with the heading clear of the translucent top bar. The pointer is parked on the top bar: wherever
       // it was left lands on a card after the scroll and opens its tooltip.
       await page.getByRole('article', { name: 'demo-builder-1', exact: true }).evaluate((el) => {
-        window.scrollBy(0, el.getBoundingClientRect().top - 120);
+        window.scrollBy(0, el.getBoundingClientRect().top - 150);
       });
       // Cards open closed. One is opened so that the picture shows both what a
       // card says at a glance and what is behind its Details button; it is the
@@ -428,6 +434,15 @@ const SHOTS = [
     name: 'migrate',
     path: '/migrate',
     heading: 'Migrate repositories',
+    // The demo's App was not made with the migration option, and the notice
+    // saying so is tall enough to push either the diff or the step list out.
+    stub: async (page) => {
+      await page.route('**/api/v1/migrations/plan', async (route) => {
+        const response = await route.fetch();
+        const plan = await response.json();
+        await route.fulfill({ response, json: { ...plan, missing_permissions: [] } });
+      });
+    },
     async prepare(page) {
       // The review step: the exact diff, and the jobs it will not touch.
       await page.getByRole('radio', { name: 'acme', exact: false }).waitFor();
@@ -435,9 +450,8 @@ const SHOTS = [
         await page.getByRole('button', { name: 'Next' }).click();
       }
       await page.getByRole('heading', { level: 2, name: 'Review' }).waitFor();
-      // The demo's App was not made with the migration option, so the step opens
-      // on a notice as tall as half the screen. Scrolled past it, the count, the
-      // whole of the first diff and the job left alone under it are in view.
+      // Scrolled so that the step list, the count, the whole of the first diff
+      // and the job left alone under it are in view.
       await page
         .getByText(/left alone in this repository/)
         .first()
@@ -869,11 +883,11 @@ const SHOTS = [
       await dialog.getByRole('textbox', { name: 'Work folder size (MB)' }).fill('16384');
       await dialog.getByRole('textbox', { name: 'Largest folder (MB)' }).fill('20000');
       await dialog.getByRole('textbox', { name: 'Largest folder (MB)' }).blur();
-      // The first size, not the section's heading: the explanation between them
-      // fills the dialog, and the fields typed into would be under its foot.
+      // The section's heading at the top of the dialog: from there the last size
+      // typed into still fits above its foot.
       await dialog
-        .getByRole('textbox', { name: 'Work folder size (MB)' })
-        .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        .locator('legend', { hasText: 'In-memory folders' })
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
   },
   {
@@ -907,7 +921,11 @@ const SHOTS = [
     path: '/login',
     heading: 'Sign in to Zoomies',
     signedOut: true,
-    device: devices['Pixel 7'],
+    // Tall enough for the whole of the panel under the form.
+    device: {
+      ...devices['Pixel 7'],
+      viewport: { width: devices['Pixel 7'].viewport.width, height: 984 },
+    },
   },
   // Read-only monitoring on a phone is a stated requirement, so it is shown.
   { name: 'overview-phone', path: '/', heading: 'Overview', device: devices['Pixel 7'] },

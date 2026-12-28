@@ -1428,7 +1428,7 @@ of each host · elastic CPU observing`), so the whole pool reads down the page
   the draft is one object, so nothing typed is lost by closing it.
 - **A new pool opens on one section** and leaves the rest at their defaults,
   under _Fine-tune (optional)_. **An existing pool opens on none**, because an
-  operator who came to change one setting is better served by six lines they
+  operator who came to change one setting is better served by seven lines they
   can read than by a form to scroll. A link to a section opens it: `#size`.
 - **The rows are the navigation.** From `--z-bp-lg` up a rail beside the page
   lists the same sections, marks the ones that are edited or have something to

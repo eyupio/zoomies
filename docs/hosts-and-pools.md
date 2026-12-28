@@ -42,8 +42,8 @@ machine without touching a pool, and add a pool without touching a machine.
 
 ## Adding a host
 
-![The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, the memory it can lend and its priority](screenshots/hosts-dark.webp#only-dark){ .zoomies-shot }
-![The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, the memory it can lend and its priority](screenshots/hosts-light.webp#only-light){ .zoomies-shot }
+![The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, and the memory it can lend](screenshots/hosts-dark.webp#only-dark){ .zoomies-shot }
+![The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, and the memory it can lend](screenshots/hosts-light.webp#only-light){ .zoomies-shot }
 
 **Hosts → Add a host** in the UI does the whole thing on one page: it mints a
 join token and prints the command to paste on the new machine, already filled in
@@ -480,8 +480,8 @@ externals, the Node builds a `container:` block mounts, reach the sidecar from a
 volume per runner image, read-only; see
 [What the agent owns on a host](security.md#what-the-agent-owns-on-a-host).
 
-The other five sections are the same pool with the opinions put back: which
-hosts, a backend and platform chosen by hand, a fixed size on every host, the
+The other six sections are the same pool with the opinions put back: which
+hosts, which providers may rent a machine for it, a backend and platform chosen by hand, a fixed size on every host, the
 count and the runner timings this pool disagrees with the fleet about, and
 scratch space kept in memory and a cache. Each already holds the answer a new
 pool would have chosen, so you only change what you mean to, and what is
@@ -489,7 +489,7 @@ rarely changed (the minimum size, the priority and the timings, an image of
 your own) is behind a row of its own inside the section.
 
 An existing pool opens on none of its sections, so that an operator who came to
-change one setting reads six lines rather than scrolling a form. A section you
+change one setting reads seven lines rather than scrolling a form. A section you
 have changed is marked **Edited**, a section with something wrong in it says how
 many things, and **Save changes** waits until there is something to save. On a
 wide screen a rail beside the page lists the sections and jumps to one.
@@ -735,7 +735,7 @@ other:
 A host left out is named with the limit that did it, in the same words on the
 pool's page, in the pool editor's count and in the refusal of a host edit that
 would cause it: *its standard runner is 1.5 CPU, below this pool's minimum of
-3 CPU -- give the host a standard runner of at least that, or lower the
+3 CPU; give the host a standard runner of at least that, or lower the
 minimum*. A host edit that would leave a pool with nowhere to run is refused
 like any other ([neither half is edited alone](#neither-half-is-edited-alone)),
 and a pool that no host's profile lets run is raised as
