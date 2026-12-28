@@ -1999,8 +1999,11 @@ jobs:
       # The language toolchains on top of runner-docker, for the Ubuntu rows.
       # Its layers are several gigabytes of downloads, so they are not written
       # to the Actions cache, whose limit they would fill by themselves and
-      # push everything else out of; everything beneath them is the
-      # runner-docker build above, from the same builder.
+      # push everything else out of. The image main last published is their
+      # cache instead: a layer it already has is neither built nor uploaded
+      # again, where each push to main used to rebuild and upload two gigabytes
+      # a variant that nothing had changed. A tagged image keeps its layers, so
+      # unlike the Actions cache this one cannot name a layer that is gone.
       - id: runner-full
         if: matrix.full
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -2010,6 +2013,8 @@ jobs:
           target: runner-full
           platforms: linux/${{ matrix.arch }}
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_FULL_IMAGE) || 'type=cacheonly' }}
+          cache-from: type=registry,ref=${{ env.RUNNER_FULL_IMAGE }}:${{ matrix.tag }}-dev
+          cache-to: ${{ env.PUBLISH == 'true' && 'type=inline' || '' }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}

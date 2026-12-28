@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -39,7 +40,7 @@ func TestALayerMissingFromTheCacheDoesNotFailARunnerImage(t *testing.T) {
 		t.Fatalf("found %d image builds in ci.yml's runner-images job, want the cached one, the one without the cache and the rest", len(builds))
 	}
 	for _, s := range builds[1:] {
-		if s.With["cache-from"] != "" {
+		if strings.Contains(s.With["cache-from"], "type=gha") {
 			t.Errorf("%q reads the layer cache, so a layer GitHub has evicted fails the job; the first build already holds every layer it needs", s.Name+s.ID)
 		}
 	}
@@ -53,7 +54,7 @@ func TestALayerMissingFromTheCacheDoesNotFailARunnerImage(t *testing.T) {
 	}
 	var writes []string
 	for _, s := range builds {
-		if to := s.With["cache-to"]; to != "" {
+		if to := s.With["cache-to"]; strings.Contains(to, "type=gha") {
 			writes = append(writes, to)
 		}
 	}
@@ -69,5 +70,53 @@ func TestALayerMissingFromTheCacheDoesNotFailARunnerImage(t *testing.T) {
 	// loading is what brings every layer into the builder for the later steps
 	if cached.With["load"] != "true" || cached.With["target"] != "runner-docker" {
 		t.Error("the first build must load runner-docker, the image that has every layer the others share, or the later builds have to make them again")
+	}
+}
+
+// runner-full is two gigabytes of toolchains that change when the lock does. Its
+// build reuses the layers of the image main last published, and that takes two
+// things: the workflow has to read and write that cache, and no step may see the
+// commit or the date, which are new on every build. A stage sees every argument
+// declared in the stages it is built from, so all of them are read here.
+func TestAPushThatChangesNoToolchainReusesThePublishedOnes(t *testing.T) {
+	ci := workflowFiles(t)["ci.yml"]
+	_, step, _ := strings.Cut(ci, "- id: runner-full\n")
+	step, _, _ = strings.Cut(step, "\n\n")
+	for _, want := range []string{
+		"cache-from: type=registry,ref=${{ env.RUNNER_FULL_IMAGE }}:${{ matrix.tag }}-dev\n",
+		"cache-to: ${{ env.PUBLISH == 'true' && 'type=inline' || '' }}\n",
+	} {
+		if !strings.Contains(step, want) {
+			t.Errorf("ci.yml's runner-full build lacks %q, so every push to main uploads the toolchains again", strings.TrimSpace(want))
+		}
+	}
+
+	parent, body := map[string]string{}, map[string]string{}
+	stages := regexp.MustCompile(`(?m)^FROM (?:--\S+ )?(\S+) AS (\S+)$`)
+	dockerfile := readDeployFile(t, "Dockerfile.runner")
+	found := stages.FindAllStringSubmatchIndex(dockerfile, -1)
+	for i, m := range found {
+		end := len(dockerfile)
+		if i+1 < len(found) {
+			end = found[i+1][0]
+		}
+		name := dockerfile[m[4]:m[5]]
+		parent[name], body[name] = dockerfile[m[2]:m[3]], dockerfile[m[1]:end]
+	}
+	stamp := regexp.MustCompile(`(?m)^ARG (VERSION|COMMIT|DATE)\b`)
+	for _, target := range []string{"runner", "runner-docker", "runner-full"} {
+		if body[target] == "" {
+			t.Fatalf("deploy/Dockerfile.runner has no %s stage; this test needs to follow it", target)
+		}
+		chain := ""
+		for stage := target; body[stage] != ""; stage = parent[stage] {
+			chain = body[stage] + chain
+		}
+		at := stamp.FindStringIndex(chain)
+		if at == nil {
+			t.Errorf("%s is not stamped with its build", target)
+		} else if strings.Contains(chain[at[0]:], "\nRUN ") {
+			t.Errorf("a RUN step of %s comes after %q, so it is rebuilt and uploaded again on every push", target, chain[at[0]:at[1]])
+		}
 	}
 }
