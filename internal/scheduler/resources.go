@@ -737,7 +737,7 @@ func HostReduction(h *store.Host, p *store.Pool) string {
 	if fits(whole, Reserve(p, h), alloc) {
 		return ""
 	}
-	return "it is smaller than this pool's standard size, so its runners there get what the machine can spare -- never less than this pool's minimum"
+	return "it is smaller than this pool's standard size, so its runners there get what the machine can spare, and never less than this pool's minimum"
 }
 
 // HostShortfall says why one runner of p could not fit on an empty h, in terms
@@ -777,10 +777,10 @@ func HostShortfall(h *store.Host, p *store.Pool) string {
 				standard = "its standard runner of "
 			}
 			if field == "cpu" {
-				return fmt.Sprintf("%s%s CPU is below the %s a runner needs to keep up with its own job%s -- raise the host's standard runner size",
+				return fmt.Sprintf("%s%s CPU is below the %s a runner needs to keep up with its own job%s; raise the host's standard runner size",
 					standard, formatCPUs(share.CPUs), formatCPUs(need.CPUs), pair)
 			}
-			return fmt.Sprintf("%s%s is below the %s a runner needs before it is killed before taking a job%s -- raise the host's standard runner size",
+			return fmt.Sprintf("%s%s is below the %s a runner needs before it is killed before taking a job%s; raise the host's standard runner size",
 				standard, formatMB(share.MemoryMB), formatMB(need.MemoryMB), pair)
 		}
 		switch field {
@@ -1175,5 +1175,5 @@ func capacityThatFits(h *store.Host, need Reservation) string {
 	if n < 1 || n >= h.Slots() || n == math.MaxInt {
 		return ""
 	}
-	return fmt.Sprintf(" -- lower the host's capacity to %d, which gives each slot that much", n)
+	return fmt.Sprintf("; lower the host's capacity to %d, which gives each slot that much", n)
 }

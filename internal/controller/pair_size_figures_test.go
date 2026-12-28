@@ -66,6 +66,15 @@ func TestThePairSizedFiguresOfARunnerCountItsTypedSizeOnce(t *testing.T) {
 	}
 }
 
+// A pool whose runners have no Docker daemon has no second half to give its typed
+// memory to: the editor spoke of a 6 GB sidecar that no such runner starts.
+func TestATypedSizeWithoutADaemonIsTheRunnersAlone(t *testing.T) {
+	p := &store.Pool{Name: "builders", DockerMode: store.DockerNone, Resources: store.Resources{MemoryMB: 6144}}
+	if runnerMB, daemonMB, ok := runnerLimitsOn(p, PoolHostRoom{}); !ok || runnerMB != 6144 || daemonMB != 0 {
+		t.Errorf("runnerLimitsOn = %d MB and %d MB, %v; want 6144 and 0", runnerMB, daemonMB, ok)
+	}
+}
+
 // The throttle's floor reads each container's CPU: a typed figure given to both
 // halves is each one's, and a typed size the pool made the pair's is split
 // between them like a slot.
