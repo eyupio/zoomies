@@ -98,7 +98,7 @@ export function statusLine(input: StatusInput): Status {
   if (warnings > 0) {
     return {
       tone: 'warning',
-      text: `Ready, with ${warnings === 1 ? 'a warning' : `${warnings} warnings`} to read below.`,
+      text: `Ready, with ${warnings === 1 ? 'a warning' : `${warnings} warnings`} to read.`,
     };
   }
   const runners = verdict.room?.runners ?? 0;

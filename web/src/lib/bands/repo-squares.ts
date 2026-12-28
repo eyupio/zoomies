@@ -64,7 +64,7 @@ export function repoSquares(overview: KennelOverview | null): RepoSquares {
   ];
   const all = [...named, ...rest];
   const errors = all.filter((s) => s.kind === 'error').length;
-  const summary = `${overview.repositories} tracked · ${states.attention} need attention${errors > 0 ? ` · ${errors} with an error` : ''}${states.pending > 0 ? ` · ${states.pending} awaiting a first look` : ''}`;
+  const summary = `${overview.repositories} tracked · ${states.attention} ${states.attention === 1 ? 'needs' : 'need'} attention${errors > 0 ? ` · ${errors} with an error` : ''}${states.pending > 0 ? ` · ${states.pending} awaiting a first look` : ''}`;
   return {
     squares: all.slice(0, MAX_REPO_SQUARES),
     more: Math.max(0, all.length - MAX_REPO_SQUARES),

@@ -67,7 +67,7 @@ func demoFleetSummary(raw string) string {
 		line(&recent, "Runner-related job failures", fmt.Sprintf("%d", *jobs.FleetFault))
 	}
 	if jobs.MedianWait != nil && jobs.P95Wait != nil && *jobs.MedianWait >= 0 && *jobs.P95Wait >= 0 {
-		line(&recent, "Queue wait", fmt.Sprintf("median %s; 95%% of measured waits were %s or less", demoSeconds(*jobs.MedianWait), demoSeconds(*jobs.P95Wait)))
+		line(&recent, "Queue wait", fmt.Sprintf("median %s; p95 %s", demoSeconds(*jobs.MedianWait), demoSeconds(*jobs.P95Wait)))
 	}
 	if len(now)+len(recent) == 0 {
 		return unavailable

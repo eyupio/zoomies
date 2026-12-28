@@ -750,7 +750,7 @@ test('a machine says where it is and how long each phase of getting there took',
     'Planned',
     'Creating the machine',
     'Machine created',
-    'Powering on',
+    'Powered on',
     'Agent installed',
     'Enrolled with the controller',
     'Ready for work',
@@ -760,7 +760,7 @@ test('a machine says where it is and how long each phase of getting there took',
   // see which half of a slow build was slow: this clone took thirty-six
   // seconds and the agent install took thirty.
   await expect(timeline.locator('li', { hasText: 'Creating the machine' })).toContainText('36s');
-  await expect(timeline.locator('li', { hasText: 'Powering on' })).toContainText('30s');
+  await expect(timeline.locator('li', { hasText: 'Powered on' })).toContainText('30s');
   // The last row is the one being lived through, so it counts rather than
   // reporting a duration that has not finished.
   await expect(timeline.locator('li').last()).toContainText('so far');

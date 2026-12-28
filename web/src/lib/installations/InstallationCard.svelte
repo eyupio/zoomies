@@ -172,13 +172,13 @@
             ><Puzzle size={13} aria-hidden="true" />{installation.app_slug}</span
           >
         {:else}
-          <span class="muted">App {formatNumber(installation.app_id ?? 0)}</span>
+          <span class="muted">App {installation.app_id ?? 0}</span>
         {/if}
       </dd>
     </div>
     <div>
       <dt>Installation</dt>
-      <dd class="mono">{formatNumber(installation.installation_id ?? 0)}</dd>
+      <dd class="mono">{installation.installation_id ?? 0}</dd>
     </div>
     <div>
       <dt>API</dt>
