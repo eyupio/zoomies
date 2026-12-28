@@ -794,6 +794,8 @@ const SHOTS = [
       // there rather than failing jobs, and the editor says so.
       await page.getByRole('checkbox', { name: 'Keep the work folder in memory' }).check();
       await page.getByRole('radio', { name: /^Auto/ }).waitFor();
+      // The controller's note first: the page grows by it, and the shot is of it.
+      await page.getByText(/in-memory folders were fitted to a small memory limit/).waitFor();
       // The section's own scroll margin keeps its heading clear of the top bar.
       await page.locator('#pool-speed').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },

@@ -271,7 +271,7 @@ test('a repair that could not fix the failure says why and what to try next', as
   );
   const asked = page.getByRole('region', { name: 'What Eli was asked to fix' });
   // Outlined all round, like the cards above and below it.
-  const card = asked.locator('details');
+  const card = asked.locator('.disclosure');
   await expect(card).toHaveCSS(
     'border-left-color',
     await card.evaluate((el) => getComputedStyle(el).borderTopColor),

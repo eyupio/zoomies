@@ -74,16 +74,18 @@ for (const [width, style] of [
     await expect(page.getByText(/If the default branch is protected/)).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Your first job/ })).toHaveCount(0);
     if (process.env.ZOOMIES_ACTIVATION_CAPTURES) {
-      // From the top: a full-page picture of a scrolled page has the sticky bars across it.
-      await page.evaluate(() => {
-        (document.activeElement as HTMLElement | null)?.blur();
-        window.scrollTo(0, 0);
-      });
+      // A window as tall as the page: the bars that stick to a shorter one's edges
+      // are drawn across the middle of a full-page picture.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(500);
       await page.screenshot({
         fullPage: true,
         path: `../docs/screenshots/activation/setup-${style}-${width}.png`,
       });
+      await page.setViewportSize({ width, height: 900 });
     }
     await page.getByLabel('Destination pool').selectOption('second');
     await expect(repository).toHaveValue('');
