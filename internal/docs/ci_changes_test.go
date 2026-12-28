@@ -691,3 +691,62 @@ func ciNotesNaming(run string) int {
 	}
 	return n
 }
+
+// moveDevTag runs the step that moves the dev tag, with a git whose push prints
+// refusal and fails, or succeeds when there is none.
+func moveDevTag(t *testing.T, refusal string) (string, error) {
+	t.Helper()
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(workflowFiles(t)["ci.yml"]), &wf); err != nil {
+		t.Fatalf("parsing ci.yml: %v", err)
+	}
+	for _, step := range wf.Jobs["dev-binaries"].Steps {
+		if step.Name != "Move the dev tag to this build" {
+			continue
+		}
+		dir := t.TempDir()
+		stub := "#!/bin/sh\n[ \"$1\" = push ] && [ -n \"$REFUSAL\" ] && { echo \"$REFUSAL\" >&2; exit 1; }\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(dir, "git"), []byte(stub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// -e, as GitHub runs a step.
+		cmd := exec.Command("sh", "-e", "-c", step.Run)
+		cmd.Env = append(os.Environ(),
+			"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "GITHUB_SHA=0123abc", "REFUSAL="+refusal)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	t.Fatal("ci.yml's dev-binaries job does not move the dev tag")
+	return "", nil
+}
+
+// GitHub lets a workflow push a tag only while some branch still holds the
+// commit's workflow files. A merge that changed ci.yml while main was building
+// took that away, and a build with every job green was never published, over a
+// tag that nothing installs from.
+func TestADevBuildIsPublishedWhenMainsWorkflowsMovedOnWhileItBuilt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the step is POSIX shell, and runs on Linux in CI")
+	}
+	if out, err := moveDevTag(t, ""); err != nil {
+		t.Errorf("the step failed although the tag moved: %v\n%s", err, out)
+	}
+	const overtaken = " ! [remote rejected] dev -> dev (refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission)"
+	out, err := moveDevTag(t, overtaken)
+	if err != nil {
+		t.Errorf("a build main's workflows overtook is not published: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "::warning::") || !strings.Contains(out, overtaken) {
+		t.Errorf("the run does not say the tag stayed behind, and why:\n%s", out)
+	}
+	if out, err := moveDevTag(t, "fatal: unable to access the repository"); err == nil {
+		t.Errorf("any other refusal must still stop the publish:\n%s", out)
+	}
+}

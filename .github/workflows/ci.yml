@@ -1248,9 +1248,19 @@ jobs:
           test "$(jq -r '.payloadType' dist/zoomies-provenance.intoto.jsonl)" = "application/vnd.in-toto+json"
 
       - name: Move the dev tag to this build
+        # GitHub refuses the tag once no branch holds this commit's workflow
+        # files, which a merge that changes one of them brings about while this
+        # run builds. Nothing installs from the tag, only from the release, so
+        # that refusal does not cost the build: the next publish moves the tag.
         run: |
           git tag -f dev "$GITHUB_SHA"
-          git push --force origin refs/tags/dev
+          if ! refusal=$(git push --force origin refs/tags/dev 2>&1); then
+            printf '%s\n' "$refusal"
+            case "$refusal" in
+              *'without `workflows` permission'*) echo "::warning::The dev tag stays where it was: main's workflows changed while this build ran. The release still gets this build." ;;
+              *) exit 1 ;;
+            esac
+          fi
       # Published with gh rather than an action, because what this has to
       # survive is GitHub's own asset upload being slow: each of these
       # binaries is about 50 MB, and a publish has taken nine minutes a file
