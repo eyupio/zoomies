@@ -22,6 +22,11 @@ COPY web/ ./
 RUN npm run build
 
 # ---- Go ---------------------------------------------------------------------
+# CI replaces this whole stage, and the UI's with it, by passing a directory as
+# the build context named "build": `make image-binaries` lays one out, compiled
+# with the host's Go cache, which nothing in here can reach. The binary is named
+# for its platform because one such directory serves both architectures.
+#
 # Go cross-compiles on the builder's CPU instead of running the compiler in QEMU.
 #
 # The minor release go.mod names. The digest is what pins the patch release, and
@@ -62,7 +67,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
         -X github.com/eyupio/zoomies/internal/version.Commit=${COMMIT} \
         -X github.com/eyupio/zoomies/internal/version.Date=${DATE} \
         -X github.com/eyupio/zoomies/internal/naming.RunnerImageTag=${RUNNER_IMAGE_TAG}" \
-      -o /out/zoomies ./cmd/zoomies
+      -o /out/zoomies_${TARGETOS}_${TARGETARCH} ./cmd/zoomies
 
 # An empty state directory to copy into the runtime stages. distroless has no
 # shell, so this is the only way to get /var/lib/zoomies into the image owned by
@@ -90,7 +95,8 @@ LABEL org.opencontainers.image.title="zoomies" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${DATE}"
-COPY --from=build /out/zoomies /usr/local/bin/zoomies
+ARG TARGETARCH
+COPY --from=build /out/zoomies_linux_${TARGETARCH} /usr/local/bin/zoomies
 # The state directory must exist in the image, owned by the user that runs. A
 # VOLUME on a path the image does not have gets created by the container runtime
 # as root, and then uid 65532 cannot create the database in it -- SQLite reports
@@ -141,7 +147,8 @@ LABEL org.opencontainers.image.title="zoomies-agent" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${DATE}"
-COPY --from=build /out/zoomies /usr/local/bin/zoomies
+ARG TARGETARCH
+COPY --from=build /out/zoomies_linux_${TARGETARCH} /usr/local/bin/zoomies
 COPY --from=build --chown=65532:65532 /out/state /var/lib/zoomies
 USER 65532:65532
 ENV ZOOMIES_STATE_DIR=/var/lib/zoomies
@@ -185,7 +192,8 @@ LABEL org.opencontainers.image.title="zoomies-git" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${DATE}"
-COPY --from=build /out/zoomies /usr/local/bin/zoomies
+ARG TARGETARCH
+COPY --from=build /out/zoomies_linux_${TARGETARCH} /usr/local/bin/zoomies
 # Fail the build, not the first conflict: merge-tree --write-tree arrived in Git
 # 2.38, and a base image that regressed below it would answer every merge with a
 # usage error at the moment an operator asked for a repair. 65534 is Alpine's

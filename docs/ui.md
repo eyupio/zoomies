@@ -482,7 +482,7 @@ the jobs inside the run: every job with its state, the pool that claimed it,
 the runner that ran it, the step it failed at, and a link to it on GitHub.
 Above them the latest attempt is drawn as time, one bar for each job on one
 axis from the moment the first was queued, with the figures beside it. Waiting
-for a runner of this fleet and running each have a colour. Stripes are a wait
+for a runner of this fleet and running each have a colour. Hatching is a wait
 that no runner here could have shortened: a job that was paused, matched no
 pool, was held by GitHub, was being cancelled or was for a hosted runner. It is
 the answer to whether the fleet was slow or the workflow was. A run of more than
