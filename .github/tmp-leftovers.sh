@@ -26,10 +26,13 @@ sudo systemctl is-active zoomies-agent
 say "joined"
 
 leftover() { pid=$(pgrep -xf 'sleep 98765' | head -1); [ -n "$pid" ]; }
-listener() { lpid=$(pgrep -f 'bin/Runner.Listener' | head -1); [ -n "$lpid" ]; }
+# The one in the leftover's process group: this machine is itself a GitHub
+# runner, with a listener of its own that outlives the test.
+listener() { lpid=$(pgrep -g "$(ps -o pgid= -p "$pid" | tr -d ' ')" -f 'bin/Runner.Listener' | head -1); [ -n "$lpid" ]; }
 gone() { ! sudo kill -0 "$1" 2>/dev/null; }
 until_ok 900 "the job to start its leftover" leftover
 listener
+ps -eo pid,pgid,user,args | grep -E "Runner.Listener|sleep 98765" | grep -v grep | cut -c1-160
 where=$(sudo readlink "/proc/$pid/cwd") dir=$(sudo readlink "/proc/$lpid/cwd")
 say "the job runs under runner process $lpid, and left process $pid behind in group $(ps -o pgid= -p "$pid" | tr -d ' ')"
 

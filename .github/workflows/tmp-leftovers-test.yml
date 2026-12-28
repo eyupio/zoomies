@@ -5,7 +5,7 @@ name: Temporary leftovers test
 on:
   push:
     branches: [claude/loving-johnson-8pqwbc]
-    paths: [.github/workflows/tmp-leftovers-test.yml]
+    paths: [.github/workflows/tmp-leftovers-test.yml, .github/tmp-leftovers.sh]
 
 permissions:
   contents: read
