@@ -20,32 +20,13 @@ jobs:
       - uses: ./.github/actions/setup-go
       - name: The three that failed
         run: go test -count=5 -v -run 'TwoNetworksShare|EntrypointPassesTheStop' ./internal/backend
-      - name: Whether it matters where the entrypoint's output goes
+      - name: How far the entrypoint gets when a test starts it
         if: always()
         run: |
-          dir=$(mktemp -d); cd "$dir"
-          sed -e 's|^cd /home/runner|cd "$TEST_RUNNER_HOME"|' -e 's|^  set -m$|  touch before-set-m; set -m; touch after-set-m|' \
-            "$GITHUB_WORKSPACE/deploy/runner-entrypoint.sh" > entrypoint.sh
-          printf '#!/usr/bin/env bash\nexit 0\n' > docker
-          cp docker timeout
-          printf '#!/usr/bin/env bash\ntouch listener-started\nsleep 1\n' > run.sh
-          chmod +x docker timeout run.sh
-          bash --version | head -1
-          for out in /dev/null out.txt; do for err in /dev/null err.txt; do
-            rm -f before-set-m after-set-m listener-started
-            env PATH="$dir:$PATH" TEST_RUNNER_HOME="$dir" DOCKER_HOST=tcp://127.0.0.1:2375 ZOOMIES_JITCONFIG=test-only \
-              bash "$dir/entrypoint.sh" < /dev/null > "$out" 2> "$err" &
-            pid=$!
-            sleep 4
-            echo "== stdout $out, stderr $err: reached $(echo before-set-m* after-set-m* listener-started*)"
-            ps -o pid,ppid,pgid,stat,command -p "$pid" || true
-            kill -KILL "$pid" 2>/dev/null || true
-          done; done
-          python3 -c '
-          import os
-          f = os.open("/dev/null", os.O_RDWR)
-          try: print("tcgetpgrp of /dev/null:", os.tcgetpgrp(f), "own group:", os.getpgrp())
-          except OSError as e: print("tcgetpgrp of /dev/null:", e)'
+          go test -count=1 -v -run TmpEntrypointTrace ./internal/backend
+          sed -i '' 's/cmd.Stdout, cmd.Stderr = said, said/_ = cmd/' internal/backend/entrypoint_signal_test.go
+          go test -count=5 -v -run EntrypointPassesTheStop ./internal/backend || echo "it fails when the output is thrown away"
+          git checkout -q internal
       - name: The whole package
         if: always()
         run: go test -count=1 ./internal/backend
