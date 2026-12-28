@@ -508,7 +508,7 @@ func outcomes(c store.TmpfsConfig, runnerMB, daemonMB int64, h store.HostTmpfs) 
 }
 
 // runnerLimitsOn is the memory limits a runner of p is given on a host: the
-// pool's typed limit to both containers, or one runner's charge there divided
+// pool's typed limit to both containers of a Docker-in-Docker pair, or one runner's charge there divided
 // between runner and daemon by the pool's share, as is a typed limit the pool
 // says is the pair's. False where there is nothing to judge by, a host
 // that has measured no memory.
@@ -519,6 +519,9 @@ func runnerLimitsOn(p *store.Pool, h PoolHostRoom) (runnerMB, daemonMB int64, ok
 		return r.MemoryMB, d.MemoryMB, true
 	}
 	if p.Resources.MemoryMB > 0 {
+		if !dind {
+			return p.Resources.MemoryMB, 0, true
+		}
 		return p.Resources.MemoryMB, p.Resources.MemoryMB, true
 	}
 	if h.ChargeMemoryMB <= 0 {

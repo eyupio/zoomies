@@ -911,6 +911,10 @@
     flex-direction: column;
     gap: var(--z-space-1);
   }
+  .cell > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .cell strong {
     font-weight: var(--z-weight-medium);
   }

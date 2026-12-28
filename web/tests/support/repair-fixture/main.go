@@ -15,6 +15,18 @@ import (
 	"github.com/eyupio/zoomies/internal/store"
 )
 
+const rejectedReply = `{
+  "read": ["web/tests/usage.spec.ts"],
+  "summary": "Show the retention window beside the period",
+  "edits": [
+    {
+      "path": "web/src/routes/Usage.svelte",
+      "before": "<h2>Usage</h2>",
+      "after": "<h2>Usage, kept for {retentionDays} days</h2>"
+    }
+  ]
+}`
+
 func main() {
 	if err := seed(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -78,7 +90,7 @@ func seed() error {
 		}
 		r := &store.EliRepair{
 			DedupKey: fmt.Sprintf("screenshots:%d", sample.pull), InstallationID: inst.ID,
-			Repo: "acme/widgets", PullNumber: sample.pull, RunID: run, UserID: user.ID,
+			Repo: "acme/widgets", PullNumber: sample.pull, RunID: run, HeadSHA: sampleHead(sample.pull), UserID: user.ID,
 			GitHubLogin: "alice", Trigger: "manual", CommitSHA: sample.commit,
 			Details: store.EliRepairDetails{Model: "demo (sample history)", Stage: sample.stage, FailureCode: sample.failure, Case: kept},
 		}
@@ -87,9 +99,19 @@ func seed() error {
 		if sample.state != "blocked" {
 			r.Details.SourceBytes = 38912
 			r.Details.Steps = []store.EliRepairStep{
-				{InputTokens: 21400, OutputTokens: 1800, UsageReported: true, RequestBytes: 80312, ElapsedMS: 41000},
+				{InputTokens: 21400, OutputTokens: 1800, UsageReported: true, RequestBytes: 80312, ElapsedMS: 27000},
 				{RequestBytes: 91234, ElapsedMS: 9000},
 			}
+		}
+		// The failed one keeps its replies as a repair does: the first asks for source and
+		// changes it in one answer, which Eli refuses and has the model correct
+		// (checkReplyActions in internal/prrepair), and the second gives up.
+		if sample.state == "failed" {
+			first, second := &r.Details.Steps[0], &r.Details.Steps[1]
+			first.ResponseRecorded, second.ResponseRecorded = true, true
+			first.Response = rejectedReply
+			first.ValidationError = "model did not return a valid repair plan: do not combine source requests with changes; request source first, then propose a fix in a later reply"
+			second.Response = `{"cannot_fix":"The source supplied does not show why the retention line is missing."}`
 		}
 		if _, err := st.EnqueueEliRepair(ctx, r); err != nil {
 			return err
@@ -100,6 +122,12 @@ func seed() error {
 		}
 	}
 	return seedAutomatic(ctx, st, inst.ID, &clock)
+}
+
+// sampleHead is a commit that looks like one: forty hex digits with no run of zeros
+// at the front.
+func sampleHead(pull int) string {
+	return fmt.Sprintf("%016x%016x%08x", uint64(pull)*0x9e3779b97f4a7c15, uint64(pull)*0xc2b2ae3d27d4eb4f, uint32(pull)*0x85ebca6b)
 }
 
 // seedAutomatic makes two repositories repair themselves, with an installation
@@ -134,8 +162,7 @@ func seedAutomatic(ctx context.Context, st *store.Store, installation string, cl
 			"", "Fix the broken link check on the install page", "docs/fix-link-check", "Docs build", "mkdocs build --strict"},
 	} {
 		const run = 5210
-		// A commit that looks like one: forty hex digits with no run of zeros at the front.
-		head := fmt.Sprintf("%016x%016x%08x", uint64(sample.pull)*0x9e3779b97f4a7c15, uint64(sample.pull)*0xc2b2ae3d27d4eb4f, uint32(sample.pull)*0x85ebca6b)
+		head := sampleHead(sample.pull)
 		kept := &store.EliRepairCase{
 			PullTitle: sample.title,
 			PullURL:   fmt.Sprintf("https://github.com/%s/pull/%d", sample.repo, sample.pull),

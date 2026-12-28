@@ -478,7 +478,7 @@
       header: 'Jobs',
       priority: 'wide',
       sortable: true,
-      width: '9rem',
+      width: '10.5rem',
       value: (run) => `${formatNumber(run.jobs?.total ?? 0)}: ${jobsSummary(run)}`,
       cell: jobsCell,
     },
@@ -833,6 +833,7 @@
     align-items: baseline;
     gap: var(--z-space-2);
     min-width: 0;
+    max-width: 100%;
   }
   .summary {
     overflow: hidden;

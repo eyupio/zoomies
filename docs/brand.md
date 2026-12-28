@@ -166,7 +166,7 @@ column no wider than `--z-width-public`, so the logo, the stage and the footer
 share their edges.
 
 A page with something to do puts a stage beside it: a rounded panel of Zoomies
-Black (`--z-radius-xl`) holding the dog, an eyebrow in small capitals, a
+Black (`--z-radius-xl`) holding the dog, a small eyebrow, a
 headline, a short blue rule and a sentence. The dog is the standalone mark, not
 the lockup, drawn on the backdrop selected in Appearance, and it shrinks to the
 room it is given. The stage is the same black in both themes because the

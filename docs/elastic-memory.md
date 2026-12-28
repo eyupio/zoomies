@@ -231,7 +231,7 @@ a host capped at 32 GB does not give a pool that left the figure alone 32 GB.
 ## Turning it on
 
 In the pool editor, **Elastic memory** is in the Size section, a choice of three
-with a ceiling and the swap it may fall back on beside it:
+with a ceiling and the swap it may fall back on under it:
 
 ![The Size section of the pool editor with the memory valve set to lend, a memory ceiling of 9 GB and 2 GB of swap as the last resort.](screenshots/pool-elastic-memory-dark.webp#only-dark){ .zoomies-shot }
 ![The Size section of the pool editor with the memory valve set to lend, a memory ceiling of 9 GB and 2 GB of swap as the last resort.](screenshots/pool-elastic-memory-light.webp#only-light){ .zoomies-shot }

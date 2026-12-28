@@ -116,14 +116,14 @@ test('warnings are counted only when they have nowhere better to be said', () =>
 
   const one = verdict({ warnings: [rest, room, nobody, startup] });
   assert.equal(visibleWarnings(one).length, 1);
-  assert.equal(statusLine(input({ verdict: one })).text, 'Ready, with a warning to read below.');
+  assert.equal(statusLine(input({ verdict: one })).text, 'Ready, with a warning to read.');
   assert.equal(
     statusLine(
       input({
         verdict: verdict({ warnings: [rest, { ...(rest as object), code: 'b' } as never] }),
       }),
     ).text,
-    'Ready, with 2 warnings to read below.',
+    'Ready, with 2 warnings to read.',
   );
   assert.equal(visibleWarnings(null).length, 0);
 });

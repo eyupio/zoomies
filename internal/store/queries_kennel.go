@@ -395,7 +395,7 @@ func (s *Store) ListKennelRepositories(ctx context.Context, f KennelFilter, p Pa
 	}
 	order := p.orderBy(kennelSortCols, "open_errors DESC, open_warnings DESC, open_infos DESC, full_name COLLATE NOCASE ASC")
 	rows, err := s.read.QueryContext(ctx,
-		kennelSelect+` `+where+` ORDER BY `+order+`, kennel_repositories.id ASC LIMIT ? OFFSET ?`,
+		kennelSelect+` `+where+` ORDER BY `+order+`, full_name COLLATE NOCASE ASC, kennel_repositories.id ASC LIMIT ? OFFSET ?`,
 		append(args, p.limit(50, 500), max(p.Offset, 0))...)
 	if err != nil {
 		return nil, 0, err

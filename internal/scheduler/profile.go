@@ -161,7 +161,7 @@ func ExcludedBySize(h *store.Host, p *store.Pool) *SizeExclusion {
 				whose, need = "this host's own", floor.CPUs
 			}
 			return &SizeExclusion{ExclusionHostStandard, "cpu", fmt.Sprintf(
-				"%s, below %s minimum of %s CPU -- give the host a standard runner of at least that, or lower the minimum",
+				"%s, below %s minimum of %s CPU; give the host a standard runner of at least that, or lower the minimum",
 				standardPhrase(formatCPUs(cpus)+" CPU", h.RunnerProfile.Standard.CPUs > 0), whose, formatCPUs(need))}
 		}
 		poolMinMemory := p.Resources.MinMemoryMB
@@ -171,18 +171,18 @@ func ExcludedBySize(h *store.Host, p *store.Pool) *SizeExclusion {
 				whose, need = "this host's own", floor.MemoryMB
 			}
 			return &SizeExclusion{ExclusionHostStandard, "memory", fmt.Sprintf(
-				"%s, below %s minimum of %s -- give the host a standard runner of at least that, or lower the minimum",
+				"%s, below %s minimum of %s; give the host a standard runner of at least that, or lower the minimum",
 				standardPhrase(formatMB(memoryMB)+" of memory", h.RunnerProfile.Standard.MemoryMB > 0), whose, formatMB(need))}
 		}
 	case !p.Automatic():
 		if p.Resources.CPUs > 0 && floor.CPUs > p.Resources.CPUs+cpuEpsilon {
 			return &SizeExclusion{ExclusionHostMinimum, "cpu", fmt.Sprintf(
-				"its minimum runner size is %s CPU, above the %s CPU this pool gives each runner, and a pool that states its size is never given more than it states -- lower the host's minimum, or raise the pool's CPU",
+				"its minimum runner size is %s CPU, above the %s CPU this pool gives each runner, and a pool that states its size is never given more than it states; lower the host's minimum, or raise the pool's CPU",
 				formatCPUs(floor.CPUs), formatCPUs(p.Resources.CPUs))}
 		}
 		if p.Resources.MemoryMB > 0 && floor.MemoryMB > p.Resources.MemoryMB {
 			return &SizeExclusion{ExclusionHostMinimum, "memory", fmt.Sprintf(
-				"its minimum runner size is %s of memory, above the %s this pool gives each runner, and a pool that states its size is never given more than it states -- lower the host's minimum, or raise the pool's memory",
+				"its minimum runner size is %s of memory, above the %s this pool gives each runner, and a pool that states its size is never given more than it states; lower the host's minimum, or raise the pool's memory",
 				formatMB(floor.MemoryMB), formatMB(p.Resources.MemoryMB))}
 		}
 	}

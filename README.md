@@ -71,7 +71,7 @@ Which page do I want? [Costs](https://zoomies.sh/costs/) ·
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.webp">
-  <img src="docs/screenshots/overview-light.webp" alt="The Overview in the Classic style: the activity matrix across the top, then four metric tiles with an hour of sparkline behind each, runner startup and registration times, a one-line problems summary, per-pool utilisation bars and a feed of the fleet's recent events" width="100%">
+  <img src="docs/screenshots/overview-light.webp" alt="The Overview in the Classic style: a black band saying how many things need you and how many jobs are running, with a Review button, four figures and the last seven days by the hour, then a one-line Needs attention row and the Pools card with each pool's runners, waiting jobs and utilisation bar" width="100%">
 </picture>
 
 </div>
@@ -391,7 +391,7 @@ from there first; the CLI, Compose and the API are
     <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/job-dark.webp">
-  <img src="docs/screenshots/job-light.webp" alt="A failed job's drawer: the failing step named at the top, then the job's details, its steps with timings and a link to the run" width="100%">
+  <img src="docs/screenshots/job-light.webp" alt="A failed job's drawer: the failing step named at the top with how long it ran and a link to its log, then the job's details, with a link to the run at the foot" width="100%">
 </picture>
       <p align="center"><sub>A job that went wrong, and where.</sub></p>
     </td>
@@ -400,14 +400,14 @@ from there first; the CLI, Compose and the API are
     <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hosts-dark.webp">
-  <img src="docs/screenshots/hosts-light.webp" alt="The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, the memory it can lend and its priority" width="100%">
+  <img src="docs/screenshots/hosts-light.webp" alt="The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, and the memory it can lend" width="100%">
 </picture>
-      <p align="center"><sub>Hosts, their room left, and the backends their agents found.</sub></p>
+      <p align="center"><sub>Hosts, their room left, and what one of them has promised and can lend.</sub></p>
     </td>
     <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/migrate-dark.webp">
-  <img src="docs/screenshots/migrate-light.webp" alt="The migration wizard's review step: the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's labels, and the jobs it will not touch" width="100%">
+  <img src="docs/screenshots/migrate-light.webp" alt="The migration wizard's review step: how many jobs move and how many stay on GitHub's runners, the README badge option, and the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's label, with the job it leaves alone and why under it" width="100%">
 </picture>
       <p align="center"><sub>Migrate: the exact diff before a pull request is opened.</sub></p>
     </td>

@@ -103,8 +103,10 @@
   .now span {
     color: var(--z-text-muted);
   }
-  .track {
+  .now + .track {
     border-top: var(--z-border-width) solid var(--z-border);
+  }
+  .track {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     margin: 0;

@@ -265,6 +265,26 @@ func TestListingPutsTheWorstRepositoryFirstAndHonoursItsFilters(t *testing.T) {
 	}
 }
 
+// Equals read by name under every sort. By their random IDs, the same page drew in
+// a different order on each controller.
+func TestRepositoriesThatRankTheSameAreListedByName(t *testing.T) {
+	s, inst, _ := kennelStore(t)
+	for i, name := range []string{"acme/d", "acme/b", "acme/E", "acme/a", "acme/c"} {
+		touch(t, s, inst, int64(1+i), name, "public")
+	}
+	rs, _, err := s.ListKennelRepositories(context.Background(), KennelFilter{}, Page{Sort: "severity", Desc: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range rs {
+		got = append(got, r.FullName)
+	}
+	if want := "acme/a,acme/b,acme/c,acme/d,acme/E"; strings.Join(got, ",") != want {
+		t.Errorf("order = %v, want %s", got, want)
+	}
+}
+
 // "Active" is asked of the jobs, as "served" is, and not of the row. A row's
 // last_served_at is when a pass last saw the repository in the served list, which
 // under the installation scope is every pass for every repository the App can see,

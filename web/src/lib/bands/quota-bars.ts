@@ -38,7 +38,7 @@ export function resetWords(resetAt: string | undefined, now: number): string {
   if (!resetAt) return '';
   const at = Date.parse(resetAt);
   if (!Number.isFinite(at) || at <= now) return '';
-  const minutes = Math.ceil((at - now) / 60_000);
+  const minutes = Math.max(1, Math.round((at - now) / 60_000));
   return minutes < 60
     ? `resets in ${minutes} min`
     : `resets in ${Math.floor(minutes / 60)} h ${minutes % 60} min`;

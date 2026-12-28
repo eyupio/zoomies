@@ -49,6 +49,9 @@ test('a connection without a reading is drawn as unread, after the ones that hav
 test('the reset is said in minutes, then hours, and not at all once it has passed', () => {
   assert.equal(resetWords(new Date(now + 5 * 60_000).toISOString(), now), 'resets in 5 min');
   assert.equal(resetWords(new Date(now + 90 * 60_000).toISOString(), now), 'resets in 1 h 30 min');
+  // Rounded as the card beside it rounds, so one reading is one figure.
+  assert.equal(resetWords(new Date(now + 41.4 * 60_000).toISOString(), now), 'resets in 41 min');
+  assert.equal(resetWords(new Date(now + 20_000).toISOString(), now), 'resets in 1 min');
   assert.equal(resetWords(new Date(now - 60_000).toISOString(), now), '');
   assert.equal(resetWords(undefined, now), '');
 });

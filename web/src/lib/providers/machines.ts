@@ -40,7 +40,7 @@ const PHASES: Readonly<Record<string, string>> = {
   planned: 'Planned',
   creating: 'Creating the machine',
   created: 'Machine created',
-  starting: 'Powering on',
+  starting: 'Powered on',
   bootstrapped: 'Agent installed',
   enrolled: 'Enrolled with the controller',
   ready: 'Ready for work',

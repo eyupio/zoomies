@@ -450,7 +450,7 @@
     </details>
   {:else}
     {@render search()}
-    <div class="advanced-controls">{@render controls()}</div>
+    {@render controls()}
   {/if}
 </FilterBar>
 

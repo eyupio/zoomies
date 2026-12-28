@@ -115,3 +115,10 @@ test('an action a viewer may not take says which role it needs, to the keyboard 
     );
   }
 });
+
+test('an installation is named by the number GitHub uses, with no commas in it', async ({
+  page,
+}) => {
+  await goto(page, '/installations', 'Installations');
+  await expect(page.getByText('7654321', { exact: true })).toBeVisible();
+});

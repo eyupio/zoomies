@@ -1,5 +1,14 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { goto, openFilters, readThrough, rowCount, withoutTheStream } from './support/fixtures';
+import {
+  dataRows,
+  facetTrigger,
+  goto,
+  grid,
+  openFilters,
+  readThrough,
+  rowCount,
+  withoutTheStream,
+} from './support/fixtures';
 
 type ProvisioningRow = {
   id: string;
@@ -464,6 +473,27 @@ test('the band says the wait of the jobs this fleet took, not of every job GitHu
   });
   await goto(page, '/queue', 'Queue');
   await expect(page.getByTestId('band-queue')).toContainText('The median wait is 45s.');
+});
+
+test('the search starts on the line of the first menu, and a cut cell says it is cut', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a phone folds the menus away and gives each row a card');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await goto(page, '/queue', 'Queue');
+  await expect(dataRows(grid(page, 'Queued jobs')).first()).toBeVisible();
+  const tops = await Promise.all(
+    [page.getByRole('searchbox', { name: 'Search jobs' }), facetTrigger(page, 'Repository')].map(
+      async (control) => (await control.boundingBox())!.y,
+    ),
+  );
+  expect(Math.abs(tops[0]! - tops[1]!)).toBeLessThan(2);
+  const cut = await page
+    .locator('td .cell > *')
+    .evaluateAll((lines) => lines.map((el) => getComputedStyle(el).textOverflow));
+  expect(cut.length).toBeGreaterThan(0);
+  expect(new Set(cut)).toEqual(new Set(['ellipsis']));
 });
 
 test('an empty queue is not blamed on filters nobody set', async ({ page }) => {

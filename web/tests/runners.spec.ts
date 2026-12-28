@@ -701,6 +701,8 @@ test("a runner's name that does not fit keeps the end that tells it apart", asyn
       return tail && tail.getBoundingClientRect().right <= room ? tail.textContent : '';
     });
     expect(end, 'the end is shown whole').not.toBe('');
+    // The end has its room to within a pixel, and an ellipsis there takes a letter of it.
+    await expect(name).toHaveCSS('text-overflow', 'clip');
     seen.add(end ?? '');
   }
   expect(seen.size, 'and no two rows read the same').toBe(names.length);

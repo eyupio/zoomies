@@ -21,7 +21,7 @@
   import { DEFAULT_LOGO_TREATMENT, type LogoTreatment } from '$lib/state/logo-treatment';
 
   interface Props {
-    /** The small capitals above the headline. */
+    /** The small line above the headline. */
     eyebrow?: string;
     /**
      * The headline, as one string or as its lines. A line break is a line break;

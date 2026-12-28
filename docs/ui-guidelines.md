@@ -51,8 +51,9 @@ clearing output. No fleet setting or API call is needed to change style.
 
 Both styles use the Calm operations Overview: first-run guidance, attention
 summaries and four compact live metrics, then pools and active jobs beside a
-three-entry recent-events preview. One scope selector controls the page. Sticky
-jump links assist navigation; phones put supplementary destinations under More.
+three-entry recent-events preview. One scope selector controls the page. Up to
+1180px wide, sticky jump links assist navigation, and phones put supplementary
+destinations under More; a wider screen has no jump links.
 History, host capacity and startup/registration timings are expandable sections
 with live summaries and browser-local expansion preferences. History remains
 this fleet's activity, with its own labelled range, even when other runners are
@@ -85,7 +86,7 @@ The Eli repairs pages use the same grammar: a sticky **On this page** navigation
 with counts, native disclosures whose closed summaries stay useful, and the
 supporting detail (History, Automatic repairs, the attempt's case and technical
 details) closed until somebody asks for it. A section that holds live work opens
-by itself; a quiet History does too, because then it is the content. A browser's
+by itself; History stays one line until it is pressed. A browser's
 explicit open or closed choice is remembered, and the phone keeps the last two
 destinations behind **More**.
 
@@ -101,9 +102,9 @@ fleet's responses stubbed just enough to reach it, in Mission Control with
 Classic beside it:
 
 - [First run](screenshots/mission-control/overview-first-run-dark.webp) keeps the
-  setup checklist first.
-- [Loading](screenshots/mission-control/overview-loading-dark.webp) puts
-  skeletons where the figures have not arrived.
+  setup checklist first, straight under a band that says setup is not finished.
+- [Loading](screenshots/mission-control/overview-loading-dark.webp) holds the
+  status band's place and puts skeletons where the pools have not arrived.
 - [A failed fetch](screenshots/mission-control/overview-error-dark.webp) says the
   fleet could not be read and offers a retry, rather than showing a stale figure
   as though it were current.
@@ -593,7 +594,7 @@ is laid beside the rail rather than in its grid so that each scrolls alone.
 full-screen focus) keeps clear at its foot, and the length its last lines fade
 over, so the pager that floats there never covers a lane or a row.
 
-A host with nothing running on it is one line in the deck (its name, its note,
+A host with no runner on it is one line in the deck (its name, its note,
 its CPU and the free slots as a chip), so a quiet fleet is a short list and the
 working hosts are the tall ones. A fleet still taller than the deck is toured a
 page at a time, ten seconds a page, since nobody scrolls a wall: a page begins
@@ -895,7 +896,7 @@ the controller would refuse, or would want confirmed, is not offered here.
 
 The one page that has to earn the second monitor.
 
-- **The activity matrix**, first: today by the hour, and up to a year of the
+- **The activity matrix**, in **History**: today by the hour, and up to a year of the
   fleet's days as one band of squares, a column per week and a row per
   weekday, coloured by what finished,
   greener as more jobs finish, red the moment any fail, darker red the
@@ -1105,7 +1106,7 @@ purpose would cost an operator the all-clear for good.
 
 A page whose body is a list (Runners, Queue, Pools, Audit, Jobs and
 Workflows) is, under its band, one card: the page's own
-icon in a tile, a count in small capitals over the title ("11 known, 9 live",
+icon in a tile, a small count over the title ("11 known, 9 live",
 absent until the stats have arrived), the search field and the menus opposite,
 the primary filter as `FilterChips` in a row of their own, and the grid bare
 inside, so the page shows one frame. The chips read and write the same query
@@ -1253,7 +1254,7 @@ rather than on the day it is written. Svelte 5 runes (`$state`, `$derived`,
 | `RowActions`                                            | a row's actions as buttons rather than a menu, as an ARIA toolbar: one tab stop per row, `← →` along it, and every button's name carries what it acts on                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `FilterBar`                                             | chips for active filters, each individually removable, plus a clear-all                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `FilterChips`                                           | a list's primary filter as a row of compact chips: All, then one per value with its count when the count is true of the rows under it; more than one in force at once, each saying so with `aria-pressed`, a tick and the weight of its words, never by colour alone; a chip may carry a `hint` in the shared tooltip, a row may be drawn with nothing pressed (`none`) when the filter in force is one no chip can say, and at a phone's width the row is one line that scrolls sideways, on every list alike, so a row of seven never wraps to three lines before the first record. The Runners page's states are the first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `Panel`                                                 | a titled card: a heading, an optional `icon` in a tinted tile, an optional `eyebrow` in small capitals above the heading (a count or a scope), a `description` under it, `actions` opposite, an optional `toolbar` row between the head and the body for a list's filter chips, and `flush` for a body that draws its own rows. The Overview's cards and the list card are all this. On a phone the head and the body keep less padding (`--z-space-3`/`--z-space-4` and `--z-space-4`), so a page of panels gives the room to what they hold                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `Panel`                                                 | a titled card: a heading, an optional `icon` in a tinted tile, an optional small `eyebrow` above the heading (a count or a scope), a `description` under it, `actions` opposite, an optional `toolbar` row between the head and the body for a list's filter chips, and `flush` for a body that draws its own rows. The Overview's cards and the list card are all this. On a phone the head and the body keep less padding (`--z-space-3`/`--z-space-4` and `--z-space-4`), so a page of panels gives the room to what they hold                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `PageHeader`                                            | title, subtitle, breadcrumb, primary action, and the refresh button where the page passes `onrefresh`. On a phone it is one line where it can be: the name with its actions beside it (they drop under the name when they do not fit), refresh as its icon with its word kept as its name, no section above the name, and a subtitle cut to one line that Read more opens and Read less closes, offered only when the line does not hold it all                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `RefreshButton`                                         | the one refresh: registers the page's handler so the button, `R` and the palette all run it; turning icon while it works                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `MetricGrid`                                            | the one figure tile: a definition list of names, values and a line of detail each, a whole tile a link where it has an `href`; `compact` for a row of small ones and `strip` for figures that are context for the list under them; a tile marked `loading` keeps its place and claims no figure                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -1427,7 +1428,7 @@ of each host · elastic CPU observing`), so the whole pool reads down the page
   the draft is one object, so nothing typed is lost by closing it.
 - **A new pool opens on one section** and leaves the rest at their defaults,
   under _Fine-tune (optional)_. **An existing pool opens on none**, because an
-  operator who came to change one setting is better served by six lines they
+  operator who came to change one setting is better served by seven lines they
   can read than by a form to scroll. A link to a section opens it: `#size`.
 - **The rows are the navigation.** From `--z-bp-lg` up a rail beside the page
   lists the same sections, marks the ones that are edited or have something to
@@ -1920,9 +1921,11 @@ a controller with the demo fleet (`ZOOMIES_SEED_DEMO`) and authentication on,
 signs in as a freshly bootstrapped administrator, and photographs every page in
 both themes at 1440×900 on a 2× display, plus the sign-in page from a browser
 that was never given the session, and the Overview and the command centre on a
-phone. The
-files are lossless WebP. The script is `web/tests/support/screenshots.mjs`,
-and it needs Pillow (`pip install pillow`) to encode them.
+phone. A few shots are one card rather than a page, for prose about that card,
+and a state the demo fleet cannot be in is made by stubbing the controller's own
+answer for it. The files are lossless WebP. The script is
+`web/tests/support/screenshots.mjs`, and it needs Pillow (`pip install pillow`)
+to encode them.
 
 Refresh them when a page changes in a way a reader would notice, and commit
 the whole set: a gallery in which one page has the new navigation and the rest

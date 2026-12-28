@@ -18,8 +18,8 @@ Open it at **Migrate** in the navigation, or `g` then `m`.
 
 ## What it does
 
-![The migration wizard's review step: the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's labels, and the jobs it will not touch](screenshots/migrate-dark.webp#only-dark){ .zoomies-shot }
-![The migration wizard's review step: the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's labels, and the jobs it will not touch](screenshots/migrate-light.webp#only-light){ .zoomies-shot }
+![The migration wizard's review step: how many jobs move and how many stay on GitHub's runners, the README badge option, and the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's label, with the job it leaves alone and why under it](screenshots/migrate-dark.webp#only-dark){ .zoomies-shot }
+![The migration wizard's review step: how many jobs move and how many stay on GitHub's runners, the README badge option, and the exact diff for one repository, changing runs-on from ubuntu-latest to the pool's label, with the job it leaves alone and why under it](screenshots/migrate-light.webp#only-light){ .zoomies-shot }
 
 1. **Reads.** It lists the repositories your GitHub App installation can see and
    reads the workflow files at the top of each one's `.github/workflows`. A large
