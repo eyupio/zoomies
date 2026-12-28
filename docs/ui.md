@@ -178,8 +178,8 @@ again, so a Runners or Jobs table left on a wall shows all of itself. It waits
 while you have rows selected, a row open or a drawer or dialog up, and out of
 full screen the table stays still.
 
-![The command centre in the Classic style: a bar with the wordmark, the clock, Full screen and Exit; a ring of slots at work beside the verdict and three figures; host lanes with a tile for each runner and one for the free slots; and a rail of waiting jobs and problems](screenshots/command-dark.webp#only-dark){ .zoomies-shot }
-![The command centre in the Classic style: a bar with the wordmark, the clock, Full screen and Exit; a ring of slots at work beside the verdict and three figures; host lanes with a tile for each runner and one for the free slots; and a rail of waiting jobs and problems](screenshots/command-light.webp#only-light){ .zoomies-shot }
+![The command centre in the Classic style: a bar with the wordmark, the clock, Refresh, Full screen and Exit; a ring of slots at work beside the verdict and three figures; host lanes with a tile for each runner and one for the free slots; and a rail of waiting jobs and problems](screenshots/command-dark.webp#only-dark){ .zoomies-shot }
+![The command centre in the Classic style: a bar with the wordmark, the clock, Refresh, Full screen and Exit; a ring of slots at work beside the verdict and three figures; host lanes with a tile for each runner and one for the free slots; and a rail of waiting jobs and problems](screenshots/command-light.webp#only-light){ .zoomies-shot }
 
 ## The problems drawer
 
@@ -209,16 +209,17 @@ page, which asks about the job first.
 
 ## Page bands
 
-The Overview opens on a hero, and the fleet pages open on a band cut from the same
-stage: **Runners**, **Pools**, **Queue**, **Jobs**, **Workflows**, **Hosts** and
-**Providers**. Every page uses the one component, so they cannot drift apart. Each
-says one thing about its page in a sentence, from figures the page already holds
-("3 hosts are connected. 9 of 12 slots in use."), and the list or grid under it is
-the evidence. Where a band draws the slots, an empty square is one a runner could
-have now and a bar is one that is closed, because its host is cordoned, throttled,
-holding new starts under pressure, not answering or running an agent this controller
-cannot place on. A band is Zoomies Black in both themes and uses only neutral white and
-the brand's blue.
+The Overview opens on a hero, and these pages open on a band cut from the same
+stage: **Runners**, **Pools**, **Queue**, **Jobs**, **Workflows**, **Usage**,
+**Hosts**, **Providers**, **Installations**, **Migrate** and **Kennel Club**.
+Every page uses the one component, so they cannot drift apart. Each says one
+thing about its page in a sentence, from figures the page already holds ("3
+hosts are connected. 9 of 12 slots in use."), and the list or grid under it is
+the evidence. Where a band draws the slots, an empty square is one a runner
+could have now and a bar is one that is closed, because its host is cordoned,
+throttled, holding new starts under pressure, not answering or running an agent
+this controller cannot place on. A band is Zoomies Black in both themes and uses
+only neutral white and the brand's blue.
 
 A band comes in four sizes, from **Slim** (the shortest)
 through **Compact** and **Standard** to **Expanded** (the tallest). Every page
@@ -395,9 +396,9 @@ from the pool is raised on the pool, and a host's share is raised by lowering
 the host's capacity or by giving the pool a `memory_mb` of its own. Beside the allocation is its **CPU state**: the guaranteed, current and
 ceiling CPU together, under a label that says what is happening to the quota
 right now, *Squirrel spotted, maximum zoomies* for a runner lent most of a
-host, *Rabbit spotted (extra zoomies* for a smaller boost, *Steady paws)
-guaranteed pace* at its share, *Nose to the wind (watching spare CPU* for a
-pool that measures without moving, and *Leash tightened) host under
+host, *Rabbit spotted, extra zoomies* for a smaller boost, *Steady paws,
+guaranteed pace* at its share, *Nose to the wind, watching spare CPU* for a
+pool that measures without moving, and *Leash tightened, host under
 pressure* when the throttle has taken it below its guarantee. The last is
 shown for any limited runner, elastic or not, because a job running at three
 quarters of its allocation is slow for a reason the runner itself cannot
@@ -986,14 +987,15 @@ which names the variable to unset. A provider's **Pools** tab gives each pool it
 would rent for the last machine pass's verdict on it, so what renting is doing
 for a pool now sits beside the reason it would not rent for the rest.
 
-Adding one is five steps (where it is and how we sign in, where a machine is
-built, what shape it is, what it may spend, and what the controller makes of it)
-and none of them creates anything: the draft is sent to the controller for a
-verdict as it is typed, so a rejection appears beside the answer that caused it
-while there is still a reason to change it. [Adding a Proxmox
-provider](proxmox.md#the-provider) walks through the form. The credential is
-sealed as it is stored and never comes back, so editing a provider shows an
-empty credential box and leaving it empty keeps the stored one.
+Adding one is four steps with automatic setup (where it is and how we sign in,
+where a machine is built, how many it may rent, and what the controller makes of
+it), and five when you configure the connection yourself, which asks for the
+machine's shape on its own, and none of them creates anything: the draft is sent
+to the controller for a verdict as it is typed, so a rejection appears beside
+the answer that caused it while there is still a reason to change it. [Adding a
+Proxmox provider](proxmox.md#the-provider) walks through the form. The
+credential is sealed as it is stored and never comes back, so editing a provider
+shows an empty credential box and leaving it empty keeps the stored one.
 
 A provider's own page ends on the orphan review: resources at the provider
 wearing this fleet's naming that no machine of ours accounts for, machines that
@@ -1052,8 +1054,8 @@ delivery GitHub has made, accepted or rejected, so an empty list beside a
 running workflow says the deliveries are not arriving, which is the fault that
 otherwise looks like a slow fleet.
 
-![The Installations page: one connected organisation with its App, installation, API, pools and rate limit, above the webhook delivery log](screenshots/installations-dark.webp#only-dark){ .zoomies-shot }
-![The Installations page: one connected organisation with its App, installation, API, pools and rate limit, above the webhook delivery log](screenshots/installations-light.webp#only-light){ .zoomies-shot }
+![The Installations page: a band saying the one connection to GitHub answered and how much API quota is left, then the connected organisation with its App, installation, API, pools and rate limit, and the top of the Webhook delivery panel](screenshots/installations-dark.webp#only-dark){ .zoomies-shot }
+![The Installations page: a band saying the one connection to GitHub answered and how much API quota is left, then the connected organisation with its App, installation, API, pools and rate limit, and the top of the Webhook delivery panel](screenshots/installations-light.webp#only-light){ .zoomies-shot }
 
 ## Ask Eli
 
@@ -1088,8 +1090,8 @@ person, what is running and, for an administrator, the repositories that repair
 themselves; how many repairs the history holds is on its own summary line. The
 sections below keep their latest sentence when they are closed. There is no second status band and
 no attention rail above the work. A setup line appears only when something is
-actually missing; once the person can repair, the header's **Repair settings**
-link is the way back to the choices. On a phone the last destinations move
+actually missing; when there is no such line, the header's **Repair settings**
+link is the way to the choices. On a phone the last destinations move
 behind **More**.
 
 * **Needs you** opens when it holds failed pull requests, and is one line when
@@ -1193,8 +1195,8 @@ zero. **Copy investigation details** puts the ids, states and sizes on the
 clipboard for a bug report, and nothing Eli read. The attempt facts sit beside
 the outcome, and the timeline is one press away under **Timeline**.
 
-![One repair that could not fix its failure: how it ended, what to try next, What Eli was asked to fix and Technical details closed, with the attempt facts beside](screenshots/eli-repair-attempt-dark.webp#only-dark){ .zoomies-shot }
-![One repair that could not fix its failure: how it ended, what to try next, What Eli was asked to fix and Technical details closed, with the attempt facts beside](screenshots/eli-repair-attempt-light.webp#only-light){ .zoomies-shot }
+![One repair that could not fix its failure: how it ended, what to try next, the five Progress steps stopped at Preparing the fix, What Eli was asked to fix and Technical details closed, with the attempt facts beside](screenshots/eli-repair-attempt-dark.webp#only-dark){ .zoomies-shot }
+![One repair that could not fix its failure: how it ended, what to try next, the five Progress steps stopped at Preparing the fix, What Eli was asked to fix and Technical details closed, with the attempt facts beside](screenshots/eli-repair-attempt-light.webp#only-light){ .zoomies-shot }
 
 A repair the repository's policy started says so under **This attempt**
 (**Started by** Automatic repairs, by the repository's policy), and an
@@ -1204,8 +1206,8 @@ it. The card says where that policy stands now: still automatic (who pays), with
 automatic. While the repair has not pushed yet
 it says that stopping now also stops this repair.
 
-![An automatic repair that did not fix its failure: Started automatically, the outcome and next steps, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-dark.webp#only-dark){ .zoomies-shot }
-![An automatic repair that did not fix its failure: Started automatically, the outcome and next steps, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-light.webp#only-light){ .zoomies-shot }
+![An automatic repair that did not fix its failure: Started automatically, the outcome, next steps and the five Progress steps all done, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-dark.webp#only-dark){ .zoomies-shot }
+![An automatic repair that did not fix its failure: Started automatically, the outcome, next steps and the five Progress steps all done, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-light.webp#only-light){ .zoomies-shot }
 
 **Repair settings** has its own navigation for the repositories, personal
 requests and people. The repositories already set up come first; the form
@@ -1329,12 +1331,14 @@ from the provider’s model list where it offers one, test it and make it your d
 Keys are sealed and never returned to the page. The installation address and
 local-only switches remain administrator settings.
 
-**Ask Eli** opens the conversation from the top bar of every page. The command
-centre, which has no top bar, keeps the circular dog button on a desktop and
-offers the same button in its own bar on a phone or in a short window. Compact, Default, Expanded and
-fullscreen are one click away, with left or right placement and a resize handle. Drafts and conversation history survive minimisation and navigation;
-conversation text is held in memory and cleared on sign-out. The fullscreen and
-mobile panels keep keyboard focus inside and restore it on close.
+**Ask Eli** opens the conversation from the top bar of every page except the Eli
+repairs pages, which carry their own Eli actions. The command centre, which has
+no top bar, keeps the circular dog button on a desktop and offers the same
+button in its own bar on a phone or in a short window. Compact, Default,
+Expanded and fullscreen are one click away, with left or right placement and a
+resize handle. Drafts and conversation history survive minimisation and
+navigation; conversation text is held in memory and cleared on sign-out. The
+fullscreen and mobile panels keep keyboard focus inside and restore it on close.
 
 Ask Eli buttons on host, runner and problem views share displayed details and ask
 a relevant question. Follow-on prompts continue the session’s topic. Answers render

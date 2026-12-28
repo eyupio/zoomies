@@ -637,7 +637,9 @@ the failed pull requests that need a person, the running repairs and, for an
 administrator, the repositories that repair themselves. **Needs you** and **In progress** open when they hold work; **History**
 and the administrator's **Automatic repairs** section are closed summaries, one
 press away. History's filter fields sit behind **Filters**. A setup line appears
-only when the person cannot repair yet.
+when sign-in is off, when an administrator has set up no repository, or when
+anyone else has no linked and confirmed GitHub account. The repair page checks
+the rest for each failure.
 
 In **Recent failures**, choose **View details** to inspect the jobs in a run.
 **Review with Eli** appears only after Zoomies confirms a pull request trigger
@@ -846,8 +848,8 @@ GitHub's report that a job failed, so a failure reported before Automatic was
 switched on, or whose report never arrived, is not picked up on its own. Anyone
 else who opens that page sees one sentence saying the repository repairs itself.
 
-![An automatic repair that did not fix its failure: Started automatically, the outcome and next steps, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-dark.webp#only-dark){ .zoomies-shot }
-![An automatic repair that did not fix its failure: Started automatically, the outcome and next steps, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-light.webp#only-light){ .zoomies-shot }
+![An automatic repair that did not fix its failure: Started automatically, the outcome, next steps and the five Progress steps all done, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-dark.webp#only-dark){ .zoomies-shot }
+![An automatic repair that did not fix its failure: Started automatically, the outcome, next steps and the five Progress steps all done, and the Automatic repairs card with who pays, Stop automatic repairs and a link to its policy](screenshots/eli-repair-automatic-light.webp#only-light){ .zoomies-shot }
 
 The panel reads `GET /api/v1/assistant/repairs/automatic` and the stop is
 `POST /api/v1/assistant/repairs/automatic/stop`, both for administrators; the
