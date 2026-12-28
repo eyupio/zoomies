@@ -377,7 +377,8 @@ func TestMainPublishesAnInstallableDevBinary(t *testing.T) {
 	for _, want := range []string{
 		"dev-binaries:",
 		"github.event_name == 'push' && github.ref == 'refs/heads/main'",
-		"make dist VERSION=${{ steps.build.outputs.version }}",
+		`targets="dist image-binaries"`,
+		"name: dev-binaries\n          path: dist\n",
 		"gh release create dev",
 		"--prerelease --latest=false",
 		// A documentation merge leaves the channel where it was rather than
@@ -807,11 +808,12 @@ func TestContainerBuildsStampTheirRunnerChannel(t *testing.T) {
 		file, stamp string
 		count       int
 	}{
-		{"ci.yml", "RUNNER_IMAGE_TAG=dev", 2},
+		// Once: the images are given binaries `make image-binaries` stamped.
+		{"ci.yml", "RUNNER_IMAGE_TAG=dev", 1},
 		{"release.yml", "RUNNER_IMAGE_TAG=${{ needs.setup.outputs.tag }}", 4},
 	} {
 		if got := strings.Count(workflows[tc.file], tc.stamp); got != tc.count {
-			t.Errorf("%s: found %d runner tag stamps, want %d controller/agent build paths", tc.file, got, tc.count)
+			t.Errorf("%s: found %d runner tag stamps, want %d", tc.file, got, tc.count)
 		}
 	}
 	dockerfile, err := os.ReadFile("../../deploy/Dockerfile")
@@ -820,6 +822,40 @@ func TestContainerBuildsStampTheirRunnerChannel(t *testing.T) {
 	}
 	if !strings.Contains(string(dockerfile), "-X github.com/eyupio/zoomies/internal/naming.RunnerImageTag=${RUNNER_IMAGE_TAG}") {
 		t.Error("container build does not pass its runner tag to the binary")
+	}
+}
+
+// CI hands the images a directory in place of the Dockerfile's build stage. The
+// two have to agree on what is in it, and an image left without the directory
+// would compile its own again, slowly and with nothing to say so. The binaries
+// dist writes must stay out of it: they carry the released runner tag, so a
+// controller image built from one would start released runners on the dev channel.
+func TestTheImagesCarryTheBinariesCIAlreadyCompiled(t *testing.T) {
+	ci := workflowFiles(t)["ci.yml"]
+	for _, target := range []string{"controller", "agent", "gitworker"} {
+		step := regexp.MustCompile(`(?m)^          target: ` + target + `\n(?:          .*\n)*?          push: \$\{\{.*\n          build-contexts: build=dist/images\n`)
+		if !step.MatchString(ci) {
+			t.Errorf("ci.yml's published %s image is not given the compiled binaries, so Docker compiles them again", target)
+		}
+	}
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	dockerfile, makefile := read("../../deploy/Dockerfile"), read("../../Makefile")
+	if got := strings.Count(dockerfile, "COPY --from=build /out/zoomies_linux_${TARGETARCH} /usr/local/bin/zoomies"); got != 3 {
+		t.Errorf("%d image stages copy the binary by its architecture, want 3", got)
+	}
+	for _, want := range []string{
+		`naming.RunnerImageTag=$(RUNNER_IMAGE_TAG)"`,
+		"-o $(DIST)/images/out/$(BIN)_linux_$$arch ./cmd/zoomies",
+	} {
+		if !strings.Contains(makefile, want) {
+			t.Errorf("make image-binaries is missing %q, which the images depend on", want)
+		}
 	}
 }
 

@@ -129,6 +129,24 @@ dist: ui wsl-launcher ## Cross-compile release binaries into dist/
 	cd $(DIST) && sha256sum $(BIN)_* > checksums.txt
 	@echo "  wrote $(DIST)/checksums.txt"
 
+# The binaries deploy/Dockerfile's images carry, laid out as its build stage
+# leaves them, so the directory can stand in for that stage. They are not the
+# ones dist writes: an image's default runner tag is stamped to its own channel,
+# and a native binary keeps the released one. Run in one make with dist, the
+# packages are compiled once and only the link is repeated.
+IMAGE_ARCHS      ?= amd64 arm64
+RUNNER_IMAGE_TAG ?= dev
+
+.PHONY: image-binaries
+image-binaries: ui wsl-launcher ## Build the binaries the images carry into dist/images/
+	@mkdir -p $(DIST)/images/out
+	@set -e; for arch in $(IMAGE_ARCHS); do \
+		echo "  building linux/$$arch for the images"; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch $(GO) build -trimpath \
+			-ldflags "$(LDFLAGS) -X $(PKG)/internal/naming.RunnerImageTag=$(RUNNER_IMAGE_TAG)" \
+			-o $(DIST)/images/out/$(BIN)_linux_$$arch ./cmd/zoomies; \
+	done
+
 .PHONY: cross
 cross: | $(UI_OUT)/.placeholder ## Check that every release platform compiles, and keep nothing
 	@for platform in $(PLATFORMS); do \

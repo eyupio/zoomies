@@ -609,6 +609,8 @@ func TestTheDevChannelPublishesRunnerImagesThenImagesThenBinaries(t *testing.T) 
 		{"images", "runner-images"},
 		{"dev-binaries", "images"},
 		{"dev-binaries", "runner-manifests"},
+		{"images", "binaries"},
+		{"dev-binaries", "binaries"},
 	} {
 		if !reaches(needs, tc.later, tc.earlier) {
 			t.Errorf("ci.yml's %s does not wait for %s, so the dev channel is not published in the order that keeps a host from pulling a runner image that is about to be replaced", tc.later, tc.earlier)
@@ -655,7 +657,7 @@ func TestTheDevReleaseNamesItsBuildOnlyAfterEveryFileIsUp(t *testing.T) {
 	if run == "" {
 		t.Fatal("ci.yml's dev-binaries has no step named Publish the dev release")
 	}
-	if got := env["BUILD"]; got != "${{ steps.build.outputs.version }}" {
+	if got := env["BUILD"]; got != "${{ needs.image-plan.outputs.version }}" {
 		t.Errorf("BUILD = %q, want the version the binaries were stamped with", got)
 	}
 
