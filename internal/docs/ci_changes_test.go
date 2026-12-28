@@ -691,3 +691,72 @@ func ciNotesNaming(run string) int {
 	}
 	return n
 }
+
+// Actions' token may never change a workflow file, and GitHub counts moving a
+// tag as a change when no branch still holds the file as the tagged commit has
+// it. So a merge that edited ci.yml while a publish was running had that
+// publish refused at the tag, after every image was out, and no re-run could
+// pass. Nothing installs from the tag's commit, so that refusal must not hold
+// the binaries back, and any other one must.
+func TestAWorkflowMergedDuringAPublishDoesNotHoldTheBinariesBack(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("no bash on this machine")
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(workflowFiles(t)["ci.yml"]), &wf); err != nil {
+		t.Fatalf("parsing ci.yml: %v", err)
+	}
+	var run string
+	for _, step := range wf.Jobs["dev-binaries"].Steps {
+		if step.Name == "Move the dev tag to this build" {
+			run = step.Run
+		}
+	}
+	if run == "" {
+		t.Fatal("ci.yml's dev-binaries has no step named Move the dev tag to this build")
+	}
+	for _, tc := range []struct {
+		name, refusal string
+		passes, warns bool
+	}{
+		{name: "the tag moves", passes: true},
+		{
+			name:    "main's workflows moved on",
+			refusal: " ! [remote rejected] dev -> dev (refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission)",
+			passes:  true, warns: true,
+		},
+		{name: "the token may not push at all", refusal: "remote: Write permission to repository not granted."},
+		{name: "GitHub failed", refusal: "remote: fatal error in commit_refs\n ! [remote rejected] dev -> dev (failure)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			git := "#!/bin/sh\necho \"git $*\" >>\"$CALLS\"\n[ \"$1\" = push ] && [ -n \"$REFUSAL\" ] || exit 0\nprintf '%s\\n' \"$REFUSAL\" >&2\nexit 1\n"
+			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(git), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", "-e", "-c", run)
+			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GITHUB_SHA=abc", "REFUSAL="+tc.refusal, "CALLS="+filepath.Join(bin, "calls"))
+			out, err := cmd.CombinedOutput()
+			if passed := err == nil; passed != tc.passes {
+				t.Errorf("the step passed = %v, want %v:\n%s", passed, tc.passes, out)
+			}
+			if warned := strings.Contains(string(out), "::warning::"); warned != tc.warns {
+				t.Errorf("the step warned = %v, want %v:\n%s", warned, tc.warns, out)
+			}
+			if !strings.Contains(string(out), tc.refusal) {
+				t.Errorf("the step hides what GitHub said:\n%s", out)
+			}
+			calls, _ := os.ReadFile(filepath.Join(bin, "calls"))
+			if want := "git tag -f dev abc\ngit push --force origin refs/tags/dev\n"; string(calls) != want {
+				t.Errorf("the step ran:\n%swant:\n%s", calls, want)
+			}
+		})
+	}
+}

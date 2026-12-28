@@ -1247,10 +1247,24 @@ jobs:
           # rather than attach an empty file that verifies nothing.
           test "$(jq -r '.payloadType' dist/zoomies-provenance.intoto.jsonl)" = "application/vnd.in-toto+json"
 
+      # Actions' token may not change a workflow file, and GitHub refuses the tag
+      # as if it did when a merge has edited one since this run began and no
+      # branch still holds this commit's copy. The binaries are published all the
+      # same: installs download the release's files and hosts read the build its
+      # notes name, so all that waits for the next publish is the tag.
       - name: Move the dev tag to this build
         run: |
           git tag -f dev "$GITHUB_SHA"
-          git push --force origin refs/tags/dev
+          refused=false
+          out=$(git push --force origin refs/tags/dev 2>&1) || refused=true
+          printf '%s\n' "$out"
+          if [ "$refused" = true ]; then
+            case "$out" in
+              *'without `workflows` permission'*)
+                echo "::warning::The dev tag stays at the last build until the next publish: main's workflows changed while this run was going, and GitHub lets no Actions token move a tag past that. The binaries are published as usual." ;;
+              *) exit 1 ;;
+            esac
+          fi
       # Published with gh rather than an action, because what this has to
       # survive is GitHub's own asset upload being slow: each of these
       # binaries is about 50 MB, and a publish has taken nine minutes a file
@@ -1270,7 +1284,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ needs.image-plan.outputs.version }}
           NOTES: |
-            Rolling development build from `main`. Assets and the `dev` tag move on every successful push.
+            Rolling development build from `main`. The files are replaced by every publish, and the build line names the commit they are from.
 
             Use a versioned release for production or reproducible installs.
         run: |
