@@ -1,0 +1,64 @@
+package docs
+
+import (
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+)
+
+// GitHub can evict a layer while its cache still lists it, and BuildKit fails a
+// build that then asks for that layer rather than building it again. That left
+// main red on two days running with nothing wrong in either commit, once in the
+// first build and once in a later step that read the cache for layers the job
+// had already built. So one step reads the cache, its failure is not the job's,
+// and the step after it builds the same image without one.
+func TestALayerMissingFromTheCacheDoesNotFailARunnerImage(t *testing.T) {
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID              string            `yaml:"id"`
+				Name            string            `yaml:"name"`
+				If              string            `yaml:"if"`
+				Uses            string            `yaml:"uses"`
+				ContinueOnError bool              `yaml:"continue-on-error"`
+				With            map[string]string `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(workflowFiles(t)["ci.yml"]), &wf); err != nil {
+		t.Fatal(err)
+	}
+	builds := wf.Jobs["runner-images"].Steps[:0:0]
+	for _, s := range wf.Jobs["runner-images"].Steps {
+		if strings.HasPrefix(s.Uses, "docker/build-push-action@") {
+			builds = append(builds, s)
+		}
+	}
+	if len(builds) < 3 {
+		t.Fatalf("found %d image builds in ci.yml's runner-images job, want the cached one, the one without the cache and the rest", len(builds))
+	}
+	for _, s := range builds[1:] {
+		if s.With["cache-from"] != "" {
+			t.Errorf("%q reads the layer cache, so a layer GitHub has evicted fails the job; the first build already holds every layer it needs", s.Name+s.ID)
+		}
+	}
+
+	cached, plain := builds[0], builds[1]
+	if cached.With["cache-from"] == "" || !cached.ContinueOnError {
+		t.Error("the first build must be the one that reads the layer cache, and must continue on error, or a layer GitHub has evicted fails the job")
+	}
+	if want := "steps." + cached.ID + ".outcome == 'failure'"; cached.ID == "" || plain.If != want || plain.ContinueOnError {
+		t.Errorf("the second build must run on %q and fail the job when it fails, or nothing builds the image the cache could not", want)
+	}
+	delete(cached.With, "cache-from")
+	for k, v := range cached.With {
+		if plain.With[k] != v {
+			t.Errorf("the build without the cache has %s %q, want the same as the cached one: %q", k, plain.With[k], v)
+		}
+	}
+	// loading is what brings every layer into the builder for the later steps
+	if cached.With["load"] != "true" || cached.With["target"] != "runner-docker" {
+		t.Error("the first build must load runner-docker, the image that has every layer the others share, or the later builds have to make them again")
+	}
+}

@@ -1815,6 +1815,55 @@ jobs:
             } > "$out/$ARCH-$key.tags"
           done
 
+      # GitHub can evict a layer while the cache still lists it, and a build that
+      # then asks for that layer fails: twice in two days that left main red
+      # with nothing wrong in the commit. So only this step reads the cache. It
+      # loads the image that has every layer the others share, which brings them
+      # all into the builder, and the steps after it find them there. If it
+      # fails, the next step builds the same image without the cache, so a real
+      # fault in the Dockerfile still fails the job.
+      - id: cached
+        name: Load the runner-docker image to check it
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile.runner
+          target: runner-docker
+          platforms: linux/${{ matrix.arch }}
+          push: false
+          load: true
+          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
+          build-args: |
+            BASE=${{ matrix.base }}
+            OS_FAMILY=${{ matrix.family }}
+            OS_ID=${{ matrix.os }}
+            OS_VERSION=${{ matrix.version }}
+            VERSION=${{ needs.image-plan.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ needs.image-plan.outputs.date }}
+          tags: zoomies-runner-docker-check:${{ matrix.tag }}
+
+      - name: Build it without the layer cache
+        if: steps.cached.outcome == 'failure'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile.runner
+          target: runner-docker
+          platforms: linux/${{ matrix.arch }}
+          push: false
+          load: true
+          build-args: |
+            BASE=${{ matrix.base }}
+            OS_FAMILY=${{ matrix.family }}
+            OS_ID=${{ matrix.os }}
+            OS_VERSION=${{ matrix.version }}
+            VERSION=${{ needs.image-plan.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ needs.image-plan.outputs.date }}
+          tags: zoomies-runner-docker-check:${{ matrix.tag }}
+
       - id: runner
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -1824,10 +1873,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           # Pushed by digest and named by nothing yet; see the tags step.
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_IMAGE) || 'type=cacheonly' }}
-          # Separate variants, architectures and targets so matrix jobs cannot
-          # replace one another's cache. GitHub also isolates PR caches from main.
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
-          cache-to: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }},mode=max,timeout=5m,ignore-error=true
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -1838,8 +1883,7 @@ jobs:
             DATE=${{ needs.image-plan.outputs.date }}
 
       # The variant with a Docker CLI, for pools whose docker_mode gives jobs a
-      # daemon. Everything below the client is a layer the step above just
-      # built, so this costs one package install rather than another image.
+      # daemon. The first step built every layer of it, so this only pushes.
       - id: runner-docker
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -1848,7 +1892,9 @@ jobs:
           target: runner-docker
           platforms: linux/${{ matrix.arch }}
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_DOCKER_IMAGE) || 'type=cacheonly' }}
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
+          # Separate variants and architectures so matrix jobs cannot replace one
+          # another's cache. GitHub also isolates PR caches from main. The runner
+          # image adds no layer of its own, so this one export covers it too.
           cache-to: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }},mode=max,timeout=5m,ignore-error=true
           build-args: |
             BASE=${{ matrix.base }}
@@ -1873,7 +1919,6 @@ jobs:
           target: runner-full
           platforms: linux/${{ matrix.arch }}
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_FULL_IMAGE) || 'type=cacheonly' }}
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -1890,9 +1935,9 @@ jobs:
       # one this catalogue row names. test/runner-image/check.sh says where
       # each expectation comes from.
       #
-      # The same build arguments, platform and cache scope as the build above,
-      # so each load is a cache hit rather than a rebuild -- and each leg checks
-      # the image of its own architecture, natively. These steps once named
+      # The same build arguments and platform as the build above, so each load
+      # comes from the builder rather than a rebuild, and each leg checks the
+      # image of its own architecture, natively. These steps once named
       # linux/amd64 outright, from when every leg shared an x64 builder; once
       # the arm64 legs moved to arm64 runners that meant rebuilding the amd64
       # image under emulation there, where git-lfs's installer crashes, and
@@ -1906,7 +1951,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: false
           load: true
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -1919,26 +1963,6 @@ jobs:
 
       - name: The runner image has what Zoomies relies on
         run: test/runner-image/check.sh "zoomies-runner-check:${{ matrix.tag }}" "${{ matrix.os }}" "${{ matrix.version }}" runner
-
-      - name: Load the runner-docker image to check it
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/Dockerfile.runner
-          target: runner-docker
-          platforms: linux/${{ matrix.arch }}
-          push: false
-          load: true
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
-          build-args: |
-            BASE=${{ matrix.base }}
-            OS_FAMILY=${{ matrix.family }}
-            OS_ID=${{ matrix.os }}
-            OS_VERSION=${{ matrix.version }}
-            VERSION=${{ needs.image-plan.outputs.version }}
-            COMMIT=${{ github.sha }}
-            DATE=${{ needs.image-plan.outputs.date }}
-          tags: zoomies-runner-docker-check:${{ matrix.tag }}
 
       - name: The runner-docker image has what Zoomies relies on
         run: test/runner-image/check.sh "zoomies-runner-docker-check:${{ matrix.tag }}" "${{ matrix.os }}" "${{ matrix.version }}" runner-docker
@@ -1963,9 +1987,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: false
           load: true
-          # Reuse the base, but do not replace its cache with this temporary
-          # image.
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -2017,7 +2038,6 @@ jobs:
           platforms: linux/amd64
           push: false
           load: true
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
