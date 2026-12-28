@@ -1883,7 +1883,8 @@ jobs:
             DATE=${{ needs.image-plan.outputs.date }}
 
       # The variant with a Docker CLI, for pools whose docker_mode gives jobs a
-      # daemon. The first step built every layer of it, so this only pushes.
+      # daemon. Every layer of it is in the builder by now, so this only pushes
+      # it, on a publish, and writes the layer cache for the next run.
       - id: runner-docker
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

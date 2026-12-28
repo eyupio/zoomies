@@ -21,7 +21,7 @@ func TestALayerMissingFromTheCacheDoesNotFailARunnerImage(t *testing.T) {
 				Name            string            `yaml:"name"`
 				If              string            `yaml:"if"`
 				Uses            string            `yaml:"uses"`
-				ContinueOnError bool              `yaml:"continue-on-error"`
+				ContinueOnError any               `yaml:"continue-on-error"` // a bool or an expression
 				With            map[string]string `yaml:"with"`
 			} `yaml:"steps"`
 		} `yaml:"jobs"`
@@ -45,11 +45,20 @@ func TestALayerMissingFromTheCacheDoesNotFailARunnerImage(t *testing.T) {
 	}
 
 	cached, plain := builds[0], builds[1]
-	if cached.With["cache-from"] == "" || !cached.ContinueOnError {
+	if cached.With["cache-from"] == "" || cached.ContinueOnError != true {
 		t.Error("the first build must be the one that reads the layer cache, and must continue on error, or a layer GitHub has evicted fails the job")
 	}
-	if want := "steps." + cached.ID + ".outcome == 'failure'"; cached.ID == "" || plain.If != want || plain.ContinueOnError {
+	if want := "steps." + cached.ID + ".outcome == 'failure'"; cached.ID == "" || plain.If != want || plain.ContinueOnError != nil {
 		t.Errorf("the second build must run on %q and fail the job when it fails, or nothing builds the image the cache could not", want)
+	}
+	var writes []string
+	for _, s := range builds {
+		if to := s.With["cache-to"]; to != "" {
+			writes = append(writes, to)
+		}
+	}
+	if len(writes) != 1 || !strings.HasPrefix(writes[0], cached.With["cache-from"]+",") {
+		t.Errorf("the job writes the layer caches %q and reads %q, want the one it reads written once, or every run builds from nothing", writes, cached.With["cache-from"])
 	}
 	delete(cached.With, "cache-from")
 	for k, v := range cached.With {
