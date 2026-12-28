@@ -136,7 +136,8 @@ func TestCacheStatsSurviveAListenerThatStoppedAndWasStartedAgain(t *testing.T) {
 func TestTwoNetworksShareOneServiceAndCountItsFolderOnce(t *testing.T) {
 	c, _ := newServices(t, t.TempDir(), func(_ context.Context, network string) (string, error) {
 		if network == "second" {
-			return "127.0.0.2", nil
+			// Another name for this machine, not 127.0.0.2: macOS has no such address.
+			return "localhost", nil
 		}
 		return "127.0.0.1", nil
 	})

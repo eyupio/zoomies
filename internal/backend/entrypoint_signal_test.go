@@ -40,6 +40,8 @@ func TestTheEntrypointPassesTheStopSignalToTheRunner(t *testing.T) {
 	}
 	write("entrypoint.sh", strings.Replace(string(source), "cd /home/runner", "cd \"$TEST_RUNNER_HOME\"", 1))
 	write("docker", "#!/usr/bin/env bash\nexit 0\n")
+	// The entrypoint asks the daemon through timeout, which macOS does not have.
+	write("timeout", "#!/usr/bin/env bash\nexit 0\n")
 	// The stub listener stands in for the runner: it says it has started, and
 	// exits as soon as SIGINT reaches it. An ignored SIGINT leaves it sleeping.
 	write("run.sh", "#!/usr/bin/env bash\ntrap 'touch got-int; exit 0' INT\ntouch listener-started\nwhile :; do sleep 0.1; done\n")
