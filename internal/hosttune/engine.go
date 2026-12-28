@@ -91,9 +91,16 @@ func (LocalSystem) Run(ctx context.Context, n string, a ...string) (string, erro
 	cctx, cancel := context.WithTimeout(ctx, commandBudget(n, a))
 	defer cancel()
 	c := exec.CommandContext(cctx, n, a...)
-	c.Env = append(os.Environ(), "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive")
+	c.Env = commandEnv()
 	b, e := c.CombinedOutput()
 	return strings.TrimSpace(string(b)), e
+}
+
+// commandEnv is what a host command is given to run with. NOTIFY_SOCKET is emptied
+// because systemctl reports its exit status to it, and systemd logs a refusal for
+// each one: the socket is the service's alone.
+func commandEnv() []string {
+	return append(os.Environ(), "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive", "NOTIFY_SOCKET=")
 }
 
 // WriteValue writes a kernel virtual file directly; atomic renames cannot be
