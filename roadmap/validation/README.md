@@ -31,6 +31,11 @@ Files:
 | [gate-f-readiness-2cc7d9c.md](gate-f-readiness-2cc7d9c.md) | What Gate F still needs at the end of Assignment A: which of its targets can be measured at all, what has never run, and what is the owner's to supply. |
 | [proxmox-qualification.md](proxmox-qualification.md) | What ZF-214b's live qualification needs, the procedure it must follow, and the fact that none of it has been run. Written before the runs so the procedure cannot become a description of whatever happened to work. |
 | [drills.md](drills.md) | Historical drill log. New CI runs append locally, publish the results in the job summary, and upload `drill-evidence-<commit>` artifacts retained for 90 days. CI does not push results to `main`; download evidence before expiry for longer retention. |
+| [marketplace-deployment.md](marketplace-deployment.md) | The procedure for verifying the one-click deployments (ZF-219), written before the runs. Its status is `not run`. |
+| [documentation-review.md](documentation-review.md) | The landing page and documentation review of 12 October 2026, read from source and a locally rendered site. |
+| [ui-tour-refresh.md](ui-tour-refresh.md) | How the UI tour screenshots were recaptured on 12 October 2026: the commit, the build and the views added. |
+| [2026-10-12-eli-pr-delay-validation.md](2026-10-12-eli-pr-delay-validation.md) | The checks run on Eli's pull request delay feature on 12 October 2026, against scripted scenarios. |
+| [eli-readable-demo-summary.md](eli-readable-demo-summary.md) | How the demo model's fleet summaries became readable Markdown, and the screenshots recaptured for it. |
 
 Gate F was withdrawn by ROADMAP.md version 3.0 on 19 September 2026, so no
 file for it will be added; its definitions of scheduling latency, of a
