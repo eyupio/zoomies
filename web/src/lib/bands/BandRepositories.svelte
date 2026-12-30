@@ -107,11 +107,7 @@
     border-radius: var(--z-nudge-2);
   }
   .sq[data-kind='error'] {
-    background: radial-gradient(
-      circle,
-      var(--z-panel-bg) 0 var(--z-nudge-3),
-      var(--z-brand-runner-blue) calc(var(--z-nudge-3) + var(--z-nudge-1))
-    );
+    background: radial-gradient(circle, var(--z-panel-bg) 0 21%, var(--z-brand-runner-blue) 28%);
   }
   .sq[data-kind='warning'] {
     background: var(--z-brand-runner-blue);

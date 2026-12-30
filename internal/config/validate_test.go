@@ -1058,6 +1058,40 @@ func TestHidingThePasswordFormWithoutSingleSignOnIsWarnedAbout(t *testing.T) {
 	}
 }
 
+// One cause is one finding, and it does not promise a poller that is off.
+func TestNoExternalURLAndNoPollerIsOneTrueFinding(t *testing.T) {
+	for _, tc := range []struct {
+		name, url     string
+		poll          bool
+		missing, poff bool
+		says, notSays string
+	}{
+		{"no URL, polling on", "", true, true, false, "fallback poller", ""},
+		{"no URL, polling off", "", false, true, false, "nothing will notice a queued job", "depend entirely on"},
+		{"a URL, polling off", "https://zoomies.example.com", false, false, true, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Default()
+			c.Server.ExternalURL, c.GitHub.PollFallback = tc.url, tc.poll
+			fs := c.Validate()
+			f := findingFor(fs, "external_url.missing")
+			if (f != nil) != tc.missing || hasCode(fs, "poll.disabled") != tc.poff {
+				t.Fatalf("external_url.missing = %t, poll.disabled = %t; want %t and %t",
+					f != nil, hasCode(fs, "poll.disabled"), tc.missing, tc.poff)
+			}
+			if f == nil {
+				return
+			}
+			if !strings.Contains(f.Detail, tc.says) || (tc.notSays != "" && strings.Contains(f.Detail, tc.notSays)) {
+				t.Errorf("detail = %q", f.Detail)
+			}
+			if f.Severity != SeverityWarning {
+				t.Errorf("severity = %q; an error would stop the controller starting", f.Severity)
+			}
+		})
+	}
+}
+
 // A finding that stops startup, or warns about a setting, is read by somebody
 // who has to change something; these said what was wrong and stopped there.
 // Each Fix names the value to use, and the defaults it quotes are compared with

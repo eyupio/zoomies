@@ -6,13 +6,16 @@ name: Cancel Checks For Merged Pull Requests
 # a question nobody will read -- cancel it rather than let it spend a fleet
 # slot or a GitHub-hosted minute on a result the merge already superseded.
 #
-# Those workflows now also cancel their own pull request's run when it closes
-# (the closed event takes over the run's concurrency group), which covers a pull
-# request closed without a merge and a run the group is holding back -- one
-# that is pending, which the queued and in_progress listings below do not
-# return. So this is the backstop for any workflow that does not do that, and
-# for the first merges while it is new. It lists its own run among those it
-# cancels, which ends its loop early.
+# It also stops CI's run when a pull request closes, merged or not, by joining
+# the concurrency group that run holds (see below). GitHub starts nothing for a
+# pull request with a merge conflict, so that one's run is left to finish. The
+# other workflows stop their own: the closed event starts a run that takes over
+# their group and skips every job. CI cannot, because one of its jobs is CI
+# gate, the check main requires, and GitHub counts a skipped check as passed.
+# Taking over a group also covers a run the group is holding back: one that is
+# pending, which the queued and in_progress listings below do not return. So the
+# job is the backstop for any workflow that does neither. It lists its own run
+# among those it cancels, which ends its loop early.
 
 on:
   pull_request:
@@ -21,7 +24,10 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  # ci.yml's group for this pull request: that workflow's name, then the number.
+  # A run whose only job is skipped still takes the group over, so this stops CI
+  # for a pull request closed without a merge as well.
+  group: CI-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:

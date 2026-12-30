@@ -1,5 +1,6 @@
 import type { Problem } from '../api/types';
 import { kennelListHref } from '../kennel/pages';
+import { SECTIONS_ELSEWHERE } from '../settings/settings';
 
 export interface Target {
   href: string;
@@ -45,9 +46,11 @@ export function hostTarget(code: string | undefined, id: string): { href: string
  * worse than no link.
  */
 export function controllerTarget(code: string | undefined): { href: string; label: string } | null {
-  return code === 'controller.update_available'
-    ? { href: '/settings/updates', label: 'Open Updates' }
-    : null;
+  if (code === 'controller.update_available')
+    return { href: '/settings/updates', label: 'Open Updates' };
+  if (code === 'settings.restart_pending')
+    return { href: '/settings/configuration', label: 'Open Configuration' };
+  return null;
 }
 
 /**
@@ -86,6 +89,10 @@ export function problemTarget(p: Problem): Target | null {
         // be the one it is talking about.
         if (p.code === 'jobs.runner_lost')
           return { href: '/jobs?faulted=true', label: 'Open failed jobs' };
+        // Not the same half: a kill can take one step and leave the runner to
+        // finish, and that job is an ordinary failure.
+        if (p.code === 'jobs.oom_killed')
+          return { href: '/jobs?failed=true', label: 'Open failed jobs' };
         if (p.code === 'jobs.unmatched')
           return { href: '/jobs?unmatched=true', label: 'Open unmatched jobs' };
         return { href: '/jobs', label: 'Open jobs' };
@@ -107,6 +114,9 @@ export function problemTarget(p: Problem): Target | null {
   // that names a key and then lands somebody on a list they have to search is
   // a problem that has done nine tenths of the work and stopped.
   if (p.setting) {
+    // Configuration does not draw these rows; the page it points at does.
+    const elsewhere = SECTIONS_ELSEWHERE[p.setting.split('.')[0] ?? ''];
+    if (elsewhere) return { href: elsewhere.href, label: 'Open the setting' };
     return {
       href: `/settings/configuration?setting=${encodeURIComponent(p.setting)}`,
       label: 'Open the setting',

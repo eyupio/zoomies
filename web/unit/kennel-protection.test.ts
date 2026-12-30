@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  GUIDANCE_CHECKS,
+  guidanceChecksOn,
   isProtectionCheck,
   PROTECTION_CHECKS,
   protectionChecksOn,
@@ -20,6 +22,12 @@ test('the tab is off only when all four of its checks are', () => {
   assert.equal(protectionChecksOn([...PROTECTION_CHECKS].slice(1)), true);
   assert.equal(protectionChecksOn([...PROTECTION_CHECKS]), false);
   assert.equal(protectionChecksOn([...PROTECTION_CHECKS, 'ci.no_timeout']), false);
+});
+
+test('agent guidance is off only when every check it has is', () => {
+  assert.equal(guidanceChecksOn([]), true);
+  assert.equal(guidanceChecksOn([...GUIDANCE_CHECKS].slice(1)), true);
+  assert.equal(guidanceChecksOn([...GUIDANCE_CHECKS]), false);
 });
 
 test('each setting finding links to the Actions settings of its own repository', () => {

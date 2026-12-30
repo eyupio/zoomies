@@ -66,6 +66,9 @@ func nothingFor(t *testing.T, sub *events.Subscription) {
 // is noise the browser would repaint for.
 func TestAReconcilePassTellsTheOverviewWhatChanged(t *testing.T) {
 	h := newHarness(t)
+	// With the poller off a missing webhook is said at once, with no grace
+	// for an installation this new.
+	h.cfg.GitHub.PollFallback = false
 	inst, _, _ := h.fleet()
 	sub := h.listen(events.KindStats, events.KindProblems)
 
@@ -76,11 +79,11 @@ func TestAReconcilePassTellsTheOverviewWhatChanged(t *testing.T) {
 	if got := stats["queued_jobs"]; got != float64(0) {
 		t.Errorf("first stats frame queued_jobs = %v, want 0", got)
 	}
-	// A fleet that has never received a webhook has one thing to say, and the
+	// A fleet that has never received a webhook is told so, and the
 	// frame carries the list in the shape GET /problems returns.
 	problems := nextOfKind(t, sub, events.KindProblems)
-	if problems["ok"] != false || len(itemsOf(problems)) != 1 {
-		t.Errorf("first problems frame = %v, want the one warning a fleet without a webhook has", problems)
+	if problems["ok"] != false || !namesProblem(problems, "webhook.never_received") {
+		t.Errorf("first problems frame = %v, want it to say no webhook has arrived", problems)
 	}
 
 	// Nothing changed, so nothing is said.
@@ -101,8 +104,8 @@ func TestAReconcilePassTellsTheOverviewWhatChanged(t *testing.T) {
 	// That delivery was the first webhook, so the warning about not having one
 	// is gone, and the bell has to be told that too.
 	problems = nextOfKind(t, sub, events.KindProblems)
-	if problems["ok"] != true {
-		t.Errorf("problems frame after the first webhook = %v, want ok", problems)
+	if namesProblem(problems, "webhook.never_received") {
+		t.Errorf("problems frame after the first webhook = %v, want the missing webhook gone", problems)
 	}
 
 	// A dangerous setting is a problem the moment it exists, and the frame
@@ -120,16 +123,16 @@ func TestAReconcilePassTellsTheOverviewWhatChanged(t *testing.T) {
 	if problems["ok"] != false {
 		t.Fatalf("problems frame after a dangerous pool = %v, want ok=false", problems)
 	}
-	items := itemsOf(problems)
-	found := false
-	for _, raw := range items {
-		if item, _ := raw.(map[string]any); item["code"] == "pool.dangerous" {
-			found = true
-		}
+	if !namesProblem(problems, "pool.dangerous") {
+		t.Errorf("problems frame does not name the dangerous pool: %v", problems)
 	}
-	if !found {
-		t.Errorf("problems frame does not name the dangerous pool: %v", items)
-	}
+}
+
+func namesProblem(problems map[string]any, code string) bool {
+	return slices.ContainsFunc(itemsOf(problems), func(raw any) bool {
+		item, _ := raw.(map[string]any)
+		return item["code"] == code
+	})
 }
 
 func itemsOf(problems map[string]any) []any {

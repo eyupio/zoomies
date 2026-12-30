@@ -1,12 +1,16 @@
-import type { Job, WorkflowRun } from '$lib/api/types';
+import type { Job, Problem, WorkflowRun } from '$lib/api/types';
+import { isBlocked } from '$lib/pools/block';
 import {
   CANCELLING,
   jobStatus,
+  POOL_BLOCKED,
   QUEUE_EXPEDITED,
   QUEUE_PAUSED,
   QUEUE_REMOVED,
   RUN_FAILING,
+  stuckUnmatched,
   toneTokens,
+  UNMATCHED,
 } from '$lib/status';
 import type { StatusMeta } from '$lib/status';
 
@@ -26,10 +30,15 @@ export interface ActivityStatus {
 /**
  * `quirky` is passed in by the caller rather than read here -- see the note
  * on `runnerStatus` in `$lib/status` for why this module stays free of it too.
+ * `block` is what stops the job's pool, from `poolBlock`, for the same reason.
  */
 export function queuedActivity(
-  job: Pick<Job, 'provisioning' | 'provision_now' | 'cancel_requested_at'>,
+  job: Pick<
+    Job,
+    'provisioning' | 'provision_now' | 'cancel_requested_at' | 'matched' | 'state' | 'hosted'
+  >,
   quirky = true,
+  block?: Pick<Problem, 'code' | 'severity' | 'title' | 'detail'>,
 ): ActivityStatus {
   if (job.cancel_requested_at)
     return {
@@ -52,6 +61,23 @@ export function queuedActivity(
       label: quirky ? 'Back in the kennel' : QUEUE_REMOVED.label,
       motion: 'removed',
       detail: QUEUE_REMOVED.hint!,
+    };
+  // The next two are said in the same plain words in either vocabulary: they
+  // are the ones an operator has to do something about.
+  if (stuckUnmatched(job))
+    return {
+      status: UNMATCHED,
+      label: 'No matching pool',
+      motion: 'failed',
+      detail:
+        'No enabled pool here will run this job, usually because none carries its labels. Open it to see what it asks for.',
+    };
+  if (block && isBlocked(block))
+    return {
+      status: { ...POOL_BLOCKED, label: 'Pool blocked' },
+      label: 'Pool blocked',
+      motion: 'failed',
+      detail: block.detail || block.title || POOL_BLOCKED.hint!,
     };
   if (state === 'expedited') {
     // Still the queued tone -- nothing is running yet -- but the priority
@@ -77,7 +103,8 @@ export function queuedActivity(
     label: quirky ? 'Sit, wait' : 'Waiting',
     motion: 'idle',
     detail:
-      'Queued and ready for normal provisioning. Waiting for a matching runner and available capacity.',
+      block?.detail ||
+      'Queued in the normal order. Waiting for a matching runner and available capacity.',
   };
 }
 

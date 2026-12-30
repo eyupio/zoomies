@@ -9,7 +9,7 @@
  * A headless browser calls every tab visible, so these tests say which is not.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { dataRows, FIXTURE, goto, grid, see } from './support/fixtures';
+import { dataRows, FIXTURE, goto, grid, readThrough, see } from './support/fixtures';
 
 /** The streams this page has open: asked for, and neither finished nor let go. */
 function openStreams(page: Page): Set<string> {
@@ -69,6 +69,63 @@ test('a tab picks up its streams again when it is looked at, and raises no alarm
   expect(said).not.toMatch(/interrupted|Reconnecting|Offline/);
 });
 
+// A tab in the background is a word in a row of tabs, and it holds no stream, so a
+// fault raised after it was left was not on it until somebody looked.
+test('a tab in the background goes on counting errors, in its title', async ({ page }) => {
+  let reads = 0;
+  let errors = 1;
+  await page.route(/\/api\/v1\/problems$/, (route) => {
+    reads += 1;
+    const items = Array.from({ length: errors }, (_, i) => ({
+      code: `x.${i}`,
+      severity: 'error',
+      title: `it is odd ${i}`,
+      audience: 'fleet',
+    }));
+    return route.fulfill({ json: { ok: false, items } });
+  });
+  await silence(page);
+  await page.clock.install();
+  await goto(page, '/runners', 'Runners');
+  await expect(page).toHaveTitle('(1) Runners · Zoomies');
+
+  // One that can be seen has the stream for this.
+  const before = reads;
+  await page.clock.fastForward(61_000);
+
+  await see(page, 'hidden');
+  errors = 3;
+  await page.clock.fastForward(61_000);
+  await expect(page).toHaveTitle('(3) Runners · Zoomies');
+  // A read made while it could be seen would have arrived by now.
+  expect(reads).toBe(before + 1);
+  // Not an answer to forget what was known.
+  await page.route(/\/api\/v1\/problems$/, (route) => route.abort('connectionfailed'));
+  await page.clock.fastForward(61_000);
+  await expect(page).toHaveTitle('(3) Runners · Zoomies');
+});
+
+test('a log let go in the background is attached again, once', async ({ page }) => {
+  const open = openStreams(page);
+  const logs: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/logs?')) logs.push(r.url());
+  });
+  await goto(page, RUNNER, FIXTURE.busyRunner);
+  await expect.poll(() => [...open].sort()).toEqual(STREAMS);
+  await see(page, 'hidden');
+  await expect.poll(() => [...open], letGo).toEqual([]);
+
+  await see(page, 'visible');
+  await expect.poll(() => [...open].sort()).toEqual(STREAMS);
+  await see(page, 'visible');
+  await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
+  // The same request both times: one that asked for more on the way back would be
+  // sent lines from before anything on screen, and show them all again.
+  expect(logs).toHaveLength(2);
+  expect(logs[1]).toBe(logs[0]);
+});
+
 test('a tab opened in the background and looked at later reads its lists again', async ({
   page,
 }) => {
@@ -121,12 +178,19 @@ test('a runner deleted while the tab was away keeps its page, and says it has go
   await expect(page.getByText('Waiting for build output', { exact: true })).toBeVisible();
 });
 
-/** Answer the next stream with these frames, then none: as a tab hears them on its return. */
+let wakings = 0;
+
+/** Wake the tab, and answer the stream it opens for that with these frames, once. */
 async function hear(page: Page, frames: [kind: string, data: unknown][]): Promise<void> {
+  const mark = `woken=${++wakings}`;
   let said = false;
-  await page.unroute('**/api/v1/events*');
+  // Laid over the rule it replaces, never after taking that one away: the page tries again
+  // on its own, and in the gap it reached the real stream and was never told any of this.
+  // Only the stream the waking opened is answered. One of the page's own, answered a moment
+  // before, is closed by the waking with its frames unread. The mark is new each time, since
+  // the browser asks again for the last one.
   await page.route('**/api/v1/events*', (route) => {
-    if (said) return route.abort('connectionfailed');
+    if (said || !route.request().url().includes(mark)) return route.abort('connectionfailed');
     said = true;
     return route.fulfill({
       contentType: 'text/event-stream',
@@ -135,7 +199,20 @@ async function hear(page: Page, frames: [kind: string, data: unknown][]): Promis
         .join(''),
     });
   });
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // More than once only while nothing has asked: a stream still up is left alone.
+  await expect(async () => {
+    await page.evaluate((mark) => {
+      const Real = window.EventSource;
+      window.EventSource = class extends Real {
+        constructor(url: string | URL) {
+          super(`${url}${String(url).includes('?') ? '&' : '?'}${mark}`);
+        }
+      };
+      window.dispatchEvent(new Event('focus'));
+      window.EventSource = Real;
+    }, mark);
+    await expect.poll(() => said, { timeout: 1_000 }).toBe(true);
+  }).toPass();
 }
 
 const silence = (page: Page) =>
@@ -252,4 +329,51 @@ test('a host page gets over a failed read, and says when its host has gone', asy
   );
   await hear(page, [['resync', {}]]);
   await expect(page.getByText('No such host.')).toBeVisible();
+});
+
+/** Show the demo fleet's hosts as `change` leaves them. */
+const hostsAs = (page: Page, change: (hosts: { id: string }[]) => { id: string }[]) =>
+  page.route(/\/api\/v1\/hosts(\?|$)/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    await route.fulfill({ json: { ...read.body, items: change(read.body.items) } });
+  });
+
+// The page kept its own last copy of the host, which still said Connected, with
+// free slots, above the sentence that said there was no such host.
+test('a host page stops describing a host that has been deleted', async ({ page }) => {
+  await silence(page);
+  await goto(page, '/hosts/host_demoa', FIXTURE.busyRunnerHost);
+  const now = page.getByRole('region', { name: 'Taking work' });
+  await expect(now).toBeVisible();
+
+  await hostsAs(page, (hosts) => hosts.filter((h) => h.id !== 'host_demoa'));
+  await page.route('**/api/v1/hosts/host_demoa', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'not_found', message: 'No such host.' } },
+    }),
+  );
+  await hear(page, [['host.deleted', { id: 'host_demoa' }]]);
+  await expect(page.getByText('No such host.')).toBeVisible();
+  await expect(now).toHaveCount(0);
+});
+
+// The machine was read once, so a drain pressed while the page was open left it
+// promising that the host could be uncordoned.
+test('a host page hears that the machine under it is on its way out', async ({ page }) => {
+  await silence(page);
+  await hostsAs(page, (hosts) =>
+    hosts.map((h) =>
+      h.id === 'host_demoa' ? { ...h, cordoned: true, machine_id: 'mach_under' } : h,
+    ),
+  );
+  const machine = { id: 'mach_under', name: 'm', state: 'ready' };
+  await page.route('**/api/v1/machines/mach_under', (route) => route.fulfill({ json: machine }));
+  await goto(page, '/hosts/host_demoa', FIXTURE.busyRunnerHost);
+  const now = page.getByRole('region', { name: 'Taking work' });
+  await expect(now).toContainText('until it is uncordoned');
+
+  await hear(page, [['machine.updated', { ...machine, state: 'draining' }]]);
+  await expect(now).toContainText('This host is a machine Zoomies created. It is draining');
 });

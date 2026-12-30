@@ -317,7 +317,7 @@ function jobDetail(job: Job, news: JobNews): string | undefined {
     why,
     job.repo ?? '',
     job.head_branch ?? '',
-    formatDuration(job.duration_ms),
+    formatDuration(job.duration_ms || null),
   ].filter((part) => part && part !== NO_VALUE);
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }

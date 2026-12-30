@@ -71,3 +71,26 @@ func TestAuthMdSaysWhatOpenRegistrationDefaultsTo(t *testing.T) {
 		t.Errorf("hooks/auth.md does not say %q within a sentence of security.mcp_open_registration, but config.Default() says it is %v", want, config.Default().Security.MCPOpenRegistration)
 	}
 }
+
+// Somebody writing their first scoped token copies the example, and one the
+// controller refuses costs them a round trip to find out which half is wrong.
+func TestTheExampleTokenScopesAreOnesTheControllerTakes(t *testing.T) {
+	for file, pattern := range map[string]string{
+		"api/openapi.yaml":                        `scopes:\n\s+type: array\n\s+items: \{ type: string, examples: \[([^\]]+)\]`,
+		"web/src/lib/settings/TokensPanel.svelte": `Optional\. Space-separated, e\.g\. ([^.]+)\.`,
+	} {
+		body, err := os.ReadFile("../../" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := regexp.MustCompile(pattern).FindSubmatch(body)
+		if found == nil {
+			t.Errorf("%s no longer gives example token scopes where this test looks for them", file)
+			continue
+		}
+		scopes := strings.FieldsFunc(string(found[1]), func(r rune) bool { return strings.ContainsRune(`", `, r) })
+		if err := auth.ValidateScopes(scopes); err != nil {
+			t.Errorf("%s offers example scopes the controller refuses: %v", file, err)
+		}
+	}
+}

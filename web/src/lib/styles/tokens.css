@@ -73,7 +73,7 @@
   --z-surface-sunken: #eef0f3;
   --z-surface-hover: #f1f3f6;
   --z-border: #e2e5ea;
-  --z-border-strong: #c7cbd3;
+  --z-border-strong: #828893;
   --z-text: #0b0c0e;
   --z-text-muted: #5b6069;
   --z-text-subtle: #666b74;
@@ -210,7 +210,7 @@
   --z-radius-sm: 4px;
   --z-radius-md: 8px;
   --z-radius-lg: 12px;
-  /* The stage: the dark panel the dog stands on, on the pages before sign-in. */
+  /* The outermost card on a page, and the stage. */
   --z-radius-xl: 14px;
   --z-radius-full: 9999px;
 
@@ -326,7 +326,9 @@
   --z-scrollbar-track: rgb(8 12 20 / 0.06);
 
   /* Layout --------------------------------------------------------------- */
-  --z-nav-width: 232px;
+  /* 232px at the normal text size, and wider with larger text, up to the 348px past which
+     a laptop has no room for the page beside it. */
+  --z-nav-width: min(14.5rem, 348px);
   --z-nav-width-collapsed: 56px;
   --z-topbar-height: 52px;
   --z-content-max: 1600px;
@@ -352,7 +354,7 @@
   --z-command-ring: 9.25rem;
   --z-command-ring-phone: calc(var(--z-command-ring) * 0.75);
   --z-command-ring-stroke: 0.625rem;
-  --z-command-tile-height: 3.5rem;
+  --z-command-tile-height: 4rem;
   /* The rail's width beside the deck. The deck is laid against it from
      outside the rail's grid, so the two scroll apart, and both rules read it. */
   --z-command-rail: 20rem;
@@ -408,8 +410,8 @@
   /* Eli sits above every other layer, the palette included: an operator reads a
      problem in a drawer and asks about it at the same moment. */
   --z-layer-assistant: 90;
-  /* The circular dog button's edge: the one size the toast stack must clear,
-     because both sit in the bottom-right corner. */
+  /* The circular dog button's edge: the one size the toast stack must clear on
+     the command centre, where both sit in the bottom-right corner. */
   --z-eli-launcher: 3.5rem;
   /* The launcher's corner, reserved: its own width, the gap it sits in from the
      window's edge, and a little air. The command centre's ticker ends its last
@@ -429,7 +431,7 @@
     --z-surface-sunken: #050607;
     --z-surface-hover: #1b1e23;
     --z-border: #262a31;
-    --z-border-strong: #363b44;
+    --z-border-strong: #646b77;
     --z-text: #f4f5f7;
     --z-text-muted: var(--z-brand-cool-grey);
     --z-text-subtle: #868b94;
@@ -492,7 +494,7 @@
   --z-surface-sunken: #050607;
   --z-surface-hover: #1b1e23;
   --z-border: #262a31;
-  --z-border-strong: #363b44;
+  --z-border-strong: #646b77;
   --z-text: #f4f5f7;
   --z-text-muted: var(--z-brand-cool-grey);
   --z-text-subtle: #868b94;

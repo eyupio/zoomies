@@ -489,6 +489,9 @@ type jobFacetsResponse struct {
 	Repos       []string `json:"repos"`
 	Workflows   []string `json:"workflows"`
 	Conclusions []string `json:"conclusions"`
+	// Branches are the ones the newest jobs ran on, most recent first, and not
+	// every branch there has been: see store.RecentJobBranches.
+	Branches []string `json:"branches"`
 }
 
 // handleJobFacets answers GET /api/v1/jobs/facets.
@@ -513,6 +516,12 @@ func (s *Server) handleJobFacets(w http.ResponseWriter, r *http.Request) {
 		}
 		*f.into = emptySlice(values)
 	}
+	branches, err := s.ctrl.Store().RecentJobBranches(r.Context(), 500)
+	if err != nil {
+		s.internal(w, r, "reading the branches jobs ran on lately", err)
+		return
+	}
+	out.Branches = emptySlice(branches)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -550,7 +559,6 @@ func (s *Server) handleJobExplanation(w http.ResponseWriter, r *http.Request) {
 func parseJobFilter(w http.ResponseWriter, r *http.Request) (store.JobFilter, bool) {
 	filter := store.JobFilter{
 		Repos:        queryList(r, "repo"),
-		Branches:     queryList(r, "branch"),
 		Provisioning: queryList(r, "provisioning"),
 		Workflows:    queryList(r, "workflow"),
 		PoolIDs:      queryList(r, "pool_id"),
@@ -566,6 +574,8 @@ func parseJobFilter(w http.ResponseWriter, r *http.Request) (store.JobFilter, bo
 		// name is "build (ubuntu-latest, 3.12)", and a filter that cut it in
 		// two would match nothing while looking like it was working.
 		JobNames: nonEmpty(r.URL.Query()["job_name"]),
+		// Nor is this: Git allows a comma in a branch name.
+		Branches: nonEmpty(r.URL.Query()["branch"]),
 	}
 	var hostedOK bool
 	if filter.Hosted, hostedOK = queryStrictBoolPtr(w, r, "hosted"); !hostedOK {
@@ -603,6 +613,14 @@ func parseJobFilter(w http.ResponseWriter, r *http.Request) (store.JobFilter, bo
 	}
 	if filter.CompletedUntil, err = queryTime(r, "completed_until"); err != nil {
 		badRequestField(w, "completed_until", err.Error())
+		return filter, false
+	}
+	if filter.RunningSince, err = queryTime(r, "running_since"); err != nil {
+		badRequestField(w, "running_since", err.Error())
+		return filter, false
+	}
+	if filter.RunningUntil, err = queryTime(r, "running_until"); err != nil {
+		badRequestField(w, "running_until", err.Error())
 		return filter, false
 	}
 	if unmatched := queryBoolPtr(r, "unmatched"); unmatched != nil {
@@ -665,6 +683,10 @@ func parseJobFilter(w http.ResponseWriter, r *http.Request) (store.JobFilter, bo
 	}
 	if filter.CompletedSince != nil && filter.CompletedUntil != nil && filter.CompletedSince.After(*filter.CompletedUntil) {
 		badRequestField(w, "completed_since", "start must be before end")
+		return filter, false
+	}
+	if filter.RunningSince != nil && filter.RunningUntil != nil && filter.RunningSince.After(*filter.RunningUntil) {
+		badRequestField(w, "running_since", "start must be before end")
 		return filter, false
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/v1/provisioning") {

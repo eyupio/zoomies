@@ -590,6 +590,7 @@ func TestAnOwnedRepositorysDeliveryStillNeedsItsOwnSecret(t *testing.T) {
 func TestARejectedDeliveryIsNotProofThatWebhooksWork(t *testing.T) {
 	h := newHarness(t)
 	h.fleet()
+	h.advance(11 * time.Minute) // past the time a new installation is given
 
 	problemPresent := func() bool {
 		t.Helper()

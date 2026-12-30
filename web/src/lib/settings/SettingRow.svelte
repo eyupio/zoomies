@@ -23,12 +23,12 @@
   acts on. Its title stays visible; the explanation opens under it.
 -->
 <script lang="ts">
-  import { Check, Pencil, RotateCcw, X } from '@lucide/svelte';
+  import { tick } from 'svelte';
+  import { Pencil, RotateCcw } from '@lucide/svelte';
   import type { Problem, Setting } from '$lib/api/types';
   import { severityStatus } from '$lib/status';
   import Badge from '$lib/components/Badge.svelte';
   import Button from '$lib/components/Button.svelte';
-  import IconButton from '$lib/components/IconButton.svelte';
   import Input from '$lib/components/Input.svelte';
   import Select from '$lib/components/Select.svelte';
   import Switch from '$lib/components/Switch.svelte';
@@ -36,7 +36,8 @@
   import LabelInput from '$lib/pools/LabelInput.svelte';
   import QuantityField from '$lib/components/QuantityField.svelte';
   import { CPU_NOTCHES, withValue } from '$lib/pools/sizing';
-  import { describeSource, displayValue, isUnset, settingQuantity } from './settings';
+  import { describeSource, displayValue, isUnset, settingQuantity, waitingValue } from './settings';
+  import { focusIsUnclaimed } from '$lib/keys';
   import { goDuration, parseQuantity, type Quantity } from '$lib/units';
 
   const SECOND = 1000;
@@ -101,6 +102,9 @@
 
   const shown = $derived(displayValue(setting));
   const unset = $derived(isUnset(setting));
+  /* What it becomes at the next restart. The running value alone reads as
+     though the save had been lost. */
+  const waiting = $derived(waitingValue(setting));
   const source = $derived(describeSource(setting));
 
   /*
@@ -122,6 +126,7 @@
   let editing = $state(false);
   let saving = $state(false);
   let failure = $state('');
+  let root = $state<HTMLDivElement | null>(null);
 
   /* One draft per kind, so each editor binds to something of its own type. */
   let text = $state('');
@@ -140,14 +145,17 @@
        setting gives -- the build cache target's "leave the daemon alone", a
        lifetime of 0s that means none. A count starts at it anyway. */
     const zero =
-      quantity === 'count' || [setting.default, setting.value].some((v) => v === 0 || v === '0s');
+      quantity === 'count' ||
+      [setting.default, setting.value, setting.pending_value].some((v) => v === 0 || v === '0s');
     return withValue(zero ? [0, ...base] : [...base], amount ?? 0);
   });
 
-  function start(): void {
+  async function start(): Promise<void> {
     failure = '';
     unreadable = '';
-    const value = setting.value;
+    /* The stored value, not the running one: an editor opened on the value a
+       waiting change replaces would put it back on the next Save. */
+    const value = setting.pending ? setting.pending_value : setting.value;
     switch (setting.kind) {
       case 'bool':
       case 'optional_bool':
@@ -170,11 +178,55 @@
         } else amount = null;
     }
     editing = true;
+    await tick();
+    /* The field somebody types in, before the slider or the chips beside it. */
+    const field =
+      root?.querySelector<HTMLElement>('.editor :is(input:not([type="range"]), select)') ??
+      root?.querySelector<HTMLElement>('.editor button');
+    field?.focus();
+  }
+
+  /* The button that opened the editor comes back in its place, so the keyboard
+     carries on from there rather than from the top of the page. A save takes a
+     moment, and somebody who has moved to another row by then stays there. */
+  async function close(): Promise<void> {
+    editing = false;
+    await tick();
+    if (root && focusIsUnclaimed<Element>(document.activeElement, document.body, root))
+      root.querySelector<HTMLElement>('.actions button')?.focus();
   }
 
   function cancel(): void {
-    editing = false;
     failure = '';
+    void close();
+  }
+
+  /**
+   * Enter saves and Escape cancels, as in any small form.
+   *
+   * A list keeps Enter for adding what was typed and a menu keeps it for
+   * choosing, while a switch gives it up: the space bar turns that. A figure
+   * being typed keeps the first Escape for putting itself back. A figure written another way
+   * is read back first, "2 weeks" as 14d, and the next Enter saves what is
+   * shown: nothing is stored that nobody has seen.
+   */
+  async function onEditorKey(event: KeyboardEvent): Promise<void> {
+    if (saving || event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      cancel();
+    } else if (
+      event.key === 'Enter' &&
+      setting.kind !== 'enum' &&
+      setting.kind !== 'strings' &&
+      setting.kind !== 'labels'
+    ) {
+      event.preventDefault();
+      const field = event.target as HTMLInputElement;
+      const typed = field.value;
+      await tick();
+      if (field.value === typed) await commit();
+    }
   }
 
   /** What the editor currently holds, in the shape the API takes. */
@@ -211,6 +263,9 @@
     // The field has already said what it could not read; saving now would
     // send the last value it could, which is not what was typed.
     if (unreadable) return;
+    // A credential's field opens empty because its value is never sent here, so
+    // saving it untouched would wipe one nobody meant to change. Reset does that.
+    if (setting.secret && text.trim() === '') return cancel();
     await send(draft());
   }
 
@@ -226,13 +281,9 @@
 
   async function send(value: unknown): Promise<void> {
     saving = true;
-    const message = await onsave(setting.key, value);
+    failure = await onsave(setting.key, value);
     saving = false;
-    if (message) {
-      failure = message;
-      return;
-    }
-    editing = false;
+    if (!failure) await close();
   }
 
   /** A label editor is a list editor; the chips just happen to contain '='. */
@@ -246,181 +297,215 @@
   id="setting-{setting.key}"
   class:awaiting-restart={setting.pending}
   class:pinned
+  bind:this={root}
 >
-  <div class="key">
-    <span class="label">{setting.label}</span>
-    {#if editing}
-      <span class="key-line mono">{setting.key}</span>
-    {/if}
-    {#if setting.summary}
-      <p class="summary">
-        {setting.summary}
-        {#if setting.live === false && setting.editable && !setting.pending}
-          <!--
+  <div class="cells">
+    <div class="key">
+      <span class="label">{setting.label}</span>
+      {#if editing}
+        <span class="key-line mono">{setting.key}</span>
+      {/if}
+      {#if setting.summary}
+        <p class="summary">
+          {setting.summary}
+          {#if setting.live === false && setting.editable && !setting.pending}
+            <!--
             Most of the fleet's settings are applied when the controller starts,
             so a badge here would be a badge on seventy rows out of eighty-eight
             and would mean nothing on any of them. It is a clause instead, on the
             line that already explains the setting.
           -->
-          <Tooltip bare text={setting.restart_reason ?? ''}>
-            <span class="aside">Applies on restart.</span>
-          </Tooltip>
-        {/if}
-      </p>
-    {/if}
-  </div>
-
-  {#if editing}
-    <div
-      class="editor"
-      class:wide={setting.kind === 'strings' || setting.kind === 'labels' || quantity !== null}
-    >
-      {#if setting.kind === 'bool' || setting.kind === 'optional_bool'}
-        <Switch bind:checked={flag} label="New value for {setting.key}" hideLabel />
-        <span class="hint">{flag ? 'on' : 'off'}</span>
-      {:else if setting.kind === 'enum'}
-        <Select
-          bind:value={text}
-          options={(setting.choices ?? []).map((c) => ({ value: c, label: c }))}
-          size="sm"
-          ariaLabel="New value for {setting.key}"
-        />
-      {:else if setting.kind === 'strings'}
-        <LabelInput bind:value={list} placeholder="Type a value, then press Enter" />
-      {:else if setting.kind === 'labels'}
-        <LabelInput bind:value={pairs} placeholder={labelPlaceholder} />
-      {:else if quantity}
-        <div class="amount">
-          <QuantityField
-            bind:value={amount}
-            bind:error={unreadable}
-            {quantity}
-            whole={setting.kind === 'int'}
-            values={amountNotches}
-            label="New value for {setting.key}"
-            fieldLabel="New value for {setting.key}"
-          />
-        </div>
-      {:else}
-        <Input
-          bind:value={text}
-          size="sm"
-          mono
-          type={setting.kind === 'int' || setting.kind === 'float' ? 'number' : 'text'}
-          step={setting.kind === 'float' ? 0.5 : undefined}
-          ariaLabel="New value for {setting.key}"
-          placeholder={setting.kind === 'duration' ? 'e.g. 30s, 5m, 168h' : undefined}
-        />
+            <Tooltip bare text={setting.restart_reason ?? ''}>
+              <span class="aside">Applies on restart.</span>
+            </Tooltip>
+          {/if}
+        </p>
       {/if}
     </div>
-    <div class="actions">
-      <IconButton
-        icon={Check}
-        label="Save {setting.key}"
-        size="sm"
-        variant="secondary"
-        loading={saving}
-        onclick={commit}
-      />
-      <IconButton icon={X} label="Cancel editing {setting.key}" size="sm" onclick={cancel} />
-    </div>
-  {:else}
-    <!--
+
+    {#if editing}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys belong to the field inside) -->
+      <div
+        class="editor"
+        role="group"
+        aria-label="Change {setting.label}"
+        onkeydown={onEditorKey}
+        class:wide={setting.kind === 'strings' || setting.kind === 'labels' || quantity !== null}
+      >
+        {#if setting.kind === 'bool' || setting.kind === 'optional_bool'}
+          <Switch bind:checked={flag} label="New value for {setting.key}" hideLabel />
+          <span class="hint">{flag ? 'on' : 'off'}</span>
+        {:else if setting.kind === 'enum'}
+          <Select
+            bind:value={text}
+            options={(setting.choices ?? []).map((c) => ({ value: c, label: c }))}
+            size="sm"
+            ariaLabel="New value for {setting.key}"
+          />
+        {:else if setting.kind === 'strings'}
+          <LabelInput bind:value={list} placeholder="Type a value, then press Enter" />
+        {:else if setting.kind === 'labels'}
+          <LabelInput bind:value={pairs} placeholder={labelPlaceholder} />
+        {:else if quantity}
+          <div class="amount">
+            <QuantityField
+              bind:value={amount}
+              bind:error={unreadable}
+              {quantity}
+              whole={setting.kind === 'int'}
+              values={amountNotches}
+              label="New value for {setting.key}"
+              fieldLabel="New value for {setting.key}"
+            />
+          </div>
+        {:else}
+          <Input
+            bind:value={text}
+            size="sm"
+            mono
+            type={setting.kind === 'int' || setting.kind === 'float' ? 'number' : 'text'}
+            step={setting.kind === 'float' ? 0.5 : undefined}
+            ariaLabel="New value for {setting.key}"
+            placeholder={setting.secret
+              ? 'The new value'
+              : setting.kind === 'duration'
+                ? 'e.g. 30s, 5m, 168h'
+                : undefined}
+          />
+        {/if}
+      </div>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape, from the buttons inside) -->
+      <div
+        class="actions"
+        role="group"
+        aria-label="Save or cancel {setting.label}"
+        onkeydown={(event) => {
+          if (event.key === 'Escape') void onEditorKey(event);
+        }}
+      >
+        <Button
+          size="sm"
+          variant="primary"
+          ariaLabel="Save {setting.key}"
+          loading={saving}
+          onclick={commit}
+        >
+          Save
+        </Button>
+        <Button size="sm" variant="ghost" ariaLabel="Cancel editing {setting.key}" onclick={cancel}>
+          Cancel
+        </Button>
+      </div>
+    {:else}
+      <!--
       Where the value came from sits beside the value, not under the
       description: it is a fact about the value, and the question it answers
       -- "why is this not what I set?" -- is asked while looking at it.
     -->
-    <div class="value">
-      <span class="shown mono" class:unset>{shown}</span>
-      {#if pinned}
-        <Badge tone="pending" label="Set by {setting.env}" size="sm" dot={false} />
-      {/if}
-      {#if setting.pending}
-        <Badge
-          tone="draining"
-          label="Waiting for a restart"
-          size="sm"
-          dot={false}
-          help="It is saved. Zoomies cannot apply it to itself, so it takes effect the next time it starts."
-        />
-      {/if}
-      {#if source && !pinned}
-        <Tooltip text={source.detail}>
-          <Badge tone={source.tone} label={source.label} size="sm" dot={false} />
-        </Tooltip>
-      {/if}
-    </div>
-    <div class="actions">
-      {#if setting.editable}
-        <Button size="sm" variant="secondary" icon={Pencil} onclick={start}>Change</Button>
-        {#if resettable}
-          <Tooltip
-            text="Forget the stored value, so this goes back to the configuration file or the built-in default."
-          >
-            <Button size="sm" variant="ghost" icon={RotateCcw} loading={saving} onclick={reset}>
-              Reset
-            </Button>
+      <div class="value">
+        {#if waiting === null}
+          <span class="shown mono" class:unset>{shown}</span>
+        {:else}
+          <p class="both">
+            <span class="shown mono" class:unset>{shown}</span> now,
+            <span class="shown mono">{waiting}</span> after a restart
+          </p>
+        {/if}
+        {#if pinned}
+          <Badge tone="pending" label="Set by {setting.env}" size="sm" dot={false} />
+        {/if}
+        {#if setting.pending}
+          <Badge
+            tone="draining"
+            label="Waiting for a restart"
+            size="sm"
+            dot={false}
+            help="It is saved. Zoomies cannot apply it to itself, so it takes effect the next time it starts."
+          />
+        {/if}
+        {#if source && !pinned}
+          <Tooltip text={source.detail}>
+            <Badge tone={source.tone} label={source.label} size="sm" dot={false} />
           </Tooltip>
         {/if}
-      {/if}
-    </div>
-  {/if}
+      </div>
+      <div class="actions">
+        {#if setting.editable}
+          <Button size="sm" variant="secondary" icon={Pencil} onclick={start}>Change</Button>
+          {#if resettable}
+            <Tooltip
+              text="Forget the stored value, so this goes back to the configuration file or the built-in default."
+            >
+              <Button size="sm" variant="ghost" icon={RotateCcw} loading={saving} onclick={reset}>
+                Reset
+              </Button>
+            </Tooltip>
+          {/if}
+        {/if}
+      </div>
+    {/if}
 
-  {#if failure}
-    <p class="failure" role="alert">{failure}</p>
-  {/if}
-  {#if !setting.editable && setting.reason}
-    <p class="reason">{setting.reason}</p>
-  {/if}
+    {#if failure}
+      <p class="failure" role="alert">{failure}</p>
+    {/if}
+    {#if !setting.editable && setting.reason}
+      <p class="reason">{setting.reason}</p>
+    {/if}
 
-  {#if findings.length > 0}
-    <ul class="findings">
-      {#each findings as finding (finding.code)}
-        {@const meta = severityStatus(finding.severity)}
-        <li>
-          <Badge status={meta} size="sm" />
-          <div class="finding-copy">
-            <p class="finding-title">{finding.title}</p>
-            <details class="finding-more">
-              <summary>What this means and how to fix it</summary>
-              {#if finding.detail}<p class="finding-detail">{finding.detail}</p>{/if}
-              {#if finding.fix}
-                <p class="finding-fix"><strong>To fix:</strong> {finding.fix}</p>
-              {/if}
-              <!--
+    {#if findings.length > 0}
+      <ul class="findings">
+        {#each findings as finding (finding.code)}
+          {@const meta = severityStatus(finding.severity)}
+          <li>
+            <Badge status={meta} size="sm" />
+            <div class="finding-copy">
+              <p class="finding-title">{finding.title}</p>
+              <details class="finding-more">
+                <summary>What this means and how to fix it</summary>
+                {#if finding.detail}<p class="finding-detail">{finding.detail}</p>{/if}
+                {#if finding.fix}
+                  <p class="finding-fix"><strong>To fix:</strong> {finding.fix}</p>
+                {/if}
+                <!--
                 A stored value the validator is unhappy with is the one that can
                 lock somebody out: this page is behind the controller, and a
                 value that stops it starting cannot be undone from here. The way
                 back is said now, while the page still loads, rather than found
                 at the moment it does not.
               -->
-              {#if finding.undo && finding.source === 'database'}
-                <p class="finding-detail">
-                  Stored here. If it ever stops the controller starting, this page will not load,
-                  run <code>{finding.undo}</code> against the stopped controller.
-                </p>
-              {/if}
-            </details>
-          </div>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+                {#if finding.undo && finding.source === 'database'}
+                  <p class="finding-detail">
+                    Stored here. If it ever stops the controller starting, this page will not load,
+                    run <code>{finding.undo}</code> against the stopped controller.
+                  </p>
+                {/if}
+              </details>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
 </div>
 
 <style>
+  /* The row is measured rather than the window: three pages put it in columns
+     of very different widths, and a wide window says nothing about any of them. */
+  .row {
+    container-type: inline-size;
+    padding: var(--z-space-4) var(--z-space-5);
+    border-bottom: var(--z-border-width) solid var(--z-border);
+  }
   /*
     Three columns, so that every Change button on the page lands on the same
     vertical line however long the value beside it is. The name and its
     description take the room that is left, which is the part a person reads.
   */
-  .row {
+  .cells {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(9rem, 19rem) auto;
     align-items: start;
     gap: var(--z-space-2) var(--z-space-4);
-    padding: var(--z-space-4) var(--z-space-5);
-    border-bottom: var(--z-border-width) solid var(--z-border);
   }
   .row.has-findings {
     background: var(--z-surface-sunken);
@@ -508,6 +593,12 @@
     color: var(--z-text-subtle);
     font-style: italic;
   }
+  .both {
+    margin: 0;
+    font-size: var(--z-text-xs);
+    line-height: var(--z-leading-xs);
+    color: var(--z-text-muted);
+  }
   .actions {
     display: flex;
     align-items: center;
@@ -581,19 +672,14 @@
     overflow-wrap: anywhere;
   }
   /*
-    The name column leaves a phone about forty pixels to hold a value and the
-    button that changes it. Change kept its own width, sat past the right edge
-    where it could not be pressed, and took the page sideways with it -- and the
-    fixed navigation, which is laid out against the document, went with it. So
-    the two stack.
+    In a narrow row the three columns leave the name about forty pixels, or push
+    Change past the right edge where it cannot be pressed. So the name and its
+    description take the full width, and the value shares the line beneath with
+    the one control that changes it: stacking all three would make a phone read
+    one setting per screen.
   */
-  @media (max-width: 768px) {
-    /*
-      The name and its description take the full width, but the value and the
-      one control that changes it share the line beneath: stacking all three
-      made a phone read one setting per screen.
-    */
-    .row {
+  @container (max-width: 46rem) {
+    .cells {
       grid-template-columns: minmax(0, 1fr) auto;
     }
     .key {
@@ -601,6 +687,11 @@
     }
     .actions {
       justify-content: flex-end;
+    }
+    /* Two fingertips and a field do not share one line: Save lay over its end. */
+    .editor,
+    .editor ~ .actions {
+      grid-column: 1 / -1;
     }
   }
 </style>

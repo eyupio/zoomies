@@ -81,8 +81,8 @@ export interface GridPrefs {
   /** Column widths in CSS pixels, keyed by the stable column id. */
   widths?: Record<string, number>;
   /**
-   * Column ids in the operator's preferred order. New columns are appended,
-   * so a saved layout does not make a later release's column disappear.
+   * Column ids in the operator's preferred order. A column a later release
+   * adds is not in it, and is drawn where the page declares it.
    */
   order?: string[];
   /**
@@ -233,7 +233,7 @@ function load(): StoredPrefs {
 }
 
 import { PANEL_PAGES, type PanelPage } from './panel-pages';
-import { pinShown, shownAfterUpgrade } from './grid-defaults';
+import { orderWith, pinShown, shownAfterUpgrade } from './grid-defaults';
 import { panelLayoutsAfterSync } from './panel-sync';
 export type { PanelPage } from './panel-pages';
 
@@ -630,16 +630,8 @@ class Prefs {
     this.#persist();
   }
 
-  /**
-   * Known columns in the saved order, followed by anything this build added.
-   * Unknown ids are discarded rather than reserving invisible gaps forever.
-   */
   columnOrder(gridId: string, columnIds: readonly string[]): string[] {
-    const known = new Set(columnIds);
-    const saved = (this.#grids[gridId]?.order ?? []).filter(
-      (id, index, all) => known.has(id) && all.indexOf(id) === index,
-    );
-    return [...saved, ...columnIds.filter((id) => !saved.includes(id))];
+    return orderWith(this.#grids[gridId]?.order, columnIds);
   }
 
   setColumnOrder(gridId: string, order: readonly string[]): void {
@@ -648,11 +640,13 @@ class Prefs {
     this.#persist();
   }
 
+  /** The widths, the order and which columns are drawn, all as the grid came. */
   resetColumnLayout(gridId: string): void {
     const current = this.#grids[gridId];
     if (!current) return;
-    const { widths: _widths, order: _order, ...rest } = current;
-    this.#grids = { ...this.#grids, [gridId]: rest };
+    const { widths: _widths, order: _order, hidden: _hidden, shown: _shown, ...rest } = current;
+    // Pinned, or a layout arriving from the account reads as one older than hidden columns.
+    this.#grids = { ...this.#grids, [gridId]: pinShown(rest) };
     this.#persist();
   }
 

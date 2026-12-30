@@ -38,7 +38,7 @@ services restart, so the UI briefly reconnects and reporting can be delayed.
 1. Open **Settings → Updates** as a user with the `platform` role.
 2. Under **Update mode**, choose **Manual**. This enables requested updates
    without enabling automatic restarts. The soak and check interval are on the
-   same page; Configuration also exposes these settings. If the environment
+   same page, which is the only one that changes them. If the environment
    pins a value, the page names the override that must be removed to edit it.
 3. If the page says the helper is missing, copy its install command and run it
    on the controller's host. On each supported Linux/systemd agent host you
@@ -70,8 +70,8 @@ publishing. **Review dev upgrade…** opens the confirmation for the latest
 published dev build; when the commits match, the button says **Reinstall latest
 dev…**. Standard automatic updates continue to follow the configured update mode.
 
-![Settings → Updates: the installed standard build, Check for updates, the available standard release and its notes, and the controller update choices](screenshots/settings-updates-dark.webp#only-dark){ .zoomies-shot }
-![Settings → Updates: the installed standard build, Check for updates, the available standard release and its notes, and the controller update choices](screenshots/settings-updates-light.webp#only-light){ .zoomies-shot }
+![Settings → Updates: the installed standard build with Check for updates, Update this controller offering the newest standard release and the development build, and the update mode set to Manual](screenshots/settings-updates-dark.webp#only-dark){ .zoomies-shot }
+![Settings → Updates: the installed standard build with Check for updates, Update this controller offering the newest standard release and the development build, and the update mode set to Manual](screenshots/settings-updates-light.webp#only-light){ .zoomies-shot }
 
 ### Update hosts from the controller
 
@@ -113,7 +113,7 @@ command does and what happens to the machines already running.
 | `auto` | The controller takes the newest release once it has been public for `updates.soak`, then takes every host behind it to the release it runs, one at a time. The buttons stay, and mean "now, without the wait". |
 
 Only the `platform` role changes the mode, soak and check interval, on
-**Settings → Updates** or **Configuration**. Everyone can read the update status;
+**Settings → Updates**. Everyone can read the update status;
 an administrator updates hosts and manages rollouts. Choosing **Auto** asks for
 confirmation because it permits controller restarts without another click.
 The default soak is 24 hours. [Auto and the soak](#what-auto-does-and-the-soak)

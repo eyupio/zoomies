@@ -12,7 +12,16 @@
  * typed into a search box is a letter, not a shortcut.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { FIXTURE, goto, isFocused, pageHeading } from './support/fixtures';
+import {
+  dataRows,
+  FIXTURE,
+  goto,
+  grid,
+  isFocused,
+  openColumnPanel,
+  pageHeading,
+  waitForRows,
+} from './support/fixtures';
 
 /** `g` then a letter, with the pause an operator actually leaves between them. */
 async function chord(page: Page, letter: string): Promise<void> {
@@ -35,6 +44,7 @@ const JUMPS = [
   { key: 'h', path: '/hosts', heading: 'Hosts' },
   { key: 'v', path: '/providers', heading: 'Providers' },
   { key: 'i', path: '/installations', heading: 'Installations' },
+  { key: 'e', path: '/repairs', heading: 'Eli repairs' },
   { key: 'm', path: '/migrate', heading: 'Migrate repositories' },
   { key: 'a', path: '/audit', heading: 'Audit' },
   // Settings is a section: on a desktop its address goes straight to the
@@ -251,4 +261,111 @@ test('every item on the command centre is reached by Tab, and shows its focus', 
     expect(kinds, `${kind} is reached by Tab`).toContain(kind);
   }
   expect(unringed, 'items that took focus without showing it').toEqual([]);
+});
+
+/*
+ * A list is reached and worked without a mouse. Every heading used to be three
+ * Tab stops, so ten columns were thirty presses before the first row; the rows
+ * have keys of their own, and what moves and sizes a column is in one menu.
+ */
+test('J and K go to the rows and walk them, and a chord is still a chord', async ({ page }) => {
+  await goto(page, '/runners', 'Runners');
+  const rows = dataRows(grid(page, 'Runners'));
+  await waitForRows(grid(page, 'Runners'));
+
+  await page.keyboard.press('j');
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press('j');
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press('k');
+  await expect(rows.nth(0)).toBeFocused();
+  // The first row is the top: K there stays put rather than losing the place.
+  await page.keyboard.press('k');
+  await expect(rows.nth(0)).toBeFocused();
+
+  // In a field it is a letter.
+  const search = page.getByRole('searchbox', { name: 'Search runners' });
+  await search.focus();
+  await page.keyboard.press('j');
+  await expect(search).toHaveValue('j');
+  await search.fill('');
+  await search.blur();
+
+  await page.keyboard.press('j');
+  await expect(rows.nth(0)).toBeFocused();
+  await chord(page, 'j');
+  await expect(pageHeading(page, 'Jobs')).toBeVisible();
+});
+
+test('the grip and the resize edge are not Tab stops, and the Columns menu does both', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!!isMobile, 'Tab is the desktop keyboard');
+  await goto(page, '/runners', 'Runners');
+  const runners = grid(page, 'Runners');
+  await waitForRows(runners);
+  const stops = await runners
+    .locator('thead')
+    .evaluate((head) =>
+      [...head.querySelectorAll<HTMLElement>('.move, .resizer')].filter((b) => b.tabIndex >= 0),
+    );
+  expect(stops).toHaveLength(0);
+
+  // Everything the headings could do from the keyboard, for every column the
+  // headings had it for: the ones that cannot be hidden are in the menu too.
+  const panel = await openColumnPanel(page);
+  const headings = await runners.locator('thead th[data-table-column]').count();
+  await expect(panel.getByRole('button', { name: /^Make .* wider$/ })).not.toHaveCount(0);
+  expect(
+    await panel.getByRole('button', { name: /^Move .* left$/ }).count(),
+  ).toBeGreaterThanOrEqual(headings);
+  await expect(panel.getByRole('checkbox', { name: 'Name' })).toBeDisabled();
+
+  const name = runners.locator('thead th[data-table-column="name"]');
+  const width = async () => (await name.boundingBox())!.width;
+  const before = await width();
+  const wider = panel.getByRole('button', { name: 'Make Name wider' });
+  await wider.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect.poll(width).toBeCloseTo(before + 16, 0);
+  await panel.getByRole('button', { name: 'Make Name narrower' }).press('Enter');
+  await expect.poll(width).toBeCloseTo(before + 8, 0);
+
+  const place = () => name.evaluate((th) => [...th.parentElement!.children].indexOf(th));
+  const from = await place();
+  const right = panel.getByRole('button', { name: 'Move Name right' });
+  await right.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(place).toBe(from + 1);
+  await expect(right, 'the button keeps the keyboard, to be pressed again').toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(place).toBe(from + 2);
+});
+
+test('a hidden column says why it cannot be sized, to a reader and to a mouse', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!!isMobile, 'a card has no columns to size');
+  await goto(page, '/runners', 'Runners');
+  await waitForRows(grid(page, 'Runners'));
+  const panel = await openColumnPanel(page);
+  const host = panel.getByRole('checkbox', { name: 'Host', exact: true });
+  const wider = panel.getByRole('button', { name: 'Make Host wider' });
+  await expect(wider).toBeEnabled();
+  await host.uncheck();
+
+  await expect(wider).toBeDisabled();
+  await expect(wider).toHaveAccessibleDescription('Hidden. Show the column to size it.');
+  await wider.hover();
+  await expect(page.locator('.bubble:popover-open')).toContainText(
+    'Hidden. Show the column to size it.',
+  );
+  // It can be reached, so it has to refuse for itself.
+  await wider.press('Enter');
+  await host.check();
+  await expect(wider).toBeEnabled();
+  await expect(wider).not.toHaveAccessibleDescription(/.+/);
 });

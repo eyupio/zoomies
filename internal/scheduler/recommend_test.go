@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eyupio/zoomies/internal/store"
@@ -45,6 +46,81 @@ func TestADockerInDockerPoolAsksForBothContainersOnlyWhenItSizedThem(t *testing.
 	}
 	if r, _ := RecommendHost(host, AskOf([]*store.Pool{pool("d", 0, 0, store.DockerDinD)}, 0, 0)); r.Capacity != 5 {
 		t.Fatalf("the same pool sized by its host holds five: %+v", r)
+	}
+}
+
+// A host was sized for the largest pool in the fleet whether or not that pool
+// could ever place a runner on it, so one ARM pool with a big ask took slots off
+// every x86 machine and nothing said why.
+func TestAHostIsSizedOnlyByThePoolsThatCanRunOnIt(t *testing.T) {
+	host := &store.Host{CPUs: 16, MemoryMB: 65536, OS: "linux", Arch: "amd64", Labels: store.StringMap{"zone": "eu"}}
+	small := pool("small", 2, 4096, "")
+	bySelector, byLabel, byPlatform := pool("arm", 8, 32768, ""), pool("us", 8, 32768, ""), pool("arm-image", 8, 32768, "")
+	bySelector.HostSelector = store.StringMap{"arch": "arm64"}
+	byLabel.HostSelector = store.StringMap{"zone": "us"}
+	byPlatform.Platform = store.Platform{Arch: "arm64"}
+	for _, elsewhere := range []*store.Pool{bySelector, byLabel, byPlatform} {
+		if got := AskOn(host, []*store.Pool{small, elsewhere}, 0, 0); got.Pool != "small" || got.CPUs != 2 || got.MemoryMB != 4096 {
+			t.Errorf("pool %s cannot run here and still sized the host: %+v", elsewhere.Name, got)
+		}
+	}
+	here := pool("here", 4, 8192, "")
+	here.HostSelector = store.StringMap{"arch": "amd64", "zone": "eu"}
+	if got := AskOn(host, []*store.Pool{small, here}, 0, 0); got.Pool != "here" || got.CPUs != 4 {
+		t.Errorf("a pool whose selector this host answers is counted: %+v", got)
+	}
+	if got := AskOn(host, []*store.Pool{bySelector}, 3, 6144); got.Pool != "" || got.CPUs != 3 || got.MemoryMB != 6144 {
+		t.Errorf("with no pool for this host the fleet's default answers: %+v", got)
+	}
+}
+
+// A pool no runner of which would ever start here cut the host to one slot, and
+// the reason named that pool.
+func TestAPoolTooBigForAHostDoesNotSizeIt(t *testing.T) {
+	small, big := pool("small", 2, 4096, ""), pool("big", 16, 32768, "")
+	for name, host := range map[string]*store.Host{
+		"as it joined":        {CPUs: 8, MemoryMB: 16384, Capacity: 3},
+		"cut into many slots": {CPUs: 8, MemoryMB: 16384, Capacity: 64},
+		// A full disk and a reserve somebody set are both passing, and a host sized
+		// by them would be resized when they went.
+		"with a full disk":        {CPUs: 8, MemoryMB: 16384, Capacity: 3, DiskTotalMB: 200 * 1024},
+		"with a reserve too high": {CPUs: 8, MemoryMB: 16384, Capacity: 3, ReserveCPUs: 7, ReserveMemoryMB: 15 * 1024},
+	} {
+		before := *host
+		if got := AskOn(host, []*store.Pool{small, big}, 0, 0); got.Pool != "small" || got.CPUs != 2 {
+			t.Errorf("%s: a pool twice the machine sized it: %+v", name, got)
+		}
+		if host.Capacity != before.Capacity || host.ReserveCPUs != before.ReserveCPUs {
+			t.Errorf("%s: asking changed the host: %+v", name, host)
+		}
+	}
+	// One that fits at its minimum does run here, so it counts.
+	reducible := pool("reducible", 16, 32768, "")
+	reducible.Resources.MinCPUs, reducible.Resources.MinMemoryMB = 4, 8192
+	host := &store.Host{CPUs: 8, MemoryMB: 16384, Capacity: 3}
+	if got := AskOn(host, []*store.Pool{small, reducible}, 0, 0); got.Pool != "reducible" {
+		t.Errorf("a pool that runs here at its minimum is counted: %+v", got)
+	}
+}
+
+// The CPU's pool was named for both figures, so an operator who opened it to lower
+// the memory found a smaller number there.
+func TestAnAskMadeOfTwoPoolsNamesBothAndATieNamesTheOneThatExplainsItAll(t *testing.T) {
+	cpuheavy, memheavy := pool("cpuheavy", 6, 4096, ""), pool("memheavy", 2, 12288, "")
+	for _, tt := range []struct {
+		pools []*store.Pool
+		want  string
+	}{
+		{[]*store.Pool{cpuheavy, memheavy}, "cpuheavy and memheavy"},
+		{[]*store.Pool{memheavy, cpuheavy}, "cpuheavy and memheavy"},
+		{[]*store.Pool{pool("a", 2, 8192, ""), pool("b", 4, 8192, "")}, "b"},
+		{[]*store.Pool{pool("a", 4, 4096, ""), pool("b", 4, 8192, "")}, "b"},
+		{[]*store.Pool{pool("a", 0, 8192, "")}, "a"},
+		{[]*store.Pool{pool("a", 4, 0, "")}, "a"},
+	} {
+		if got := AskOf(tt.pools, 0, 0); got.Pool != tt.want {
+			t.Errorf("the ask is credited to %q, want %q: %+v", got.Pool, tt.want, got)
+		}
 	}
 }
 
@@ -97,8 +173,9 @@ func TestASmallDiskLimitsHowManyRunnersAHostIsToldToTake(t *testing.T) {
 	if want := int((h.DiskTotalMB - r.ReserveDiskMB) / RunnerDiskMB); r.Capacity != want || r.Capacity >= 16 {
 		t.Fatalf("capacity %d, want %d (disk-bound)", r.Capacity, want)
 	}
-	if r.Reason() == "" {
-		t.Fatal("a recommendation must say why")
+	// The sentence is shown as it is, in the dialog and in the audit log.
+	if got := r.Reason(); !strings.HasPrefix(got, "3 runners fit after the reserve (3 CPUs, ") {
+		t.Fatalf("a recommendation must say why, and say each number once: %s", got)
 	}
 }
 

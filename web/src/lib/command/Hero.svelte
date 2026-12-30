@@ -207,7 +207,7 @@
     min-width: 0;
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     color: var(--z-text);
     text-decoration: none;
@@ -244,11 +244,15 @@
   }
   @media (max-width: 1180px) {
     .hero {
-      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
     }
-    .figures,
-    .chart {
-      grid-column: 1 / -1;
+    /* The sentence beside the ring, then the figures beside the chart: a row
+       each for the last two took the height the hosts are read in. */
+    .verdict {
+      grid-column: 2 / -1;
+    }
+    .figures {
+      grid-column: 1 / 3;
     }
   }
   @media (max-width: 768px) {
@@ -262,8 +266,13 @@
       height: var(--z-command-ring-phone);
     }
     .hero {
+      grid-template-columns: auto minmax(0, 1fr);
       gap: var(--z-space-4);
       padding: var(--z-space-4);
+    }
+    .figures,
+    .chart {
+      grid-column: 1 / -1;
     }
     .figure {
       padding: var(--z-space-2);

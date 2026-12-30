@@ -103,6 +103,48 @@ test.describe('accessibility', () => {
   });
 });
 
+// The last hour's waits count only jobs that got a runner, so while jobs wait the
+// page also says how long the oldest has, and leaves no box on a row of its own.
+test('the longest wait right now is shown only while jobs wait', async ({ page }) => {
+  let queued = 'few';
+  let measured = true;
+  await page.route('**/api/v1/status', (route) =>
+    route.fulfill({
+      json: {
+        state: 'healthy',
+        since: '2026-01-01T00:00:00Z',
+        version: 'dev',
+        queued,
+        running: 'few',
+        median_wait_minutes: 0,
+        p95_wait_minutes: 0,
+        waits_measured: measured,
+        oldest_wait_minutes: queued === 'none' ? 0 : 20,
+        reasons: [],
+        explanations: {},
+      },
+    }),
+  );
+  await openStatus(page);
+  const facts = page.locator('dl > div');
+  await expect(facts.filter({ hasText: 'Longest wait right now' })).toContainText(
+    'about 20 minutes',
+  );
+  const [first, last] = [await facts.first().boundingBox(), await facts.last().boundingBox()];
+  expect(last!.y, 'five boxes share one row on a wide screen').toBe(first!.y);
+
+  queued = 'none';
+  await openStatus(page);
+  await expect(facts).toHaveCount(4);
+  await expect(page.getByText('Longest wait right now')).toHaveCount(0);
+
+  // With no job to measure the figures are 0, which read as "under a minute".
+  measured = false;
+  await openStatus(page);
+  await expect(facts).toHaveCount(2);
+  await expect(page.getByText('under a minute')).toHaveCount(0);
+});
+
 /** What the page is dressed in right now: the attribute, and the scheme it resolves to. */
 function look(page: Page): Promise<{ attribute: string | null; scheme: string }> {
   return page.evaluate(() => ({

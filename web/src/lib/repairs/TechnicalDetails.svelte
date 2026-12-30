@@ -108,7 +108,10 @@
       </p>
       {#each steps as step, index (index)}
         <details class="response">
-          <summary>Model response {index + 1}</summary>
+          <summary
+            ><ChevronRight size={16} class="chev" aria-hidden="true" />Model response {index +
+              1}</summary
+          >
           <div class="response-body">
             {#if step.error}<p class="note">Call error: {step.error}</p>{/if}
             {#if step.validation_error}
@@ -155,7 +158,7 @@
 <style>
   .tech {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   summary {

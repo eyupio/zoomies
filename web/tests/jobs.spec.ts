@@ -24,6 +24,7 @@ import {
   grid,
   openFilters,
   rowCount,
+  withoutTheStream,
 } from './support/fixtures';
 
 /**
@@ -278,6 +279,14 @@ test('the unmatched filter finds the job no pool claims and explains it', async 
 
   const row = dataRows(jobs(page)).first();
   await expect(row).toContainText('Unmatched');
+  // Told apart by eye, not only in the markup: the column used to be too
+  // narrow for its own badge, and none of it showed.
+  const badge = row.getByText('Unmatched', { exact: true });
+  const shown = await badge.boundingBox();
+  const cell = await badge.locator('xpath=ancestor::td').boundingBox();
+  expect((shown?.x ?? 0) + (shown?.width ?? 0), 'the badge is inside its cell').toBeLessThanOrEqual(
+    (cell?.x ?? 0) + (cell?.width ?? 0),
+  );
   // The seeded job asks for labels no pool answers, so nothing claims it.
   await expect(row).toContainText('Unclaimed');
 
@@ -410,6 +419,53 @@ test('a search that matches nothing says so and clears back to the default view'
   await page.getByRole('button', { name: 'Clear filters', exact: true }).last().click();
   await expect(page).not.toHaveURL(/[?&]q=/);
   await expect(dataRows(jobs(page)).first()).toBeVisible();
+});
+
+// Taking the host off a link from the capacity map leaves the window alone, and a
+// quiet quarter of an hour is not a fleet that has never run a job.
+// The same of an hour pressed on the activity squares, which no control here widens.
+for (const window of ['running', 'completed']) {
+  test(`an empty window of ${window} jobs is said to be the filter, on both levels`, async ({
+    page,
+  }) => {
+    const query = `${window}_since=2020-01-01T00:00&${window}_until=2020-01-01T00:15`;
+    await goto(page, `/jobs?${query}`, 'Jobs');
+    await expect(page.getByText('No jobs match these filters')).toBeVisible();
+    await goto(page, `/workflows?${query}`, 'Workflows');
+    await expect(page.getByText('No runs match these filters')).toBeVisible();
+  });
+}
+
+// GitHub gives such a job a start, the time it was queued, so the drawer said it had
+// started and the table that it ran for as long as it waited.
+test('a job cancelled in the queue is shown as one that waited and never ran', async ({ page }) => {
+  await withoutTheStream(page);
+  const never = {
+    id: 'job_never',
+    job_name: 'never',
+    repo: 'acme/widgets',
+    workflow: 'CI',
+    state: 'completed',
+    conclusion: 'cancelled',
+    matched: true,
+    labels: ['zoomies'],
+    queued_at: '2026-10-02T05:12:00Z',
+    started_at: '2026-10-02T05:12:00Z',
+    completed_at: '2026-10-02T05:21:00Z',
+    queue_wait_ms: 540_000,
+    duration_ms: 0,
+  };
+  await page.route(/\/api\/v1\/jobs\?/, (route) =>
+    route.fulfill({ json: { total: 1, items: [never] } }),
+  );
+  await goto(page, '/jobs?state=completed', 'Jobs');
+  await dataRows(jobs(page)).first().click();
+  const fact = (name: string) =>
+    page.getByRole('dialog').locator('dt', { hasText: name }).locator('+ dd');
+  await expect(fact('Queue wait')).toHaveText('9m 00s');
+  await expect(fact('Duration')).toHaveText('--');
+  await expect(fact('Started')).toHaveText('Not started');
+  await expect(fact('Runner')).toHaveText('No runner took it');
 });
 
 test('a job that already ran is never called unmatched, whatever its labels say', async ({
@@ -599,7 +655,7 @@ test("a job whose runner died under it is called the fleet's failure", async ({ 
   await expect(drawer).toBeHidden();
   await page.getByRole('button', { name: /^Problems\./ }).click();
   const problems = page.getByRole('dialog', { name: 'Problems' });
-  await expect(problems).toContainText('lost the runner it was running on');
+  await expect(problems).toContainText('was killed for memory');
   await expect(problems.getByRole('link', { name: 'Open failed jobs' })).toBeVisible();
 });
 
@@ -930,6 +986,7 @@ test("anything that narrows the rows takes the counts off the chips, since the f
     'unmatched=true',
     'since=2026-01-01',
     'completed_since=2026-01-01T00:00&completed_until=2026-01-01T01:00',
+    'running_since=2026-01-01T00:00&running_until=2026-01-01T01:00',
     'state=queued&provisioning=deleted',
   ];
   for (const query of narrowing) {

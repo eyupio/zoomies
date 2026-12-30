@@ -83,6 +83,21 @@ tr > *:last-child .managed-table-resizer {
 .managed-table-heading.managed-table-drop-target {
   box-shadow: inset var(--z-focus-width) 0 var(--z-focus-colour);
 }
+/* Under a mouse the grip lives in the heading's own padding: in the line it
+   pushed a short name on to a second one. */
+@media (pointer: fine) {
+  .managed-table-move {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--z-space-3);
+    height: 100%;
+    margin: 0;
+    letter-spacing: -0.25rem;
+    text-align: left;
+    white-space: nowrap;
+  }
+}
 /* Read by a finger: the heading takes the touch height the rest of the product
    uses, and both controls grow into it. See the same block in DataGrid.svelte. */
 @media (pointer: coarse) {
@@ -238,6 +253,19 @@ body {
     'ss03' 1; /* single-storey g, rounded quotes */
 }
 
+/*
+ * The mark that says a summary opens. Laying a summary out as a flex box takes
+ * the browser's triangle away, so a component that does it puts a chevron first.
+ */
+summary > .chev {
+  flex: none;
+  color: var(--z-text-subtle);
+  transition: transform var(--z-motion-fast) var(--z-ease);
+}
+details[open] > summary > .chev {
+  transform: rotate(90deg);
+}
+
 /* Numbers in tables must line up. */
 table,
 .tabular {
@@ -265,6 +293,79 @@ pre,
 }
 :focus:not(:focus-visible) {
   outline: none;
+}
+
+/*
+ * Windows high contrast mode paints every background in the page's own colour and
+ * drops every shadow. Here those are what say that a switch is on, which choice is in
+ * force and where the keyboard is, so the system's own pair of colours says it instead.
+ * `!important` because a component's rule for the same element is the more specific.
+ */
+@media (forced-colors: active) {
+  [role='switch'][aria-checked='true'],
+  [aria-pressed='true'],
+  [role='tab'][aria-selected='true'],
+  [role='option'][aria-selected='true'],
+  [role='menuitemradio'][aria-checked='true'],
+  :is(a, button, summary)[aria-current] {
+    /* Its own colours, or the mode stands the words on a box of the page's. */
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  /* The words inside have colours of their own, and none was made to be read on Highlight. */
+  :is(
+      [aria-pressed='true'],
+      [role='tab'][aria-selected='true'],
+      [role='option'][aria-selected='true'],
+      [role='menuitemradio'][aria-checked='true'],
+      :is(a, button, summary)[aria-current]
+    )
+    :not(:empty) {
+    background: transparent !important;
+    color: HighlightText !important;
+  }
+  /* But the key that says which line on a chart is this one stays on the page's ground,
+     where the line is. */
+  [aria-pressed='true'] svg.stroke:not(:empty) {
+    background: Canvas !important;
+  }
+  /* An element with nothing in it is a drawing: a slot's square, a bar's fill, a
+     legend's key. Its colour is all it has to say. */
+  :is(i, span, div):empty {
+    forced-color-adjust: none;
+  }
+  /* The grounds those drawings start from are the system's, whichever theme is chosen
+     here: a dark theme's empty square was the strongest mark on a light system. */
+  :root {
+    --z-panel-bg: Canvas !important;
+    --z-panel-raised: Canvas !important;
+    --z-panel-border: CanvasText !important;
+    --z-panel-text: CanvasText !important;
+    --z-surface: Canvas !important;
+    --z-surface-sunken: Canvas !important;
+  }
+  /* A chart's words are painted, and paint is not one of the colours the mode replaces. */
+  svg text {
+    fill: CanvasText !important;
+  }
+  /* Drawn inwards, because half of these stand in a box that clips what is outside. A
+     page's own frame is given focus so that a screen reader starts there, and a ring
+     round the whole of it points at nothing. */
+  :focus-visible:not(main, h1, h2, [role='dialog']) {
+    outline: var(--z-focus-width) solid CanvasText !important;
+    outline-offset: calc(-1 * var(--z-focus-width)) !important;
+  }
+  :is(
+    [aria-pressed='true'],
+    [role='switch'][aria-checked='true'],
+    [role='menuitemradio'][aria-checked='true'],
+    [role='tab'][aria-selected='true'],
+    [role='option'][aria-selected='true'],
+    :is(a, button, summary)[aria-current]
+  ):focus-visible {
+    outline-color: HighlightText !important;
+  }
 }
 
 ::selection {

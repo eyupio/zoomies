@@ -128,8 +128,10 @@
   let draft = $state<ProviderDraft>(
     untrack(() => (provider ? draftFromProvider(provider) : emptyDraft())),
   );
-  let manualConnection = $state(false);
-  let setupMethod = $state('automatic');
+  // Automatic setup runs over a private connection, so the page does not open on
+  // it where there can be none.
+  let manualConnection = $state(untrack(() => !tailcatAvailable));
+  let setupMethod = $state(untrack(() => (tailcatAvailable ? 'automatic' : 'direct')));
 
   function chooseSetupMethod(method: string): void {
     setupMethod = method;
@@ -978,8 +980,10 @@
               {
                 value: 'automatic',
                 label: 'Automatic setup · Tailcat',
-                description:
-                  'Run one command on the Proxmox host. Zoomies fills in the connection details.',
+                description: tailcatAvailable
+                  ? 'Run one command on the Proxmox host. Zoomies fills in the connection details.'
+                  : 'Needs private connections, which are off on this controller. Connection, below, says what turns them on.',
+                disabled: !tailcatAvailable,
               },
               {
                 value: 'tailcat',
@@ -1005,11 +1009,7 @@
             a prepared Zoomies runner template if one is missing and fills in its VMID. An existing
             Zoomies runner host can stay connected while you add the provider.
           </p>
-          {#if !tailcatAvailable}
-            <p class="note">
-              Private connections need to be enabled on this controller before setup.
-            </p>
-          {:else if setupReady}
+          {#if setupReady}
             <p class="note ok" role="status">
               Connected to {draft.name}. Continue to choose the VM template.
             </p>

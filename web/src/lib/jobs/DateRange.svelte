@@ -77,26 +77,30 @@
 </script>
 
 <div class="range {className}" role="group" aria-label={label}>
-  <label class="leg" for={sinceId}>From</label>
-  <input
-    id={sinceId}
-    type={withTime ? 'datetime-local' : 'date'}
-    value={since}
-    max={until || undefined}
-    aria-invalid={backwards}
-    aria-describedby={backwards ? errorId : undefined}
-    onchange={(event) => onchange({ since: event.currentTarget.value, until })}
-  />
-  <label class="leg" for={untilId}>to</label>
-  <input
-    id={untilId}
-    type={withTime ? 'datetime-local' : 'date'}
-    value={until}
-    min={since || undefined}
-    aria-invalid={backwards}
-    aria-describedby={backwards ? errorId : undefined}
-    onchange={(event) => onchange({ since, until: event.currentTarget.value })}
-  />
+  <span class="end">
+    <label class="leg" for={sinceId}>From</label>
+    <input
+      id={sinceId}
+      type={withTime ? 'datetime-local' : 'date'}
+      value={since}
+      max={until || undefined}
+      aria-invalid={backwards}
+      aria-describedby={backwards ? errorId : undefined}
+      onchange={(event) => onchange({ since: event.currentTarget.value, until })}
+    />
+  </span>
+  <span class="end">
+    <label class="leg" for={untilId}>to</label>
+    <input
+      id={untilId}
+      type={withTime ? 'datetime-local' : 'date'}
+      value={until}
+      min={since || undefined}
+      aria-invalid={backwards}
+      aria-describedby={backwards ? errorId : undefined}
+      onchange={(event) => onchange({ since, until: event.currentTarget.value })}
+    />
+  </span>
   {#if backwards}
     <!-- An alert so the failure is spoken when it appears; the describedby link
          alone is only read if a field is revisited. -->
@@ -112,6 +116,13 @@
     align-items: center;
     flex-wrap: wrap;
     gap: var(--z-space-2);
+  }
+  /* A word and its field wrap together, or the word is left on a line by itself. */
+  .end {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--z-space-2);
+    min-width: 0;
   }
   .leg {
     color: var(--z-text-muted);
@@ -143,11 +154,11 @@
     mobile Safari zooms the whole viewport whenever a focused control's
     font-size is under 16px, and the viewport meta deliberately does not set
     maximum-scale. So every field tap jumped the 360px page to roughly 410px
-    effective width and ran the card off both edges, once per field. Height
-    comes from the space scale, so nothing reflows; only the glyphs grow.
+    effective width and ran the card off both edges, once per field.
   */
   @media (max-width: 768px) {
     input {
+      height: var(--z-control-touch);
       font-size: var(--z-control-font-touch);
     }
   }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -554,7 +555,7 @@ func (c *Controller) recordJobChange(ctx context.Context, j *store.Job, change s
 	// A job whose first delivery is already in progress or complete skipped
 	// straight past "queued" here: the controller was down, or the webhook
 	// never arrived. Each state it reached still gets its line.
-	if j.State == store.JobInProgress || (j.State == store.JobCompleted && j.StartedAt != nil &&
+	if j.State == store.JobInProgress || (j.State == store.JobCompleted && j.StartedAt != nil && !j.NeverRan() &&
 		(change.Created || change.PreviousState == store.JobQueued)) {
 		add(store.JobEventStarted, c.startMessage(ctx, j, runner))
 	}
@@ -590,9 +591,18 @@ func (c *Controller) runAttempt(j *store.Job) int {
 // It is off by default and narrow when on:
 //
 // Only the fleet's own failures. `FleetFailed` is the same predicate the Jobs
-// page splits on, so what is re-run automatically is exactly what the fleet
-// has already confessed to. A test that failed is never touched: re-running
+// page splits on, so nothing is re-run automatically that the fleet has not
+// confessed to. A test that failed is never touched: re-running
 // somebody's red build for them would be the fleet overruling their result.
+//
+// Only when GitHub says the job failed. A host that drops off the network and
+// comes back leaves its jobs marked as the fleet's fault while they run on, and
+// Job.Failed counts that mark alone. One that then passed needs no second run,
+// and one whose run was cancelled, usually by a newer push, must not have it:
+// the old run takes its concurrency group back and cancels the new commit's.
+// GitHub reports a job whose runner died while it worked as a failure. One
+// whose runner died before the first step it reports as cancelled too, and
+// nothing here can tell that from a newer push, so it is left to the button.
 //
 // Only while GitHub's attempt number is under the limit. That is what stops a
 // fault the fleet causes every time -- a host out of disk, an image that will
@@ -609,7 +619,7 @@ func (c *Controller) runAttempt(j *store.Job) int {
 // than this one already on the drawer.
 func (c *Controller) autoRerunFleetFailure(ctx context.Context, j *store.Job) {
 	cfg := c.cfg()
-	if !cfg.Scheduler.AutoRerun || !j.FleetFailed() || !j.Failed() {
+	if !cfg.Scheduler.AutoRerun || !j.FleetFailed() || !store.IsFailedConclusion(j.Conclusion) {
 		return
 	}
 	if j.InstallationID == "" || j.Repo == "" || j.GitHubRunID <= 0 {
@@ -686,6 +696,13 @@ func completionMessage(j *store.Job) string {
 	case "cancelled":
 		if step := j.FailedStep(); step != nil {
 			return fmt.Sprintf("cancelled after %s, during step %d, %s", took, step.Number, step.Name)
+		}
+		if j.NeverRan() {
+			// Not "in the queue": one held for a deployment review was never in it.
+			if j.QueueWait() <= 0 {
+				return "cancelled before a runner took it"
+			}
+			return fmt.Sprintf("cancelled after %s, before a runner took it", roundDuration(j.QueueWait()))
 		}
 		return fmt.Sprintf("cancelled after %s", took)
 	case "skipped":
@@ -876,10 +893,17 @@ func (c *Controller) noteRunnerStartFailure(ctx context.Context, before, failed 
 
 // JobEvents returns a job's timeline, oldest first.
 func (c *Controller) JobEvents(ctx context.Context, jobID string) ([]*store.JobEvent, error) {
-	if _, err := c.st.GetJob(ctx, jobID); err != nil {
+	j, err := c.st.GetJob(ctx, jobID)
+	if err != nil {
 		return nil, err
 	}
-	return c.st.ListJobEvents(ctx, jobID)
+	events, err := c.st.ListJobEvents(ctx, jobID)
+	if j.NeverRan() {
+		// A job cancelled in the queue before this was known of them has a start
+		// on record, beside figures that say it never had one.
+		events = slices.DeleteFunc(events, func(e *store.JobEvent) bool { return e.Kind == store.JobEventStarted })
+	}
+	return events, err
 }
 
 func jobTitle(j *store.Job) string {

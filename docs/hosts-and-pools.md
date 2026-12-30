@@ -42,8 +42,8 @@ machine without touching a pool, and add a pool without touching a machine.
 
 ## Adding a host
 
-![The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, the memory it can lend and its priority](screenshots/hosts-dark.webp#only-dark){ .zoomies-shot }
-![The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, the memory it can lend and its priority](screenshots/hosts-light.webp#only-light){ .zoomies-shot }
+![The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, and the memory it can lend](screenshots/hosts-dark.webp#only-dark){ .zoomies-shot }
+![The Hosts page scrolled to its host cards, below the capacity map: three cards in one row, lined up, each closed on its connection state beside a health link, the slots in use and CPU, memory and disk utilisation as bars, with the disk of one host in amber because it is nearly full, and the middle card open beneath its Details button on its heartbeat and usage, committed CPU and memory, and the memory it can lend](screenshots/hosts-light.webp#only-light){ .zoomies-shot }
 
 **Hosts → Add a host** in the UI does the whole thing on one page: it mints a
 join token and prints the command to paste on the new machine, already filled in
@@ -400,8 +400,8 @@ pass; the runners already on it stay where they are.
 
 ## Adding a pool
 
-![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Disabled as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
-![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Disabled as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
+![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-dark.webp#only-dark){ .zoomies-shot }
+![The Pools page: a band saying how many pools are enabled, then one card with the pool count over its title, Enabled and Paused as chips and the pool list inside, with a folded explanation of queue pressure and headroom under it](screenshots/pools-light.webp#only-light){ .zoomies-shot }
 
 One pool is enough until the fleet has to answer two different questions. Add a
 second when a job needs something the first cannot give it:
@@ -431,13 +431,13 @@ architecture and size class among the hosts it has, sized by those hosts, and
 never touches a pool you made. See
 [Size classes and automatic pools](auto-pools.md).
 
-### One page, six sections
+### One page, seven sections
 
-Creating a pool and editing one are the same page. It is made of six sections,
-each one a decision (**Name and labels**, **Hosts**, **Runner**, **Size**,
-**Scaling** and **Speed-ups**) and each is a row that says its current answer
-without being opened: *One share of each host · elastic CPU observing*, *0 to 10
-runners · idle 5m*. Opening a row shows the controls that change the answer, and
+Creating a pool and editing one are the same page. It is made of seven
+sections, each one a decision (**Name and labels**, **Hosts**, **Providers**,
+**Runner**, **Size**, **Scaling** and **Speed-ups**) and each is a row that says
+its current answer without being opened: *One share of each host · elastic CPU
+observing*, *0 to 10 runners · idle 5m*. Opening a row shows the controls that change the answer, and
 any section is one tap from any other, so there is no order to follow and
 nothing to press Next through. A link to one opens it: `/pools/new#size`.
 
@@ -480,8 +480,8 @@ externals, the Node builds a `container:` block mounts, reach the sidecar from a
 volume per runner image, read-only; see
 [What the agent owns on a host](security.md#what-the-agent-owns-on-a-host).
 
-The other five sections are the same pool with the opinions put back: which
-hosts, a backend and platform chosen by hand, a fixed size on every host, the
+The other six sections are the same pool with the opinions put back: which
+hosts, which providers may rent a machine for it, a backend and platform chosen by hand, a fixed size on every host, the
 count and the runner timings this pool disagrees with the fleet about, and
 scratch space kept in memory and a cache. Each already holds the answer a new
 pool would have chosen, so you only change what you mean to, and what is
@@ -489,7 +489,7 @@ rarely changed (the minimum size, the priority and the timings, an image of
 your own) is behind a row of its own inside the section.
 
 An existing pool opens on none of its sections, so that an operator who came to
-change one setting reads six lines rather than scrolling a form. A section you
+change one setting reads seven lines rather than scrolling a form. A section you
 have changed is marked **Edited**, a section with something wrong in it says how
 many things, and **Save changes** waits until there is something to save. On a
 wide screen a rail beside the page lists the sections and jumps to one.
@@ -528,9 +528,10 @@ zoomies pools prewarm pool_k3f9qz2m
 That pulls the pool's image on every host the pool could be placed on, and
 reports what each one did.
 
-**Disable rather than delete** a pool you may want back: a disabled pool drains
-to zero and creates nothing, while its settings and history survive. Deleting
-drains its runners first unless you pass `--force`.
+**Pause rather than delete** a pool you may want back, with **Pause** on its page
+or `zoomies pools disable`: a paused pool drains to zero and creates nothing,
+while its settings and history survive. Deleting drains its runners first unless
+you pass `--force`.
 
 ### How big a runner is, and how many there are
 
@@ -734,7 +735,7 @@ other:
 A host left out is named with the limit that did it, in the same words on the
 pool's page, in the pool editor's count and in the refusal of a host edit that
 would cause it: *its standard runner is 1.5 CPU, below this pool's minimum of
-3 CPU -- give the host a standard runner of at least that, or lower the
+3 CPU; give the host a standard runner of at least that, or lower the
 minimum*. A host edit that would leave a pool with nowhere to run is refused
 like any other ([neither half is edited alone](#neither-half-is-edited-alone)),
 and a pool that no host's profile lets run is raised as
@@ -1204,8 +1205,8 @@ fallback.
 
 The same figures size a machine from the other side. The recommended capacity
 on a host's **Adjust** dialog is the machine, less its reserve, divided by what
-a runner in this fleet asks for (the largest ask across the enabled pools, or
-the fleet's default where no pool has said) so the two screens describe one
+a runner there asks for (the largest ask across the enabled pools that can run on
+it, or the fleet's default where no pool has said) so the two screens describe one
 fleet rather than two.
 
 ### Leaving out the default labels
@@ -1504,14 +1505,17 @@ The recommendation is the smallest of three counts of runners:
 | Memory | the memory left after the reserve, over what one runner asks for |
 | Disk | the work filesystem less its reserve, at 10 GB of working room per runner |
 
-A runner asks for the largest size an enabled pool sets, or the fleet's default size
-where none does. The reserve is a core on anything up to sixteen, a tenth of the
+A runner asks for the largest size set by an enabled pool that can run on the host, or
+the fleet's default size where none sets one. A pool whose host selector, platform or size
+rules the host out is not counted, so a large ARM pool does not shrink an x86 machine
+and a pool no runner of which would fit here does not cut it to one slot. The reserve is a core on anything up to sixteen, a tenth of the
 memory (1 to 8 GB) and a tenth of the disk (2 to 64 GB). The page names the limit that
 set the count, so a machine with many cores and a small disk says that the disk did.
 
 The controller re-works these as the host reports and the pools change, no more than
 once every five minutes for a host, and leaves a host alone when it is paused
-(capacity 0), cordoned, silent or has not reported its size. Running jobs are never
+(capacity 0), cordoned, silent, running an agent this controller cannot place on or has
+not reported its size, or when the change would leave a pool with nowhere to run. Running jobs are never
 stopped; a lower capacity only stops new runners starting until the host is under it.
 Each move is in the audit log as `host.auto_adjust` with the reason, and **Adjust**
 shows when it last happened.

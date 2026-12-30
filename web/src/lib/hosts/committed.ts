@@ -9,9 +9,11 @@
  * the card says why the free slots stay empty, which is the one thing the card
  * exists to say.
  *
- * Route-only, like vitals.ts: the host card and its Committed bars are the only
- * callers.
+ * Route-only, like vitals.ts: the host card, its Committed bars and the host's
+ * own page are the only callers.
  */
+import type { Host } from '../api/types';
+import { formatMegabytes, formatNumber } from '../format';
 
 /**
  * The share of what may be placed that is already promised, from which the next
@@ -30,6 +32,51 @@ export interface CommittedRow {
   total: number;
   /** The two figures as the block prints them: "8 of 14.2", "19.5 GB of 29.4 GB". */
   text: string;
+}
+
+/** One decimal at most: a CPU share of 3.75 is a fact, 3.7500000001 is not. */
+export function round(n: number): string {
+  return formatNumber(Math.round(n * 10) / 10);
+}
+
+/**
+ * What this host has already promised away, against what may be placed on it.
+ *
+ * Slots answer "will the fleet take another runner here"; this answers
+ * "can the machine carry it", and they are different questions: a host with
+ * three slots free and no memory left takes nothing, and its slot bar cannot say
+ * why. The figures are the scheduler's own, as of its last pass: a number here
+ * that disagreed with the one it placed against would be worse than none,
+ * because it would be believed.
+ */
+export function committedRows(host: Host): (CommittedRow & { hint: string })[] | null {
+  if (!host.resources_known || !host.reserved_known) return null;
+  const rows: (CommittedRow & { hint: string })[] = [];
+  const cpuTotal = host.allocatable_cpus ?? 0;
+  if (cpuTotal > 0) {
+    const used = host.reserved_cpus ?? 0;
+    rows.push({
+      label: 'CPU',
+      used,
+      total: cpuTotal,
+      text: `${round(used)} of ${round(cpuTotal)}`,
+      hint: host.reserve_cpus ? `${formatNumber(host.reserve_cpus)} held back for the machine` : '',
+    });
+  }
+  const memTotal = host.allocatable_memory_mb ?? 0;
+  if (memTotal > 0) {
+    const used = host.reserved_memory_mb ?? 0;
+    rows.push({
+      label: 'Memory',
+      used,
+      total: memTotal,
+      text: `${formatMegabytes(used)} of ${formatMegabytes(memTotal)}`,
+      hint: host.reserve_memory_mb
+        ? `${formatMegabytes(host.reserve_memory_mb)} held back for the machine`
+        : '',
+    });
+  }
+  return rows.length > 0 ? rows : null;
 }
 
 /** Whether a resource is close enough to fully promised to be worth a sentence. */

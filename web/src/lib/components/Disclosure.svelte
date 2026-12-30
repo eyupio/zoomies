@@ -99,10 +99,14 @@
   }
   .disclosure {
     border: var(--z-border-width) solid var(--z-border);
-    border-left: var(--z-border-width-rail) solid transparent;
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     box-shadow: var(--z-shadow-sm);
+  }
+  .disclosure.danger,
+  .disclosure.busy,
+  .disclosure.pending {
+    border-left-width: var(--z-border-width-rail);
   }
   .disclosure.danger {
     border-left-color: var(--z-danger);
@@ -120,11 +124,17 @@
     gap: var(--z-space-1) var(--z-space-2);
     min-height: var(--z-control-touch);
     padding: var(--z-space-2) var(--z-space-4);
+    /* The hover's fill follows the card's corner. */
+    border-radius: inherit;
     cursor: pointer;
     list-style: none;
   }
   summary::-webkit-details-marker {
     display: none;
+  }
+  details[open] > summary {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
   }
   summary:hover {
     background: var(--z-surface-hover);

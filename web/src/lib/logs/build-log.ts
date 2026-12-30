@@ -16,6 +16,101 @@ const RECONNECT_MARKER = '-- reconnected to the log stream --';
 const RECONNECT_LINE = `\x1b[2m${RECONNECT_MARKER}\x1b[0m`;
 export const RECONNECT_NOTICE = `\r\n${RECONNECT_LINE}\r\n`;
 
+/**
+ * Joins a reopened stream to what the viewer already holds.
+ *
+ * The replay is the end of the same log, so it begins with lines already shown
+ * and carries on past them: those are swallowed and only the rest is given back.
+ * Where the two do not meet (more was written than the replay holds, or the
+ * relay had dropped some), the notice marks the seam and nothing is hidden.
+ */
+export class Rejoin {
+  #kept: string;
+  /** Where in `#kept` the replay may have begun, and how much of it agrees from there. */
+  #at = 0;
+  #agreed = 0;
+  /** The last line start worth trying. */
+  #last = 0;
+  #got = '';
+  /** `#got` by character: indexing a string that has just grown copies all of it. */
+  #codes: number[] = [];
+  /** For each length of `#got`, how much of its end is also its beginning. */
+  #border = [0, 0];
+  /** The carriage return a chunk ended with, until the next says what follows it. */
+  #cr = '';
+  #joined: boolean;
+
+  constructor(kept: string) {
+    this.#kept = kept;
+    this.#joined = kept === '';
+    // A line or two in common, a blank one say, is a coincidence and not a join.
+    this.#last = kept.length;
+    for (let line = 0; line < 3; line += 1)
+      this.#last = this.#last > 1 ? kept.lastIndexOf('\n', this.#last - 2) + 1 : 0;
+  }
+
+  take(chunk: string): string {
+    if (this.#joined) return chunk;
+    // What is kept has bare newlines, and a chunk can end between the two characters.
+    let fresh = this.#cr + chunk;
+    this.#cr = fresh.endsWith('\r') ? '\r' : '';
+    if (this.#cr) fresh = fresh.slice(0, -1);
+    fresh = fresh.replaceAll('\r\n', '\n');
+    this.#got += fresh;
+    this.#grow(fresh);
+    this.#search();
+    // The longest overlap still possible; it is settled once the replay is past it.
+    if (this.#agreed === this.#codes.length) return '';
+    this.#joined = true;
+    this.#codes = this.#border = [];
+    const shown =
+      this.#at > this.#last ? RECONNECT_NOTICE + this.#got : this.#got.slice(this.#agreed);
+    return shown + this.#cr;
+  }
+
+  #grow(fresh: string): void {
+    const codes = this.#codes;
+    const border = this.#border;
+    for (let i = 0; i < fresh.length; i += 1) {
+      const code = fresh.charCodeAt(i);
+      const length = codes.push(code);
+      if (length === 1) continue;
+      let same = border[length - 1]!;
+      while (same > 0 && codes[same] !== code) same = border[same]!;
+      border[length] = codes[same] === code ? same + 1 : 0;
+    }
+  }
+
+  /**
+   * Knuth, Morris and Pratt's search. Trying each line start afresh compared the
+   * whole replay again for every one, and a job that prints one line over and
+   * over while it waits makes every line a likely start: that held the tab still
+   * for seconds.
+   */
+  #search(): void {
+    const kept = this.#kept;
+    while (
+      this.#at <= this.#last &&
+      this.#agreed < this.#codes.length &&
+      this.#at + this.#agreed < kept.length
+    ) {
+      if (kept.charCodeAt(this.#at + this.#agreed) === this.#codes[this.#agreed]) {
+        this.#agreed += 1;
+        continue;
+      }
+      do {
+        if (this.#agreed === 0) {
+          this.#at = kept.indexOf('\n', this.#at) + 1 || kept.length;
+        } else {
+          const border = this.#border[this.#agreed]!;
+          this.#at += this.#agreed - border;
+          this.#agreed = border;
+        }
+      } while (this.#at <= this.#last && kept[this.#at - 1] !== '\n');
+    }
+  }
+}
+
 export class BuildLog {
   #partial = '';
   #lines: string[] = [];

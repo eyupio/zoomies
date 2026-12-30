@@ -12,7 +12,8 @@ for (const [width, style] of [
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript((style) => localStorage.setItem('zoomies.ui-style', style), style);
-    await page.route('**/api/v1/events**', (route) => route.abort());
+    // Held, not refused: a refused stream says on the page that live updates are interrupted.
+    await page.route('**/api/v1/events**', () => {});
     await page.route('**/api/v1/stats**', async (route) => {
       const read = await readThrough(route);
       if (!read) return;
@@ -22,6 +23,9 @@ for (const [width, style] of [
       body.runners = { ...body.runners, busy: 0 };
       await route.fulfill({ response, json: body });
     });
+    await page.route(/\/api\/v1\/jobs\?/, (route) =>
+      route.fulfill({ json: { items: [], total: 0 } }),
+    );
     await page.route('**/api/v1/installations', (route) =>
       route.fulfill({
         json: {
@@ -70,19 +74,32 @@ for (const [width, style] of [
     await expect(page.getByText(/If the default branch is protected/)).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Your first job/ })).toHaveCount(0);
     if (process.env.ZOOMIES_ACTIVATION_CAPTURES) {
+      // A window as tall as the page: the bars that stick to a shorter one's edges
+      // are drawn across the middle of a full-page picture.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(500);
       await page.screenshot({
         fullPage: true,
         path: `../docs/screenshots/activation/setup-${style}-${width}.png`,
       });
+      await page.setViewportSize({ width, height: 900 });
     }
     await page.getByLabel('Destination pool').selectOption('second');
     await expect(repository).toHaveValue('');
     await expect(page.getByRole('status').filter({ hasText: 'This pool is paused' })).toBeVisible();
+    // The Pools page it sends them to has to offer the word it used.
+    await expect(page.getByText(/Resume it on the Pools page/)).toBeVisible();
     await expect(page.getByRole('group', { name: 'The test workflow' })).toContainText(
       'runs-on: zoomies-second',
     );
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    await goto(page, '/pools', 'Pools');
+    await page.getByRole('button', { name: 'Actions for Paused pool' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Resume' })).toBeVisible();
   });
 }

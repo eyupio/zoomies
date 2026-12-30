@@ -24,6 +24,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   dataRows,
+  openColumnPanel,
   goto,
   grid,
   rowCount,
@@ -39,7 +40,7 @@ const GRIDS = [
   { path: '/workflows?state=completed', heading: 'Workflows', label: 'Workflow runs' },
   { path: '/jobs?state=completed', heading: 'Jobs', label: 'Jobs' },
   { path: '/pools', heading: 'Pools', label: 'Pools' },
-  { path: '/queue', heading: 'Queue', label: 'Provisioning queue' },
+  { path: '/queue', heading: 'Queue', label: 'Queued jobs' },
   { path: '/audit', heading: 'Audit', label: 'Audit log' },
 ] as const;
 
@@ -253,7 +254,7 @@ test('every column is still there when the rows become cards', async ({ page }) 
 
   // And the two things a heading row does that a card cannot are kept: the
   // sort, and the tick that takes every row on the page.
-  await expect(runners.getByRole('checkbox', { name: /^Select every/ })).toBeVisible();
+  await expect(runners.getByRole('checkbox', { name: /^Select all/ })).toBeVisible();
   await runners
     .getByRole('columnheader', { name: 'Jobs', exact: true })
     .getByRole('button', { name: 'Jobs', exact: true })
@@ -481,4 +482,76 @@ test('every grid heading is readable at the reference desktop', async ({ page })
 
     expect(cut, `${heading} at ${path} has headings the reader cannot read`).toEqual([]);
   }
+});
+
+// "Select every pools on this page", and then "Select this row" for each of them.
+test('a tick box says which row it picks', async ({ page }) => {
+  await goto(page, '/pools', 'Pools');
+  const pools = grid(page, 'Pools');
+  await waitForRows(pools);
+  await expect(
+    pools.getByRole('checkbox', { name: 'Select all pools on this page', exact: true }),
+  ).toBeAttached();
+  const name = (
+    await dataRows(pools).first().locator('a[href^="/pools/"]').first().innerText()
+  ).trim();
+  await expect(
+    dataRows(pools)
+      .first()
+      .getByRole('checkbox', { name: `Select ${name}`, exact: true }),
+  ).toBeAttached();
+  await expect(pools.getByRole('checkbox', { name: 'Select this row' })).toHaveCount(0);
+});
+
+test('Reset layout brings a hidden column back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await goto(page, '/runners', 'Runners');
+  const runners = grid(page, 'Runners');
+  await waitForRows(runners);
+  const before = await runners.getByRole('columnheader').count();
+  const panel = await openColumnPanel(page);
+  await panel.getByRole('checkbox', { name: 'Pool', exact: true }).click();
+  await expect(runners.getByRole('columnheader')).toHaveCount(before - 1);
+  await panel.getByRole('button', { name: 'Reset layout' }).click();
+  await expect(runners.getByRole('columnheader')).toHaveCount(before);
+  await page.reload();
+  await waitForRows(runners);
+  await expect(runners.getByRole('columnheader')).toHaveCount(before);
+  // The grid is still one that knows its columns can start hidden. Forgotten, the next
+  // layout to arrive from the account switched every one of those on.
+  const kept = await page.evaluate(() => localStorage.getItem('zoomies.prefs'));
+  expect((JSON.parse(kept ?? '{}') as { grids?: Record<string, unknown> }).grids?.runners).toEqual({
+    shown: [],
+  });
+});
+
+/*
+ * The arrow says what the eye sees. A name reads from A, so the first press on
+ * one starts there, and a column of waits is sorted by the moment each began:
+ * the earliest first is the longest wait first, which is falling.
+ */
+test('a sort starts from A on a name, and its arrow follows what is on screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await goto(page, '/runners', 'Runners');
+  const runners = grid(page, 'Runners');
+  await waitForRows(runners);
+  const name = runners.locator('th[data-table-column="name"]');
+  await name.getByRole('button', { name: 'Name', exact: true }).click();
+  await expect(page).toHaveURL(/sort=name&order=asc/);
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  await name.getByRole('button', { name: /^Name/ }).last().click();
+  await expect(name).toHaveAttribute('aria-sort', 'descending');
+
+  // A figure still starts with the most.
+  const jobs = runners.locator('th[data-table-column="jobs"]');
+  await jobs.getByRole('button', { name: 'Jobs', exact: true }).click();
+  await expect(jobs).toHaveAttribute('aria-sort', 'descending');
+
+  await goto(page, '/queue', 'Queue');
+  await expect(page.locator('th[data-table-column="queued_at"]')).toHaveAttribute(
+    'aria-sort',
+    'descending',
+  );
 });

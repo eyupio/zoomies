@@ -10,9 +10,8 @@
  * otherwise.
  */
 import type { Host, Job, Runner } from '../api/types';
-import { slotsOf } from '../hosts/slots';
+import { holdOn, openSlots, slotsOf, type Hold } from '../hosts/slots';
 import { pluralise } from '../format';
-import { throttled } from '../status';
 import { hostHref, runnerHref } from './links';
 
 export type CellKind = 'runner' | 'starting' | 'free';
@@ -31,7 +30,7 @@ export interface Cell {
   count?: number;
 }
 
-export type LaneState = 'ok' | 'full' | 'throttled' | 'unreachable' | 'cordoned';
+export type LaneState = 'ok' | 'full' | Hold;
 
 export interface Lane {
   host: Host;
@@ -39,7 +38,7 @@ export interface Lane {
   cells: Cell[];
   state: LaneState;
   tone: 'pending' | 'danger' | 'draining' | null;
-  /** '5 of 6 slots', 'no slots', 'full, 2 jobs wait', 'throttled', 'not answering', 'cordoned'. */
+  /** '5 of 6 slots', 'no slots', 'full, 2 jobs wait', or why the host holds back: 'cordoned'. */
   note: string;
   /**
    * Queued jobs for the pools running here. The same job can count towards
@@ -111,9 +110,9 @@ function cellsFor(host: Host & { id: string }, held: readonly Runner[]): Cell[] 
   for (const r of starting) add('starting', r);
   // One cell for the room left, however much of it there is: fourteen dashed
   // boxes saying the same thing made an idle host mostly empty outlines. A
-  // throttle can lower a host's slots under the runners already on it, and
-  // then there is no room and no cell.
-  const free = slotsOf(host) - held.length;
+  // throttle can lower a host's slots under the runners already on it, and a
+  // cordoned host takes nothing, and then there is no room and no cell.
+  const free = openSlots(host, held.length);
   if (free > 0)
     cells.push({ key: `${host.id}:free`, kind: 'free', href: hostHref(host.id), count: free });
   return cells;
@@ -128,10 +127,14 @@ function noteFor(
   switch (state) {
     case 'unreachable':
       return { note: 'not answering', tone: 'danger' };
-    case 'throttled':
-      return { note: 'throttled', tone: 'danger' };
+    case 'incompatible':
+      return { note: 'agent too old', tone: 'danger' };
     case 'cordoned':
       return { note: 'cordoned', tone: 'draining' };
+    case 'throttled':
+      return { note: 'throttled', tone: 'danger' };
+    case 'held':
+      return { note: 'starts held', tone: 'pending' };
     case 'full':
       return waiting > 0
         ? { note: `full, ${waiting} ${waiting === 1 ? 'job waits' : 'jobs wait'}`, tone: 'pending' }
@@ -183,11 +186,7 @@ export function lanes(
       let waiting = 0;
       for (const pool of pools) waiting += waitingByPool.get(pool) ?? 0;
 
-      let state: LaneState = 'ok';
-      if (host.healthy === false) state = 'unreachable';
-      else if (throttled(host.throttle)) state = 'throttled';
-      else if (host.cordoned) state = 'cordoned';
-      else if (slots > 0 && free === 0) state = 'full';
+      const state: LaneState = holdOn(host) ?? (slots > 0 && free === 0 ? 'full' : 'ok');
 
       return {
         host,
@@ -204,7 +203,8 @@ export function lanes(
     })
     .sort(
       (a, b) =>
-        b.slots - a.slots ||
+        // The machine's size, not the room on it, which goes when it falters.
+        slotsOf(b.host) - slotsOf(a.host) ||
         (a.host.name || a.host.id || '').localeCompare(b.host.name || b.host.id || ''),
     );
 }

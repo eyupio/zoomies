@@ -125,14 +125,23 @@
               <dt>Jobs running</dt>
               <dd>{bandWords(status.running)}</dd>
             </div>
-            <div>
-              <dt>Typical wait</dt>
-              <dd>{waitWords(status.median_wait_minutes)}</dd>
-            </div>
-            <div>
-              <dt>Longest waits</dt>
-              <dd>{waitWords(status.p95_wait_minutes)}</dd>
-            </div>
+            {#if status.queued !== 'none'}
+              <div>
+                <dt>Longest wait right now</dt>
+                <dd>{waitWords(status.oldest_wait_minutes)}</dd>
+              </div>
+            {/if}
+            <!-- With nothing measured both are 0, which would read as no wait at all. -->
+            {#if status.waits_measured}
+              <div>
+                <dt>Typical wait</dt>
+                <dd>{waitWords(status.median_wait_minutes)}</dd>
+              </div>
+              <div>
+                <dt>Longest waits, last hour</dt>
+                <dd>{waitWords(status.p95_wait_minutes)}</dd>
+              </div>
+            {/if}
           </dl>
         </section>
 
@@ -217,7 +226,7 @@
     gap: var(--z-space-4);
     align-items: flex-start;
     padding: var(--z-space-5);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     border: var(--z-border-width) solid;
   }
   .state p {
@@ -263,14 +272,16 @@
   }
   .facts {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* One row however many there are: some show only when there is a figure for them. */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: var(--z-space-3);
     margin: 0;
   }
   .facts div {
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     padding: var(--z-space-3);
   }
   .facts dt {
@@ -294,7 +305,7 @@
     background: var(--z-surface);
     border: var(--z-border-width) solid var(--z-border);
     border-left-width: var(--z-border-width-rail);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     padding: var(--z-space-3);
   }
   .sev-error {
@@ -321,7 +332,11 @@
   }
   @media (max-width: 640px) {
     .facts {
+      grid-auto-flow: row;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .facts div:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
   }
 </style>

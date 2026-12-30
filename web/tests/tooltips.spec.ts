@@ -158,7 +158,7 @@ test.describe('the shared tooltip', () => {
     await watchBubbles(page);
 
     await navEntry(page, '/pools').hover();
-    const first = await waited(page, 'What labels your runners answer to');
+    const first = await waited(page, 'What labels runners answer to');
     expect(first, 'the first one waits out its 250ms').toBeGreaterThanOrEqual(230);
 
     // Moving to the neighbour while one is open costs nothing: this is what makes
@@ -177,14 +177,14 @@ test.describe('the shared tooltip', () => {
     await goto(page, '/', 'Overview');
     await navEntry(page, '/pools').hover();
     const bubble = page.locator('.bubble:popover-open');
-    await expect(bubble).toContainText('What labels your runners answer to');
+    await expect(bubble).toContainText('What labels runners answer to');
     // Expanded, the entry shows its own name, so the bubble has no heading; it
     // does show the keys, as caps.
     await expect(bubble.locator('kbd')).toHaveText(['g', 'p']);
     await expect(bubble.locator('.title')).toHaveCount(0);
     // The sentence is also the link's description, so nothing lives only here.
     await expect(navEntry(page, '/pools')).toHaveAccessibleDescription(
-      /What labels your runners answer to/,
+      /What labels runners answer to/,
     );
   });
 
@@ -196,7 +196,7 @@ test.describe('the shared tooltip', () => {
     await navEntry(page, '/pools').hover();
     const bubble = page.locator('.bubble:popover-open');
     await expect(bubble.locator('.title')).toHaveText('Pools');
-    await expect(bubble).toContainText('What labels your runners answer to');
+    await expect(bubble).toContainText('What labels runners answer to');
     // The bubble clears the rail rather than the entry, which is inset in it.
     const rail = await page.locator('.nav').boundingBox();
     const box = await bubble.boundingBox();
@@ -222,7 +222,7 @@ test.describe('the shared tooltip', () => {
     });
     await page.waitForTimeout(500);
     await expect(page.locator('.bubble')).toHaveCount(0);
-    await expect(navEntry(page, '/pools')).toHaveAccessibleDescription(/What labels your runners/);
+    await expect(navEntry(page, '/pools')).toHaveAccessibleDescription(/What labels runners/);
   });
 
   test('the pointer can cross onto the bubble, and leaving it closes it after a grace', async ({

@@ -423,9 +423,14 @@ func (s *Store) ClearJobRoute(ctx context.Context, jobID string) (bool, error) {
 // queue count read, and a job sent to another class that went on being listed
 // under the pool it left would have those pages say the opposite of what the
 // scheduler did.
+//
+// The first claim is also when the job became something this fleet could act on,
+// however it came to be claimed, so it is stamped here as ApplyJob stamps it.
 func (s *Store) SetJobClaim(ctx context.Context, jobID, poolID string) (bool, error) {
-	res, err := s.exec(ctx, `UPDATE jobs SET pool_id=?1, matched=?2 WHERE id=?3 AND state='queued'
-		AND (pool_id != ?1 OR matched != ?2)`, poolID, boolInt(poolID != ""), jobID)
+	res, err := s.exec(ctx, `UPDATE jobs SET pool_id=?1, matched=?2,
+			eligible_at=CASE WHEN ?2=1 AND eligible_at IS NULL THEN ?4 ELSE eligible_at END
+		WHERE id=?3 AND state='queued' AND (pool_id != ?1 OR matched != ?2)`,
+		poolID, boolInt(poolID != ""), jobID, s.Now().UTC().UnixMilli())
 	if err != nil {
 		return false, err
 	}

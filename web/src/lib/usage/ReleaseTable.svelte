@@ -199,7 +199,7 @@
   .frame {
     overflow-x: auto;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   table {
@@ -286,6 +286,7 @@
     }
     tbody th.key {
       display: block;
+      width: auto;
       padding: 0 0 var(--z-space-2);
       border-bottom: var(--z-border-width) solid var(--z-border);
       overflow: visible;

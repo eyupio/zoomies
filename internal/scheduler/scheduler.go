@@ -322,6 +322,11 @@ type PoolPlan struct {
 	// BlockedAtCapacity -- that field means "the fleet is working and full", and
 	// the problems drawer and the usage record both read it as such.
 	BlockedNoEligibleHost bool `json:"blocked_no_eligible_host,omitempty"`
+	// BlockedClearsItself is set when a host that could run this pool is only
+	// holding its starts back, or letting them through a few at a time, until
+	// its pressure eases. It is neither of the two above, and it is nobody's to
+	// fix: the next pass or the one after starts the runner.
+	BlockedClearsItself bool `json:"blocked_clears_itself,omitempty"`
 	// BlockedAlternatives are the backends the hosts this pool otherwise fits
 	// already offer. "Point this pool at a backend they already offer" is half
 	// the fix for a pool blocked on its backend, and an operator cannot act on
@@ -371,6 +376,9 @@ type Plan struct {
 	// nearest pool refused it. They will never run, so the UI surfaces them as
 	// a configuration problem.
 	Unmatched []UnmatchedJob `json:"unmatched,omitempty"`
+	// Claimed is every other queued job, by the pool that claimed it, so that a
+	// caller can put a job's row right without choosing its pool again.
+	Claimed map[string][]*store.Job `json:"-"`
 }
 
 // UnmatchedJob is a queued job no pool claimed, and why.
@@ -414,7 +422,7 @@ func Decide(s Snapshot) Plan {
 		t.budget = math.MaxInt
 	}
 
-	plan := Plan{Pools: make([]PoolPlan, 0, len(pools)), Unmatched: unmatched}
+	plan := Plan{Pools: make([]PoolPlan, 0, len(pools)), Unmatched: unmatched, Claimed: demand}
 	for _, p := range pools {
 		pp := t.decidePool(p, s.Runners[p.ID], demand[p.ID])
 		plan.Pools = append(plan.Pools, pp)
@@ -1108,6 +1116,7 @@ func (t *tick) grant(p *store.Pool, plan *PoolPlan, runners []*store.Runner, que
 		plan.Blocked, plan.BlockedFix = blocked.what, blocked.fix
 		plan.BlockedAtCapacity, plan.BlockedAlternatives = blocked.atCapacity, blocked.alternatives
 		plan.BlockedNoEligibleHost = blocked.noEligibleHost
+		plan.BlockedClearsItself = blocked.clearsItself
 	}
 	if len(placed) == 0 {
 		plan.Reason = cannotScale(p.Name, plan.Current+creates(plan.Actions), plan.Desired, sentence(blocked.what, blocked.fix))
@@ -1292,11 +1301,11 @@ func (t *tick) disable(p *store.Pool, plan *PoolPlan, remaining []*store.Runner,
 		if r.State == store.RunnerBusy || r.State == store.RunnerDraining || t.stillRunning[r.ID] {
 			continue
 		}
-		plan.Actions = append(plan.Actions, t.action(ActionDrain, p, r, "pool is disabled"))
+		plan.Actions = append(plan.Actions, t.action(ActionDrain, p, r, "pool is paused or out of use"))
 		n++
 	}
 	if n > 0 {
-		plan.Reason = scaled(p.Name, live, live-n, "pool is disabled")
+		plan.Reason = scaled(p.Name, live, live-n, "pool is paused or out of use")
 	}
 }
 
@@ -1885,6 +1894,9 @@ type blockage struct {
 	// host that can run the pool does, whether an operator adds it or a
 	// provider rents it.
 	noEligibleHost bool
+	// clearsItself is a host big enough for this pool that is holding or pacing
+	// its starts for a load that ends, so nobody has to do anything.
+	clearsItself bool
 	// alternatives are the backends offered by the hosts that match this pool
 	// in every other way, in the order a pool would sensibly move to them.
 	alternatives []string
@@ -1915,6 +1927,8 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 	// below are asked of these, so that a host that could never run the pool is
 	// counted neither as full nor as a reason the fleet is not.
 	var candidates, waiting, slotsOut int
+	// lifts is a held or warming host that could start this pool once it lets go.
+	var lifts bool
 	var detail string
 	for _, h := range hs.hosts {
 		// waits is set where a job finishing would give this host back what it
@@ -1954,11 +1968,15 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 			}
 		case HostAdmissionReason(h, hs.now) != "":
 			held++
+			// Memory at the reserve with no runner of ours on the host was taken
+			// from outside the fleet, and no job of ours finishing returns it.
+			lifts = lifts || HostFits(h, p) && (hs.ours[h.ID] || !memoryAtReserve(h))
 			if detail == "" {
 				detail = naming.ForSentence(h.Name) + ": " + HostAdmissionReason(h, hs.now)
 			}
 		case hs.startsFull(h):
 			warming++
+			lifts = lifts || HostFits(h, p)
 		case h.Throttle.Active() && hs.free[h.ID] <= 0 && h.ActiveRunners < h.Slots():
 			// Slots the operator configured and the throttle has taken back.
 			// It is its own count because "at capacity" would send an
@@ -2125,6 +2143,7 @@ func (hs *hostSet) why(p *store.Pool) blockage {
 		// machine a provider would rent is judged against the pool alone, so
 		// arm64 jobs on an amd64 fleet rented amd64 machines they cannot use.
 		noEligibleHost: full+throttled+committed+held+warming+jobPlatformMismatch == 0,
+		clearsItself:   lifts,
 	}
 	if detail != "" {
 		// The agent's own words about the backend it could not use. They name

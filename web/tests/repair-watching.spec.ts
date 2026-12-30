@@ -63,7 +63,7 @@ test.describe('the hub', () => {
     await expect(section).toContainText(
       'Nothing here says whether a pull request is being followed',
     );
-    await expect(section).not.toContainText('Nothing is being watched');
+    await expect(section).not.toContainText('No pull request is being followed');
   });
 
   test('lists a repository with its behaviour, count, activity and what needs a person', async ({
@@ -430,7 +430,11 @@ test.describe('repair settings', () => {
     await page.goto('/repairs/setup');
     const section = page.getByRole('region', { name: 'What Eli is watching now' });
     await expect(section).toBeVisible();
-    await expect(section).toContainText('Nothing is being watched');
+    await expect(section).toContainText('No pull request is being followed');
+    // Automatic repairs go on without a watch, and this page is the settings
+    // page: it must not say otherwise, nor send the reader where they are.
+    await expect(section).toContainText('still has them repaired');
+    await expect(section.locator('a[href="/repairs/setup"]')).toHaveCount(0);
     expect(calls.watchReads).toBeGreaterThan(0);
   });
 });

@@ -4,10 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
-    # closed is here so that closing or merging a pull request starts a run of
-    # its own. That run joins the pull request's concurrency group below,
-    # cancels the run still going, and then skips every job.
-    types: [opened, synchronize, reopened, closed]
+    # Not closed. A run for it would skip every job, CI gate included, and
+    # GitHub counts a skipped check as passed: a pull request closed in the
+    # middle of its checks and reopened could then be merged before its new run
+    # had tested anything. cancel-merged-checks.yml stops this workflow's run
+    # when a pull request closes, by taking over the group below.
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       runner:
@@ -21,6 +23,8 @@ permissions:
 
 concurrency:
   # One group per pull request, and one per ref for everything else.
+  # cancel-merged-checks.yml writes the pull request's out by name, so renaming
+  # this workflow renames the group there too.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   # A pull request only needs its newest result, and none at all once it is
   # closed or merged. Its checks run on refs/pull/N/merge and main's on
@@ -45,12 +49,6 @@ env:
 # manual dispatch with runner=github recovers every job, including image builds.
 # Pin the pool to an already published runner image digest; advance that pin
 # separately after validating new images so builds do not require their output.
-#
-# Every job's condition leads with `github.event.action != 'closed'`. A closed
-# pull request starts a run only to take over the pull request's concurrency
-# group and cancel the run in flight, so nothing may start for it -- including
-# the jobs whose condition begins !cancelled(), which GitHub does not skip just
-# because the job they wait on was skipped.
 jobs:
   # Which jobs a change needs. A docs-only change used to run the whole suite:
   # an hour of the Go packages under the race detector, the Playwright suite,
@@ -76,7 +74,6 @@ jobs:
   # kind of file runs too much rather than too little.
   changes:
     name: What changed
-    if: github.event.action != 'closed'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 15 # the longest successful run seen was 3 minutes
     # actions: read is for the base step, which lists this workflow's runs.
@@ -86,7 +83,10 @@ jobs:
     outputs:
       go: ${{ steps.filter.outputs.go }}
       shards: ${{ steps.filter.outputs.shards }}
+      app: ${{ steps.filter.outputs.app }}
       web: ${{ steps.filter.outputs.web }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      context: ${{ steps.filter.outputs.context }}
       deploy: ${{ steps.filter.outputs.deploy }}
       installer: ${{ steps.filter.outputs.installer }}
       publish: ${{ steps.filter.outputs.publish }}
@@ -99,8 +99,14 @@ jobs:
       # a docs change ran no Go shard on main, and a change to what ships was
       # not published. Diff against the last run of main that was not cancelled
       # instead, so the newest run covers what the ones it replaced would have.
-      # A run that failed still ran; one that was cancelled, or never started,
-      # did not finish what its diff asked for.
+      # One that was cancelled, or never started, did not finish what its diff
+      # asked for.
+      #
+      # If that run failed, there is no base and everything runs. Diffed against
+      # the fault, the push after it finds only its own files, and a docs change
+      # turned main green with the fault still in it. Diffed against the last run
+      # that passed, a revert finds nothing to publish, and leaves the dev
+      # channel on whatever the red run had already published.
       - id: base
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -112,22 +118,22 @@ jobs:
           # knows as owner/repo/.github/workflows/ci.yml@ref.
           workflow=${GITHUB_WORKFLOW_REF#*/.github/workflows/}
           workflow=${workflow%%@*}
-          # Only runs before this one, so that running it again sees what it
-          # saw the first time.
+          # Only runs before this one, so that running it again is not diffed
+          # against itself or a later one.
           sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&status=completed&per_page=100" \
             --jq '[.workflow_runs[]
                    | select(.event == "push" or .event == "workflow_dispatch")
                    | select(.run_number < '"$RUN_NUMBER"')
                    | select(.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out")]
-                  | max_by(.run_number) | .head_sha // empty') || sha=
+                  | max_by(.run_number) | select(.conclusion == "success") | .head_sha // empty') || sha=
           # A base that cannot be named says nothing about what changed, so the
           # filter is given the all-zero commit, which it answers by running
           # everything.
           if [ -z "$sha" ]; then
-            echo "No earlier run of main to diff against, so everything runs."
+            echo "The last run of main did not pass, or cannot be named, so everything runs."
             sha=0000000000000000000000000000000000000000
           else
-            echo "Diffing against $sha, the head of the last run of main that was not cancelled."
+            echo "Diffing against $sha, the head of the last run of main, which passed."
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - id: filter
@@ -145,8 +151,9 @@ jobs:
           fi
           everything() {
             {
-              echo "go=true"; echo "web=true"; echo "deploy=true"; echo "installer=true"
-              echo 'shards=["controller-1","controller-2","api-1","api-2","store","rest"]'
+              echo "go=true"; echo "app=true"; echo "web=true"; echo "e2e=true"
+              echo "context=true"; echo "deploy=true"; echo "installer=true"
+              echo 'shards=["controller","api","store","rest"]'
               echo "publish=$on_main"
             } >> "$GITHUB_OUTPUT"
             exit 0
@@ -158,26 +165,47 @@ jobs:
           # against the base commit is exactly what it changes; a push to main
           # is diffed against the last run of main that was not cancelled (the
           # base step), so it covers the pushes that were overtaken before they
-          # ran. A base that cannot be named or fetched, such as a force push, a
-          # new branch's all-zero "before" or a base that moved on, says nothing
-          # about what changed, so run everything rather than guess.
+          # ran, and has no base when that run failed. A base that cannot be
+          # named or fetched, such as a force push, a new branch's all-zero
+          # "before" or a base that moved on, says nothing about what changed,
+          # so run everything rather than guess.
           case "$BASE" in ''|0000000000000000000000000000000000000000) everything ;; esac
           if ! git fetch --no-tags --depth=1 origin "$BASE" 2>/dev/null; then
             everything
           fi
-          go=false; web=false; deploy=false; installer=false; rest=false; docs=false
-          for f in $(git diff --name-only "$BASE" HEAD); do
+          # go is any Go, tests included; app is Go the binary is built from. web
+          # is anything the UI's own checks read; ui is what goes into the
+          # bundle, and browser is the Playwright suite itself.
+          #
+          # --no-renames, because a moved file is otherwise listed under its new
+          # name alone: code renamed into a test, or into docs, left the binary
+          # and nothing would say so.
+          go=false; app=false; web=false; ui=false; browser=false; context=false
+          deploy=false; installer=false; rest=false; docs=false
+          for f in $(git diff --name-only "$BASE" HEAD --no-renames); do
             case "$f" in
               # The build and the tests themselves: every job is downstream.
-              .github/workflows/ci.yml|Makefile|go.mod|go.sum) everything ;;
+              .github/workflows/ci.yml|.github/actions/*|Makefile|go.mod|go.sum) everything ;;
               # The UI, and the spec its client is generated from. The spec is
               # embedded in the binary too, so it is a Go change as well.
-              api/openapi.yaml) go=true; web=true ;;
+              api/openapi.yaml) go=true; app=true; web=true ;;
               # The controller image runs npm ci, so its inputs are the
               # image's too.
-              web/package.json|web/package-lock.json) web=true; deploy=true; docs=true ;;
+              web/package.json|web/package-lock.json) web=true; ui=true; deploy=true; docs=true ;;
+              # The UI's tests are in no bundle. Its unit tests need no browser,
+              # and its browser tests need the whole suite.
+              web/unit/*) web=true; docs=true ;;
+              web/tests/*|web/playwright.config.ts) web=true; browser=true; docs=true ;;
               # internal/docs reads the UI's source for the pages it names.
-              web/*) web=true; docs=true ;;
+              web/*) web=true; ui=true; docs=true ;;
+              # Go's own tests and what they read are compiled into nothing, so
+              # they run the Go suite and none of the jobs that drive a binary.
+              # Ahead of the prose rule: a fixture is not prose for being
+              # Markdown. test/ is left to the last rule, because the drill and
+              # the load measurement live there.
+              internal/aicontext/*_test.go) go=true; context=true ;;
+              internal/*_test.go|cmd/*_test.go|internal/*/testdata/*) go=true ;;
+              internal/aicontext/*) go=true; app=true; context=true ;;
               # Prose is prose wherever it sits: a README in deploy/ or test/ is
               # read by internal/docs and built into nothing. It has to come
               # before the directory rules below, which send everything under
@@ -189,6 +217,8 @@ jobs:
               # by the installer job's shell checks, and every deploy/ file by
               # tests in internal/backend, internal/installer and internal/docs,
               # which are in the rest shard.
+              # The UI's unit tests read the entrypoint as well.
+              deploy/runner-entrypoint.sh) deploy=true; installer=true; rest=true; web=true ;;
               deploy/runner-*.sh) deploy=true; installer=true; rest=true ;;
               # The InstaPods scripts go into no image: a pod downloads a
               # release and runs them from its checkout. The installer job
@@ -205,7 +235,7 @@ jobs:
               # internal/docs' whole-tree scans like every other file.
               test/runner-image/*) deploy=true; installer=true; docs=true ;;
               # Shell the binary embeds, and the installer job lints.
-              internal/proxmoxsetup/release_signature.sh) go=true; installer=true ;;
+              internal/proxmoxsetup/release_signature.sh) go=true; app=true; installer=true ;;
               # The scripts people curl are checked by the install.sh job and
               # exercised by the upgrade test, and internal/docs reads them: it
               # holds install.sh's release key to the binary's and its verifier
@@ -226,7 +256,7 @@ jobs:
               # runner image. The installer job lints them; the cleanup scripts
               # are also prose to internal/docs, as everything under .github/ is.
               .github/scripts/*) installer=true; docs=true ;;
-              internal/backend/toolfill.sh) go=true; installer=true ;;
+              internal/backend/toolfill.sh) go=true; app=true; installer=true ;;
               # Prose, and the workflows. internal/docs tests the problem-code
               # table, the README, the workflows and the roadmap against the
               # code, and internal/naming the image table; those two packages
@@ -236,11 +266,22 @@ jobs:
               # Files that neither ship nor are read by a test.
               .gitignore|.gitattributes|.editorconfig|LICENSE|NOTICE|.claude/*|.devcontainer/*|nixpacks.toml) ;;
               # Everything else is Go, or something Go embeds.
-              *) go=true ;;
+              *) go=true; app=true ;;
             esac
           done
+          # Main does not take the narrow answer. It is the backstop for what a
+          # pull request leaves out, so a Go test there counts as Go the binary is
+          # built from, and anything under web/ as the UI.
+          if [ "$on_main" = true ]; then
+            if [ "$go" = true ]; then app=true; context=true; fi
+            if [ "$web" = true ]; then ui=true; fi
+          fi
+          e2e=false
+          if [ "$app" = true ] || [ "$ui" = true ] || [ "$browser" = true ]; then
+            e2e=true
+          fi
           if [ "$go" = true ]; then
-            shards='["controller-1","controller-2","api-1","api-2","store","rest"]'
+            shards='["controller","api","store","rest"]'
           elif [ "$rest" = true ]; then
             shards='["rest"]'
           elif [ "$docs" = true ]; then
@@ -252,14 +293,15 @@ jobs:
           # what deploy/ says. Any of the three changes what the dev channel
           # would ship.
           publish=false
-          if [ "$on_main" = true ] && { [ "$go" = true ] || [ "$web" = true ] || [ "$deploy" = true ]; }; then
+          if [ "$on_main" = true ] && { [ "$app" = true ] || [ "$ui" = true ] || [ "$deploy" = true ]; }; then
             publish=true
           fi
           {
-            echo "go=$go"; echo "web=$web"; echo "deploy=$deploy"; echo "installer=$installer"
+            echo "go=$go"; echo "app=$app"; echo "web=$web"; echo "e2e=$e2e"
+            echo "context=$context"; echo "deploy=$deploy"; echo "installer=$installer"
             echo "shards=$shards"; echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
-          echo "go=$go web=$web deploy=$deploy installer=$installer shards=$shards publish=$publish"
+          echo "go=$go app=$app web=$web e2e=$e2e context=$context deploy=$deploy installer=$installer shards=$shards publish=$publish"
 
       # These last two steps belong to the `changes` job, which every other job
       # waits for: a pull request whose commit messages fail the check stops the
@@ -283,12 +325,15 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/commits" --paginate --jq '.[].commit.message' > "$RUNNER_TEMP/commit-messages.txt"
           PROVENANCE_MESSAGES_FILE="$RUNNER_TEMP/commit-messages.txt" go test ./internal/provenance -run TestTheCommitRangeIsClean
 
-  # The Go suite, split by package across runners. Three packages are most of
-  # it (on the fleet the controller has taken 45 minutes, the API 29 and the
-  # store 22, single-threaded under the race detector), so the controller and
-  # the API are two shards each, the store is one, and everything else shares
-  # the last, `rest`, along with the checks that read the whole tree. The
-  # wall-clock is now the slowest shard, and a shard can be tuned on its own.
+  # The Go suite, split by package across runners: the three biggest packages
+  # are a shard each and everything else shares the last, `rest`, along with the
+  # checks that read the whole tree. The wall-clock is the slowest shard, and a
+  # shard can be tuned on its own.
+  #
+  # The controller and the API were each cut in two by test name while most of a
+  # shard's time went on pointer checks inside SQLite. RACE_FLAGS in the
+  # Makefile turns those off, and halves that short cost more in setup, compiling
+  # the package twice and waiting for a second slot than they saved.
   #
   # Coverage is measured on main and on a manual dispatch, not on a pull
   # request: -coverpkg=./... with atomic counters is the most expensive
@@ -298,13 +343,11 @@ jobs:
   go:
     name: Go (${{ matrix.shard }})
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.shards != '[]'
+    if: needs.changes.outputs.shards != '[]'
     permissions:
       contents: read
-    # On the fleet the controller shard takes 45 to 50 minutes when the runner
-    # has a host to itself, more with coverage on main, and a busy evening's
-    # backlog stretches it. The limit is here to catch a hang, not a slow
-    # machine, so it sits well above the slowest shard seen.
+    # The limit is here to catch a hang, not a slow machine: before RACE_FLAGS a
+    # healthy shard took 50 minutes on a busy evening, so it sits well above that.
     timeout-minutes: 120
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     strategy:
@@ -348,8 +391,8 @@ jobs:
         run: |
           set -eu
           case "$SHARD" in
-            controller-[12]) pkgs=./internal/controller/ ;;
-            api-[12]) pkgs=./internal/api/ ;;
+            controller) pkgs=./internal/controller/ ;;
+            api) pkgs=./internal/api/ ;;
             store) pkgs=./internal/store/ ;;
             rest) pkgs=$(go list ./... | grep -vE '/internal/(controller|api|store)$' | tr '\n' ' ') ;;
             # Only a change to prose, the workflows or the UI's source: the two
@@ -359,25 +402,6 @@ jobs:
             *) echo "::error::unknown shard $SHARD"; exit 1 ;;
           esac
           echo "list=$pkgs" >> "$GITHUB_OUTPUT"
-
-          # A package that is a shard on its own is still the slowest thing
-          # gating the merge, so the biggest two are cut in half by test name.
-          # Round-robin over the sorted names, so neighbouring tests (which
-          # share fixtures and cost) land in different halves, and both halves
-          # come from the one list, so no test is dropped or run twice.
-          run=
-          case "$SHARD" in
-            *-[12])
-              part=${SHARD##*-}
-              names=$(go test -list '.' $pkgs | grep -vE '^(ok|FAIL|\?)[[:space:]]' | sort)
-              run=$(printf '%s\n' "$names" | awk -v p="$part" 'NR % 2 == p % 2 { printf "%s%s", sep, $0; sep = "|" }')
-              if [ -z "$run" ]; then
-                echo "::error::no tests listed for $SHARD"; exit 1
-              fi
-              run="^($run)\$"
-              ;;
-          esac
-          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       # The rest shard is the one cold build of the whole tree: it compiles
       # every package outside the three big ones under race, and its docs test
@@ -395,18 +419,26 @@ jobs:
       # when the whole suite runs. A shard run for a deploy or docs change on
       # main is tested the way a pull request is, and uploads nothing that
       # would read as the project's coverage falling to one package's.
+      #
+      # A pull request replays the last pass of a package whose code, dependencies
+      # and files are all as they were, which the pool's kept build cache is there
+      # for (see go-test-changed.sh); main and a manual dispatch run every test.
+      - name: Test what the change can affect
+        if: github.event_name == 'pull_request'
+        run: make test-changed TEST_PKGS="${{ steps.pkgs.outputs.list }}"
+
       - name: Test
-        if: github.event_name == 'pull_request' || needs.changes.outputs.go != 'true'
+        if: github.event_name != 'pull_request' && needs.changes.outputs.go != 'true'
         # The timeout is per package, not per test. The API and controller
         # suites repeatedly migrate pure-Go SQLite under race instrumentation
         # and exceed Go's default ten-minute budget many times over on the
         # fleet runner; the Makefile carries the bounded budget so local
         # make test shares it.
-        run: make test TEST_PKGS="${{ steps.pkgs.outputs.list }}" TEST_RUN='${{ steps.pkgs.outputs.run }}'
+        run: make test TEST_PKGS="${{ steps.pkgs.outputs.list }}"
 
       - name: Test with coverage
         if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
-        run: make cover-shard TEST_PKGS="${{ steps.pkgs.outputs.list }}" TEST_RUN='${{ steps.pkgs.outputs.run }}' COVERDIR="$RUNNER_TEMP/covdata"
+        run: make cover-shard TEST_PKGS="${{ steps.pkgs.outputs.list }}" COVERDIR="$RUNNER_TEMP/covdata"
 
       - name: Preserve the shard's coverage
         if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
@@ -436,7 +468,7 @@ jobs:
   vet:
     name: gofmt, vet and tidy
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 25 # the longest successful run seen was 11 minutes
     steps:
@@ -474,14 +506,14 @@ jobs:
           go mod tidy
           git diff --exit-code go.mod go.sum
 
-  # One coverage number from four shards. Each shard instrumented every
-  # package, so their counters are merged rather than concatenated -- see
-  # cover-merge in the Makefile -- and the merged profile is what Codecov and
-  # the job summary see.
+  # A test outside the repository's own suite: it runs the generator against a real
+  # Repomix. internal/aicontext imports no other package here, so on a pull
+  # request it runs only when that folder changes; main runs it for any Go
+  # change, which is what notices that a managed action has a new release.
   ai-context-workflow:
     name: AI Context generator and publication contract
     needs: changes
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.context == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 10
     permissions:
@@ -600,10 +632,14 @@ jobs:
           print("the managed workflow's action versions are the current ones")
           PY
 
+  # One coverage number from four shards. Each shard instrumented every
+  # package, so their counters are merged rather than concatenated -- see
+  # cover-merge in the Makefile -- and the merged profile is what Codecov and
+  # the job summary see.
   coverage:
     name: Coverage
     needs: [changes, go]
-    if: github.event.action != 'closed' && github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.go == 'true'
     permissions:
       contents: read
       id-token: write # Codecov authenticates uploads without a stored secret.
@@ -638,7 +674,7 @@ jobs:
         run: go tool cover -func=coverage.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
       - name: Upload coverage to Codecov
         if: ${{ github.actor != 'dependabot[bot]' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: true
           files: ./coverage.out
@@ -648,7 +684,7 @@ jobs:
   drill:
     name: Drill
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.app == 'true'
     # The drill uses two local processes and no Docker daemon. Keep it off the
     # project runner pool so a lost runner cannot discard its evidence or block
     # this independent integration check.
@@ -714,7 +750,7 @@ jobs:
     name: Linux arm64
     runs-on: ubuntu-24.04-arm
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go == 'true'
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -753,11 +789,9 @@ jobs:
     name: Windows
     runs-on: windows-latest
     needs: [changes]
-    # A UI change reaches this leg as well: the bundle it builds is embedded in
-    # the binary that is built and vetted on Windows, and the images rebuild for
-    # web/package.json and web/package-lock.json, so the platform the binary is
-    # also shipped for is tested against the same tree.
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.installer == 'true')
+    # A UI change does not reach this leg: it builds against the stub below, so
+    # nothing under web/ is in what it compiles or tests.
+    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.installer == 'true'
     timeout-minutes: 60
     defaults:
       run:
@@ -816,7 +850,7 @@ jobs:
   upgrade:
     name: Upgrade
     needs: [changes]
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.installer == 'true')
+    if: needs.changes.outputs.app == 'true' || needs.changes.outputs.installer == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 45 # the longest successful run seen was 16 minutes
     steps:
@@ -890,7 +924,7 @@ jobs:
   staticcheck:
     name: staticcheck
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 25 # the longest successful run seen was 9 minutes
     steps:
@@ -914,9 +948,11 @@ jobs:
   ui:
     name: UI
     needs: [changes]
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true')
+    # Go changes nothing these checks read, except through api/openapi.yaml,
+    # which the filter counts as both.
+    if: needs.changes.outputs.web == 'true'
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
-    timeout-minutes: 25 # the longest successful run seen was 3 minutes before it built the binary
+    timeout-minutes: 25 # the longest successful run seen was 12 minutes, with the build ui-build does now
     env:
       # svelte-check on the whole UI needs more than a gigabyte of heap. Node
       # sizes its own limit from the memory the container is given, which on a
@@ -928,7 +964,6 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=2048
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-go
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -954,39 +989,66 @@ jobs:
       # job ran them, so a change could break every one and merge green.
       - run: npm run test:unit
         working-directory: web
+
+  # The binary the Playwright legs drive. It was the end of the UI job, so every
+  # leg waited 8 minutes on the fleet for lint, type checks and unit tests that
+  # it needed nothing from.
+  ui-build:
+    name: UI build
+    needs: [changes]
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
+    timeout-minutes: 15 # its steps took 2 minutes inside the UI job
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-go
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
       # The build fails on its own if the gzipped shell exceeds the 200 KB
       # budget documented in docs/ui-guidelines.md.
       - run: npm run build
         working-directory: web
-      # The binary the Playwright legs drive, built once here and not in each
-      # of them. It has to follow the UI build, because it embeds webdist, and
-      # the legs already wait on this job, so this costs them no time: they
-      # start their suites instead of compiling the same binary three times.
+      # Built once here and not in each of the legs. It has to follow the UI
+      # build, because it embeds webdist.
       - name: Build the binary the Playwright legs drive
         run: go build -o zoomies ./cmd/zoomies
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: webdist
-          path: internal/api/webdist
-          retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zoomies
           path: zoomies
           retention-days: 3
 
-  # The suite runs the whole UI twice (desktop, then a phone) and then six
-  # small projects on five controllers of their own (the two updates projects
-  # share one), one after the other on one runner: 23 minutes at the median on
-  # the fleet. The projects share no state -- each boots its own database -- so
-  # they are a matrix, and the wall-clock is the longest of them rather than the
-  # sum.
+  # The suite runs the whole UI twice (desktop, then a phone) and then the small
+  # projects on controllers of their own. The projects share no state, so they
+  # are a matrix, and the wall-clock is the longest leg rather than the sum.
+  #
+  # The two big ones are cut in four again by Playwright's own --shard, which
+  # keeps each spec file whole. They were 45 to 70 minutes a leg on the fleet and
+  # the last thing every pull request waited for. A leg is ready to test within
+  # two minutes, and it spends about half its time waiting on pages rather than
+  # computing, so four legs cost little more runner time than one. Workers
+  # inside a leg would not do: its specs share one controller and change it.
+  # Four and not five: files stay whole, so a fifth leg takes a runner and
+  # shortens the longest one by a minute.
+  #
+  # The small projects are two legs, cut by project and never by --shard: the
+  # specs of first-run share an account that the first of them creates, and a
+  # shard could part them from it.
   playwright:
-    name: Playwright (${{ matrix.projects }})
+    name: Playwright (${{ matrix.projects }} ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        projects: [chromium, mobile, other]
+        projects: [chromium, mobile]
+        shard: [1/4, 2/4, 3/4, 4/4]
+        include:
+          - { projects: updates, shard: 1/1 }
+          - { projects: other, shard: 1/1 }
     # Not gated on sudo the way the runner image's passwordless entry
     # promises (see deploy/Dockerfile.runner): a pool running the process
     # backend gives its agent's systemd unit NoNewPrivileges=yes, which
@@ -996,51 +1058,33 @@ jobs:
     # below unpacks them into a private prefix instead of installing them
     # system-wide when sudo is not available.
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
-    # The phone leg was cancelled at the old 90 minute limit twice running on one
-    # pull request, still passing tests and with none failing, and the desktop
-    # leg took 65 minutes beside it on a busy fleet. A limit that a healthy run
-    # can reach turns a slow runner into a red gate, so it now sits well above
-    # the slowest leg seen and not at it.
-    timeout-minutes: 150 # the longest successful run seen was 65 minutes
-    # The suite drives the real binary, which `ui` builds and uploads, so a Go
-    # change can break it as surely as a web one. Only the binary is shared: the
-    # toolchain stays here because the connect project boots its fake GitHub with
-    # `go run ./test/fakegithub` (web/tests/support/serve-connect.mjs). What went
-    # is the 4 to 5 minute `go build` of the same binary in each of the three
-    # legs, about 13 runner minutes a run.
-    needs: [changes, ui]
-    if: github.event.action != 'closed' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true')
+    # A whole project was cancelled at 90 minutes twice running on a busy fleet,
+    # still passing tests. A quarter of one gets the same 90, so that a slow runner
+    # is not a red gate.
+    timeout-minutes: 90 # the longest whole project seen was 70 minutes
+    # The suite drives the real binary, which `ui-build` builds and uploads, so a
+    # Go change can break it as surely as a web one.
+    needs: [changes, ui-build]
+    if: needs.changes.outputs.e2e == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Only the connect project needs Go: it boots its fake GitHub with
+      # `go run ./test/fakegithub` (web/tests/support/serve-connect.mjs).
       - uses: ./.github/actions/setup-go
+        if: matrix.projects == 'other'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Download webdist artifact
-        id: download-webdist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with:
-          name: webdist
-          path: internal/api/webdist
-      # See the coverage job's comment above: this is the same transient
+      # See the coverage job's comment above: the retry is for the same transient
       # intermediary 403, not a broken artifact.
-      - name: Retry webdist download
-        if: steps.download-webdist.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: webdist
-          path: internal/api/webdist
       - name: Download the binary
         id: download-zoomies
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: zoomies
-      # The same transient 403 again: only one leg of an otherwise identical
-      # matrix meets it, which is what says it is the request and not the file.
       - name: Retry the binary download
         if: steps.download-zoomies.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1050,12 +1094,12 @@ jobs:
       # bit, which would fail as "permission denied" inside the first boot.
       - name: Make the binary executable
         run: chmod +x zoomies
-      # The connect fixture uses go run even in the mobile and chromium
-      # groups. A cold module/build cache can spend its entire one-minute
-      # server startup window compiling the fake before it opens a port.
-      # Keep that build outside Playwright's readiness timer; go run still
-      # checks that the fixture matches the source on every start.
+      # A cold module and build cache can spend the fixture's entire server
+      # startup window compiling the fake before it opens a port. Keep that build
+      # outside Playwright's readiness timer; go run still checks that the fixture
+      # matches the source on every start.
       - name: Warm the connect fixture's Go build cache
+        if: matrix.projects == 'other'
         run: go build -o /dev/null ./test/fakegithub
       - run: npm ci --no-audit --no-fund
         working-directory: web
@@ -1097,6 +1141,7 @@ jobs:
       - name: Run the suite
         env:
           PROJECTS: ${{ matrix.projects }}
+          SHARD: ${{ matrix.shard }}
         run: |
           set -eu
           case "$PROJECTS" in
@@ -1107,19 +1152,20 @@ jobs:
             # waits on the least, rather than taking a runner slot of its own.
             #
             # Every project in web/playwright.config.ts has to be named here or
-            # be one of the two groups above: the transfer projects were left
-            # out of this list, excluded from the two groups above by their own
+            # be in one of the other groups: the transfer projects were left
+            # out of this list, excluded from chromium and mobile by their own
             # config, and so ran in no job at all. A test in internal/docs
-            # compares the config with this list.
-            other) flags="--project=first-run --project=diagnostics --project=status --project=connect --project=updates --project=updates-mobile --project=gallery --project=transfer --project=transfer-mobile" ;;
+            # compares the config with these lists.
+            other) flags="--project=first-run --project=diagnostics --project=status --project=connect --project=gallery --project=transfer --project=transfer-mobile" ;;
+            updates) flags="--project=updates --project=updates-mobile" ;;
             *) echo "::error::unknown Playwright group $PROJECTS"; exit 1 ;;
           esac
-          npm run test:e2e -- $flags
+          npm run test:e2e -- $flags --shard="$SHARD"
         working-directory: web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-report-${{ matrix.projects }}
+          name: playwright-report-${{ matrix.projects }}-${{ strategy.job-index }} # a shard's name has a slash, which an artifact's cannot
           path: web/playwright-report
           retention-days: 7
 
@@ -1127,48 +1173,23 @@ jobs:
     name: Cross-compile
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 25 # the longest successful run seen was 8 minutes
-    needs: [changes, ui]
-    # On a main push that publishes, dev-binaries runs `make dist`, which builds
+    # One job and not one for each platform: a leg was 90 seconds of work behind
+    # as much as half an hour of waiting for a slot, five times over. It builds
+    # against the placeholder UI, because what it asks is whether the Go compiles.
+    needs: [changes]
+    # On a main push that publishes, the binaries job runs `make dist`, which builds
     # these same five GOOS/GOARCH pairs with the same CGO_ENABLED=0 and
-    # -trimpath, and then checks that each file landed in dist/. Building them
+    # -trimpath, and dev-binaries then checks that each file landed in dist/. Building them
     # twice cost about 25 runner minutes a publishing push, on 3 of the 5 main
     # pushes measured in a day. A pull request, and a dispatch on a ref that
-    # does not publish, still cross-compiles here, because dev-binaries does not
-    # run for them. TestTheDevChannelPublishesEveryBinaryDistBuilds holds this
-    # matrix and the Makefile's list to each other.
-    if: github.event.action != 'closed' && needs.changes.outputs.go == 'true' && needs.changes.outputs.publish != 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { goos: linux,  goarch: amd64 }
-          - { goos: linux,  goarch: arm64 }
-          - { goos: darwin, goarch: amd64 }
-          - { goos: darwin, goarch: arm64 }
-          - { goos: windows, goarch: amd64 }
+    # does not publish, still cross-compiles here, because `make dist` does not
+    # run for them.
+    # `make cross` and `make dist` build from the one list in the Makefile.
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.publish != 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-go
-      - name: Download webdist artifact
-        id: download-webdist
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with:
-          name: webdist
-          path: internal/api/webdist
-      # See the coverage job's comment above: this is the same transient
-      # intermediary 403, not a broken artifact.
-      - name: Retry webdist download
-        if: steps.download-webdist.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: webdist
-          path: internal/api/webdist
-      - env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: "0"
-        run: go build -trimpath -o /tmp/zoomies ./cmd/zoomies
+      - run: make cross
 
   # The dev channel is installable, not just pullable. The image and binary
   # carry the same main-sha-* stamp, and the rolling prerelease gives
@@ -1187,8 +1208,8 @@ jobs:
     # waits on are skipped when their inputs did not change, and a skipped job
     # is not a failed one, so the condition says "none failed" rather than
     # leaving GitHub to skip this one because a job it waits on did not run.
-    if: ${{ !cancelled() && github.event.action != 'closed' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
-    needs: [changes, go, ui, installer, images, runner-images, runner-manifests]
+    if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs: [changes, go, ui, ui-build, installer, image-plan, binaries, images, runner-images, runner-manifests]
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 60 # the longest successful run seen was 21 minutes
     permissions:
@@ -1196,19 +1217,17 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # The history, for moving the dev tag, without the files of every old commit:
+      # those are most of half a gigabyte and took this job over two minutes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
-      - uses: ./.github/actions/setup-go
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { fetch-depth: 0, filter: "blob:none" }
+      # The files the binaries job compiled. An upload cut short would otherwise
+      # be attested and published as it is.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - id: build
-        run: |
-          echo "version=main-sha-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      - run: make dist VERSION=${{ steps.build.outputs.version }} COMMIT=${{ github.sha }} DATE=${{ steps.build.outputs.date }}
+          name: dev-binaries
+          path: dist
+      - run: cd dist && sha256sum -c checksums.txt
       - id: binary-provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -1231,9 +1250,19 @@ jobs:
           test "$(jq -r '.payloadType' dist/zoomies-provenance.intoto.jsonl)" = "application/vnd.in-toto+json"
 
       - name: Move the dev tag to this build
+        # GitHub refuses the tag once no branch holds this commit's workflow
+        # files, which a merge that changes one of them brings about while this
+        # run builds. Nothing installs from the tag, only from the release, so
+        # that refusal does not cost the build: the next publish moves the tag.
         run: |
           git tag -f dev "$GITHUB_SHA"
-          git push --force origin refs/tags/dev
+          if ! refusal=$(git push --force origin refs/tags/dev 2>&1); then
+            printf '%s\n' "$refusal"
+            case "$refusal" in
+              *'without `workflows` permission'*) echo "::warning::The dev tag stays where it was: main's workflows changed while this build ran. The release still gets this build." ;;
+              *) exit 1 ;;
+            esac
+          fi
       # Published with gh rather than an action, because what this has to
       # survive is GitHub's own asset upload being slow: each of these
       # binaries is about 50 MB, and a publish has taken nine minutes a file
@@ -1251,7 +1280,7 @@ jobs:
       - name: Publish the dev release
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD: ${{ steps.build.outputs.version }}
+          BUILD: ${{ needs.image-plan.outputs.version }}
           NOTES: |
             Rolling development build from `main`. Assets and the `dev` tag move on every successful push.
 
@@ -1318,7 +1347,7 @@ jobs:
   installer:
     name: install.sh
     needs: [changes]
-    if: github.event.action != 'closed' && needs.changes.outputs.installer == 'true'
+    if: needs.changes.outputs.installer == 'true'
     # Not gated on sudo: a pool running the process backend gives its agent's
     # systemd unit NoNewPrivileges=yes (the job tree hangs off that same
     # process), which makes sudo refuse to escalate, passwordless entry in
@@ -1424,7 +1453,7 @@ jobs:
   image-plan:
     name: Image plan
     needs: [changes]
-    if: ${{ github.event.action != 'closed' && (needs.changes.outputs.deploy == 'true' || needs.changes.outputs.publish == 'true') }}
+    if: ${{ needs.changes.outputs.deploy == 'true' || needs.changes.outputs.publish == 'true' }}
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 15 # three shell steps and a checkout
     permissions:
@@ -1437,9 +1466,11 @@ jobs:
       date: ${{ steps.tags.outputs.date }}
     steps:
       # Full history: the "what changed" step below diffs against a base commit
-      # that a shallow clone does not contain.
+      # that a shallow clone does not contain. The files of every old commit stay
+      # behind: they took over two minutes to fetch, and every build here waits
+      # for this job.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: 0, filter: "blob:none" }
 
       # Whether this run publishes anything. Only main does. A pull request --
       # from a fork especially -- is untrusted code carrying a read-only token,
@@ -1470,7 +1501,9 @@ jobs:
       - id: tags
         name: Work out the tags
         run: |
-          short=$(git rev-parse --short HEAD)
+          # Nine characters whatever was fetched: Git picks a length from how many
+          # objects the clone holds, and one commit must not have two names.
+          short=$(git rev-parse --short=9 HEAD)
           echo "sha=sha-$short" >> "$GITHUB_OUTPUT"
           echo "version=main-sha-$short" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
@@ -1507,12 +1540,72 @@ jobs:
           # and the tool-cache lock it copies in, and the catalogue whose
           # base-image digests every variant is built FROM, which the weekly
           # refresh moves.
-          if git diff --name-only "$BASE" HEAD |
+          # Without renames, because looking for them reads files this checkout
+          # left behind.
+          if git diff --no-renames --name-only "$BASE" HEAD |
              grep -qE '^(deploy/(Dockerfile\.runner|runner-entrypoint\.sh|runner-[a-z-]+\.sh|toolcache\.lock)|internal/naming/images\.go|test/runner-image/.*)$'; then
             echo "runner=true" >> "$GITHUB_OUTPUT"
           else
             echo "runner=false" >> "$GITHUB_OUTPUT"
           fi
+
+  # Every binary this run ships, compiled once: the two the images carry and, when
+  # the run publishes, the five of the dev channel. The images used to compile
+  # their own inside Docker, where no Go cache reaches: three to seventeen
+  # minutes of every publish, and again in dev-binaries on whichever host that
+  # landed on. Here it runs beside the tests and the runner images, which the
+  # controller image waits for anyway, with the cache the Go jobs keep warm.
+  binaries:
+    name: Binaries
+    needs: [changes, image-plan]
+    runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
+    timeout-minutes: 60 # make dist alone took 16 minutes on a cold host
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-go
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The stamp comes from image-plan and not from this checkout, so that the
+      # images' labels and every binary name one build.
+      - name: Build the binaries
+        env:
+          PUBLISH: ${{ needs.image-plan.outputs.publish }}
+          BUILD: ${{ needs.image-plan.outputs.version }}
+          DATE: ${{ needs.image-plan.outputs.date }}
+        run: |
+          set -eu
+          targets=image-binaries
+          if [ "$PUBLISH" = "true" ]; then targets="dist image-binaries"; fi
+          # The platforms the images job builds: amd64 alone on a pull request.
+          archs="amd64 arm64"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then archs=amd64; fi
+          # Two targets are two words on purpose.
+          # shellcheck disable=SC2086
+          make $targets IMAGE_ARCHS="$archs" RUNNER_IMAGE_TAG=dev \
+            VERSION="$BUILD" COMMIT="$GITHUB_SHA" DATE="$DATE"
+      # Two artifacts, so that the images job does not fetch the five binaries it
+      # has no use for: a download on this fleet can run at half a megabyte a
+      # second.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-binaries
+          path: dist/images/out
+          if-no-files-found: error
+          retention-days: 3
+      - if: needs.image-plan.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-binaries
+          path: |
+            dist/zoomies_*
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 3
 
   # The controller, agent and Git worker images. They are published after the
   # runner images and before the binaries: see image-plan above for why. On main
@@ -1522,7 +1615,7 @@ jobs:
     name: Images
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 90 # the longest successful run seen was 37 minutes
-    needs: [changes, image-plan, runner-images, runner-manifests]
+    needs: [changes, image-plan, binaries, runner-images, runner-manifests]
     # Pull requests and checks on other branches do not publish, and only build
     # the images when something that goes into them changed: the binary and the
     # UI inside are built and tested by their own jobs. A pull request builds
@@ -1532,7 +1625,7 @@ jobs:
     # must name the same commit. A skipped job is not a failed one, so the
     # runner images being skipped (nothing under them changed, on a pull
     # request) does not stop this.
-    if: ${{ !cancelled() && github.event.action != 'closed' && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main' || (needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))) && (needs.changes.outputs.deploy == 'true' || needs.changes.outputs.publish == 'true') }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main' || (needs.changes.outputs.publish == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))) && (needs.changes.outputs.deploy == 'true' || needs.changes.outputs.publish == 'true') && needs.binaries.result == 'success' }}
     # Publishing needs to write packages; everything else here only reads.
     permissions:
       contents: read
@@ -1544,10 +1637,7 @@ jobs:
       RUNNER_IMAGE: ghcr.io/eyupio/zoomies-runner
       RUNNER_DOCKER_IMAGE: ghcr.io/eyupio/zoomies-runner-docker
     steps:
-      # Full history, as this job has always had: the decisions that needed it
-      # moved to image-plan, but nothing here has been shown not to want it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
 
       - if: needs.image-plan.outputs.publish == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -1575,6 +1665,18 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Laid out as deploy/Dockerfile's build stage leaves them, which is what the
+      # three builds below are given in that stage's place. An artifact comes
+      # back without the executable bit and never held the empty directory.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-binaries
+          path: dist/images/out
+      - name: Lay out the build stage
+        run: |
+          chmod 0755 dist/images/out/zoomies_*
+          install -d -m 0750 dist/images/out/state
+
       - name: Build the controller image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -1583,18 +1685,13 @@ jobs:
           target: controller
           platforms: ${{ steps.platforms.outputs.list }}
           push: ${{ needs.image-plan.outputs.publish }}
-          # Export intermediate layers for the next ephemeral builder on main,
-          # where the next run is another commit whose layers can be reused.
-          # A pull request reads the cache and does not write it: its entries
-          # are scoped to a merge ref nothing else reads, and exporting them
-          # spends the same five minutes and disk the build is waiting on.
-          cache-from: type=gha,version=2,scope=ci-controller
-          cache-to: ${{ needs.image-plan.outputs.publish == 'true' && 'type=gha,version=2,scope=ci-controller,mode=max,timeout=5m,ignore-error=true' || '' }}
-          # Without these, `zoomies version` inside a published image reports
-          # the Dockerfile's "dev" default, and nothing in the image says which
-          # commit it came from.
+          build-contexts: build=dist/images
+          # No layer cache here or on the two images below: exporting one took
+          # seven to eleven minutes of every publish on main and the next
+          # publish reused none of it. What is left to build is a few copies.
+          #
+          # The binary was stamped when it was compiled. These are the labels.
           build-args: |
-            RUNNER_IMAGE_TAG=dev
             VERSION=${{ needs.image-plan.outputs.version }}
             COMMIT=${{ github.sha }}
             DATE=${{ needs.image-plan.outputs.date }}
@@ -1617,10 +1714,8 @@ jobs:
           target: agent
           platforms: ${{ steps.platforms.outputs.list }}
           push: ${{ needs.image-plan.outputs.publish }}
-          cache-from: type=gha,version=2,scope=ci-agent
-          cache-to: ${{ needs.image-plan.outputs.publish == 'true' && 'type=gha,version=2,scope=ci-agent,mode=max,timeout=5m,ignore-error=true' || '' }}
+          build-contexts: build=dist/images
           build-args: |
-            RUNNER_IMAGE_TAG=dev
             VERSION=${{ needs.image-plan.outputs.version }}
             COMMIT=${{ github.sha }}
             DATE=${{ needs.image-plan.outputs.date }}
@@ -1637,8 +1732,7 @@ jobs:
           target: gitworker
           platforms: ${{ steps.platforms.outputs.list }}
           push: ${{ needs.image-plan.outputs.publish }}
-          cache-from: type=gha,version=2,scope=ci-gitworker
-          cache-to: ${{ needs.image-plan.outputs.publish == 'true' && 'type=gha,version=2,scope=ci-gitworker,mode=max,timeout=5m,ignore-error=true' || '' }}
+          build-contexts: build=dist/images
           build-args: |
             VERSION=${{ needs.image-plan.outputs.version }}
             COMMIT=${{ github.sha }}
@@ -1647,6 +1741,19 @@ jobs:
             ${{ env.GIT_WORKER_IMAGE }}:dev
             ${{ env.GIT_WORKER_IMAGE }}:main
             ${{ env.GIT_WORKER_IMAGE }}:${{ needs.image-plan.outputs.sha }}
+
+      # The builds above never run the Dockerfile's own UI and Go stages, and the
+      # release workflow, `make image` and anyone building from source do. A pull
+      # request that touches what the images are made of proves they still work.
+      - name: Check that the Dockerfile still compiles its own binary
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: controller
+          platforms: linux/amd64
+          push: false
 
       - name: Say what happened
         env:
@@ -1710,7 +1817,7 @@ jobs:
     # publish that moves hosts: the dev binaries come last and wait for every
     # test and every image, so a red commit never reaches a host's upgrade.
     needs: [image-plan]
-    if: github.event.action != 'closed' && needs.image-plan.outputs.runner == 'true'
+    if: needs.image-plan.outputs.runner == 'true'
     permissions:
       contents: read
       packages: write
@@ -1798,112 +1905,16 @@ jobs:
             } > "$out/$ARCH-$key.tags"
           done
 
-      - id: runner
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/Dockerfile.runner
-          target: runner
-          platforms: linux/${{ matrix.arch }}
-          # Pushed by digest and named by nothing yet; see the tags step.
-          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_IMAGE) || 'type=cacheonly' }}
-          # Separate variants, architectures and targets so matrix jobs cannot
-          # replace one another's cache. GitHub also isolates PR caches from main.
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
-          cache-to: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }},mode=max,timeout=5m,ignore-error=true
-          build-args: |
-            BASE=${{ matrix.base }}
-            OS_FAMILY=${{ matrix.family }}
-            OS_ID=${{ matrix.os }}
-            OS_VERSION=${{ matrix.version }}
-            VERSION=${{ needs.image-plan.outputs.version }}
-            COMMIT=${{ github.sha }}
-            DATE=${{ needs.image-plan.outputs.date }}
-
-      # The variant with a Docker CLI, for pools whose docker_mode gives jobs a
-      # daemon. Everything below the client is a layer the step above just
-      # built, so this costs one package install rather than another image.
-      - id: runner-docker
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/Dockerfile.runner
-          target: runner-docker
-          platforms: linux/${{ matrix.arch }}
-          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_DOCKER_IMAGE) || 'type=cacheonly' }}
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
-          cache-to: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }},mode=max,timeout=5m,ignore-error=true
-          build-args: |
-            BASE=${{ matrix.base }}
-            OS_FAMILY=${{ matrix.family }}
-            OS_ID=${{ matrix.os }}
-            OS_VERSION=${{ matrix.version }}
-            VERSION=${{ needs.image-plan.outputs.version }}
-            COMMIT=${{ github.sha }}
-            DATE=${{ needs.image-plan.outputs.date }}
-
-      # The language toolchains on top of runner-docker, for the Ubuntu rows.
-      # Its layers are several gigabytes of downloads, so they are not written
-      # to the Actions cache, whose limit they would fill by themselves and
-      # push everything else out of; everything beneath them is the
-      # runner-docker build above, from the same builder.
-      - id: runner-full
-        if: matrix.full
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/Dockerfile.runner
-          target: runner-full
-          platforms: linux/${{ matrix.arch }}
-          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_FULL_IMAGE) || 'type=cacheonly' }}
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
-          build-args: |
-            BASE=${{ matrix.base }}
-            OS_FAMILY=${{ matrix.family }}
-            OS_ID=${{ matrix.os }}
-            OS_VERSION=${{ matrix.version }}
-            VERSION=${{ needs.image-plan.outputs.version }}
-            COMMIT=${{ github.sha }}
-            DATE=${{ needs.image-plan.outputs.date }}
-
-      # Check each finished image holds what the rest of Zoomies assumes of it:
-      # the runner user's uid, the files the entrypoint execs, the pinned
-      # actions/runner release, the tools workflows expect, the Docker client
-      # on exactly one of the two targets, and an operating system that is the
-      # one this catalogue row names. test/runner-image/check.sh says where
-      # each expectation comes from.
-      #
-      # The same build arguments, platform and cache scope as the build above,
-      # so each load is a cache hit rather than a rebuild -- and each leg checks
-      # the image of its own architecture, natively. These steps once named
-      # linux/amd64 outright, from when every leg shared an x64 builder; once
-      # the arm64 legs moved to arm64 runners that meant rebuilding the amd64
-      # image under emulation there, where git-lfs's installer crashes, and
-      # then failing to run it at all (exec format error).
-      - name: Load the runner image to check it
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/Dockerfile.runner
-          target: runner
-          platforms: linux/${{ matrix.arch }}
-          push: false
-          load: true
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
-          build-args: |
-            BASE=${{ matrix.base }}
-            OS_FAMILY=${{ matrix.family }}
-            OS_ID=${{ matrix.os }}
-            OS_VERSION=${{ matrix.version }}
-            VERSION=${{ needs.image-plan.outputs.version }}
-            COMMIT=${{ github.sha }}
-            DATE=${{ needs.image-plan.outputs.date }}
-          tags: zoomies-runner-check:${{ matrix.tag }}
-
-      - name: The runner image has what Zoomies relies on
-        run: test/runner-image/check.sh "zoomies-runner-check:${{ matrix.tag }}" "${{ matrix.os }}" "${{ matrix.version }}" runner
-
-      - name: Load the runner-docker image to check it
+      # GitHub can evict a layer while the cache still lists it, and a build that
+      # then asks for that layer fails: twice in two days that left main red
+      # with nothing wrong in the commit. So only this step reads the cache. It
+      # loads the image that has every layer the others share, which brings them
+      # all into the builder, and the steps after it find them there. If it
+      # fails, the next step builds the same image without the cache, so a real
+      # fault in the Dockerfile still fails the job.
+      - id: cached
+        name: Load the runner-docker image to check it
+        continue-on-error: true
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -1922,6 +1933,132 @@ jobs:
             COMMIT=${{ github.sha }}
             DATE=${{ needs.image-plan.outputs.date }}
           tags: zoomies-runner-docker-check:${{ matrix.tag }}
+
+      - name: Build it without the layer cache
+        if: steps.cached.outcome == 'failure'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile.runner
+          target: runner-docker
+          platforms: linux/${{ matrix.arch }}
+          push: false
+          load: true
+          build-args: |
+            BASE=${{ matrix.base }}
+            OS_FAMILY=${{ matrix.family }}
+            OS_ID=${{ matrix.os }}
+            OS_VERSION=${{ matrix.version }}
+            VERSION=${{ needs.image-plan.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ needs.image-plan.outputs.date }}
+          tags: zoomies-runner-docker-check:${{ matrix.tag }}
+
+      - id: runner
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile.runner
+          target: runner
+          platforms: linux/${{ matrix.arch }}
+          # Pushed by digest and named by nothing yet; see the tags step.
+          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_IMAGE) || 'type=cacheonly' }}
+          build-args: |
+            BASE=${{ matrix.base }}
+            OS_FAMILY=${{ matrix.family }}
+            OS_ID=${{ matrix.os }}
+            OS_VERSION=${{ matrix.version }}
+            VERSION=${{ needs.image-plan.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ needs.image-plan.outputs.date }}
+
+      # The variant with a Docker CLI, for pools whose docker_mode gives jobs a
+      # daemon. Every layer of it is in the builder by now, so this only pushes
+      # it, on a publish, and writes the layer cache for the next run.
+      - id: runner-docker
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile.runner
+          target: runner-docker
+          platforms: linux/${{ matrix.arch }}
+          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_DOCKER_IMAGE) || 'type=cacheonly' }}
+          # Separate variants and architectures so matrix jobs cannot replace one
+          # another's cache. GitHub also isolates PR caches from main. The runner
+          # image adds no layer of its own, so this one export covers it too.
+          cache-to: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }},mode=max,timeout=5m,ignore-error=true
+          build-args: |
+            BASE=${{ matrix.base }}
+            OS_FAMILY=${{ matrix.family }}
+            OS_ID=${{ matrix.os }}
+            OS_VERSION=${{ matrix.version }}
+            VERSION=${{ needs.image-plan.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ needs.image-plan.outputs.date }}
+
+      # The language toolchains on top of runner-docker, for the Ubuntu rows.
+      # Its layers are several gigabytes of downloads, so they are not written
+      # to the Actions cache, whose limit they would fill by themselves and
+      # push everything else out of. The image main last published is their
+      # cache instead: a layer it already has is neither built nor uploaded
+      # again, where each push to main used to rebuild and upload two gigabytes
+      # a variant that nothing had changed. A tagged image keeps its layers, so
+      # unlike the Actions cache this one cannot name a layer that is gone.
+      - id: runner-full
+        if: matrix.full
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile.runner
+          target: runner-full
+          platforms: linux/${{ matrix.arch }}
+          outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.RUNNER_FULL_IMAGE) || 'type=cacheonly' }}
+          cache-from: type=registry,ref=${{ env.RUNNER_FULL_IMAGE }}:${{ matrix.tag }}-dev
+          cache-to: ${{ env.PUBLISH == 'true' && 'type=inline' || '' }}
+          build-args: |
+            BASE=${{ matrix.base }}
+            OS_FAMILY=${{ matrix.family }}
+            OS_ID=${{ matrix.os }}
+            OS_VERSION=${{ matrix.version }}
+            VERSION=${{ needs.image-plan.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ needs.image-plan.outputs.date }}
+
+      # Check each finished image holds what the rest of Zoomies assumes of it:
+      # the runner user's uid, the files the entrypoint execs, the pinned
+      # actions/runner release, the tools workflows expect, the Docker client
+      # on exactly one of the two targets, and an operating system that is the
+      # one this catalogue row names. test/runner-image/check.sh says where
+      # each expectation comes from.
+      #
+      # The same build arguments and platform as the build above, so each load
+      # comes from the builder rather than a rebuild, and each leg checks the
+      # image of its own architecture, natively. These steps once named
+      # linux/amd64 outright, from when every leg shared an x64 builder; once
+      # the arm64 legs moved to arm64 runners that meant rebuilding the amd64
+      # image under emulation there, where git-lfs's installer crashes, and
+      # then failing to run it at all (exec format error).
+      - name: Load the runner image to check it
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile.runner
+          target: runner
+          platforms: linux/${{ matrix.arch }}
+          push: false
+          load: true
+          build-args: |
+            BASE=${{ matrix.base }}
+            OS_FAMILY=${{ matrix.family }}
+            OS_ID=${{ matrix.os }}
+            OS_VERSION=${{ matrix.version }}
+            VERSION=${{ needs.image-plan.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ needs.image-plan.outputs.date }}
+          tags: zoomies-runner-check:${{ matrix.tag }}
+
+      - name: The runner image has what Zoomies relies on
+        run: test/runner-image/check.sh "zoomies-runner-check:${{ matrix.tag }}" "${{ matrix.os }}" "${{ matrix.version }}" runner
 
       - name: The runner-docker image has what Zoomies relies on
         run: test/runner-image/check.sh "zoomies-runner-docker-check:${{ matrix.tag }}" "${{ matrix.os }}" "${{ matrix.version }}" runner-docker
@@ -1946,9 +2083,6 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: false
           load: true
-          # Reuse the base, but do not replace its cache with this temporary
-          # image.
-          cache-from: type=gha,version=2,scope=ci-runner-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -2000,7 +2134,6 @@ jobs:
           platforms: linux/amd64
           push: false
           load: true
-          cache-from: type=gha,version=2,scope=ci-runner-docker-${{ matrix.tag }}-${{ matrix.arch }}
           build-args: |
             BASE=${{ matrix.base }}
             OS_FAMILY=${{ matrix.family }}
@@ -2056,7 +2189,7 @@ jobs:
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 15 # the longest successful run seen was 1 minute
     needs: [image-plan, runner-images]
-    if: ${{ !cancelled() && github.event.action != 'closed' && needs.image-plan.outputs.publish == 'true' && needs.image-plan.outputs.runner == 'true' && needs.runner-images.result != 'skipped' }}
+    if: ${{ !cancelled() && needs.image-plan.outputs.publish == 'true' && needs.image-plan.outputs.runner == 'true' && needs.runner-images.result != 'skipped' }}
     permissions:
       contents: read
       packages: write
@@ -2139,18 +2272,21 @@ jobs:
       - upgrade
       - staticcheck
       - ui
+      - ui-build
       - playwright
       - build-matrix
       - dev-binaries
       - installer
       - image-plan
+      - binaries
       - images
       - runner-images
       - runner-manifests
     # !cancelled() rather than always(): a dependency that was skipped skips its
     # dependants, so the gate has to run whatever the jobs before it did, but a
-    # run cancelled by a newer push has a newer run to report for it.
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    # run cancelled by a newer push has a newer run to report for it. Add nothing
+    # to this: whatever makes it false skips the gate, which counts as passed.
+    if: ${{ !cancelled() }}
     runs-on: ${{ ((github.event_name == 'workflow_dispatch' && inputs.runner == 'github') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork)) && 'ubuntu-latest' || 'zoomies-linux-x64' }}
     timeout-minutes: 5 # two shell steps and no checkout
     steps:

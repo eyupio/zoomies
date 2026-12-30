@@ -124,6 +124,19 @@ func TestPRDelayAssemblyPreservesKnownStartupWithoutCountingItTwice(t *testing.T
 	}
 }
 
+// GitHub gives a job cancelled in the queue a start, the time it was queued. The drawer
+// said it waited for all of its time, and this panel in it that it ran for all of it.
+func TestPRDelayCountsACheckCancelledInTheQueueAsWaiting(t *testing.T) {
+	in := prDelayInputFixture()
+	in.Evidence.Checks[0].Conclusion = "cancelled"
+	job := in.Jobs[0].Job
+	job.Conclusion, job.StartedAt = "cancelled", &job.QueuedAt
+	r, err := AnalysePRDelayEvidence(in)
+	if err != nil || r.Checks[0].State != "failed" || *r.Checks[0].Timing.PreStartMS != 180000 || *r.Checks[0].Timing.ExecutionMS != 0 {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+}
+
 func TestPRDelayAssemblyIncludesCheckReportingDelayButPreservesJobExecution(t *testing.T) {
 	in := prDelayInputFixture()
 	completed := in.WindowStart.Add(4 * time.Minute)

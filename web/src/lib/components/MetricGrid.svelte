@@ -1,8 +1,12 @@
 <script lang="ts">
+  import Skeleton from './Skeleton.svelte';
+
   export interface Metric {
     label: string;
     value: string;
     detail: string;
+    /** Neither line is known yet: each keeps its place, a line tall, and claims nothing. */
+    loading?: boolean;
     href?: string;
     /**
      * Further places the figure can be opened, each its own link: the failures
@@ -31,16 +35,20 @@
       <dt>
         {#if item.href}<a
             href={item.href}
-            aria-label={`${item.label}: ${item.value}. ${item.detail}`}
+            aria-label={item.loading
+              ? `${item.label}: loading`
+              : `${item.label}: ${item.value}. ${item.detail}`}
             >{item.label}<span aria-hidden="true">↗</span></a
           >{:else}{item.label}{/if}
       </dt>
-      <dd class="value">{item.value}</dd>
+      <dd class="value">
+        {#if item.loading}<Skeleton width="4rem" height="1lh" />{:else}{item.value}{/if}
+      </dd>
       <!-- A second description of the same term. Only dt and dd may sit in a
            definition list's groups: the detail used to be a bare paragraph and
            the meter a bare div, and a screen reader lost the pairing. -->
       <dd class="detail">
-        {item.detail}
+        {#if item.loading}<Skeleton width="6rem" height="1lh" />{:else}{item.detail}{/if}
         {#if item.links?.length}<ul class="links">
             {#each item.links as link (link.href)}<li>
                 <a href={link.href}>{link.text}</a>
@@ -142,7 +150,7 @@
     min-width: 0;
     padding: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   dt {
@@ -183,7 +191,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
   }
   .links {
     margin: var(--z-space-2) 0 0;

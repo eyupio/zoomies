@@ -41,7 +41,7 @@ func (c *Controller) HostRecommendation(ctx context.Context, h *store.Host) (sch
 
 func (c *Controller) recommendHost(h *store.Host, pools []*store.Pool) (scheduler.HostRecommendation, bool) {
 	r := c.cfg().Runners
-	return scheduler.RecommendHost(h, scheduler.AskOf(pools, r.DefaultCPUs, r.DefaultMemoryMB))
+	return scheduler.RecommendHost(h, scheduler.AskOn(h, c.sizingPools(pools), r.DefaultCPUs, r.DefaultMemoryMB))
 }
 
 // autoAdjustHosts is the housekeeping half of the setting: every host that is

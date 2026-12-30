@@ -11,7 +11,7 @@
   import RunnerInsights from '$lib/insights/RunnerInsights.svelte';
   import AskEli from '$lib/assistant/AskEli.svelte';
   import { poolContext } from '$lib/assistant/contexts';
-  import { Download, Gauge, Pencil, Power, PowerOff, Trash2 } from '@lucide/svelte';
+  import { Download, Gauge, Pause, Pencil, Play, Trash2 } from '@lucide/svelte';
   import {
     deletePool,
     disablePool,
@@ -27,6 +27,7 @@
   import { formatNumber, pluralise } from '$lib/format';
   import { router } from '$lib/router';
   import { poolStatus } from '$lib/status';
+  import { isBlocked, poolBlock } from '$lib/pools/block';
   import { fleet } from '$lib/state/fleet.svelte';
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
@@ -54,6 +55,7 @@
   import { backendLabel } from '$lib/pools/vocabulary';
   import { isAutomatic } from '$lib/pools/auto';
   import { deletionConsequences } from '$lib/pools/consequences';
+  import { poolFigures } from '$lib/pools/figures';
   import { FORCE_HELP } from '$lib/runners/grace';
 
   const JOB_LIMIT = 10;
@@ -102,7 +104,20 @@
     pool?.installation_id ? `/migrate?installation_id=${pool.installation_id}` : '/migrate',
   );
   const runners = $derived(fleet.runnersInPool(id));
-  const counts = $derived(pool?.counts ?? {});
+  const figures = $derived(poolFigures(pool, fleet.stats?.pools));
+  const blocked = $derived(isBlocked(poolBlock(id, fleet.problems, fleet.runners)));
+  // What is stopping the pool, from the live list and not from the pool's own
+  // copy, which is only sent again when somebody changes the pool.
+  const faults = $derived(
+    fleet.problems.filter(
+      (p) => p.target_kind === 'pool' && p.target_id === id && p.severity === 'error',
+    ),
+  );
+  const otherWarnings = $derived(
+    (pool?.warnings ?? []).filter(
+      (w) => w.severity !== 'error' && !faults.some((fault) => fault.code === w.code),
+    ),
+  );
   // Only where a runner's size is somebody's choice per host: a pool that takes
   // its size from each host, or a fleet where some host has been given a size or
   // a minimum. A fleet that has set none sees the page it always has.
@@ -252,13 +267,7 @@
       poolId,
       patch,
       () => (enabled ? enablePool(poolId) : disablePool(poolId)),
-      automatic
-        ? enabled
-          ? 'That pool was not resumed'
-          : 'That pool was not paused'
-        : enabled
-          ? 'That pool was not enabled'
-          : 'That pool was not disabled',
+      enabled ? 'That pool was not resumed' : 'That pool was not paused',
     );
   }
 
@@ -284,9 +293,7 @@
     deleteOpen = true;
   }
 
-  const consequences = $derived(
-    deletionConsequences({ ...counts, queued: pool?.queued_jobs }, forceDelete),
-  );
+  const consequences = $derived(deletionConsequences(figures, forceDelete));
 
   async function confirmDelete(): Promise<boolean> {
     if (!pool?.id) return false;
@@ -327,7 +334,7 @@
 >
   {#snippet meta()}
     {#if pool}
-      <Badge status={poolStatus(pool)} size="sm" />
+      <Badge status={poolStatus(pool, blocked)} size="sm" />
       <Badge tone="neutral" size="sm" dot={false} label={backendLabel(pool.backend)} />
       {#if pool.auto}
         <Badge tone="accent" size="sm" dot={false} label="Automatic" help={pool.auto.summary} />
@@ -336,8 +343,8 @@
         <span class="target">{pool.installation_target}</span>
       {/if}
       <span class="counts tabular">
-        {formatNumber(counts.live ?? 0)} live · {formatNumber(counts.busy ?? 0)} busy ·
-        {formatNumber(pool.queued_jobs ?? 0)} queued
+        {formatNumber(figures.live)} live · {formatNumber(figures.busy)} busy ·
+        {formatNumber(figures.queued)} queued
       </span>
     {/if}
   {/snippet}
@@ -347,16 +354,10 @@
       <Button icon={Gauge} onclick={() => (limitsOpen = true)}>Runner limits</Button>
     {/if}
     <Button icon={Download} onclick={prewarm}>Prewarm image</Button>
-    {#if automatic}
-      {#if pool.auto?.paused}
-        <Button icon={Power} onclick={() => setEnabled(true)}>Resume</Button>
-      {:else}
-        <Button icon={PowerOff} onclick={() => setEnabled(false)}>Pause</Button>
-      {/if}
-    {:else if pool.enabled === false}
-      <Button icon={Power} onclick={() => setEnabled(true)}>Enable</Button>
+    {#if automatic ? pool.auto?.paused : pool.enabled === false}
+      <Button icon={Play} onclick={() => setEnabled(true)}>Resume</Button>
     {:else}
-      <Button icon={PowerOff} onclick={() => setEnabled(false)}>Disable</Button>
+      <Button icon={Pause} onclick={() => setEnabled(false)}>Pause</Button>
     {/if}
     <Button variant="primary" icon={Pencil} onclick={startEditing}>
       {automatic ? 'Settings' : 'Edit'}
@@ -372,7 +373,7 @@
     >
   {/if}
   {#if pool && !editing}
-    <AskEli context={poolContext(pool, counts)} />
+    <AskEli context={poolContext(pool, pool.counts ?? {})} />
   {/if}
 </PageHeader>
 
@@ -388,6 +389,16 @@
     <PoolEditor {pool} oncancel={stopEditing} ondone={stopEditing} />
   {/key}
 {:else}
+  {#if faults.length > 0}
+    <section class="panel faults" aria-labelledby="faults-heading">
+      <div class="panel-head">
+        <h2 id="faults-heading">
+          {blocked ? 'What is stopping this pool' : 'What is wrong with this pool'}
+        </h2>
+      </div>
+      <PoolWarnings warnings={faults} bare action={warningAction} />
+    </section>
+  {/if}
   <RunnerInsights poolId={pool.id ?? ''} />
   <div class="layout">
     <div class="main">
@@ -400,14 +411,19 @@
         </div>
         <div class="utilisation">
           <UtilisationBar
-            busy={counts.busy ?? 0}
-            live={counts.live ?? 0}
+            busy={figures.busy}
+            live={figures.live}
             min={pool.min_runners}
             max={pool.max_runners}
             label="Runners in {pool.name ?? 'this pool'}"
           />
         </div>
-        <PoolRunners {runners} loading={!fleet.loaded} allHref="/runners?pool_id={pool.id}" />
+        <PoolRunners
+          {runners}
+          queued={figures.queued}
+          loading={!fleet.loaded}
+          allHref="/runners?pool_id={pool.id}"
+        />
       </section>
 
       <section class="panel" aria-labelledby="jobs-heading">
@@ -469,7 +485,14 @@
         <div class="panel-head">
           <h2 id="warnings-heading">Warnings</h2>
         </div>
-        <PoolWarnings warnings={pool.warnings ?? []} bare action={warningAction} />
+        <PoolWarnings
+          warnings={otherWarnings}
+          okMessage={faults.length > 0
+            ? 'Nothing else. The error is at the top of this page.'
+            : undefined}
+          bare
+          action={warningAction}
+        />
       </section>
 
       <section class="panel" aria-labelledby="config-heading">
@@ -560,8 +583,12 @@
   .panel {
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
+  }
+  .faults {
+    margin-bottom: var(--z-space-6);
+    border-color: var(--z-danger);
   }
   .panel-body {
     display: flex;

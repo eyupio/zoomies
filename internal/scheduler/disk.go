@@ -10,9 +10,10 @@ import (
 	"github.com/eyupio/zoomies/internal/store"
 )
 
-// DiskBlock is a host with spare slots that cannot place a runner of one or
-// more enabled pools because of disk. It uses the same ledger as Decide,
-// including the working room live runners have already been promised.
+// DiskBlock is a host that cannot place a runner of one or more enabled pools
+// because of disk, with slots to spare or with its disk down to the reserve. It
+// uses the same ledger as Decide, including the working room live runners have
+// already been promised.
 type DiskBlock struct {
 	HostID      string
 	HostName    string
@@ -32,14 +33,19 @@ type DiskPoolBlock struct {
 }
 
 // DiskBlocks judges the disk gate even when another host can serve the pool.
-// A full host has lost no spare slot, and a host that could never serve a pool
-// must not be told to reclaim disk for it. Unknown disk is no verdict.
+// A full host has lost no spare slot, so it is left out until its disk is down
+// to its reserve: by then the jobs it is running are what will run out. A host
+// that could never serve a pool must not be told to reclaim disk for it. Unknown
+// disk is no verdict.
 func DiskBlocks(hosts []*store.Host, pools []*store.Pool, runners map[string][]*store.Runner, now time.Time) []DiskBlock {
 	hs := newHostSet(hosts, pools, runners, now)
 	var out []DiskBlock
 	for _, h := range hs.hosts {
 		alloc := hs.alloc[h.ID]
-		if h.Retired || !HostAvailable(h, now) || hs.free[h.ID] <= 0 || !alloc.DiskKnown {
+		if h.Retired || !HostAvailable(h, now) || !alloc.DiskKnown {
+			continue
+		}
+		if hs.free[h.ID] <= 0 && alloc.DiskMB > 0 {
 			continue
 		}
 		block := DiskBlock{

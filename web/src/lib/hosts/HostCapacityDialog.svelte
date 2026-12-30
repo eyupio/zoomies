@@ -24,7 +24,7 @@
   import { untrack } from 'svelte';
   import { ApiError, getHostRecommendation, updateHost } from '$lib/api/client';
   import type { Host, HostRecommendation } from '$lib/api/types';
-  import { pluralise } from '$lib/format';
+  import { formatAbsolute, pluralise } from '$lib/format';
   import { fleet } from '$lib/state/fleet.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -42,11 +42,13 @@
     memoryLabel,
     memoryNotches,
     overcommit,
+    putBackWhen,
     recommendedCapacity,
     recommendedReserveCores,
     recommendedReserveDiskMb,
     recommendedReserveMemoryMb,
     runnerAsk,
+    type RunnerAsk,
   } from './recommend';
 
   interface Props {
@@ -127,28 +129,34 @@
       which runs out first and says nothing when it does. */
   const diskTotalMb = $derived(host?.disk_total_mb ?? 0);
   const sized = $derived(shape.cpus > 0 || shape.memoryMb > 0 || diskTotalMb > 0);
-  // Sized against what this fleet's pools actually ask for, and where none
-  // has said, against the fleet's own default rather than a figure of this
-  // page's own -- so the capacity recommended here and the sliders the pool
-  // wizard opens on are describing the same fleet.
-  const ask = $derived(runnerAsk(fleet.pools, fleet.runnerDefaults));
   const fromServer = $derived(serverRec?.available === true ? serverRec : null);
+  // Sized against what the pools that can run here actually ask for, and where
+  // none has said, against the fleet's own default. The controller's answer is
+  // the one it will act on, so it replaces the browser's as soon as it arrives.
+  const ask = $derived.by((): RunnerAsk => {
+    if (!fromServer?.ask_cpus || !fromServer.ask_memory_mb)
+      return runnerAsk(fleet.pools, fleet.runnerDefaults, host);
+    return {
+      cpus: fromServer.ask_cpus,
+      memoryMb: fromServer.ask_memory_mb,
+      source: fromServer.ask_pool ? 'pools' : 'default',
+      pair: fromServer.ask_pair === true,
+      ...(fromServer.ask_pool ? { pool: fromServer.ask_pool } : {}),
+    };
+  });
   const recCores = $derived(recommendedReserveCores(shape.cpus));
   const recMb = $derived(recommendedReserveMemoryMb(shape.memoryMb));
   const recDiskMb = $derived(recommendedReserveDiskMb(diskTotalMb));
-  /* The browser works out what the cores and the memory hold, as it always has,
-     and follows the reserve as it is moved. The disk is the controller's: it
-     is what the controller keeps hosts at, so where the disk is the tightest
-     figure the dialog says what the controller says rather than a number the
-     automatic adjustment would put straight back. */
-  const diskCapacity = $derived(
-    fromServer?.limited_by === 'disk' && fromServer.capacity
-      ? fromServer.capacity
-      : Number.POSITIVE_INFINITY,
-  );
+  /* One recommendation, whatever the sliders say: the sentence, the mark on the
+     slider and the button all name the capacity beside the recommended reserve.
+     The sentence used to follow the reserve being typed, so it promised four
+     and the button beneath it set three. The disk is in the controller's figure
+     alone. */
   const recCapacity = $derived(
-    Math.min(recommendedCapacity(shape, reserveCores, reserveMb, ask), diskCapacity),
+    fromServer?.capacity ?? recommendedCapacity(shape, recCores, recMb, ask),
   );
+  /** What fits beside the reserve as it is set now, for the warning alone. */
+  const fits = $derived(recommendedCapacity(shape, reserveCores, reserveMb, ask));
 
   /* -- the standard size ----------------------------------------------------------
      A host that has been given a standard runner size takes as many runners of
@@ -196,7 +204,7 @@
   const over = $derived(
     overcommit(shape, Number.isFinite(parsed) ? parsed : 0, reserveCores, reserveMb, ask),
   );
-  const aboveCapacity = $derived(recCapacity > 0 && parsed > recCapacity);
+  const aboveCapacity = $derived(recCapacity > 0 && parsed > Math.min(recCapacity, fits));
 
   const gb = (mb: number) =>
     `${(mb / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`;
@@ -266,13 +274,24 @@
       reserveMb === recMb &&
       reserveDiskMb === recDiskMb,
   );
+  /* What becomes of the figures typed here. `auto_adjust_effective` is what the
+     host follows as it was saved, which answers for the fleet only on a host
+     that already follows it; the controller's answer covers the rest. */
+  const kept = $derived(
+    autoMode === 'on' ||
+      (autoMode === '' && (serverRec?.fleet_auto_adjust ?? host?.auto_adjust_effective) === true),
+  );
+  /* A capacity of 0 is a paused host, and the controller leaves that alone. */
+  const putBack = $derived(
+    kept && sized && recCapacity > 0 && !capacityError && parsed !== 0 && !atRecommendation
+      ? `This host is kept at its recommendation, so what you set is put back ${putBackWhen(host)}: ${pluralise(recCapacity, 'runner')}. To keep your own figures, choose “Never adjust” above.`
+      : '',
+  );
   function recommend(): void {
-    // The reserve first, then the capacity that follows from it, so the
-    // number set is the one the sentence beneath the slider explains.
     reserveCores = recCores;
     reserveMb = recMb;
     reserveDiskMb = recDiskMb;
-    capacity = String(Math.min(recommendedCapacity(shape, recCores, recMb, ask), diskCapacity));
+    capacity = String(recCapacity);
   }
 
   function close(): void {
@@ -340,8 +359,8 @@
           A runner here asks for <strong>{ask.cpus} {ask.cpus === 1 ? 'core' : 'cores'}</strong>
           and <strong>{gb(ask.memoryMb)}</strong>{ask.source === 'pools'
             ? ask.pool
-              ? `, the largest ask across your enabled pools, ${ask.pool}'s`
-              : ', the largest ask across your enabled pools'
+              ? `, the largest ask across the pools that can run here, ${ask.pool}'s`
+              : ', the largest ask across the pools that can run here'
             : ', the default a new pool gets'}{ask.pair
             ? ', counting both containers of a docker-in-docker slot, its runner and the daemon, which is given the same limits because the build runs there'
             : ''}. On {shape.cpus > 0 ? `${shape.cpus} cores` : 'an unknown number of cores'}
@@ -366,8 +385,37 @@
     </div>
 
     <Field
+      label="Keep at the recommendation"
+      hint={kept
+        ? `Zoomies re-works the capacity and the reserve as this host reports and as the pools change, so figures typed here are put back ${putBackWhen(host)}, unless that would leave a pool with nowhere to run. A host at 0 runners stays paused.`
+        : 'Zoomies leaves the figures here as they are.'}
+    >
+      {#snippet children({ id, describedBy })}
+        <Select
+          {id}
+          {describedBy}
+          bind:value={autoMode}
+          options={[
+            {
+              value: '',
+              label: 'Follow the fleet setting',
+            },
+            { value: 'on', label: 'Keep at recommendations' },
+            { value: 'off', label: 'Never adjust' },
+          ]}
+        />
+      {/snippet}
+    </Field>
+    {#if host?.auto_adjusted_at}
+      <p class="note" data-testid="auto-adjusted-at">
+        Last moved automatically {formatAbsolute(host.auto_adjusted_at)}.
+      </p>
+    {/if}
+
+    <Field
       label="Maximum runners on this host"
       error={capacityError}
+      notice={putBack}
       hint="It is running {pluralise(
         host?.active_runners ?? 0,
         'runner',
@@ -411,7 +459,11 @@
       <div class="callout" role="status">
         <TriangleAlert size={16} aria-hidden="true" />
         <div>
-          <p class="title">Above the recommendation</p>
+          <p class="title">
+            {parsed > recCapacity
+              ? 'Above the recommendation'
+              : 'More than fits beside what is held back'}
+          </p>
           <p>
             {pluralise(parsed, 'runner')} would ask for {parsed * ask.cpus} cores and {gb(
               parsed * ask.memoryMb,
@@ -562,34 +614,6 @@
     {#if fromServer?.limited_by === 'disk'}
       <p class="note" data-testid="capacity-disk-note">
         The disk sets this, not the cores or the memory: {fromServer.reason}
-      </p>
-    {/if}
-
-    <Field
-      label="Keep at the recommendation"
-      hint={autoMode === 'on' || (autoMode === '' && host?.auto_adjust_effective)
-        ? 'Zoomies re-works the capacity and the reserve as this host reports and as the pools change, so figures typed here are put back within minutes. A host at 0 runners stays paused.'
-        : 'Zoomies leaves the figures here as they are.'}
-    >
-      {#snippet children({ id, describedBy })}
-        <Select
-          {id}
-          {describedBy}
-          bind:value={autoMode}
-          options={[
-            {
-              value: '',
-              label: 'Follow the fleet setting',
-            },
-            { value: 'on', label: 'Keep at recommendations' },
-            { value: 'off', label: 'Never adjust' },
-          ]}
-        />
-      {/snippet}
-    </Field>
-    {#if host?.auto_adjusted_at}
-      <p class="note" data-testid="auto-adjusted-at">
-        Last moved automatically {new Date(host.auto_adjusted_at).toLocaleString()}.
       </p>
     {/if}
 

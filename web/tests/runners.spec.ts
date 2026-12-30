@@ -71,15 +71,34 @@ test('the grid lists the seeded runners with their states', async ({ page }) => 
   await expect(busy).toContainText(FIXTURE.linuxPool);
 });
 
+test('a filter no chip can say is still said above the list', async ({ page }) => {
+  const inEffect = page.getByRole('group', { name: 'Filters in effect' });
+  await goto(page, '/runners?state=removed', 'Runners');
+  await expect(inEffect.getByRole('button', { name: /^Remove the State filter/ })).toBeVisible();
+  // Nor is a pool out of use, on a fleet with none: its chip is not drawn.
+  await goto(page, '/pools?status=unused', 'Pools');
+  await expect(inEffect.getByRole('button', { name: /^Remove the Status filter/ })).toBeVisible();
+});
+
 test('filtering by state narrows the rows and puts the filter in the URL', async ({ page }) => {
   await goto(page, '/runners', 'Runners');
   await runnerRows(page);
   const before = await dataRows(runners(page)).count();
 
+  // On the page and not in the window, which the click may scroll to reach the chip.
+  const top = () =>
+    stateChips(page).evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+  const unmoved = await top();
   await stateChips(page).getByRole('button', { name: /^Busy/ }).click();
 
   await expect(page).toHaveURL(/[?&]state=busy/);
-  await expect(page.getByRole('group', { name: 'Filters in effect' })).toContainText('Busy');
+  // The pressed chip says it, so nothing is put above the list to push the chips down.
+  await expect(stateChips(page).getByRole('button', { name: /^Busy/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await top()).toBeCloseTo(unmoved, 0);
+  await expect(page.getByRole('group', { name: 'Filters in effect' })).toHaveCount(0);
 
   const filtered = dataRows(runners(page));
   await expect(filtered.first()).toBeVisible();
@@ -166,15 +185,25 @@ test('two chips are two states in the address, and All clears them', async ({ pa
 });
 
 test('a state the product does not have is ignored, with All pressed', async ({ page }) => {
+  // The questions are compared, not the rows: another spec's runner can leave between the two.
+  // The table's own, by its sort: the sidebar asks for the fleet's at the same moment.
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/v1/runners' && url.searchParams.has('sort')) asked.push(url.search);
+  });
   await goto(page, '/runners', 'Runners');
-  const all = await (await runnerRows(page)).count();
+  await runnerRows(page);
+  const plain = asked[0];
+  expect(plain).toBeTruthy();
+  asked.length = 0;
   await goto(page, '/runners?state=bogus', 'Runners');
   await runnerRows(page);
+  expect(asked[0]).toBe(plain);
   await expect(stateChips(page).getByRole('button', { name: /^All/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await expect(dataRows(runners(page))).toHaveCount(all);
 });
 
 test('the chips drop their counts while a pool filter is in force', async ({ page }) => {
@@ -185,6 +214,23 @@ test('the chips drop their counts while a pool filter is in force', async ({ pag
   await page.getByRole('combobox', { name: 'Filter by pool' }).selectOption({ index: 1 });
   await expect(page).toHaveURL(/pool_id=/);
   await expect(stateChips(page).locator('.count')).toHaveCount(0);
+
+  // A search narrows the rows just as much.
+  await goto(page, '/runners?q=no-such-runner', 'Runners');
+  await expect(stateChips(page)).toBeVisible();
+  await expect(stateChips(page).locator('.count')).toHaveCount(0);
+});
+
+test('All drops its count while removed runners are in the rows, and the states keep theirs', async ({
+  page,
+}) => {
+  // The fleet's total leaves removed runners out; its states do not change.
+  await goto(page, '/runners?include_removed=1', 'Runners');
+  await runnerRows(page);
+  await expect(stateChips(page).locator('.count').first()).toBeVisible();
+  await expect(
+    stateChips(page).getByRole('button', { name: /^All/ }).locator('.count'),
+  ).toHaveCount(0);
 });
 
 test('with the stats failed the card still draws, without an eyebrow or counts', async ({
@@ -228,6 +274,9 @@ test('Age and CPU are a click away rather than on by default, and a choice to sh
   // label is why the match is case-sensitive.
   await expect(runners(page).getByRole('columnheader', { name: /\bAge\b|\bCPU\b/ })).toHaveCount(0);
   await expect(runners(page).getByRole('columnheader', { name: /\bMemory\b/ })).toHaveCount(1);
+  // The list is in order of age all the same, with no heading to say so. The arrow
+  // is the one the heading would draw: the youngest is first, so age goes up.
+  await expect(page.locator('.list-card').getByText('Sorted by Age ↑')).toBeVisible();
   await page.getByRole('button', { name: 'Columns' }).click();
   await page
     .getByRole('group', { name: 'Column layout' })
@@ -235,6 +284,7 @@ test('Age and CPU are a click away rather than on by default, and a choice to sh
     .check();
   await page.keyboard.press('Escape');
   await expect(runners(page).getByRole('columnheader', { name: /\bAge\b/ })).toBeVisible();
+  await expect(page.getByText('Sorted by Age')).toHaveCount(0);
   await reload(page, 'Runners');
   await runnerRows(page);
   await expect(runners(page).getByRole('columnheader', { name: /\bAge\b/ })).toBeVisible();
@@ -305,11 +355,11 @@ test('selecting rows reveals the bulk bar with the number selected', async ({ pa
   const bulk = page.getByRole('group', { name: /Actions for the selected/ });
   await expect(bulk).toHaveCount(0);
 
-  await page.getByRole('checkbox', { name: /^Select every/ }).check();
+  await page.getByRole('checkbox', { name: /^Select all/ }).check();
   await expect(bulk).toBeVisible();
   await expect(bulk).toContainText(`${total} selected`);
   await expect(bulk.getByRole('button', { name: 'Drain' })).toBeVisible();
-  await expect(bulk.getByRole('button', { name: 'Delete' })).toBeVisible();
+  await expect(bulk.getByRole('button', { name: 'Remove' })).toBeVisible();
 
   await bulk.getByRole('button', { name: 'Clear selection' }).click();
   await expect(bulk).toHaveCount(0);
@@ -508,15 +558,15 @@ test('a sticky table heading scrolls under the top bar and not over it', async (
   expect(covered, 'headings drawn over the top bar').toBe(0);
 });
 
-// Deleting drains first, so it gives a running job the same grace a drain does
+// Removing drains first, so it gives a running job the same grace a drain does
 // and stops it when that runs out. The dialog said nothing was interrupted.
-test('deleting a busy runner says its job can still be stopped', async ({ page }) => {
+test('removing a busy runner says its job can still be stopped', async ({ page }) => {
   await goto(page, '/runners', 'Runners');
   const rows = await runnerRows(page);
   const row = rows.filter({ hasText: FIXTURE.busyRunner }).first();
   const name = await nameOf(row);
   await page.getByRole('button', { name: `Actions for ${name}` }).click();
-  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Remove', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText(
     'The job it is running now has the drain grace (five minutes by default) to finish. If it takes longer, the runner is stopped and GitHub marks that job failed.',
@@ -556,11 +606,11 @@ test('a shortcut typed into an open dialog stays in the dialog', async ({ page }
   await expect(page).toHaveURL(/\/$/);
 });
 
-// Deleting takes the runner out from under the detail page, so there is
+// Removing takes the runner out from under the detail page, so there is
 // nothing left there to look at. It should return the operator to the grid
 // they opened it from -- not a page loaded fresh, which has lost their place
 // in the fleet.
-test('deleting a runner from its detail page returns to the grid it was opened from', async ({
+test('removing a runner from its detail page returns to the grid it was opened from', async ({
   page,
 }) => {
   await goto(page, '/runners', 'Runners');
@@ -573,7 +623,7 @@ test('deleting a runner from its detail page returns to the grid it was opened f
   await row.getByRole('link').first().click();
   await expect(pageHeading(page, name)).toBeVisible();
 
-  // The delete itself is exercised elsewhere against the real controller;
+  // The removal itself is exercised elsewhere against the real controller;
   // this is about what the page does once it is told the request went
   // through, which does not depend on the runner actually being gone.
   await page.route(`**/api/v1/runners/${FIXTURE.busyRunnerId}*`, (route) =>
@@ -582,10 +632,10 @@ test('deleting a runner from its detail page returns to the grid it was opened f
       : route.continue(),
   );
 
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Delete runner' }).click();
+  await dialog.getByRole('button', { name: 'Remove runner' }).click();
 
   await expect(page).toHaveURL(/\/runners$/);
   await expect(pageHeading(page, 'Runners')).toBeVisible();
@@ -630,4 +680,72 @@ test('a runner that could not be loaded is only called not found when the contro
 
   await page.goto('/runners/run_never_existed', { waitUntil: 'domcontentloaded' });
   await expect(pageHeading(page, 'Runner not found')).toBeVisible();
+});
+
+/*
+ * Every runner of a pool starts the same way. Cut at the end, nine rows read as
+ * one runner nine times over.
+ */
+test("a runner's name that does not fit keeps the end that tells it apart", async ({ page }) => {
+  await goto(page, '/runners', 'Runners');
+  const rows = dataRows(grid(page, 'Runners'));
+  await expect(rows.first()).toBeVisible();
+  const names = await page.locator('.runner-name').all();
+  expect(names.length).toBeGreaterThan(1);
+  const seen = new Set<string>();
+  for (const name of names) {
+    // What is on show at the end of the row, which is where a runner is told apart.
+    const end = await name.evaluate((el) => {
+      const tail = el.querySelector('.tail');
+      const room = el.getBoundingClientRect().right + 1;
+      return tail && tail.getBoundingClientRect().right <= room ? tail.textContent : '';
+    });
+    expect(end, 'the end is shown whole').not.toBe('');
+    // The end has its room to within a pixel, and an ellipsis there takes a letter of it.
+    await expect(name).toHaveCSS('text-overflow', 'clip');
+    seen.add(end ?? '');
+  }
+  expect(seen.size, 'and no two rows read the same').toBe(names.length);
+
+  // Cut on screen only: a copy, a screen reader and the tooltip have all of it.
+  const link = rows.first().getByRole('link').first();
+  const whole = await link.innerText();
+  expect(whole).toMatch(/^\S+$/);
+  await expect(link).toHaveAccessibleName(whole);
+  await link.hover();
+  await expect(page.locator('.bubble:popover-open')).toHaveText(whole);
+});
+
+/*
+ * A failed runner is tidied away after ten minutes. Its reason used to go with
+ * it, and the row read as one that had finished its work.
+ */
+test('a runner removed after it failed still says so, and why', async ({ page }) => {
+  await withoutTheStream(page);
+  const why = 'GitHub would not register it: 403 Resource not accessible by integration';
+  const { items } = (await (await page.request.get('/api/v1/runners?limit=100')).json()) as {
+    items: { id: string; name: string }[];
+  };
+  const failed = items[0];
+  const gone = { state: 'removed', fault_kind: 'registration', message: why };
+  await page.route('**/api/v1/runners?*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    read.body.items = read.body.items.map((r: { id: string }) =>
+      r.id === failed?.id ? { ...r, ...gone } : r,
+    );
+    return route.fulfill({ response: read.response, json: read.body });
+  });
+  await page.route(`**/api/v1/runners/${failed?.id}`, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    return route.fulfill({ response: read.response, json: { ...read.body, ...gone } });
+  });
+  await goto(page, '/runners?include_removed=1', 'Runners');
+  const row = dataRows(grid(page, 'Runners')).filter({
+    has: page.locator(`a[href="/runners/${failed?.id}"]`),
+  });
+  await expect(row.getByText('Had failed')).toBeVisible();
+  await goto(page, `/runners/${failed?.id}`, failed?.name ?? '');
+  await expect(page.getByText(why).first()).toBeVisible();
 });

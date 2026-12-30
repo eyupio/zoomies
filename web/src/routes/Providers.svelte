@@ -256,7 +256,7 @@
     <Button variant="primary" icon={Plus} href="/providers/new">Add a provider</Button>
   {/if}
 </PageHeader>
-<PageBand page="providers" line={bandLine} stats={bandFigures}>
+<PageBand page="providers" line={bandLine} failed={error !== null} stats={bandFigures}>
   <!-- "Up to 4 at once" drawn: a square per machine the fleet may own. -->
   {#snippet aside()}
     {#if loaded}<BandMachines {providers} {machines} />{/if}
@@ -391,14 +391,14 @@
     gap: var(--z-space-3);
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .panel {
     /* The machine list lines its rows up with this panel's own header. */
     --machine-list-inset: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .panel header {

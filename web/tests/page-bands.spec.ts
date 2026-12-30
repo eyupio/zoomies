@@ -72,15 +72,17 @@ test("switching the Overview's band off puts its problems line back", async ({ p
   await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
 });
 
-// A phone draws a band only to carry its picture, slim: the sentence, then the
-// picture at the full width. A band with nothing to carry, or with its picture
-// switched off, stays hidden so the rows are on the first screen as they were.
-test('a phone draws a band to carry its picture, and only then', async ({ page }) => {
+// A list on a phone keeps the band's sentence and leaves its picture out, so the
+// first row is on the first screen. Elsewhere the picture is what the band is drawn
+// for there, and one with none to carry stays hidden.
+test("a phone draws a list's band as its sentence, and another page's to carry its picture", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await goto(page, '/runners', 'Runners');
   const band = page.getByTestId('band-runners');
-  await expect(band).toBeVisible();
-  await expect(band.getByTestId('band-slot-map')).toBeVisible();
+  await expect(band.locator('.headline')).toBeVisible();
+  await expect(band.getByTestId('band-slot-map')).toHaveCount(0);
   // The figures are in their own panel under it, not in the band as well.
   await expect(band.getByRole('list', { name: 'Key figures' })).toBeHidden();
   await expect(page.getByRole('list', { name: 'Key figures' })).toBeVisible();
@@ -91,12 +93,18 @@ test('a phone draws a band to carry its picture, and only then', async ({ page }
   await goto(page, '/migrate', 'Migrate repositories');
   await expect(page.getByTestId('band-migrate')).toBeHidden();
 
-  // The picture switched off in Appearance takes the band with it on a phone.
+  // The picture switched off in Appearance takes the band with it on a page that is
+  // not a list, and leaves a list its sentence.
+  await goto(page, '/usage', 'Usage');
+  await expect(page.getByTestId('band-usage').getByTestId('band-usage-columns')).toBeVisible();
   await goto(page, '/settings/appearance', 'Appearance');
+  await page.getByRole('switch', { name: 'Usage band picture' }).click();
   await page.getByRole('switch', { name: 'Runners band picture' }).click();
-  await goto(page, '/runners', 'Runners');
-  await expect(page.getByTestId('band-runners')).toBeHidden();
+  await goto(page, '/usage', 'Usage');
+  await expect(page.getByTestId('band-usage')).toBeHidden();
   await expect(page.getByRole('list', { name: 'Key figures' })).toBeVisible();
+  await goto(page, '/runners', 'Runners');
+  await expect(page.getByTestId('band-runners')).toBeVisible();
 });
 
 // The cut is a desktop preference that syncs to every screen, so an Expanded
@@ -128,13 +136,7 @@ test('on a phone every picture fits the width and every row names what it is abo
   await page.setViewportSize({ width: 375, height: 812 });
   for (const [path, heading, picture] of [
     ['/', 'Overview', 'fleet-punch-card'],
-    ['/hosts', 'Hosts', 'band-slot-map'],
-    ['/runners', 'Runners', 'band-slot-map'],
-    ['/pools', 'Pools', 'band-pool-bars'],
-    ['/queue', 'Queue', 'band-queue-trend'],
     ['/usage', 'Usage', 'band-usage-columns'],
-    ['/jobs', 'Jobs', 'fleet-punch-card'],
-    ['/workflows', 'Workflows', 'band-in-flight'],
   ] as const) {
     await goto(page, path, heading);
     const pic = page.getByTestId(picture).first();
@@ -862,7 +864,12 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
   // The browser's clock is put where the fixture's jobs are before the page is
   // opened. See newestFinish for why the real one cannot be relied on.
   await page.clock.setFixedTime(await newestFinish(page));
-  await goto(page, '/jobs', 'Jobs');
+  // Opened as the Hosts map does: a second window left in force would empty the hour.
+  await goto(
+    page,
+    '/jobs?running_since=2026-01-01T10:00:00Z&running_until=2026-01-01T10:15:00Z',
+    'Jobs',
+  );
   const today = page.getByTestId('band-jobs').getByTestId('fleet-punch-card');
   await expect(today).toBeVisible();
   await expect(today).toContainText('Today, by the hour');
@@ -873,8 +880,8 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
   await busy.click();
   await expect(page).toHaveURL(/completed_since=\d{4}-\d{2}-\d{2}T\d{2}%3A00/);
   await expect(page).toHaveURL(/completed_until=\d{4}-\d{2}-\d{2}T\d{2}%3A59/);
-  // The queued window is left out, and the shorter list says why.
-  await expect(page).not.toHaveURL(/[?&](since|until)=/);
+  // The other windows are left out, and the shorter list says why.
+  await expect(page).not.toHaveURL(/[?&](running_)?(since|until)=/);
   await expect(page.getByText('Finished from')).toBeVisible();
 
   await goto(page, '/workflows', 'Workflows');
@@ -897,9 +904,13 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
   const quota = page.getByTestId('band-installations').getByTestId('band-quota');
   await expect(quota).toBeVisible();
   await expect(quota.getByRole('listitem')).toHaveCount(1);
-  const note = (await quota.locator('.note').innerText()).trim();
-  expect(note).not.toBe('');
-  expect(await quota.getByRole('listitem').ariaSnapshot()).toContain(note);
+  // Both are read again together: the first reading of the quota can arrive
+  // between the two, and they would then be of different moments.
+  await expect(async () => {
+    const note = (await quota.locator('.note').innerText()).trim();
+    expect(note).not.toBe('');
+    expect(await quota.getByRole('listitem').ariaSnapshot()).toContain(note);
+  }).toPass();
 
   await goto(page, '/kennel', 'Kennel Club');
   // Kennel Club is off in the fixture, so the band keeps its sentence alone.
@@ -910,4 +921,88 @@ test('the Jobs, Workflows, Providers, Installations and Kennel Club bands draw t
   for (const name of ['Jobs', 'Workflows', 'Providers', 'Installations', 'Kennel Club']) {
     await expect(page.getByRole('switch', { name: `${name} band picture` })).toBeChecked();
   }
+});
+
+/** Hold the fleet's own reads back until the test lets them go. */
+async function holdTheFleet(page: Page): Promise<() => void> {
+  let letGo = (): void => {};
+  const gate = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/api\/v1\/(pools|hosts|runners|stats)(\?|$)/, async (route) => {
+    await gate;
+    await route.continue().catch(() => {});
+  });
+  return letGo;
+}
+
+// The list drew at the top of the page and then dropped by the height of the band, out
+// from under whatever was about to be clicked.
+test('a band keeps its place while its figures load', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await goto(page, '/runners', 'Runners');
+  const band = page.getByTestId('band-runners');
+  const list = page.getByRole('region', { name: 'All runners' });
+  await expect(band.locator('.headline')).toContainText(/\w/);
+  await expect(list).toBeVisible();
+  // It remembers how tall it was once the last of it has had time to arrive.
+  await expect(band).not.toHaveAttribute('data-held');
+  const settled = (await list.boundingBox())!.y;
+
+  const release = await holdTheFleet(page);
+  // The strip's last figure has a read of its own, and it is the last to answer.
+  let answerLast = (): void => {};
+  const last = new Promise<void>((resolve) => (answerLast = resolve));
+  await page.route(/\/api\/v1\/provisioning(\?|$)/, async (route) => {
+    await last;
+    await route.continue().catch(() => {});
+  });
+  await page.reload();
+  await expect(list).toBeVisible();
+  await expect(band.locator('.headline')).not.toContainText(/\w/);
+  expect(Math.abs((await list.boundingBox())!.y - settled)).toBeLessThan(4);
+  // Nor when they arrive: the band let its height go for the moment before the last one.
+  await list.evaluate((el) => {
+    const seen = ((window as unknown as { tops: number[] }).tops = [] as number[]);
+    const look = () => {
+      seen.push(el.getBoundingClientRect().top + scrollY);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  release();
+  await expect(band.locator('.headline')).toContainText(/\w/);
+  await page.waitForTimeout(300);
+  answerLast();
+  await page.waitForTimeout(1200);
+  const tops = await page.evaluate(() => (window as unknown as { tops: number[] }).tops);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
+});
+
+// A phone's band is a sentence, and it kept a desktop's height until it had loaded: the rows
+// under it then jumped up the page.
+test('a band does not keep the height it had in a window of another shape', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await goto(page, '/runners', 'Runners');
+  const band = page.getByTestId('band-runners');
+  await expect(band.locator('.headline')).toContainText(/\w/);
+  await expect(band).not.toHaveAttribute('data-held');
+
+  // Away first: a band that is on the page as the window changes measures itself again.
+  await page.goto('about:blank');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const release = await holdTheFleet(page);
+  await goto(page, '/runners', 'Runners');
+  await expect(band).toHaveAttribute('data-held', '');
+  const loading = (await band.boundingBox())!.height;
+  release();
+  await expect(band).not.toHaveAttribute('data-held');
+  expect(loading).toBeLessThanOrEqual((await band.boundingBox())!.height + 4);
+});
+
+test('a band whose figures cannot be read gives its place back', async ({ page }) => {
+  await page.route(/\/api\/v1\/(pools|hosts|runners|stats)(\?|$)/, (route) =>
+    route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no' } } }),
+  );
+  await page.goto('/hosts');
+  await expect(page.getByRole('heading', { name: 'Hosts', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('band-hosts')).toHaveCount(0);
 });

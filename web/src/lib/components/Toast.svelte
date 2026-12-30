@@ -7,12 +7,40 @@
 
   interface Props {
     toast: Toast;
+    /** Closed from the keyboard, which needs somewhere to go: its button has gone too. */
+    onkeyclose?: () => void;
   }
 
-  let { toast }: Props = $props();
+  let { toast, onkeyclose }: Props = $props();
+
+  // A toast somebody is pointing at, or has the keyboard in, is being read or
+  // acted on, so its time starts again when they leave it.
+  let hovered = $state(false);
+  let focused = $state(false);
+  $effect(() => {
+    const { id, timeout } = toast;
+    if (timeout <= 0 || hovered || focused) return;
+    const timer = setTimeout(() => toasts.dismiss(id), timeout);
+    return () => clearTimeout(timer);
+  });
+
+  function close(event: MouseEvent): void {
+    toasts.dismiss(toast.id);
+    // A click that no pointer made. A pointer's stays where it is: focusing the
+    // last place would scroll the page back to it.
+    if (event.detail === 0) onkeyclose?.();
+  }
 </script>
 
-<div class="toast" data-tone={toast.tone}>
+<div
+  class="toast"
+  data-tone={toast.tone}
+  role="presentation"
+  onpointerenter={(event) => (hovered = event.pointerType !== 'touch')}
+  onpointerleave={() => (hovered = false)}
+  onfocusin={() => (focused = true)}
+  onfocusout={() => (focused = false)}
+>
   <span class="icon" aria-hidden="true">
     {#if toast.tone === 'success'}<CircleCheck size={16} />
     {:else if toast.tone === 'error' || toast.tone === 'warning'}<TriangleAlert size={16} />
@@ -23,13 +51,19 @@
     {#if toast.message}<p class="message">{toast.message}</p>{/if}
     {#if toast.action}
       <div class="action">
-        <Button size="sm" variant="secondary" onclick={toast.action.run}
-          >{toast.action.label}</Button
+        <!-- Closed first, so an action that has been taken cannot be taken twice. -->
+        <Button
+          size="sm"
+          variant="secondary"
+          onclick={(event) => {
+            close(event);
+            toast.action?.run();
+          }}>{toast.action.label}</Button
         >
       </div>
     {/if}
   </div>
-  <IconButton icon={X} label="Dismiss" size="sm" onclick={() => toasts.dismiss(toast.id)} />
+  <IconButton icon={X} label="Dismiss" size="sm" onclick={close} />
 </div>
 
 <style>

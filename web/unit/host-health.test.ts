@@ -59,7 +59,7 @@ function report(status: 'ok' | 'warn' | 'error' | 'skip'): DoctorReport {
   };
 }
 test('health badges distinguish warning, error, unknown and healthy', () => {
-  assert.equal(healthSummary(undefined, now).label, 'Health unavailable');
+  assert.equal(healthSummary(undefined, now).label, 'No report');
   assert.equal(healthSummary(report('ok'), now).label, 'Health OK');
   assert.equal(healthSummary(report('warn'), now).label, '1 warning');
   assert.equal(healthSummary(report('error'), now).tone, 'danger');

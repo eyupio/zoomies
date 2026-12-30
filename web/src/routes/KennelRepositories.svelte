@@ -22,7 +22,7 @@
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { capitalise, formatNumber, NO_VALUE, pluralise } from '$lib/format';
+  import { capitalise, NO_VALUE, pluralise } from '$lib/format';
   import { SvelteMap } from 'svelte/reactivity';
   import { Copy, EyeOff, Search, Trophy } from '@lucide/svelte';
   import {
@@ -46,6 +46,8 @@
   import EmptyState from '$lib/components/EmptyState.svelte';
   import FilterBar from '$lib/components/FilterBar.svelte';
   import type { FilterChip } from '$lib/components/FilterBar.svelte';
+  import FilterChips from '$lib/components/FilterChips.svelte';
+  import { pickOne } from '$lib/components/chip-selection';
   import Input from '$lib/components/Input.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import RelativeTime from '$lib/components/RelativeTime.svelte';
@@ -491,6 +493,7 @@
       id: 'name',
       header: 'Repository',
       sortable: true,
+      sorts: 'text',
       hideable: false,
       value: (row) => row.name,
       cell: nameCell,
@@ -629,20 +632,17 @@
       <Skeleton lines={6} />
     {:else}
       {#if views.length > 0}
-        <div class="views" role="group" aria-label="Repository views">
-          {#each views as view (view.id)}
-            <button
-              type="button"
-              class="view"
-              class:current={view.active}
-              aria-pressed={view.active}
-              onclick={() => chooseView(view.id)}
-            >
-              {view.label}
-              <span class="count">{formatNumber(view.count)}</span>
-            </button>
-          {/each}
-        </div>
+        <FilterChips
+          label="Repository views"
+          total={views[0]?.count}
+          options={views.slice(1).map(({ id, label, count }) => ({ value: id, label, count }))}
+          selected={views.filter((v) => v.active && v.id !== 'all').map((v) => v.id)}
+          none={!views.some((v) => v.active)}
+          onchange={(next) => {
+            const current = views.find((v) => v.active && v.id !== 'all')?.id ?? '';
+            chooseView(pickOne(current, next) || 'all');
+          }}
+        />
       {/if}
       <FilterBar {chips} onclear={anyFilter ? clearFilters : undefined}>
         <div class="search">
@@ -734,6 +734,7 @@
           {columns}
           fetcher={fetchRepositories}
           rowId={(row) => row.id}
+          rowName={(row) => row.name}
           selectable
           {bulkActions}
           {filters}
@@ -755,7 +756,7 @@
             ? `${hidden} without a job in the last 30 days ${hidden === 1 ? 'is' : 'are'} not shown.`
             : anyFilter
               ? 'Try a wider search, or clear a filter.'
-              : 'Kennel Club looks at repositories your fleet has run jobs for. None yet.'}
+              : 'Kennel Club looks at repositories this fleet has run jobs for. None yet.'}
         >
           {#snippet emptyAction()}
             {#if hidden}
@@ -792,43 +793,6 @@
     flex-direction: column;
     gap: var(--z-space-4);
   }
-  .views {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--z-space-2);
-  }
-  .view {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--z-space-2);
-    min-height: var(--z-space-8);
-    padding: 0 var(--z-space-3);
-    border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
-    background: var(--z-surface);
-    color: var(--z-text-muted);
-    font-family: inherit;
-    font-size: var(--z-text-xs);
-    cursor: pointer;
-  }
-  .view:hover {
-    border-color: var(--z-accent-border);
-    color: var(--z-text);
-  }
-  .view.current {
-    border-color: var(--z-accent-border);
-    background: var(--z-accent-subtle);
-    color: var(--z-accent);
-    font-weight: var(--z-weight-medium);
-  }
-  .view .count {
-    color: var(--z-text-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-  .view.current .count {
-    color: var(--z-accent);
-  }
   .search {
     flex: 1 1 15rem;
     min-width: 12rem;
@@ -837,27 +801,15 @@
     flex: 0 1 10rem;
     min-width: 8.5rem;
   }
-  @media (pointer: coarse) {
-    .view {
-      min-height: var(--z-control-touch);
-    }
-  }
   @media (max-width: 768px) {
     .search,
     .filter {
       flex: 1 1 100%;
       min-width: 0;
     }
-    /* The five views are one line on a phone, so they do not push the filters
-       they narrow below the fold. The row scrolls itself; the page does not. */
-    .views {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      padding-bottom: var(--z-space-1);
-    }
-    .view {
-      flex: none;
-    }
+  }
+  .preview :global(.finding) {
+    border-radius: var(--z-radius-md);
   }
   .preview {
     display: flex;

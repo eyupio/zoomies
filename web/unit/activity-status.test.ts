@@ -42,7 +42,7 @@ const PROVISIONING = {
   paused: { provisioning: 'paused' },
   deleted: { provisioning: 'deleted' },
 } as const;
-const { jobEventStatus } = await import('../src/lib/status.ts');
+const { jobEventStatus, jobStatus } = await import('../src/lib/status.ts');
 
 test('queue cancellation overrides priority and pause without claiming work is running', () => {
   for (const demand of Object.values(PROVISIONING)) {
@@ -140,7 +140,7 @@ test('turning the kennel vocabulary off gives the plain status word instead, mot
 
 /*
  * The Queue's and the Workflows page's row actions: Run now, Pause, Resume,
- * Delete from queue and Re-run. A status drawn with one of them reads as that
+ * Remove from queue and Re-run. A status drawn with one of them reads as that
  * action -- a paused job with a Pause glyph beside it looked like a button to
  * pause it.
  */
@@ -170,4 +170,50 @@ test('a job somebody pressed Run now on is not drawn like the ready rows around 
   );
   // Still queued, though: the tone says nothing is running yet.
   assert.equal(queuedActivity(PROVISIONING.expedited, false).status.tone, 'pending');
+});
+
+/*
+ * "Ready for normal provisioning" was said of a job no pool carries the labels
+ * for and of one whose pool has no usable host, which is the opposite of true,
+ * and it was all the Queue and the Command centre had to say about either.
+ */
+test('a queued job that nothing will start says so instead of Ready', () => {
+  const unclaimed = { matched: false, state: 'queued' } as const;
+  for (const quirky of [true, false]) {
+    const said = queuedActivity(unclaimed, quirky);
+    assert.equal(said.status.key, 'unmatched');
+    assert.equal(said.label, 'No matching pool');
+    assert.doesNotMatch(said.detail, /ready/i);
+  }
+  // Somebody else's runner may still take it, and Run now moves nothing.
+  assert.equal(queuedActivity({ ...unclaimed, hosted: true }).status.key, 'ready');
+  assert.equal(queuedActivity({ ...unclaimed, ...PROVISIONING.expedited }).status.key, 'unmatched');
+  // An operator's own decision is the nearer reason.
+  assert.equal(queuedActivity({ ...unclaimed, ...PROVISIONING.paused }).status.label, 'Paused');
+});
+
+test('a queued job whose pool cannot run it gives the pool its own words', () => {
+  const claimed = { matched: true, state: 'queued' } as const;
+  const block = {
+    code: 'pool.no_capacity',
+    severity: 'error',
+    title: 'pool arm has 1 job waiting and nowhere to run them',
+    detail: 'No host matches the selector.',
+  } as const;
+  const said = queuedActivity(claimed, true, block);
+  assert.equal(said.status.key, 'blocked');
+  assert.equal(said.label, 'Pool blocked');
+  assert.match(said.detail, /No host matches the selector\./);
+
+  // A full fleet is waiting, which is what the row already says; only the why changes.
+  const full = queuedActivity(claimed, false, { ...block, severity: 'warning' });
+  assert.equal(full.label, 'Waiting');
+  assert.match(full.detail, /No host matches the selector\./);
+});
+
+// One is waiting for a runner here and the other for a person on GitHub, and a
+// row that calls both Waiting sends somebody to look at the wrong thing.
+test('a job GitHub holds for review is not called what a queued job is called', () => {
+  assert.equal(jobStatus('waiting').label, 'Awaiting review');
+  assert.notEqual(jobStatus('waiting').label, queuedActivity({}, false).label);
 });

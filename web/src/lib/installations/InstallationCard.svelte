@@ -16,6 +16,7 @@
   import { BadgeCheck, Building2, ExternalLink, KeyRound, Puzzle, Trash2 } from '@lucide/svelte';
   import type { Installation } from '$lib/api/types';
   import { formatNumber, pluralise } from '$lib/format';
+  import { needsRole } from '$lib/roles';
   import { installationStatus } from '$lib/status';
   import { prefs } from '$lib/state/prefs.svelte';
   import Badge from '$lib/components/Badge.svelte';
@@ -126,6 +127,8 @@
         icon={BadgeCheck}
         loading={verifying}
         disabled={!canOperate}
+        reason={canOperate ? undefined : needsRole('operator')}
+        lock
         onclick={() => onverify(installation)}
       >
         Verify
@@ -140,6 +143,8 @@
         variant="ghost"
         icon={KeyRound}
         disabled={!canAdmin}
+        reason={canAdmin ? undefined : needsRole('admin')}
+        lock
         onclick={() => onreplacekey(installation)}
       >
         Replace key
@@ -149,6 +154,8 @@
         variant="ghost"
         icon={Trash2}
         disabled={!canAdmin}
+        reason={canAdmin ? undefined : needsRole('admin')}
+        lock
         onclick={() => ondelete(installation)}
       >
         Disconnect
@@ -165,13 +172,13 @@
             ><Puzzle size={13} aria-hidden="true" />{installation.app_slug}</span
           >
         {:else}
-          <span class="muted">App {formatNumber(installation.app_id ?? 0)}</span>
+          <span class="muted">App {installation.app_id ?? 0}</span>
         {/if}
       </dd>
     </div>
     <div>
       <dt>Installation</dt>
-      <dd class="mono">{formatNumber(installation.installation_id ?? 0)}</dd>
+      <dd class="mono">{installation.installation_id ?? 0}</dd>
     </div>
     <div>
       <dt>API</dt>
@@ -225,7 +232,7 @@
               aria-label="GitHub API requests remaining">{rate.remaining} of {rate.limit}</meter
             >{/if}
           {#if rate.reset_at}
-            <span class="muted">· resets <RelativeTime value={rate.reset_at} plain /></span>
+            <span class="muted">Resets <RelativeTime value={rate.reset_at} plain /></span>
           {/if}
         {/if}
       </dd>
@@ -290,7 +297,7 @@
     gap: var(--z-space-4);
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     min-width: 0;
   }

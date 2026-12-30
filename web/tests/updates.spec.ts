@@ -130,7 +130,7 @@ test('the platform role sees the mode, the soak and the check interval as contro
   // The words beside the choice are the ones everybody is shown.
   await expect(mode(page)).toContainText('24 hours');
   await expect(mode(page)).toContainText('Only auto waits; manual and off ignore it.');
-  // The soak and the check interval are the Configuration page's own rows, so
+  // The soak and the check interval are the rows Configuration draws, so
   // they carry their labels and their controls here too.
   await expect(mode(page)).toContainText('Release update soak');
   await expect(mode(page)).toContainText('Update check interval');
@@ -166,6 +166,18 @@ test('choosing auto asks first, and cancelling leaves the mode as it was', async
     'aria-pressed',
     'true',
   );
+});
+
+// What the page is for, and it used to be four panels down, below the first screen.
+test('the update on offer comes before the settings that decide it', async ({ page }) => {
+  await serve(page, () => updatable());
+  await goto(page, PAGE, 'Updates');
+  await expect(updateButton(page)).toBeVisible();
+  const [button, settings] = [
+    await updateButton(page).boundingBox(),
+    await mode(page).boundingBox(),
+  ];
+  expect(button!.y).toBeLessThan(settings!.y);
 });
 
 // Both update buttons name their destination; neither installs or applies anything

@@ -289,7 +289,7 @@ func windowTools() []*tool {
 				"state":           enum("only runs in this state", "waiting", "queued", "in_progress", "completed"),
 				"conclusion":      enum("only runs that finished this way", "success", "failure", "cancelled", "skipped"),
 				"since":           str("only runs queued at or after then: a duration such as 24h or 30d, or an RFC 3339 timestamp"),
-				"q":               str("substring match on repository, workflow or job name"),
+				"q":               str("substring match on repository, workflow, job name, runner or branch, or a whole run number, run ID or job ID"),
 				"until":           str("only runs queued before then, in the same forms as since. The end is exclusive"),
 				"pool_id":         str("only runs with a job that ran, or was claimed, on this pool, starting pool_"),
 				"runner_id":       str("only the run of the job that ran on this runner, starting run_"),
@@ -301,6 +301,7 @@ func windowTools() []*tool {
 				"attention":       boolean("only failures still waiting on a person, as list_jobs describes them"),
 				"unmatched":       boolean("only runs with a queued job no enabled pool claims"),
 				"managed":         boolean("true: only runs Zoomies has a hand in"),
+				"hosted":          boolean("true: only runs with a job on somebody else's hosted runners; false: leave out the runs whose every job is on them. Leave out for both"),
 				"cancelling":      boolean("true: only runs whose cancellation has been asked of GitHub and not yet confirmed; false: leave those out"),
 				"ours":            boolean("only failures this fleet caused"),
 				"theirs":          boolean("only failures the workflow caused, with nothing wrong on the fleet's side"),
@@ -754,6 +755,7 @@ func listWorkflowRuns(ctx context.Context, c API, raw json.RawMessage) ([]Conten
 		Attention      bool     `json:"attention"`
 		Unmatched      bool     `json:"unmatched"`
 		Managed        bool     `json:"managed"`
+		Hosted         *bool    `json:"hosted"`
 		Cancelling     *bool    `json:"cancelling"`
 		Ours           bool     `json:"ours"`
 		Theirs         bool     `json:"theirs"`
@@ -784,6 +786,9 @@ func listWorkflowRuns(ctx context.Context, c API, raw json.RawMessage) ([]Conten
 		if v {
 			q.Set(key, "true")
 		}
+	}
+	if a.Hosted != nil {
+		q.Set("hosted", strconv.FormatBool(*a.Hosted))
 	}
 	if a.Cancelling != nil {
 		q.Set("cancelling", strconv.FormatBool(*a.Cancelling))

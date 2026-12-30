@@ -440,7 +440,6 @@ async function apply(): Promise<void> {
   }
 
   navigationCount += 1;
-  document.title = currentTitle === 'Overview' ? 'Zoomies' : `${currentTitle} · Zoomies`;
   setCanonical();
   changed();
 }
@@ -574,7 +573,7 @@ export const router = {
     subscribe();
     return loadError;
   },
-  /** The page name shown in the top bar and announced on navigation. */
+  /** The page name shown in the top bar and the tab, and announced on navigation. */
   get title(): string {
     subscribe();
     return currentTitle;
@@ -589,7 +588,6 @@ export const router = {
   setTitle(title: string): void {
     if (currentTitle === title) return;
     currentTitle = title;
-    document.title = `${title} · Zoomies`;
     changed();
   },
 
@@ -666,6 +664,11 @@ export const router = {
 
   navigate,
   href,
+
+  /** The address before this one, or null where this page was the first. */
+  get previous(): string | null {
+    return previousPath;
+  },
 
   /**
    * Return to wherever this page was opened from, if that is somewhere in

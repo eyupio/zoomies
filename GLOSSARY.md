@@ -35,12 +35,17 @@ Finish what you have, take nothing new, then go. Applies to a runner or a machin
 _Avoid_: Cordon, disable (for a runner or machine)
 
 **Pause**:
-Hold, reversibly, with nothing lost. Applies to a pool, a provider, a host or a queued job's demand.
-_Avoid_: Cordon, disable, hold (for a pool, provider, host or queued job)
+Hold, reversibly, with nothing lost. Applies to a pool, a provider or a queued job's demand; Resume ends it.
+In the UI a pool, ordinary or automatic, is Paused. The CLI, the API and the audit log keep the names they shipped with for the same thing: `disable` and `enable`.
+_Avoid_: Disable, hold (for a pool, provider or queued job)
+
+**Cordon**:
+Stop a host taking new runners while its own finish; Uncordon ends it. The one kind of hold with its own word, because the CLI, the API and the problem texts all say it.
+_Avoid_: Pause, disable (for a host)
 
 **Disable**:
 Switch an account off so it can no longer sign in. Used for accounts only.
-_Avoid_: Turn off (for an account); disable (for a pool, provider or host)
+_Avoid_: Turn off (for an account); disable (for a pool, a provider or a host, outside the CLI and API names)
 
 **Remove**:
 Take something out of the fleet or the queue for good. The action and the resulting state use the same word.

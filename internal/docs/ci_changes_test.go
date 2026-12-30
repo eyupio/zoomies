@@ -85,7 +85,7 @@ func TestCIRunsOnlyWhatAChangeCanAffect(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh to run the filter with")
 	}
-	all := `["controller-1","controller-2","api-1","api-2","store","rest"]`
+	all := `["controller","api","store","rest"]`
 	for _, tc := range []struct {
 		name  string
 		event string
@@ -131,6 +131,26 @@ func TestCIRunsOnlyWhatAChangeCanAffect(t *testing.T) {
 			map[string]string{"go": "true", "installer": "true", "shards": all, "publish": "true"}},
 		{"the demo organisation's workflow templates are prose to this repository", "push", []string{"deploy/demo-org/build.yml"},
 			map[string]string{"go": "false", "deploy": "false", "installer": "false", "shards": `["docs"]`, "publish": "false"}},
+		{"Go runs everything that drives the binary, and none of the UI's own checks", "pull_request", []string{"internal/store/queries.go"},
+			map[string]string{"go": "true", "app": "true", "e2e": "true", "web": "false", "context": "false", "shards": all}},
+		{"a Go test is in no binary, so a pull request drives none", "pull_request", []string{"internal/store/queries_test.go", "internal/kennel/offline/testdata/README.md"},
+			map[string]string{"go": "true", "app": "false", "e2e": "false", "web": "false", "shards": all}},
+		{"a test-only push to main still publishes, since main does not take the narrow answer", "push", []string{"internal/store/queries_test.go"},
+			map[string]string{"go": "true", "app": "true", "publish": "true"}},
+		{"a UI unit test needs no browser", "pull_request", []string{"web/unit/activity.test.ts"},
+			map[string]string{"web": "true", "e2e": "false", "go": "false", "shards": `["docs"]`}},
+		{"a browser test needs the suite it is in", "pull_request", []string{"web/tests/jobs.spec.ts"},
+			map[string]string{"web": "true", "e2e": "true", "go": "false", "app": "false"}},
+		{"the UI's source is checked and driven", "pull_request", []string{"web/src/lib/units.ts"},
+			map[string]string{"web": "true", "e2e": "true", "go": "false", "app": "false"}},
+		{"the drill's own tests are run by the drill", "pull_request", []string{"test/drill/drill_test.go"},
+			map[string]string{"go": "true", "app": "true"}},
+		{"the runner entrypoint is read by the UI's unit tests", "pull_request", []string{"deploy/runner-entrypoint.sh"},
+			map[string]string{"deploy": "true", "installer": "true", "web": "true", "e2e": "false", "shards": `["rest"]`}},
+		{"the AI Context generator is run for real when it changes", "pull_request", []string{"internal/aicontext/workflow.go"},
+			map[string]string{"go": "true", "app": "true", "context": "true"}},
+		{"the Go every job installs is a change to every job", "pull_request", []string{".github/actions/setup-go/action.yml"},
+			map[string]string{"go": "true", "app": "true", "web": "true", "e2e": "true", "deploy": "true", "installer": "true", "shards": all}},
 		{"a pull request never publishes", "pull_request", []string{"internal/store/queries.go"},
 			map[string]string{"go": "true", "publish": "false"}},
 		{"a change to CI itself runs everything", "pull_request", []string{".github/workflows/ci.yml"},
@@ -392,6 +412,8 @@ func decidePush(t *testing.T, base string, diffs map[string][]string) map[string
 // before a docs change ran no Go shard on main, and a change to what ships was
 // not published. The base is the last run that was not cancelled, so the newest
 // run covers everything the ones it replaced would have.
+//
+// When that run failed there is no base, and everything runs.
 func TestAPushToMainIsDiffedAgainstTheLastRunThatWasNotCancelled(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -400,17 +422,23 @@ func TestAPushToMainIsDiffedAgainstTheLastRunThatWasNotCancelled(t *testing.T) {
 		refused bool
 		want    string
 	}{
-		{"a run that replaced the ones waiting behind it goes back to the last that ran", 3725, []finishedRun{
+		{"a run that replaced the ones waiting behind it goes back to the last that ran", 12, []finishedRun{
+			{11, "push", "cancelled", "ccc"}, {10, "push", "cancelled", "bbb"}, {9, "push", "success", "aaa"}}, false, "aaa"},
+		{"a failed run behind cancelled ones means run everything", 3725, []finishedRun{
 			{3721, "push", "cancelled", "bc456e2"},
 			{3718, "push", "cancelled", "824587c"},
 			{3717, "push", "cancelled", "71f62ce"},
 			{3712, "push", "cancelled", "023102b"},
 			{3710, "push", "failure", "42aeebd"},
-		}, false, "42aeebd"},
-		{"a run that passed ran, and so did one that failed", 12, []finishedRun{
+		}, false, noBase},
+		{"a run that passed after one that failed ran everything, and counts", 12, []finishedRun{
 			{11, "push", "success", "bbb"}, {10, "push", "failure", "aaa"}}, false, "bbb"},
-		{"a run that timed out ran", 12, []finishedRun{
-			{11, "push", "timed_out", "bbb"}, {10, "push", "success", "aaa"}}, false, "bbb"},
+		{"a run that failed means run everything, not what changed since the one before it that passed", 12, []finishedRun{
+			{11, "push", "failure", "bbb"}, {10, "push", "success", "aaa"}}, false, noBase},
+		{"a run that timed out did not pass", 12, []finishedRun{
+			{11, "push", "timed_out", "bbb"}, {10, "push", "success", "aaa"}}, false, noBase},
+		{"a run started by hand that failed did not pass either", 9, []finishedRun{
+			{8, "workflow_dispatch", "failure", "bbb"}, {7, "push", "success", "aaa"}}, false, noBase},
 		{"a run that never started anything did not", 12, []finishedRun{
 			{11, "push", "startup_failure", "ccc"}, {10, "push", "skipped", "bbb"}, {9, "push", "success", "aaa"}}, false, "aaa"},
 		{"only runs before this one count, so running it again sees what it saw the first time", 5, []finishedRun{
@@ -444,19 +472,22 @@ func TestAPushToMainIsDiffedAgainstTheLastRunThatWasNotCancelled(t *testing.T) {
 // 3710 while merges kept coming, and each cancelled the one before until 3725
 // was the one left. Every merge but the first was a docs or site change, so
 // 3725 was told it had changed docs, and ran the docs shard alone.
+//
+// Run 3710 in fact failed, which now runs everything whatever changed. It passes
+// here, so that the cancelled runs are all this test turns on.
 func TestTheRunThatReplacesCancelledOnesStillSeesTheirFiles(t *testing.T) {
 	runs := []finishedRun{
 		{3721, "push", "cancelled", "bc456e2"},
 		{3718, "push", "cancelled", "824587c"},
 		{3717, "push", "cancelled", "71f62ce"},
 		{3712, "push", "cancelled", "023102b"},
-		{3710, "push", "failure", "42aeebd"},
+		{3710, "push", "success", "42aeebd"},
 	}
 	diffs := map[string][]string{
 		"42aeebd": {"docs/ephemeral-runners.md", "internal/controller/controller.go", "docs/privacy.md", "hooks/seo.py"},
 		"bc456e2": {"docs/privacy.md", "hooks/seo.py"},
 	}
-	all := `["controller-1","controller-2","api-1","api-2","store","rest"]`
+	all := `["controller","api","store","rest"]`
 
 	base, _ := baseOfPush(t, 3725, runs, false)
 	got := decidePush(t, base, diffs)
@@ -469,6 +500,28 @@ func TestTheRunThatReplacesCancelledOnesStillSeesTheirFiles(t *testing.T) {
 	// to pass without the base step, the scenario above would prove nothing.
 	if before := decidePush(t, "bc456e2", diffs); before["shards"] != `["docs"]` {
 		t.Errorf("against the push before its own the run chose %v, not the docs shard alone", before)
+	}
+}
+
+// What follows a red run on main has to test the fault again and publish again.
+// The push after it may be the fix, a docs change that has nothing to do with
+// it, or a revert. A revert is the one with no trace in a diff: the red run may
+// have published before the job that failed it, and against the last run that
+// passed nothing has changed, so the dev channel would keep the broken build.
+func TestAPushAfterAFailedRunRunsAndPublishesEverything(t *testing.T) {
+	runs := []finishedRun{{11, "push", "failure", "bbb"}, {10, "push", "success", "aaa"}}
+	diffs := map[string][]string{
+		// Run 12 reverts run 11's Go change and edits a page of the docs.
+		"aaa": {"docs/privacy.md"},
+		"bbb": {"docs/privacy.md", "internal/controller/controller.go"},
+	}
+
+	base, _ := baseOfPush(t, 12, runs, false)
+	got := decidePush(t, base, diffs)
+	for _, k := range []string{"go", "app", "web", "e2e", "context", "deploy", "installer", "publish"} {
+		if got[k] != "true" {
+			t.Errorf("run 12 was diffed against %s and chose %s=%s; a push after a red run has to run and publish everything", base, k, got[k])
+		}
 	}
 }
 
@@ -556,6 +609,8 @@ func TestTheDevChannelPublishesRunnerImagesThenImagesThenBinaries(t *testing.T) 
 		{"images", "runner-images"},
 		{"dev-binaries", "images"},
 		{"dev-binaries", "runner-manifests"},
+		{"images", "binaries"},
+		{"dev-binaries", "binaries"},
 	} {
 		if !reaches(needs, tc.later, tc.earlier) {
 			t.Errorf("ci.yml's %s does not wait for %s, so the dev channel is not published in the order that keeps a host from pulling a runner image that is about to be replaced", tc.later, tc.earlier)
@@ -602,7 +657,7 @@ func TestTheDevReleaseNamesItsBuildOnlyAfterEveryFileIsUp(t *testing.T) {
 	if run == "" {
 		t.Fatal("ci.yml's dev-binaries has no step named Publish the dev release")
 	}
-	if got := env["BUILD"]; got != "${{ steps.build.outputs.version }}" {
+	if got := env["BUILD"]; got != "${{ needs.image-plan.outputs.version }}" {
 		t.Errorf("BUILD = %q, want the version the binaries were stamped with", got)
 	}
 
@@ -635,4 +690,63 @@ func ciNotesNaming(run string) int {
 		}
 	}
 	return n
+}
+
+// moveDevTag runs the step that moves the dev tag, with a git whose push prints
+// refusal and fails, or succeeds when there is none.
+func moveDevTag(t *testing.T, refusal string) (string, error) {
+	t.Helper()
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal([]byte(workflowFiles(t)["ci.yml"]), &wf); err != nil {
+		t.Fatalf("parsing ci.yml: %v", err)
+	}
+	for _, step := range wf.Jobs["dev-binaries"].Steps {
+		if step.Name != "Move the dev tag to this build" {
+			continue
+		}
+		dir := t.TempDir()
+		stub := "#!/bin/sh\n[ \"$1\" = push ] && [ -n \"$REFUSAL\" ] && { echo \"$REFUSAL\" >&2; exit 1; }\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(dir, "git"), []byte(stub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// -e, as GitHub runs a step.
+		cmd := exec.Command("sh", "-e", "-c", step.Run)
+		cmd.Env = append(os.Environ(),
+			"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "GITHUB_SHA=0123abc", "REFUSAL="+refusal)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	t.Fatal("ci.yml's dev-binaries job does not move the dev tag")
+	return "", nil
+}
+
+// GitHub lets a workflow push a tag only while some branch still holds the
+// commit's workflow files. A merge that changed ci.yml while main was building
+// took that away, and a build with every job green was never published, over a
+// tag that nothing installs from.
+func TestADevBuildIsPublishedWhenMainsWorkflowsMovedOnWhileItBuilt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the step is POSIX shell, and runs on Linux in CI")
+	}
+	if out, err := moveDevTag(t, ""); err != nil {
+		t.Errorf("the step failed although the tag moved: %v\n%s", err, out)
+	}
+	const overtaken = " ! [remote rejected] dev -> dev (refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission)"
+	out, err := moveDevTag(t, overtaken)
+	if err != nil {
+		t.Errorf("a build main's workflows overtook is not published: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "::warning::") || !strings.Contains(out, overtaken) {
+		t.Errorf("the run does not say the tag stayed behind, and why:\n%s", out)
+	}
+	if out, err := moveDevTag(t, "fatal: unable to access the repository"); err == nil {
+		t.Errorf("any other refusal must still stop the publish:\n%s", out)
+	}
 }

@@ -599,6 +599,9 @@ func TestARefusedShareNamesTheCapacityThatFits(t *testing.T) {
 	if !strings.Contains(why, "lower the host's capacity to ") {
 		t.Fatalf("HostShortfall = %q, want it to name a capacity", why)
 	}
+	if strings.Contains(why, "--") {
+		t.Errorf("HostShortfall = %q, which the pool's editor shows a person with its double hyphen", why)
+	}
 	var n int
 	if _, err := fmt.Sscanf(why[strings.Index(why, "capacity to ")+len("capacity to "):], "%d", &n); err != nil || n < 1 || n >= h.Slots() {
 		t.Fatalf("capacity named in %q is not a lower, positive figure (%d, %v)", why, n, err)

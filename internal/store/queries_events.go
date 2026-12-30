@@ -299,6 +299,11 @@ func (s *Store) ApplyJob(ctx context.Context, j *Job, conditions ...JobCondition
 		if j.CompletedAt != nil && (current || merged.CompletedAt == nil) {
 			merged.CompletedAt = j.CompletedAt
 		}
+		if existing.State == JobWaiting && merged.State == JobCompleted && merged.NeverRan() && merged.CompletedAt != nil {
+			// It ended inside its review, so it never entered the queue: left where the
+			// review began, the boundary would report all of the review as queue wait.
+			merged.QueuedAt = *merged.CompletedAt
+		}
 		merged.Matched = merged.Matched || j.Matched
 		// Stamped on the transition, not on every delivery that finds the job
 		// matched: this is the moment the fleet could first have acted, and a
@@ -621,6 +626,11 @@ type JobFilter struct {
 	// missing from the list behind it.
 	CompletedSince *time.Time
 	CompletedUntil *time.Time
+	// RunningSince and RunningUntil keep the jobs a runner was working on at some
+	// point between the two: started before the end, and not finished before the
+	// start. A job still running counts, and one that never started does not.
+	RunningSince *time.Time
+	RunningUntil *time.Time
 	// ControllerVersions keeps the jobs stamped with one of these controller
 	// versions. UnknownVersion matches the jobs that were never stamped.
 	ControllerVersions []string
@@ -698,9 +708,13 @@ var jobSortCols = map[string]string{
 	"repo":         "repo",
 	"workflow":     "workflow",
 	"state":        "state",
-	"duration":     "(COALESCE(completed_at,0) - COALESCE(started_at,0))",
-	"queue_wait":   "(COALESCE(started_at,0) - queued_at)",
+	"duration":     "CASE WHEN " + neverRanJobSQL + " THEN 0 ELSE COALESCE(completed_at,0) - COALESCE(started_at,0) END",
+	"queue_wait":   "(COALESCE(CASE WHEN " + neverRanJobSQL + " THEN completed_at ELSE started_at END,0) - queued_at)",
 }
+
+// neverRanJobSQL is Job.NeverRan.
+const neverRanJobSQL = `(runner_id = '' AND runner_name = '' AND COALESCE(host_id,'') = ''
+	AND (conclusion = 'cancelled' OR (started_at IS NULL AND completed_at IS NOT NULL)))`
 
 // ListJobs returns a filtered page of jobs and the matching total.
 func (s *Store) ListJobs(ctx context.Context, f JobFilter, p Page) ([]*Job, int, error) {
@@ -973,6 +987,19 @@ func jobWhere(f JobFilter, now time.Time) (string, []any) {
 		cond = append(cond, `completed_at < ?`)
 		args = append(args, ms(*f.CompletedUntil))
 	}
+	if f.RunningSince != nil || f.RunningUntil != nil {
+		// A runner or a host as well as the start, for the reason queueWaits gives:
+		// GitHub stamps started_at on a job that never reached one.
+		cond = append(cond, `started_at IS NOT NULL AND (runner_name != '' OR runner_id != '' OR host_id != '')`)
+	}
+	if f.RunningSince != nil {
+		cond = append(cond, `(completed_at IS NULL OR completed_at >= ?)`)
+		args = append(args, ms(*f.RunningSince))
+	}
+	if f.RunningUntil != nil {
+		cond = append(cond, `started_at < ?`)
+		args = append(args, ms(*f.RunningUntil))
+	}
 	if f.UnmatchedOnly {
 		cond = append(cond, `matched = 0 AND state = ? AND NOT `+hostedJobSQL("jobs"))
 		args = append(args, string(JobQueued))
@@ -1016,9 +1043,18 @@ func jobWhere(f JobFilter, now time.Time) (string, []any) {
 		cond = append(cond, `fault_kind IN (`+strings.Join(placeholders, ",")+`)`)
 	}
 	if q := strings.TrimSpace(f.Search); q != "" {
-		cond = append(cond, `(repo LIKE ? ESCAPE '\' OR workflow LIKE ? ESCAPE '\' OR job_name LIKE ? ESCAPE '\' OR runner_name LIKE ? ESCAPE '\')`)
 		like := likePattern(q)
-		args = append(args, like, like, like, like)
+		match := []string{`repo LIKE ? ESCAPE '\'`, `workflow LIKE ? ESCAPE '\'`, `job_name LIKE ? ESCAPE '\'`,
+			`runner_name LIKE ? ESCAPE '\'`, `head_branch LIKE ? ESCAPE '\'`, `id = ?`}
+		args = append(args, like, like, like, like, like, q)
+		// A number is one run or one job and is matched whole: as text, 10
+		// would be found in every run from 1000 to 1099. The # is GitHub's own
+		// way of writing a run number, so a pasted one is taken with it.
+		if n, err := strconv.ParseInt(strings.TrimPrefix(q, "#"), 10, 64); err == nil && n > 0 {
+			match = append(match, `run_number = ?`, `github_job_id = ?`, `github_run_id = ?`)
+			args = append(args, n, n, n)
+		}
+		cond = append(cond, `(`+strings.Join(match, " OR ")+`)`)
 	}
 	if len(cond) == 0 {
 		return "", args
@@ -1205,6 +1241,32 @@ func (s *Store) JobDistinct(ctx context.Context, column string, limit int) ([]st
 	return out, rows.Err()
 }
 
+// branchMenuJobs is how many of the newest jobs the branch menu is read from. A
+// fleet makes branches for as long as it runs, so reading every job to list them
+// all would cost more each week and offer more of what nobody is working on.
+const branchMenuJobs = 5000
+
+// RecentJobBranches returns the branches the newest jobs ran on, the most
+// recently used first. An older one is still found by the search.
+func (s *Store) RecentJobBranches(ctx context.Context, limit int) ([]string, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT head_branch FROM (
+		SELECT head_branch, queued_at FROM jobs ORDER BY queued_at DESC LIMIT ?
+	) WHERE head_branch != '' GROUP BY head_branch ORDER BY MAX(queued_at) DESC LIMIT ?`, branchMenuJobs, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // JobStats summarises a time window for the Overview cards.
 type JobStats struct {
 	Queued        int `json:"queued"`
@@ -1233,6 +1295,8 @@ type JobStats struct {
 	P95Wait      time.Duration `json:"-"`
 	MedianWaitMS int64         `json:"median_wait_ms"`
 	P95WaitMS    int64         `json:"p95_wait_ms"`
+	// WaitsMeasured is false when no job had a wait to measure, and the waits are 0.
+	WaitsMeasured bool `json:"-"`
 }
 
 // StatsSince computes queue and outcome statistics over a rolling window.
@@ -1498,6 +1562,7 @@ func (s *Store) StatsSince(ctx context.Context, since time.Time, managedOnly boo
 	st.P95Wait = percentile(waits, 0.95)
 	st.MedianWaitMS = st.MedianWait.Milliseconds()
 	st.P95WaitMS = st.P95Wait.Milliseconds()
+	st.WaitsMeasured = len(waits) > 0
 	return st, nil
 }
 
@@ -1984,10 +2049,15 @@ func (s *Store) lastDeliveryAt(ctx context.Context, status string) (time.Time, e
 	return at(v.Int64), nil
 }
 
-// PruneDeliveries deletes webhook history older than the cutoff.
+// PruneDeliveries deletes webhook history older than the cutoff, all but the
+// newest accepted delivery: that one is how anything here knows that a webhook
+// has ever arrived, and a quiet week is not the same as never.
 func (s *Store) PruneDeliveries(ctx context.Context, before time.Time) (int64, error) {
 	return pruneInBatches(ctx, pruneRowBatch, pruneMaxBatches, func(ctx context.Context) (int64, error) {
-		res, err := s.exec(ctx, `DELETE FROM webhook_deliveries WHERE rowid IN (SELECT rowid FROM webhook_deliveries WHERE received_at < ? LIMIT 1000)`, ms(before))
+		res, err := s.exec(ctx, `DELETE FROM webhook_deliveries WHERE rowid IN (
+			SELECT rowid FROM webhook_deliveries WHERE received_at < ?
+				AND rowid IS NOT (SELECT rowid FROM webhook_deliveries WHERE status = 'accepted' ORDER BY received_at DESC LIMIT 1)
+			LIMIT 1000)`, ms(before))
 		if err != nil {
 			return 0, err
 		}

@@ -574,11 +574,11 @@
     />
   {/if}
   <p class="muted">
-    {#if grouping === 'pool'}Capacity reached counts observed pool-minutes with a host-capacity
-      placement block, not incidents or exact duration. Dashed squares have no capacity
-      observations. History starts after this feature is installed.{:else}Capacity observations
-      belong to pools. Choose Pool to inspect recorded placement bottlenecks.{/if} All history reflects
-    retained records; pruning can remove older activity.
+    {#if grouping !== 'pool'}Capacity observations belong to pools. Choose Pool to inspect recorded
+      placement bottlenecks.{:else if mode === 'capacity'}Capacity reached counts observed
+      pool-minutes with a host-capacity placement block, not incidents or exact duration. Dashed
+      squares have no capacity observations. History starts after this feature is installed.{/if} All
+    history reflects retained records; pruning can remove older activity.
   </p>
 </ChartPanel>
 
@@ -735,6 +735,10 @@
   @media (max-width: 768px) {
     .ranking {
       grid-template-columns: 1fr;
+    }
+    /* The slider has a least width, and ran under the reading beside it. */
+    .scrub label {
+      flex-basis: 100%;
     }
   }
 </style>

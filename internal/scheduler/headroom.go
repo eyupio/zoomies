@@ -19,10 +19,17 @@ func HostAdmissionReason(h *store.Host, now time.Time) string {
 		return fmt.Sprintf("new starts held after sustained CPU pressure; they resume when CPU usage falls below %s%%",
 			strconv.FormatFloat(h.Usage.Thresholds().ReleasePercent, 'f', -1, 64))
 	}
-	if v := h.Usage.MemoryAvailableMB; v != nil && *v <= h.MemoryReserve() {
+	if memoryAtReserve(h) {
 		return "new starts held because available memory is at or below the host reserve"
 	}
 	return ""
+}
+
+// memoryAtReserve reports whether the host's last sample left no memory above
+// its reserve. The caller asks whether that sample is fresh.
+func memoryAtReserve(h *store.Host) bool {
+	v := h.Usage.MemoryAvailableMB
+	return v != nil && *v <= h.MemoryReserve()
 }
 
 func hostUnderCPUPressure(h *store.Host, now time.Time) bool {

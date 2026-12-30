@@ -14,7 +14,6 @@
   import { diskProblemFor } from './disk';
   import { healthSummary } from './health';
   import { cardLine, diskIsLow, diskLink } from './health-card';
-  import { slotsOf } from './slots';
   import {
     ArrowUpNarrowWide,
     ChevronDown,
@@ -30,10 +29,9 @@
     Trash2,
   } from '@lucide/svelte';
   import type { Host, Machine } from '$lib/api/types';
-  import { formatMegabytes, formatNumber, onClockTick, toMillis } from '$lib/format';
+  import { formatMegabytes, formatNumber, onClockTick } from '$lib/format';
   import { hostStatus, throttled } from '$lib/status';
   import { cpuLabel, memoryLabel } from '$lib/pools/sizing';
-  import { startsAtOnce } from '$lib/insights/hostSeries';
   import { autoPoolLine, classWord, hostTagRows, overrideNote, pendingMove } from './tags';
   import { isPinned, prioritySourceWords } from './priority';
   import Badge from '$lib/components/Badge.svelte';
@@ -43,18 +41,16 @@
   import type { MenuItem } from '$lib/components/DropdownMenu.svelte';
   import RelativeTime from '$lib/components/RelativeTime.svelte';
   import Tooltip from '$lib/components/Tooltip.svelte';
-  import UtilisationBar from '$lib/components/UtilisationBar.svelte';
   import BackendList from './BackendList.svelte';
   import RegistryMirrorLine from './RegistryMirrorLine.svelte';
   import HostMemoryPool from './HostMemoryPool.svelte';
   import HostUpdateRow from './HostUpdateRow.svelte';
-  import HostVitals from './HostVitals.svelte';
-  import HostCacheStorage from './HostCacheStorage.svelte';
+  import HostNow from './HostNow.svelte';
   import ResourceBar from './ResourceBar.svelte';
   import { backendTrouble } from './backends';
-  import { committedNotice } from './committed';
+  import { committedRows, round } from './committed';
   import { byHandLink, hostUpdateWords, skewFact } from './update';
-  import { hostVitals, stealShown } from './vitals';
+  import { stealShown } from './vitals';
 
   interface Props {
     host: Host;
@@ -114,23 +110,8 @@
 
   const diskProblem = $derived(diskProblemFor(host, fleet.problems));
   const status = $derived(hostStatus(host, Boolean(diskProblem)));
-  // Whether the controller has stepped this host down. The slots line, the
-  // bar and the menu all follow it; the sentence itself is the controller's.
-  const isThrottled = $derived(throttled(host.throttle));
-
-  // The runtime cooldown and the last image that would not pull, as the
-  // controller stored them. Both carry their times rather than a sentence
-  // with the times written in, so the retry counts down and the report's age
-  // grows against this page's clock -- nothing here is shown as current
-  // without saying how old it is.
-  const recovering = $derived(host.runtime_recovering ?? null);
-  const pullFailed = $derived(host.image_pull_failed ?? null);
   let now = $state(Date.now());
   $effect(() => onClockTick((t) => (now = t)));
-  // Past the retry time the hold is over, but nothing has yet said the
-  // runtime works; "retrying 5s ago" would read as a mistake.
-  const retryDue = $derived(recovering !== null && (toMillis(recovering.retry_at) ?? 0) <= now);
-
   // How this host's release stands to the controller's, and whether its agent
   // speaks a protocol the controller understands at all. Both come from the
   // controller: it is the side that knows its own version, and computing skew
@@ -154,18 +135,6 @@
   // that differ.
   const profiled = $derived(host.runner_profile !== undefined && host.runner_profile !== null);
   const profile = $derived(host.effective_profile);
-  // The standard this host itself was given, in words: the figure its slots are
-  // counted from. The fleet's default stands in for a field the host leaves
-  // out, but it does not set slots, so it is not part of this sentence.
-  const ownStandard = $derived.by(() => {
-    const std = host.runner_profile?.standard;
-    return [
-      (std?.cpus ?? 0) > 0 ? cpuLabel(std?.cpus ?? 0) : '',
-      (std?.memory_mb ?? 0) > 0 ? memoryLabel(std?.memory_mb ?? 0) : '',
-    ]
-      .filter(Boolean)
-      .join(' and ');
-  });
   const whose = (source: string | undefined) => (source === 'host' ? 'this host' : 'the fleet');
   /** One tier of the block: its words and whose they are, or null where nobody has said. */
   function figure(
@@ -248,34 +217,6 @@
     return rows;
   });
 
-  // The host's own count, not one derived from the cached runner list: the cache
-  // holds a page of runners, so counting it would undercount a busy host.
-  const active = $derived(host.active_runners ?? 0);
-  // The slots the host takes before any throttle. For a host with a standard
-  // runner size that is what its machine holds of it, which is why this is not
-  // the capacity: the capacity is the operator's ceiling, and a card that
-  // counted against it would say seven free on a host that takes three.
-  const capacity = $derived(slotsOf(host));
-  // What the host takes right now: its slots stepped down by the throttle,
-  // and its slots when there is none. Free is measured against it by the
-  // controller, so the card never promises a slot the next pass would refuse.
-  const effective = $derived(isThrottled ? (host.effective_capacity ?? capacity) : capacity);
-  // Why the slots are the number they are, where a standard size made them so.
-  // Said only when the operator could do something about it: raising a capacity
-  // that is the limit, or resizing a host whose machine is.
-  const slotsNote = $derived.by(() => {
-    switch (host.slots_limited_by) {
-      case 'cpu':
-        return `its cores limit it, at ${ownStandard} a runner`;
-      case 'memory':
-        return `its memory limits it, at ${ownStandard} a runner`;
-      case 'capacity':
-        return `capped by its capacity of ${formatNumber(host.capacity ?? 0)}, below what its machine holds at ${ownStandard} a runner`;
-      default:
-        return '';
-    }
-  });
-  const free = $derived(host.free ?? Math.max(0, effective - active));
   // The tags the host carries: the operator's own, which the card's Edit button
   // changes, and the ones the controller works out from the machine, which it
   // lists so a pool's selector can be read against everything it will match on.
@@ -303,6 +244,7 @@
   const identity = $derived(
     [platform, host.version ? `agent ${host.version}` : ''].filter(Boolean).join(' · '),
   );
+  const isThrottled = $derived(throttled(host.throttle));
   // Whether an elastic pool would be elastic here. Only asked of a host with
   // a container backend, because moving a live quota is a thing a cgroup has
   // and a bare process does not; an incompatible host already says the
@@ -345,56 +287,8 @@
     return `${gb(free)} GB free of ${gb(total)}`;
   });
 
-  /**
-   * What this host has already promised away, against what may be placed on it.
-   *
-   * Slots answer "will the fleet take another runner here"; this answers
-   * "can the machine carry it", and they are different questions -- a host with
-   * three slots free and no memory left takes nothing, and the slot bar above
-   * cannot say why. The figures are the scheduler's own, as of its last pass:
-   * a number here that disagreed with the one it placed against would be worse
-   * than none, because it would be believed.
-   */
-  const resources = $derived.by(() => {
-    if (!host.resources_known || !host.reserved_known) return null;
-    const rows: { label: string; used: number; total: number; text: string; hint: string }[] = [];
-    const cpuTotal = host.allocatable_cpus ?? 0;
-    if (cpuTotal > 0) {
-      const used = host.reserved_cpus ?? 0;
-      rows.push({
-        label: 'CPU',
-        used,
-        total: cpuTotal,
-        text: `${round(used)} of ${round(cpuTotal)}`,
-        hint: host.reserve_cpus
-          ? `${formatNumber(host.reserve_cpus)} held back for the machine`
-          : '',
-      });
-    }
-    const memTotal = host.allocatable_memory_mb ?? 0;
-    if (memTotal > 0) {
-      const used = host.reserved_memory_mb ?? 0;
-      rows.push({
-        label: 'Memory',
-        used,
-        total: memTotal,
-        text: `${formatMegabytes(used)} of ${formatMegabytes(memTotal)}`,
-        hint: host.reserve_memory_mb
-          ? `${formatMegabytes(host.reserve_memory_mb)} held back for the machine`
-          : '',
-      });
-    }
-    return rows.length > 0 ? rows : null;
-  });
-  // The bars above are detail, but what they explain is not: a free slot that a
-  // nearly promised host cannot fill is a reason, and a reason stays on the
-  // closed card (committed.ts says when).
-  const committedNote = $derived(committedNotice(resources, free));
-
-  /** One decimal at most: a CPU share of 3.75 is a fact, 3.7500000001 is not. */
-  function round(n: number): string {
-    return formatNumber(Math.round(n * 10) / 10);
-  }
+  // What is promised away already, for the Committed block behind Details.
+  const resources = $derived(committedRows(host));
 
   /** Amber by the doctor's own rule, so the card and the Warning row agree. */
   const diskLow = $derived(
@@ -402,9 +296,6 @@
   );
   const diskHref = $derived(diskLink(host, health));
 
-  // The three figures a closed card keeps in view, worked out the way the
-  // capacity map works them out, so the chart and the card cannot disagree.
-  const vitals = $derived(hostVitals(host, now, diskProblem));
   // A host with nothing to run a job in has its reason in the Backends block, so
   // for that host the block stays out of the fold. One that merely lacks a second
   // backend (Docker without Podman) is the ordinary case and folds with the rest.
@@ -633,152 +524,9 @@
     </div>
   {/if}
 
-  <!-- Everything that says why this host is not taking work, in one row of the
-       card, so that a row of cards leaves the same space for it whether or not
-       any card has something to say. -->
-  <div class="alerts">
-    {#if diskProblem}
-      <p class="health bad" data-testid="host-disk-blocked">
-        {diskProblem.detail}
-        <a href="/hosts/{host.id}#disk-admission">Disk requirements and next steps</a>
-      </p>
-    {/if}
-    {#if host.healthy === false}
-      <p class="health bad">
-        No heartbeat since <RelativeTime value={host.last_heartbeat} plain />. The agent is not
-        reporting, so no runner will be placed here until it does.
-      </p>
-    {/if}
-
-    {#if host.incompatible}
-      <!-- The controller's own sentence, which already names both protocol
-         versions and what happens to the work here. Appending one of our own
-         produced a run-on paragraph saying the same thing twice. -->
-      <p class="cordoned">
-        {host.incompatible_reason ||
-          'This agent speaks a protocol the controller does not, so no new runner is placed here. Its running work finishes and is drained as normal.'}
-      </p>
-    {:else if machine?.state === 'draining' || machine?.state === 'deleting'}
-      <!-- Before the plain cordon sentence, because this host is cordoned and
-         saying only that would leave an operator waiting for it to come back.
-         It is not coming back: the machine under it is on its way out. -->
-      <p class="cordoned">
-        This host is a machine Zoomies created. It is draining because the pools it serves have had
-        no queued work for long enough to stop paying for it; the machine is deleted when the last
-        runner finishes.
-        <a href="/machines/{machine.id}">Open the machine</a>
-      </p>
-    {:else if host.cordoned}
-      <p class="cordoned">
-        Cordoned. Its running work finishes; no new runner is placed here until it is uncordoned.
-      </p>
-    {:else if isThrottled && host.throttle_reason}
-      <!-- The controller's sentence, whole: it already says what was taken,
-         why, what the running jobs are doing and how it ends. It takes the
-         pending colour because a throttle is the fleet attending to
-         something, not the operator having stopped it. -->
-      <p class="cordoned throttled">{host.throttle_reason}</p>
-    {:else if host.admission_reason}
-      <p class="cordoned">{host.admission_reason}. Running jobs continue.</p>
-    {:else if vitals.items.find((item) => item.key === 'cpu')?.tight}
-      <p class="cordoned">
-        CPU is busy. The scheduler places {startsAtOnce(host)} here while pressure clears.
-      </p>
-    {/if}
-
-    {#if recovering}
-      <!-- Outside the chain above: a cordoned or throttled host's runtime can
-         fail too, and the operator needs both facts. Pending, like the
-         throttle, because the agent is attending to it and it clears itself. -->
-      <p class="cordoned throttled" data-testid="host-runtime-recovering">
-        {host.runtime_reason}
-        {#if retryDue}
-          The recovery attempt is due now.
-        {:else}
-          Retrying <RelativeTime value={recovering.retry_at} plain />.
-        {/if}
-        <span class="muted">Reported <RelativeTime value={recovering.observed_at} plain />.</span>
-      </p>
-    {/if}
-    {#if pullFailed}
-      <p class="cordoned failing" data-testid="host-image-pull-failed">
-        Cannot pull pool {pullFailed.pool}'s image from
-        <span class="mono">{pullFailed.registry}</span>: the last {pullFailed.source === 'prewarm'
-          ? 'prewarm'
-          : 'runner start'} here failed because the image could not be made ready. Every runner that pool
-        places here fails the same way until it can.
-        <span class="muted">Failed <RelativeTime value={pullFailed.observed_at} plain />.</span>
-      </p>
-    {/if}
-    {#if committedNote}
-      <!-- Pending, like the throttle: the fleet's own reservations, which clear
-         as the runners holding them finish. Only a host with a free slot says
-         it, so a full host does not carry it for being full. -->
-      <p class="cordoned throttled" data-testid="host-committed-note">{committedNote}</p>
-    {/if}
-
-    {#if noBackend}
-      <!-- Out of the fold for as long as it is true, and in the same place
-         whether the card is open or not, so opening it moves nothing that was
-         already there. -->
-      {@render backendsBlock()}
-    {/if}
-  </div>
-
-  <div class="capacity">
-    <UtilisationBar
-      busy={active}
-      live={effective}
-      tone="capacity"
-      label="Runner slots in use on {host.name || host.id}"
-      showText={false}
-    />
-    <div class="capacity-line">
-      <p class="capacity-text tabular">
-        <!--
-          The count is the way into the runners it counts: "three of eight in
-          use" is the start of "which three, and what are they doing", and the
-          Runners page already takes a `host_id`. The link stops the row's own
-          click, as a grid's cell link does, so the card still opens.
-        -->
-        {#if isThrottled}
-          <a
-            class="count"
-            href={`/runners?host_id=${host.id ?? ''}`}
-            onclick={(event) => event.stopPropagation()}
-          >
-            <strong>{formatNumber(active)}</strong> of {formatNumber(effective)} slots in use
-          </a>
-          <span class="muted">· throttled from {formatNumber(capacity)}</span>
-        {:else}
-          <a
-            class="count"
-            href={`/runners?host_id=${host.id ?? ''}`}
-            onclick={(event) => event.stopPropagation()}
-          >
-            <strong>{formatNumber(active)}</strong> of {formatNumber(capacity)} slots in use
-          </a>
-          <span class="muted">· {formatNumber(free)} free</span>
-        {/if}
-      </p>
-      {#if canOperate}
-        <Button size="sm" variant="ghost" icon={Gauge} onclick={() => oncapacity(host)}
-          >Adjust</Button
-        >
-      {/if}
-    </div>
-    {#if slotsNote && !isThrottled}
-      <!-- Why the slots are the number they are, under the bar that counts them
-         and not behind Details: a cap the operator set, or a machine too small
-         for more, is the answer to "why is this host full at three". -->
-      <p class="note" data-testid="host-slots-note">Slot count: {slotsNote}</p>
-    {/if}
-  </div>
-
-  <div class="vitals-slot">
-    <HostVitals {vitals} name={host.name || host.id || ''} />
-    <HostCacheStorage {host} />
-  </div>
+  <HostNow {host} {machine} oncapacity={canOperate ? oncapacity : undefined}>
+    {#if noBackend}{@render backendsBlock()}{/if}
+  </HostNow>
 
   <!--
     A disclosure, not a link: it changes this card and goes nowhere. It keeps its
@@ -1212,7 +960,7 @@
     flex-direction: column;
     padding: var(--z-space-5);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     min-width: 0;
     /* The space the page's row gap would give, which the page leaves at zero:
@@ -1232,15 +980,6 @@
     .card > .about {
       grid-row: 2;
     }
-    .card > .alerts {
-      grid-row: 3;
-    }
-    .card > .capacity {
-      grid-row: 4;
-    }
-    .card > .vitals-slot {
-      grid-row: 5;
-    }
     .card > .fold {
       grid-row: 6;
     }
@@ -1253,21 +992,6 @@
       grid-row: 8;
       margin-top: var(--z-space-3);
     }
-  }
-  /* Nothing in this row means no height at all: the first alert brings the
-     space above it, so a row of cards with nothing to say takes none. */
-  .alerts {
-    display: flex;
-    flex-direction: column;
-    gap: var(--z-space-3);
-    min-width: 0;
-  }
-  .alerts > :first-child {
-    margin-top: var(--z-space-3);
-  }
-  .vitals-slot {
-    margin-top: var(--z-space-3);
-    min-width: 0;
   }
   header {
     display: flex;
@@ -1349,9 +1073,6 @@
     line-height: var(--z-leading-xs);
     color: var(--z-text-muted);
   }
-  .health.bad {
-    color: var(--z-danger);
-  }
   .cordoned {
     margin: 0;
     padding: var(--z-space-2) var(--z-space-3);
@@ -1367,45 +1088,6 @@
   .cordoned.throttled {
     border-color: var(--z-pending-border);
     background: var(--z-pending-subtle);
-  }
-  /* An image that will not pull fails every runner the pool places here, so
-     it takes the danger tone a failed runner has. */
-  .cordoned.failing {
-    border-color: var(--z-danger-border);
-    background: var(--z-danger-subtle);
-  }
-  .capacity {
-    display: flex;
-    flex-direction: column;
-    gap: var(--z-space-1);
-    margin-top: var(--z-space-3);
-  }
-  .capacity-line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--z-space-3);
-  }
-  .capacity-text {
-    margin: 0;
-    font-size: var(--z-text-xs);
-    color: var(--z-text-muted);
-  }
-  /* The count reads as the line it is in, and its underline appears only when
-     it is pointed at: a card is mostly text, and a permanent underline in the
-     middle of a sentence makes every figure look like a control. */
-  .capacity-text .count {
-    color: inherit;
-    text-decoration: none;
-  }
-  .capacity-text .count:hover,
-  .capacity-text .count:focus-visible {
-    color: var(--z-accent);
-    text-decoration: underline;
-  }
-  .capacity-text strong {
-    color: var(--z-text);
-    font-weight: var(--z-weight-semibold);
   }
   .muted {
     color: var(--z-text-subtle);
@@ -1625,15 +1307,7 @@
       width: var(--z-control-touch);
       margin: calc(-1 * var(--z-space-2)) calc(-1 * var(--z-space-2)) 0 0;
     }
-    .about,
-    .capacity,
-    .vitals-slot {
-      margin-top: var(--z-space-2);
-    }
-    .alerts {
-      gap: var(--z-space-2);
-    }
-    .alerts > :first-child {
+    .about {
       margin-top: var(--z-space-2);
     }
   }

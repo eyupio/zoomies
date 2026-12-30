@@ -150,6 +150,7 @@ func (c *Controller) reconcileLocked(ctx context.Context) (time.Time, error) {
 	done()
 	if !c.transferDraining.Load() {
 		done = c.stepTimer(loopReconcile, stepFallbacks)
+		c.syncClaims(ctx, snap, plan)
 		c.routeFallbacks(ctx, snap, plan)
 		c.publishCapacitySignals(ctx, snap, plan)
 		done()

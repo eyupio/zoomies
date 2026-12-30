@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -180,5 +181,110 @@ func TestTheDismissalLimitIsCheckedOnTheRowsLeftAfterTheChange(t *testing.T) {
 	// Removing real rows in the same request does make room.
 	if err := s.ApplyProblemDismissals(ctx, u.ID, keys("b", 3), []string{"a0", "a1", "a2"}, 3); err != nil {
 		t.Fatalf("replacing what is held within the limit: %v", err)
+	}
+}
+
+// The stamp is what tells the fault somebody read from the same fault coming back,
+// and the title is what the drawer shows for a snooze whose problem has cleared.
+func TestADismissalKeepsWhichTimeItWasAndWhatItWasCalled(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	s := newTestStoreAt(t, func() time.Time { return now })
+	u := &User{Username: "alice", Role: RoleViewer}
+	if err := s.CreateUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	raised := now.Add(-time.Hour)
+	if err := s.ApplyProblemDismissals(ctx, u.ID, []ProblemDismissal{
+		{Key: "k", Severity: "error", Title: "host a is silent", DismissedAt: now, RaisedAt: &raised},
+	}, nil, 100); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ProblemDismissals(ctx, u.ID)
+	if err != nil || len(got) != 1 || got[0].RaisedAt == nil || !got[0].RaisedAt.Equal(raised) || got[0].Title != "host a is silent" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+// settleStore is a store on disk with one account, which settling needs: the reads
+// have to go on while something else holds the writer.
+func settleStore(t *testing.T, now time.Time) (*Store, *User) {
+	t.Helper()
+	s, err := Open(context.Background(), Options{Path: filepath.Join(t.TempDir(), "z.db"), Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	u := &User{Username: "alice", Role: RoleViewer}
+	if err := s.CreateUser(context.Background(), u); err != nil {
+		t.Fatal(err)
+	}
+	return s, u
+}
+
+// The dismissals are read before the writer is taken. A person who puts the alert
+// away again in that moment has dismissed the fault that is standing now, and
+// dropping the row by its name alone threw their decision out with the old one.
+func TestSettlingDoesNotDropADismissalMadeWhileItWasDeciding(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	s, u := settleStore(t, now)
+	before, again := now.Add(-time.Hour), now.Add(-time.Minute)
+	if err := s.ApplyProblemDismissals(ctx, u.ID, []ProblemDismissal{
+		{Key: "k", Severity: "error", DismissedAt: before, RaisedAt: &before},
+	}, nil, 100); err != nil {
+		t.Fatal(err)
+	}
+
+	release := s.lockWriter()
+	done := make(chan error, 1)
+	go func() {
+		done <- s.SettleProblemDismissals(ctx, map[string]time.Time{"k": again}, nil, nil, true)
+	}()
+	// Long enough for it to have read the old row and be waiting for the writer.
+	time.Sleep(100 * time.Millisecond)
+	_, err := s.write.ExecContext(ctx, `UPDATE problem_dismissals SET raised_at = ? WHERE key = 'k'`, ms(again))
+	release()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("SettleProblemDismissals: %v", err)
+	}
+	if got, _ := s.ProblemDismissals(ctx, u.ID); len(got) != 1 {
+		t.Fatalf("the dismissal made a moment ago was dropped: %+v", got)
+	}
+}
+
+// A tab still running the UI from before a rename cannot tell that the account has
+// put the problem away, so it lists it, and whoever dismisses it there does so under
+// the old name. That is the later decision, and it is the one to keep.
+func TestADismissalMadeUnderAnOldNameReplacesAnEarlierOneUnderTheNew(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	began, until := now.Add(-2*time.Hour), now.Add(time.Hour)
+	for name, tc := range map[string]struct {
+		oldAt     time.Time
+		wantPlain bool
+	}{
+		"dismissed under the old name since": {now, true},
+		"dismissed under the old name first": {now.Add(-time.Hour), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, u := settleStore(t, now)
+			if err := s.ApplyProblemDismissals(ctx, u.ID, []ProblemDismissal{
+				{Key: "new", Severity: "error", DismissedAt: now.Add(-time.Minute), Until: &until},
+				{Key: "old", Severity: "error", DismissedAt: tc.oldAt},
+			}, nil, 100); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SettleProblemDismissals(ctx, map[string]time.Time{"new": began}, nil, map[string]string{"old": "new"}, true); err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.ProblemDismissals(ctx, u.ID)
+			if err != nil || len(got) != 1 || got[0].Key != "new" || (got[0].Until == nil) != tc.wantPlain {
+				t.Fatalf("held %+v, %v; want one under the new name, plain %v", got, err, tc.wantPlain)
+			}
+		})
 	}
 }

@@ -29,7 +29,7 @@ func TestLowDiskRaisesAHostProblemWithoutAQueuedJobAndClearsAfterReclamation(t *
 	_, _, host := h.fleet()
 	measuredHost(t, h, host, 97*1024, 17*1024, 8*1024)
 	p := h.problem(t, "host.low_disk")
-	if p.TargetKind != "host" || p.TargetID != host.ID || p.Severity != config.SeverityError || p.Audience != AudienceFleet {
+	if p.TargetKind != "host" || p.TargetID != host.ID || p.Severity != config.SeverityWarning || p.Audience != AudienceFleet {
 		t.Fatalf("wrong target, severity or audience: %+v", p)
 	}
 	for _, want := range []string{"free", "reserve", "allocatable", "promised", "one runner needs"} {

@@ -3,6 +3,7 @@
 package backend
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -75,7 +76,8 @@ func adoptRunner(*exec.Cmd) {}
 // whatever has it now, which on an agent is quite possibly another runner. A
 // group with nobody in it answers ESRCH, which is the usual case and is not an
 // error. Only a runner this process started and reaped comes through here; one
-// adopted after an agent restart is stopped by Stop, which checks its identity.
+// adopted after an agent restart is stopped by Stop, which checks its identity
+// or, once it has ended, that its group is still its own (killLeftovers).
 func releaseRunner(pid int) {
 	if pid <= 1 {
 		return
@@ -121,3 +123,21 @@ func runnerGroupAlive(pid int) bool {
 // platformChildEnv is what a runner's environment needs beyond the portable
 // part childEnv builds. A POSIX runner needs nothing more than HOME and PATH.
 func platformChildEnv(string) []string { return nil }
+
+// killLeftovers ends what a runner that has already finished left running in its
+// group. A dead leader cannot be identified, and once its group has emptied the
+// number may belong to somebody else's, so it is killed only when something in
+// it is proved to be this runner's. Without that proof it is left alone.
+func (b *ProcessBackend) killLeftovers(ctx context.Context, dir string, pid int) error {
+	meta, err := readMeta(dir)
+	// A job can have started this agent, which puts the agent in that group.
+	if err != nil || pid == syscall.Getpgrp() || !runnerGroupAlive(pid) || !groupStartedByRunner(pid, meta.Name, dir) {
+		return nil
+	}
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return nil
+	}
+	b.log.Info("stopping what a finished runner left running", "runner", meta.Name, "dir", dir, "pgid", pid)
+	return b.kill(ctx, proc, dir)
+}

@@ -2166,17 +2166,30 @@ func (j *Job) Cancelling() bool {
 // hold, still waiting, and the Queue page lists it by default.
 func (j *Job) RemovedFromQueue() bool { return j.Provisioning == ProvisioningDeleted }
 
-// QueueWait returns how long the job waited before a runner picked it up.
+// NeverRan reports whether the job was over before a runner took it: it ended with no
+// start, or was cancelled while it was still queued. GitHub stamps started_at on the
+// second with the time it was queued, so only the missing runner and host say so.
+// neverRanJobSQL is the same test in SQL.
+func (j *Job) NeverRan() bool {
+	return j.RunnerID == "" && j.RunnerName == "" && j.HostID == "" &&
+		(j.Conclusion == "cancelled" || j.StartedAt == nil && j.CompletedAt != nil)
+}
+
+// QueueWait returns how long the job waited before a runner picked it up, or before
+// it was over if none did.
 func (j *Job) QueueWait() time.Duration {
+	if j.NeverRan() && j.CompletedAt != nil {
+		return j.CompletedAt.Sub(j.QueuedAt)
+	}
 	if j.StartedAt == nil {
 		return 0
 	}
 	return j.StartedAt.Sub(j.QueuedAt)
 }
 
-// Duration returns how long the job executed, or 0 if it has not finished.
+// Duration returns how long the job executed, or 0 if it has not finished or never ran.
 func (j *Job) Duration() time.Duration {
-	if j.StartedAt == nil || j.CompletedAt == nil {
+	if j.NeverRan() || j.StartedAt == nil || j.CompletedAt == nil {
 		return 0
 	}
 	return j.CompletedAt.Sub(*j.StartedAt)
@@ -2336,7 +2349,7 @@ type APIToken struct {
 	OwnerRole Role   `json:"owner_role,omitempty"`
 	UserID    string `json:"user_id,omitempty"`
 	// Scopes optionally narrows a token further than its role, e.g.
-	// ["pools:read", "runners:write"].
+	// ["pools:read", "runners:drain"].
 	Scopes     StringSlice `json:"scopes"`
 	TokenHash  string      `json:"-"`
 	Prefix     string      `json:"prefix"` // first chars, shown in the UI to identify a token

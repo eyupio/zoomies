@@ -5,8 +5,8 @@
  * a runner reaching `removed` on its own -- arrive over SSE and are shown by the
  * page changing, not by a notification.
  *
- * Successes dismiss themselves. Errors do not: an operator who looked away
- * should still find out that the drain was refused.
+ * Successes dismiss themselves. Errors and warnings do not: an operator who
+ * looked away should still find out that the drain was refused.
  */
 import { sentence, supportHint } from '$lib/errors';
 import { ApiError } from '../api/client';
@@ -26,7 +26,7 @@ export interface Toast {
   /** What happened and what to do about it. */
   message?: string;
   action?: ToastAction;
-  /** Milliseconds until it dismisses itself; 0 means it stays. */
+  /** Milliseconds until it dismisses itself, counted by Toast.svelte; 0 means it stays. */
   timeout: number;
 }
 
@@ -39,6 +39,8 @@ export interface ToastInput {
 }
 
 const DEFAULT_TIMEOUT = 5000;
+/** Long enough to read what was done, decide against it and reach the button. */
+const ACTION_TIMEOUT = 10_000;
 /** Beyond this the stack becomes a wall; the oldest self-dismissing one goes. */
 const MAX_VISIBLE = 4;
 /**
@@ -108,12 +110,10 @@ class Toasts {
       title: input.title,
       message: input.message,
       action: input.action,
-      timeout: input.timeout ?? (tone === 'error' ? 0 : DEFAULT_TIMEOUT),
+      timeout:
+        input.timeout ?? (assertive(tone) ? 0 : input.action ? ACTION_TIMEOUT : DEFAULT_TIMEOUT),
     };
     this.#items = evict([...this.#items, toast]);
-    if (toast.timeout > 0) {
-      setTimeout(() => this.dismiss(toast.id), toast.timeout);
-    }
     return toast.id;
   }
 

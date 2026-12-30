@@ -14,6 +14,7 @@
   them.
 -->
 <script lang="ts">
+  import { ChevronRight } from '@lucide/svelte';
   import type { AutoPools } from '$lib/api/types';
   import { classWord } from '$lib/hosts/tags';
   import { describeWindow, pluralise } from '$lib/format';
@@ -45,6 +46,7 @@
   {#if off}
     <details class="panel" data-testid="auto-pools-off">
       <summary>
+        <ChevronRight size={16} class="chev" aria-hidden="true" />
         <span class="title">Automatic pools are off</span>
         <span class="hint">Size-based pools and routing</span>
       </summary>
@@ -62,6 +64,7 @@
   {:else}
     <details class="panel" open={attention} data-testid="auto-pools-panel">
       <summary>
+        <ChevronRight size={16} class="chev" aria-hidden="true" />
         <span class="title">Automatic pools</span>
         <Badge
           tone={status.auto_pools === 'on' ? 'accent' : 'neutral'}
@@ -213,7 +216,7 @@
   .panel {
     margin-bottom: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   summary {

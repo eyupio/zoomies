@@ -118,12 +118,12 @@
     control's font-size is under 16px, and the viewport meta deliberately does
     not set maximum-scale. So every field tap on the first-run screens jumped
     the 360px page to roughly 410px effective width and ran the card off both
-    edges, once per field. Height comes from the space scale, so nothing
-    reflows; only the glyphs grow.
+    edges, once per field.
   */
   @media (max-width: 768px) {
     .sm select,
     .md select {
+      height: var(--z-control-touch);
       font-size: var(--z-control-font-touch);
     }
   }

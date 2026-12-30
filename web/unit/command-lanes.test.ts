@@ -111,6 +111,23 @@ test('the largest host comes first, and ties keep the name order', () => {
   );
 });
 
+// On a wall that is watched, a lane that jumps when its host falters is one the
+// eye has to find again at the moment it matters.
+test('a host keeps its place when it stops taking work', () => {
+  const faltering: Partial<Host>[] = [
+    { healthy: false },
+    { cordoned: true },
+    { throttle: { level: 1 }, effective_capacity: 0 },
+    { admission_reason: 'disk is full' },
+  ];
+  for (const state of faltering)
+    assert.deepEqual(
+      lanes([host('a', 2), host('b', 6, state)], [], []).map((l) => l.host.id),
+      ['b', 'a'],
+      JSON.stringify(state),
+    );
+});
+
 // Wide is about the cells drawn, not the slots: an idle host of fourteen slots
 // is one cell and shares its row like any small host.
 test('a lane with a few cells is not wide, and one with more is', () => {
@@ -243,4 +260,42 @@ test('a host is compact while nothing holds a slot on it, whatever its state', (
   assert.equal(working!.compact, false);
   assert.equal(starting!.compact, false);
   assert.equal(down!.compact, true);
+});
+
+// A cordoned host's empty slots take nothing, so a wall that counted them said
+// "Busy and healthy" over jobs that had nowhere to go.
+test('a host taking no work has no free cell, and a throttled one offers what the throttle left', () => {
+  const free = (extra: Partial<Host>, held: Runner[] = []) =>
+    lanes([host('a', 4, extra)], held, [])[0]!;
+  assert.equal(free({ cordoned: true }).free, 0);
+  assert.equal(free({ healthy: false }).free, 0);
+  assert.equal(free({ incompatible: true }).free, 0);
+  assert.equal(free({ throttle: { level: 2 }, effective_capacity: 2 }).free, 2);
+  const cordoned = free({ cordoned: true }, [runner('a', 'busy')]);
+  assert.equal(cordoned.slots, 1);
+  assert.deepEqual(
+    cordoned.cells.map((c) => c.kind),
+    ['runner'],
+  );
+});
+
+// It takes no runner because of its agent, not for want of a slot: "full, 1 job
+// waits" sent somebody looking for room on a host that had three slots empty.
+test('a host whose agent is too old says so, not that it is full', () => {
+  const [lane] = lanes(
+    [host('a', 4, { incompatible: true })],
+    [runner('a', 'busy', { pool_name: 'p' })],
+    [job('p')],
+  );
+  assert.equal(lane!.state, 'incompatible');
+  assert.equal(lane!.note, 'agent too old');
+  assert.equal(lane!.tone, 'danger');
+});
+
+test('a host holding new starts says so, and in the colour of something that lifts by itself', () => {
+  const [lane] = lanes([host('a', 4, { admission_reason: 'x' })], [runner('a', 'busy')], []);
+  assert.equal(lane!.state, 'held');
+  assert.equal(lane!.note, 'starts held');
+  assert.equal(lane!.tone, 'pending');
+  assert.equal(lane!.free, 0);
 });

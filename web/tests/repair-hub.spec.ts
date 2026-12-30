@@ -89,6 +89,57 @@ test('a failed automatic repair is visible in Needs you without opening history'
   await expect(needs.getByRole('article')).toHaveCount(1);
   await expect(needs).toContainText('The new lint check failed.');
   await expect(page.getByText('No repair offers or stopped repairs need review.')).toHaveCount(0);
+
+  await expect(page.locator('#needs > summary')).toContainText('1 item needs review');
+});
+
+test('two repairs in Needs you are counted as two that need review', async ({ page }) => {
+  await mockRepairApi(page, { repairs: [failed(), repairRow({ state: 'checks_failed' })] });
+  await page.goto('/repairs');
+  await expect(page.locator('#needs > summary')).toContainText('2 items need review');
+});
+
+test('a repair in Needs you is cleared where it is read, after one question', async ({ page }) => {
+  // Clearing used to be reached only through History, Select and a tick box,
+  // so a repair somebody had dealt with stayed in the inbox.
+  const { state } = await mockRepairApi(page, { repairs: [failed()] });
+  const sent: unknown[] = [];
+  let refuse = true;
+  await page.route('**/api/v1/assistant/repairs/bulk', (route) => {
+    sent.push(route.request().postDataJSON());
+    if (refuse) {
+      return route.fulfill({
+        json: { results: [{ id: 'rep-failed', ok: false, error: 'still running' }] },
+      });
+    }
+    state.repairs = [];
+    return route.fulfill({ json: { results: [{ id: 'rep-failed', ok: true }] } });
+  });
+  await page.goto('/repairs');
+  const needs = page.getByRole('region', { name: 'Needs you' });
+  await needs
+    .getByRole('button', { name: 'Clear from history: acme/widgets #12', exact: true })
+    .click();
+
+  const dialog = page.getByRole('dialog', { name: 'Clear this repair' });
+  await expect(dialog).toContainText('acme/widgets #12');
+  await expect(dialog).toContainText('this cannot be undone from this page');
+  await expect(dialog).toContainText('Eli will not repair its own commits from it again.');
+  expect(sent).toEqual([]);
+
+  // A refusal is said in the dialog, and the same press is another try.
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('still running');
+  refuse = false;
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent).toEqual([
+    { action: 'clear', ids: ['rep-failed'] },
+    { action: 'clear', ids: ['rep-failed'] },
+  ]);
+  await expect(page.getByText('No repair offers or stopped repairs need review.')).toBeVisible();
+  // The history on the same page was read again too.
+  await expect((await openHistory(page)).getByRole('article')).toHaveCount(0);
 });
 
 test('a failed attention read never shows an all-clear', async ({ page }) => {
@@ -387,8 +438,9 @@ test('offers are read at most once a minute, and Refresh reads them at once', as
   await expect.poll(polls).toBeGreaterThanOrEqual(before + 3);
   expect(calls.offerReads).toBe(1);
 
-  // Past a minute they are read again, and Refresh does not wait for one.
-  await page.clock.runFor(35_000);
+  // Past a minute they are read again, at the poll after it (a minute counts from when the
+  // answer came, so the sixth poll is just short), and Refresh does not wait for one.
+  await page.clock.runFor(45_000);
   await expect.poll(() => calls.offerReads).toBe(2);
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect.poll(() => calls.offerReads).toBe(3);

@@ -32,6 +32,7 @@
   import type { KennelCatalogueEntry, KennelOverview } from '$lib/api/types';
   import Badge from '$lib/components/Badge.svelte';
   import Button from '$lib/components/Button.svelte';
+  import Disclosure from '$lib/components/Disclosure.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import LoadingBoundary from '$lib/components/LoadingBoundary.svelte';
   import MetricGrid from '$lib/components/MetricGrid.svelte';
@@ -39,7 +40,7 @@
   import Panel from '$lib/components/Panel.svelte';
   import RelativeTime from '$lib/components/RelativeTime.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
-  import ChecksTable from '$lib/kennel/ChecksTable.svelte';
+  import ChecksTable, { type CheckRow } from '$lib/kennel/ChecksTable.svelte';
   import KennelPageNav from '$lib/kennel/KennelPageNav.svelte';
   import KennelShell from '$lib/kennel/KennelShell.svelte';
   import KennelTurnOn from '$lib/kennel/KennelTurnOn.svelte';
@@ -53,7 +54,7 @@
     worstCoverageState,
     worstSeverity,
   } from '$lib/kennel/words';
-  import { capitalise, formatNumber } from '$lib/format';
+  import { capitalise, formatNumber, pluralise } from '$lib/format';
   import { fleet } from '$lib/state/fleet.svelte';
   import { kennelClub } from '$lib/state/kennel.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
@@ -204,7 +205,6 @@
               label: 'Score',
               value: formatNumber(overview.score.median),
               detail: fleetScoreDetail(overview.score),
-              tone: overview.score.under_60 > 0 ? ('danger' as const) : ('neutral' as const),
               ...opens(overview.score.under_60, { state: 'attention' }),
             },
           ]
@@ -303,6 +303,18 @@
   ]);
 </script>
 
+<!-- Closed at first: on a phone the list is six screens, under an answer of one. -->
+{#snippet checkList(rows: readonly CheckRow[])}
+  <Disclosure
+    id="what-it-checks"
+    title="What it checks"
+    summary={pluralise(rows.length, 'check')}
+    flush
+  >
+    <ChecksTable {rows} label="What Kennel Club checks" />
+  </Disclosure>
+{/snippet}
+
 <KennelShell current="overview">
   <PageHeader
     title="Kennel Club"
@@ -324,6 +336,7 @@
     <PageBand
       page="kennel"
       line={bandLine}
+      failed={error !== null}
       more={bandMore}
       eyebrow={overview?.enabled && overview.states.attention > 0 ? 'Needs attention' : 'Right now'}
     >
@@ -371,7 +384,7 @@
           <Panel title="Kennel Club is off">
             <div class="explain">
               <p>
-                Kennel Club looks at the repositories your fleet has run jobs for and says which of
+                Kennel Club looks at the repositories this fleet has run jobs for and says which of
                 them put the fleet at risk, or make it work harder than it should: a public
                 repository whose pull requests run on a machine that keeps state between jobs, or a
                 label no pool serves.
@@ -409,9 +422,7 @@
           </Panel>
 
           {#if catalogue.length > 0}
-            <Panel title="What it checks" flush>
-              <ChecksTable rows={catalogue} label="What Kennel Club checks" />
-            </Panel>
+            {@render checkList(catalogue)}
           {/if}
         {:else if overview.repositories === 0}
           <!-- Not tracked is a choice, not an absence: say so, and where they are. -->
@@ -431,12 +442,10 @@
             <EmptyState
               icon={Trophy}
               title="Nothing to look at yet"
-              description="Kennel Club looks at repositories your fleet has run jobs for. None yet."
+              description="Kennel Club looks at repositories this fleet has run jobs for. None yet."
             />
           {/if}
-          <Panel title="What it checks" flush>
-            <ChecksTable rows={overview.checks} label="What Kennel Club checks" />
-          </Panel>
+          {@render checkList(overview.checks)}
         {:else}
           {#if floorText}
             <p class="floor" role="note">{floorText}</p>
@@ -659,7 +668,7 @@
     gap: var(--z-space-3);
     padding: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .floor {
@@ -768,7 +777,7 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
   }
-  .quiet-checks {
+  .quiet-checks:not(:first-child) {
     border-top: var(--z-border-width) solid var(--z-border);
   }
   .quiet-checks summary {

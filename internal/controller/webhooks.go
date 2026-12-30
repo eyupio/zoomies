@@ -516,6 +516,11 @@ func (c *Controller) applyWorkflowJob(ctx context.Context, e *github.WorkflowJob
 			if c.runnerServesDelivery(ctx, r, claimable, job) {
 				job.RunnerID = r.ID
 				runner = r
+				// A pool switched off after its runner took the job claims
+				// nothing any more, and it is still the pool that ran it.
+				if job.PoolID == "" {
+					job.PoolID, job.Matched = r.PoolID, true
+				}
 			} else {
 				c.log.Warn("a delivery names a runner that does not belong to the installation covering its repository; the runner was left alone",
 					"runner", r.ID, "pool", r.PoolID, "repo", job.Repo, "job", e.JobID, "installation", job.InstallationID)
@@ -641,11 +646,15 @@ func (c *Controller) observeJobCompletion(j *store.Job) {
 	if j.WorkflowFailed() {
 		c.metrics.jobFailures.WithLabelValues(pool, store.FaultDomainWorkflow, "").Inc()
 	}
-	if w := j.QueueWait(); w > 0 {
-		c.metrics.queueWait.Observe(w.Seconds())
-	}
-	if d := j.Duration(); d > 0 {
-		c.metrics.jobDuration.Observe(d.Seconds())
+	// From the stamps, not Job.QueueWait and Job.Duration: those correct a job
+	// cancelled in the queue, and these series would step on the upgrade that did.
+	if j.StartedAt != nil {
+		if w := j.StartedAt.Sub(j.QueuedAt); w > 0 {
+			c.metrics.queueWait.Observe(w.Seconds())
+		}
+		if j.CompletedAt != nil && j.CompletedAt.After(*j.StartedAt) {
+			c.metrics.jobDuration.Observe(j.CompletedAt.Sub(*j.StartedAt).Seconds())
+		}
 	}
 	// Recorded once, when the job ends, because the counters only climb while
 	// it runs; observing every sample would count the same job repeatedly.
@@ -672,6 +681,9 @@ func (c *Controller) recordDelivery(ctx context.Context, d *store.WebhookDeliver
 	// which must not take the row with it.
 	if err := c.st.RecordDelivery(context.WithoutCancel(ctx), d); err != nil {
 		c.log.Error("could not record a webhook delivery", "delivery", d.DeliveryID, "error", err)
+	}
+	if status == "accepted" && d.Repo != "" {
+		c.noteDelivered(context.WithoutCancel(ctx), d.Repo)
 	}
 	c.metrics.webhookDeliveries.WithLabelValues(status).Inc()
 	c.publish(events.KindWebhook, "webhook:"+d.ID, d)

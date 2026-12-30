@@ -64,6 +64,23 @@ func TestAJobThatPassedSinceIsNotSaidToBeFailing(t *testing.T) {
 	}
 }
 
+// The store hands out at most 500 jobs a page, so on a busy fleet a job's one
+// pass is easily older than the page.
+func TestAPassBehindManyOthersStillCounts(t *testing.T) {
+	h := newHarness(t)
+	inst := h.installation().ID
+	for i := 0; i < 3; i++ {
+		seedJob(t, h, inst, int64(400+i), "generate", "failure", time.Duration(i+1)*20*time.Minute, 20*time.Second, "Build")
+	}
+	seedJob(t, h, inst, 499, "generate", "success", 5*time.Hour, 30*time.Second, "")
+	for i := 0; i < 500; i++ {
+		seedJob(t, h, inst, int64(500+i), "lint", "success", time.Hour, time.Second, "")
+	}
+	if p := h.problemOrNil("jobs.workflow_failing"); p != nil {
+		t.Errorf("a job that passed in the window was said never to: %+v", p)
+	}
+}
+
 func TestDifferentStepsAreNotOnePattern(t *testing.T) {
 	h := newHarness(t)
 	inst := h.installation().ID

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eyupio/zoomies/internal/auth"
+	"github.com/eyupio/zoomies/internal/events"
 	"github.com/eyupio/zoomies/internal/scheduler"
 	"github.com/eyupio/zoomies/internal/store"
 )
@@ -449,6 +450,52 @@ func (c *Controller) reclaim(ctx context.Context, pools []*store.Pool, j *store.
 		return fresh
 	}
 	return j
+}
+
+// syncClaims writes the pass's answer to which pool runs each waiting job back to
+// the jobs whose rows say something else.
+//
+// A row is claimed when its delivery arrives, and GitHub sends nothing when an
+// operator adds a pool, changes its labels or switches it off. Without this a job
+// went on saying that no pool matches it while its runner was starting, and one
+// whose pool had been switched off went on saying that it was waiting for one.
+func (c *Controller) syncClaims(ctx context.Context, snap scheduler.Snapshot, plan scheduler.Plan) {
+	if !c.mayAct() {
+		return
+	}
+	var moved []*store.Job
+	put := func(j *store.Job) {
+		if fresh := c.reclaim(ctx, snap.Pools, j); fresh != j {
+			// Said here or never: a later delivery finds the row already claimed.
+			c.appendJobEvent(ctx, fresh, c.claimKind(fresh), c.claimMessage(ctx, fresh))
+			moved = append(moved, fresh)
+		}
+	}
+	for poolID, jobs := range plan.Claimed {
+		for _, j := range jobs {
+			if !j.Matched || j.PoolID != poolID {
+				put(j)
+			}
+		}
+	}
+	for _, u := range plan.Unmatched {
+		if u.Job.Matched || u.Job.PoolID != "" {
+			put(u.Job)
+		}
+	}
+	// Switching a pool moves its whole queue at once: see announceEach.
+	if len(moved) > announceEach {
+		if c.bus != nil {
+			c.bus.PublishTransient(events.KindResync, "", map[string]any{
+				"reason": "many waiting jobs changed pool at once; fetch the resources again",
+				"count":  len(moved),
+			})
+		}
+		return
+	}
+	for _, j := range moved {
+		c.publishJob(ctx, j)
+	}
 }
 
 // appendJobEvent adds a line to a job's timeline from the controller itself.

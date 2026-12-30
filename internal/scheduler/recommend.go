@@ -30,7 +30,9 @@ const RunnerDiskMB int64 = 10 * 1024
 type RunnerAsk struct {
 	CPUs     float64 `json:"cpus"`
 	MemoryMB int64   `json:"memory_mb"`
-	// Pool names the pool whose figures won, empty for the default.
+	// Pool names the pool whose figures won, empty for the default. Where one
+	// pool set the CPU and another the memory it is both names, joined with
+	// "and": it is printed and never looked up.
 	Pool string `json:"pool,omitempty"`
 	// Pair is whether the ask was doubled because a slot is a pair.
 	Pair bool `json:"pair,omitempty"`
@@ -52,7 +54,7 @@ func AskOf(pools []*store.Pool, fleetCPUs float64, fleetMemoryMB int64) RunnerAs
 	}
 	var cpus float64
 	var memory int64
-	var winner string
+	var cpuPool, memoryPool string
 	var cpuPair, memoryPair, anyPair bool
 	for _, p := range pools {
 		if p == nil || !p.Enabled {
@@ -71,14 +73,15 @@ func AskOf(pools []*store.Pool, fleetCPUs float64, fleetMemoryMB int64) RunnerAs
 		if memoryPerContainer {
 			wantMemory *= 2
 		}
-		if wantCPUs > cpus {
-			cpus, cpuPair, winner = wantCPUs, cpuPerContainer, p.Name
+		// A tie goes to the pool that sets the other figure, so a pool that
+		// explains both is named alone.
+		moreCPUs := wantCPUs > cpus || wantCPUs == cpus && wantMemory > memory
+		moreMemory := wantMemory > memory || wantMemory == memory && wantCPUs > cpus
+		if moreCPUs {
+			cpus, cpuPair, cpuPool = wantCPUs, cpuPerContainer, p.Name
 		}
-		if wantMemory > memory {
-			memory, memoryPair = wantMemory, memoryPerContainer
-			if winner == "" {
-				winner = p.Name
-			}
+		if moreMemory {
+			memory, memoryPair, memoryPool = wantMemory, memoryPerContainer, p.Name
 		}
 	}
 	if cpus <= 0 && memory <= 0 {
@@ -87,7 +90,11 @@ func AskOf(pools []*store.Pool, fleetCPUs float64, fleetMemoryMB int64) RunnerAs
 		}
 		return RunnerAsk{CPUs: fallbackCPUs * 2, MemoryMB: fallbackMemory * 2, Pair: true}
 	}
-	ask := RunnerAsk{CPUs: fallbackCPUs, MemoryMB: fallbackMemory, Pool: winner, Pair: cpuPair || memoryPair}
+	named := cpuPool
+	if memoryPool != cpuPool {
+		named += " and " + memoryPool
+	}
+	ask := RunnerAsk{CPUs: fallbackCPUs, MemoryMB: fallbackMemory, Pool: named, Pair: cpuPair || memoryPair}
 	if cpus > 0 {
 		ask.CPUs = cpus
 	}
@@ -95,6 +102,32 @@ func AskOf(pools []*store.Pool, fleetCPUs float64, fleetMemoryMB int64) RunnerAs
 		ask.MemoryMB = memory
 	}
 	return ask
+}
+
+// AskOn is AskOf for one host: the largest ask of the pools that can place a
+// runner there. A pool whose selector, platform or size rules the host out is
+// left out, or one ARM pool with a big ask would take slots off every x86
+// machine, and one pool for the big machines would cut a small one to a slot.
+//
+// The size is judged on the machine with nothing on it and nothing held back: the
+// capacity and the reserve are what this answer sets, and a full disk passes. The
+// pools must carry the fleet's minimum, or one that runs here only at that size
+// is left out.
+//
+// The backend is left out of the question on purpose. An agent stops offering
+// one while its runtime is down, and a host resized for an outage would be
+// resized again when it ended.
+func AskOn(h *store.Host, pools []*store.Pool, fleetCPUs float64, fleetMemoryMB int64) RunnerAsk {
+	empty := *h
+	empty.Capacity, empty.ReserveCPUs, empty.ReserveMemoryMB, empty.ReserveDiskMB = 1, 0, 0, 0
+	empty.DiskFreeMB = h.DiskTotalMB
+	var here []*store.Pool
+	for _, p := range pools {
+		if p != nil && HostIsPlatform(h, p) && HostSelects(h, p) && HostFits(&empty, p) {
+			here = append(here, p)
+		}
+	}
+	return AskOf(here, fleetCPUs, fleetMemoryMB)
 }
 
 // ReserveCPUsFor is the cores to hold back for the machine itself: one on
@@ -189,8 +222,8 @@ func (r HostRecommendation) Reason() string {
 	if r.Ask.Pool != "" {
 		from = fmt.Sprintf("the runner size of pool %s", r.Ask.Pool)
 	}
-	return fmt.Sprintf("%d %s fit after the reserve (%s, %s memory, %s of disk): a runner asks for %s CPU and %s memory (%s), and %s is the tightest",
-		r.Capacity, plural(r.Capacity, "runner"), plural(r.ReserveCPUs, "CPU"), formatMB(r.ReserveMemoryMB), formatMB(r.ReserveDiskMB),
+	return fmt.Sprintf("%s fit after the reserve (%s, %s memory, %s of disk): a runner asks for %s CPU and %s memory (%s), and %s is the tightest",
+		plural(r.Capacity, "runner"), plural(r.ReserveCPUs, "CPU"), formatMB(r.ReserveMemoryMB), formatMB(r.ReserveDiskMB),
 		formatCPUs(r.Ask.CPUs), formatMB(r.Ask.MemoryMB), from, r.LimitedBy)
 }
 

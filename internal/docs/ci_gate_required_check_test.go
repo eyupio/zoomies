@@ -2,7 +2,6 @@ package docs
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -50,9 +49,11 @@ func TestTheCIGateWaitsOnEveryOtherJob(t *testing.T) {
 	// A skipped job is a job the changes filter decided this run did not need,
 	// and a dependency that was skipped skips its dependants too, so the gate
 	// has to run whatever the jobs before it did, short of the run itself being
-	// cancelled. always() would also start it on the closed run.
-	if !strings.HasPrefix(gate.If, "${{ !cancelled() && "+closedGuard) {
-		t.Errorf("ci-gate's condition is %q; it must lead with !cancelled() and the closed guard, or a skipped job skips the gate and the merge has no check to wait for", gate.If)
+	// cancelled, which reports it as cancelled. Nothing else may be in the
+	// condition: whatever makes it false skips the gate, and GitHub counts a
+	// skipped check as passed.
+	if want := "${{ !cancelled() }}"; gate.If != want {
+		t.Errorf("ci-gate's condition is %q, want %q; anything less skips the gate after a skipped job, and anything more can skip it on a run that tested nothing, which GitHub counts as passed", gate.If, want)
 	}
 }
 

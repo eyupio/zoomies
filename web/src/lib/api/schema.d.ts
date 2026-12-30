@@ -5791,7 +5791,7 @@ export interface paths {
         };
         /**
          * Every setting somebody has set, as a file
-         * @description Stored here, set in the configuration file, or pinned by the environment; never a default, because those are computed on the host that reads them, and never a secret's value. `format=json` wraps the tree with when it was taken, where from, and which secrets were configured but not exported; `format=yaml` is the tree alone, in the shape zoomies.yaml takes, so the download can be started from. Audited.
+         * @description Stored here, set in the configuration file, or pinned by the environment, with a value waiting for a restart given as it will be after it; never a default, because those are computed on the host that reads them, and never a secret's value. `format=json` wraps the tree with when it was taken, where from, and which secrets were configured but not exported; `format=yaml` is the tree alone, in the shape zoomies.yaml takes, so the download can be started from. Audited.
          */
         get: operations["exportSettings"];
         put?: never;
@@ -7381,6 +7381,16 @@ export interface components {
         Problem: {
             /** @example bind.public_no_tls */
             code: string;
+            /**
+             * @description What makes this the same problem as an earlier report of it, whatever its counts and its example say now. At most 300 characters. Absent from a pool's own `warnings`.
+             * @example pool.no_capacity|pool|pool_x64||
+             */
+            key?: string;
+            /**
+             * Format: date-time
+             * @description When the controller raised it this time round. It survives a restart, and a gap of less than five minutes. The same `key` with another `raised_at` is the same fault come back after it had cleared. Absent when the controller could not keep it.
+             */
+            raised_at?: string;
             severity: components["schemas"]["Severity"];
             /**
              * @description Whose problem this is. `platform` is the process's own -- its lease, its loops, its backups, the release it could be running -- and reaches only a caller at the `platform` role. `fleet` is what the fleet's own pools, hosts, runners and jobs are doing wrong, and reaches everyone who can read the list. `both` is for the ones genuinely both people's: a list that could not be fully gathered has to say so to whoever is reading it.
@@ -7444,10 +7454,14 @@ export interface components {
             version: string;
             queued: components["schemas"]["CountBand"];
             running: components["schemas"]["CountBand"];
-            /** @description The median queue wait over the last hour */
+            /** @description The median queue wait over the last hour, rounded to the minute; 0 when `waits_measured` is false. */
             median_wait_minutes: number;
-            /** @description The 95th-percentile queue wait over the last hour */
+            /** @description The 95th-percentile queue wait over the last hour, rounded to the minute; 0 when `waits_measured` is false. */
             p95_wait_minutes: number;
+            /** @description Whether any job queued in the last hour has reached a runner. When false there is no figure to give, and the median and the 95th percentile are 0 because nothing was measured, not because the wait was short. */
+            waits_measured: boolean;
+            /** @description How long the fleet's oldest queued job has been waiting so far, rounded to the minute; 0 when none waits. */
+            oldest_wait_minutes: number;
             /** @description The fleet's current problems, one per code, worst first. */
             reasons: components["schemas"]["FleetStatusReason"][];
             /** @description The public sentence for each code in reasons, from docs/problem-codes.md. */
@@ -8772,7 +8786,7 @@ export interface components {
             scope: "pool" | "repository";
             /**
              * Format: int64
-             * @description Maximum apparent bytes shared by this pool's package cache, retained tool generations and local Actions cache service on each host. Idle maintenance evicts whole package and tool entries, oldest first, independently of new placements. The service receives the remaining budget live. Active jobs, open transfers and filesystem errors may defer enforcement; this is not a filesystem quota. A non-zero limit requires an absolute host source. Zero leaves package and tool data unlimited; the service defaults to 10 GiB.
+             * @description Maximum apparent bytes shared by this pool's package cache, retained tool generations and local Actions cache service on each host. Idle maintenance evicts whole package and tool entries, oldest first, independently of new placements. Tool generations of older runner images go as soon as no container has them mounted, even under the limit. The service receives the remaining budget live. Active jobs, open transfers and filesystem errors may defer enforcement; this is not a filesystem quota. A non-zero limit requires an absolute host source. Zero leaves package and tool data unlimited; the service defaults to 10 GiB.
              */
             size_limit?: number;
             /** @description Optional absolute host directory or safe named-volume prefix. */
@@ -10093,9 +10107,15 @@ export interface components {
             started_at?: string | null;
             /** Format: date-time */
             completed_at?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How long the job waited for a runner. A job cancelled while it was still queued waited until then, whatever `started_at` GitHub gives it.
+             */
             queue_wait_ms?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How long the job ran, or 0 when it has not finished or was cancelled before a runner took it.
+             */
             duration_ms?: number;
         };
         /**
@@ -10389,7 +10409,7 @@ export interface components {
             queued_at?: string;
             /**
              * Format: date-time
-             * @description When the first job started.
+             * @description When the first job started. A job cancelled while it was still queued never did.
              */
             started_at?: string | null;
             /**
@@ -10397,7 +10417,10 @@ export interface components {
              * @description When the last job finished; null until every job has.
              */
             completed_at?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description From the run being queued to its first job starting, or to the end of a run none of whose jobs did.
+             */
             queue_wait_ms?: number;
             /**
              * Format: int64
@@ -10449,9 +10472,15 @@ export interface components {
             started_at?: string | null;
             /** Format: date-time */
             completed_at?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How long the job waited for a runner. A job cancelled while it was still queued waited until then, whatever `started_at` GitHub gives it.
+             */
             queue_wait_ms: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How long the job ran, or 0 when it has not finished or was cancelled before a runner took it.
+             */
             duration_ms: number;
             pool?: string;
             host?: string;
@@ -11580,8 +11609,12 @@ export interface components {
             ask_cpus?: number;
             /** Format: int64 */
             ask_memory_mb?: number;
-            /** @description The pool whose runner size set the ask. Absent when the fleet default did. */
+            /** @description The pool that can run here whose runner size set the ask, or the two joined with "and" when one set the CPUs and the other the memory. Absent when the fleet default did. */
             ask_pool?: string;
+            /** @description Whether the ask is both containers of a docker-in-docker slot. */
+            ask_pair?: boolean;
+            /** @description Whether the fleet keeps hosts that have not chosen for themselves at their recommendation. */
+            fleet_auto_adjust?: boolean;
             /** @description The recommendation as one sentence. */
             reason?: string;
         };
@@ -12991,7 +13024,7 @@ export interface components {
          */
         BandCut: "slim" | "compact" | "standard" | "expanded";
         ProblemDismissal: {
-            /** @description The UI's identity for one problem, or `type:<code>` for every problem of one kind. Opaque to the controller. */
+            /** @description The problem's own `key`, or `type:<code>` for every problem of one kind. */
             key: string;
             /**
              * @description The severity that was read. A problem that has become worse is not covered.
@@ -13005,9 +13038,16 @@ export interface components {
             at?: string;
             /**
              * Format: date-time
-             * @description When a snooze ends. Absent or null is a dismissal until the problem resolves.
+             * @description When a snooze ends. Absent or null is a dismissal until the problem resolves, which is read back that way only with `controller_settles=true`.
              */
             until?: string | null;
+            /**
+             * Format: date-time
+             * @description The `raised_at` of the problem that was dismissed. The same problem with another one has cleared and come back since, and is not covered. A snooze needs none. The controller fills it in on a dismissal sent without one, and drops the dismissal once its problem is over.
+             */
+            raised_at?: string | null;
+            /** @description What the problem was called, to name a snooze by once its problem has cleared. Kept to 300 characters. */
+            title?: string;
         };
         ProblemDismissals: {
             /** @description Whether this identity has an account to keep dismissals on. */
@@ -13141,6 +13181,8 @@ export interface components {
             summary: string;
             /** @description What Zoomies is running. Absent for a secret. */
             value?: unknown;
+            /** @description What `value` becomes at the next restart, when `pending` says a change is waiting for one. Absent when nothing is, when the setting will have no value, and for a secret. */
+            pending_value?: unknown;
             /** @description What Zoomies uses when nothing says otherwise. Absent for a secret. */
             default?: unknown;
             /** @description A credential. Its value is never sent; `configured` says whether one is set. */
@@ -13184,6 +13226,8 @@ export interface components {
             findings?: components["schemas"]["Problem"][];
             /** @description Settings stored since this process started that it cannot apply to itself. */
             pending_restart?: string[];
+            /** @description How to restart this controller, in a sentence. Only for a caller with the `platform` role. */
+            restart_hint?: string;
             /** @description Settings an environment variable is holding. A change to one of these would be stored and then overridden at the next restart, so it is refused. */
             pinned_by_environment?: string[];
             config_path?: string;
@@ -13220,7 +13264,7 @@ export interface components {
             key: string;
             label?: string;
             section?: string;
-            /** @description The running value */
+            /** @description What is stored now, waiting for a restart or not, as the settings page renders it. Never a secret's. */
             current: unknown;
             /** @description The document's value */
             incoming: unknown;
@@ -14980,6 +15024,8 @@ export interface components {
         PathID: string;
         Limit: number;
         Offset: number;
+        /** @description Send `true` if you leave it to the controller to forget a dismissal once its problem is over, and so remove only what a person asked to have back. Without it the request is taken for one from a browser tab still running an older UI, which removes whatever it does not see on its own list. That tab is given a dismissal with no end as one whose `until` is a year away, because it leaves those alone, and its removal of a dismissal with no end is honoured only while the problem is on the list. A snooze is answered and removed the same way with or without it. */
+        ControllerSettles: boolean;
         /** @description Start of the period, included. Defaults to a day before `until`. A period that does not end after it starts, or one longer than `limits.job_stats_window` (90 days unless set), is a 400 on `since` naming the setting, and so is a `since` at or after now: nothing in that period has happened yet. */
         AnalysisSince: string;
         /** @description End of the period, not included. Defaults to now. A later instant is read as now: the rest has not happened, and a job still waiting would be counted as waiting through it. The finding's `until` is the instant read. */
@@ -16665,7 +16711,10 @@ export interface operations {
     };
     getProblemDismissals: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Send `true` if you leave it to the controller to forget a dismissal once its problem is over, and so remove only what a person asked to have back. Without it the request is taken for one from a browser tab still running an older UI, which removes whatever it does not see on its own list. That tab is given a dismissal with no end as one whose `until` is a year away, because it leaves those alone, and its removal of a dismissal with no end is honoured only while the problem is on the list. A snooze is answered and removed the same way with or without it. */
+                controller_settles?: components["parameters"]["ControllerSettles"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16686,7 +16735,10 @@ export interface operations {
     };
     patchProblemDismissals: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Send `true` if you leave it to the controller to forget a dismissal once its problem is over, and so remove only what a person asked to have back. Without it the request is taken for one from a browser tab still running an older UI, which removes whatever it does not see on its own list. That tab is given a dismissal with no end as one whose `until` is a year away, because it leaves those alone, and its removal of a dismissal with no end is honoured only while the problem is on the list. A snooze is answered and removed the same way with or without it. */
+                controller_settles?: components["parameters"]["ControllerSettles"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -18494,6 +18546,7 @@ export interface operations {
     listProvisioning: {
         parameters: {
             query?: {
+                /** @description Only jobs of exactly this branch. Repeat the parameter for several; commas are not separators, because Git allows one in a branch name. */
                 branch?: string[];
                 provisioning?: ("ready" | "expedited" | "paused" | "deleted")[];
                 repo?: string[];
@@ -18503,6 +18556,7 @@ export interface operations {
                 state?: components["schemas"]["JobState"][];
                 conclusion?: string[];
                 label?: string[];
+                /** @description Text to find in the repository, workflow, job name, runner name or branch, or a whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID. */
                 q?: string;
                 since?: string;
                 until?: string;
@@ -18543,6 +18597,7 @@ export interface operations {
     selectProvisioning: {
         parameters: {
             query?: {
+                /** @description Only jobs of exactly this branch. Repeat the parameter for several; commas are not separators, because Git allows one in a branch name. */
                 branch?: string[];
                 provisioning?: ("ready" | "expedited" | "paused" | "deleted")[];
                 repo?: string[];
@@ -18552,6 +18607,7 @@ export interface operations {
                 state?: components["schemas"]["JobState"][];
                 conclusion?: string[];
                 label?: string[];
+                /** @description Text to find in the repository, workflow, job name, runner name or branch, or a whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID. */
                 q?: string;
                 since?: string;
                 until?: string;
@@ -18623,6 +18679,7 @@ export interface operations {
     listJobs: {
         parameters: {
             query?: {
+                /** @description Only jobs of exactly this branch. Repeat the parameter for several; commas are not separators, because Git allows one in a branch name. */
                 branch?: string[];
                 provisioning?: ("ready" | "expedited" | "paused" | "deleted")[];
                 repo?: string[];
@@ -18634,6 +18691,7 @@ export interface operations {
                 state?: components["schemas"]["JobState"][];
                 conclusion?: string[];
                 label?: string[];
+                /** @description Text to find in the repository, workflow, job name, runner name or branch, or a whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID. */
                 q?: string;
                 /** @description Only jobs queued at or after this instant. The start is included. */
                 since?: string;
@@ -18643,6 +18701,10 @@ export interface operations {
                 completed_since?: string;
                 /** @description Only jobs that finished before this instant. The end is not included, so two windows cut at one instant count every job once. */
                 completed_until?: string;
+                /** @description With `running_until`, only jobs a runner was working on at some point between the two instants: a job counts when it had not finished before this one and started before the other. One still running counts, and one that never started does not. */
+                running_since?: string;
+                /** @description Only jobs that started before this instant. The end is not included. See `running_since`. */
+                running_until?: string;
                 /** @description Only jobs stamped with one of these controller versions, as `controller_version` shows it. `unknown` matches the jobs that were never stamped: recorded before the field existed, or never claimed by a pool here. */
                 controller_version?: string[];
                 /** @description Only jobs that ran on one of these hosts, as stamped when a runner took the job. */
@@ -18713,6 +18775,10 @@ export interface operations {
                 completed_since?: string;
                 /** @description Narrow the jobs counted to those that finished before this instant. The end is not included. */
                 completed_until?: string;
+                /** @description Narrow the jobs counted to those that had not finished before this instant, inside the window `since` and `until` already cut by queue time. With `running_until`, the jobs that were running at some point between the two. */
+                running_since?: string;
+                /** @description Narrow the jobs counted to those that started before this instant. */
+                running_until?: string;
                 /** @description What to group by, at most two, each named once. `controller_version` groups releases in the order they were first seen, `day` is the UTC day the job was queued, `host` and `pool` are IDs, `size` is the size of the runner the job ran on as an operator would say it (`3 CPU / 8 GB`, or `unknown` for a job nothing recorded one for), and the values are what the listing's `controller_version`, `host_id`, `pool_id`, `job_name` and `size` filters take back. Leave out for one group covering the window. */
                 group_by?: ("controller_version" | "day" | "host" | "pool" | "job_name" | "size")[];
                 repo?: string[];
@@ -19033,6 +19099,8 @@ export interface operations {
                         repos?: string[];
                         workflows?: string[];
                         conclusions?: string[];
+                        /** @description The branches the newest 5,000 jobs ran on, most recently used first, at most 500. */
+                        branches?: string[];
                     };
                 };
             };
@@ -19041,11 +19109,16 @@ export interface operations {
     listWorkflowRuns: {
         parameters: {
             query?: {
+                /** @description Only jobs of exactly this branch. Repeat the parameter for several; commas are not separators, because Git allows one in a branch name. */
                 branch?: string[];
                 provisioning?: ("ready" | "expedited" | "paused" | "deleted")[];
                 repo?: string[];
                 workflow?: string[];
                 pool_id?: string[];
+                /** @description Runs with a job that ran on one of these hosts. */
+                host_id?: string[];
+                /** @description `true` keeps the runs with a job on somebody else's hosted runners, `false` the runs with any other job. */
+                hosted?: boolean;
                 runner_id?: string[];
                 run_id?: number[];
                 /** @description The run's own state, worked out from its jobs. */
@@ -19053,6 +19126,7 @@ export interface operations {
                 /** @description The run's own conclusion, worst outcome of its jobs first. */
                 conclusion?: string[];
                 label?: string[];
+                /** @description Text to find in the repository, workflow, job name, runner name or branch, or a whole run number (with or without its #), GitHub run ID, GitHub job ID or job ID. */
                 q?: string;
                 since?: string;
                 until?: string;
@@ -19060,6 +19134,10 @@ export interface operations {
                 completed_since?: string;
                 /** @description Only jobs that finished before this instant. The end is not included, so two windows cut at one instant count every job once. */
                 completed_until?: string;
+                /** @description With `running_until`, only jobs a runner was working on at some point between the two instants: a job counts when it had not finished before this one and started before the other. One still running counts, and one that never started does not. */
+                running_since?: string;
+                /** @description Only jobs that started before this instant. The end is not included. See `running_since`. */
+                running_until?: string;
                 /** @description Runs with a job that is still queued and that no enabled pool claims. */
                 unmatched?: boolean;
                 /** @description Runs Zoomies has a hand in */

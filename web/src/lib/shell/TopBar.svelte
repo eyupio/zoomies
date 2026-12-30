@@ -243,7 +243,7 @@
   <div class="title" class:answered={pageAnswer.away && pageAnswer.text !== ''}>
     <p class="page">
       {#if crumb}
-        <a class="crumb" href={crumb.path}>{crumb.label}</a>
+        <a class="crumb" href={crumb.path}><span>{crumb.label}</span></a>
         <span class="crumb-sep" aria-hidden="true">›</span>
       {/if}
       <span>{router.title}</span>
@@ -373,6 +373,7 @@
     */
     flex: 1;
     min-width: 0;
+    container-type: inline-size;
   }
   .page {
     display: flex;
@@ -404,6 +405,30 @@
     color: var(--z-text);
     text-decoration: underline;
   }
+  /* Without the room for both names the way back is an arrow, which is whole
+     where its word was cut to a letter. */
+  @container (max-width: 16rem) {
+    .crumb {
+      display: inline-grid;
+      place-items: center;
+      width: var(--z-space-6);
+      height: var(--z-space-6);
+      /* The room round the arrow is already the gap. */
+      margin-inline-end: calc(var(--z-space-2) * -1);
+    }
+    .crumb::before {
+      /* First for a browser that knows no words for a reader, and would draw nothing. */
+      content: '‹';
+      content: '‹' / '';
+    }
+    .crumb span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    .crumb-sep {
+      display: none;
+    }
+  }
   /* Only a phone loses its band to the scroll, so only a phone draws this. */
   .answer {
     display: none;
@@ -412,7 +437,7 @@
     display: flex;
     align-items: center;
     gap: var(--z-space-2);
-    flex: none;
+    min-width: 0;
   }
   .connection {
     display: inline-flex;
@@ -472,6 +497,17 @@
     font-family: inherit;
     font-size: var(--z-text-xs);
     cursor: pointer;
+    /* What gives way after the title: with large text and a long name the bar was wider
+       than the window. */
+    min-width: 0;
+  }
+  .palette-hint span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .palette-hint kbd {
+    flex: none;
   }
   .palette-hint:hover {
     border-color: var(--z-border-strong);
@@ -537,8 +573,13 @@
     .palette-hint kbd {
       display: none;
     }
+    .palette-hint {
+      justify-content: center;
+      min-width: var(--z-control-touch);
+      height: var(--z-control-touch);
+    }
     .topbar {
-      gap: var(--z-space-3);
+      gap: var(--z-space-1);
       padding: 0 var(--z-space-3);
     }
     /*
@@ -607,10 +648,27 @@
       transform: none;
     }
     /* The Reconnecting word is wider than the live dot, and the bar also
-       carries the bell, the palette, Eli and the account there. A narrower gap
-       keeps a 360px window off its sideways scroll. */
+       carries the bell, the palette, Eli and the account there, each a
+       fingertip wide with its own room round it. No gap between them keeps a
+       360px window off its sideways scroll. */
     .right {
-      gap: var(--z-space-1);
+      flex: 0 1 auto;
+      gap: 0;
+      min-width: 0;
+    }
+    /* With two numbers on the bell even that is too wide, and the word is what
+       gives way: the dot has its colour, and the line under the bar says it. */
+    .connection {
+      flex: 0 9999 auto;
+      min-width: 0;
+    }
+    .connection .dot {
+      flex: none;
+    }
+    .connection-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .home {
       display: inline-flex;
@@ -621,6 +679,13 @@
       its icon; only the word beside the icon goes.
     */
     .right :global(.trigger-label) {
+      display: none;
+    }
+  }
+  /* Too narrow for the way back and the page's name, so the name has it. */
+  @media (max-width: 380px) {
+    .crumb,
+    .crumb-sep {
       display: none;
     }
   }

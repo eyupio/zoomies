@@ -11,7 +11,7 @@
 <script lang="ts">
   import { Boxes } from '@lucide/svelte';
   import Badge from '$lib/components/Badge.svelte';
-  import MetricTile from '$lib/components/MetricTile.svelte';
+  import MetricGrid from '$lib/components/MetricGrid.svelte';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Panel from '$lib/components/Panel.svelte';
   import Facts from '$lib/components/Facts.svelte';
@@ -171,23 +171,20 @@
     <p class="meta">Nonessential metadata at 12px, never shrinking a required action label.</p>
   </div>
   <div class="tiles">
-    <MetricTile
-      label="Running now"
-      value={4}
-      unit="jobs"
-      tone="busy"
-      hint="Started in the last five minutes"
+    <MetricGrid
+      items={[
+        {
+          label: 'Running now',
+          value: '4 jobs',
+          detail: 'Started in the last five minutes',
+          tone: 'busy',
+          href: '#',
+        },
+        { label: 'Queued', value: '1 job', detail: 'Waiting for a runner', tone: 'warning' },
+        { label: 'Queue wait', value: '14s', detail: 'p95 22s' },
+        { label: 'Startup', value: '', detail: '', loading: true },
+      ]}
     />
-    <MetricTile label="Queued" value={1} unit="job" tone="pending" />
-    <MetricTile
-      label="Queue wait"
-      value="14"
-      unit="s"
-      delta={-6}
-      goodWhen="down"
-      sparkline={[22, 19, 20, 17, 15, 14]}
-    />
-    <MetricTile label="Median run" value="1" unit="min 42 s" loading />
   </div>
   <div class="bars">
     <UtilisationBar busy={3} live={5} min={1} max={8} label="Runner utilisation" />
@@ -269,9 +266,6 @@
     color: var(--z-text-muted);
   }
   .tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-    gap: var(--z-space-4);
     margin-top: var(--z-space-5);
   }
   .bars {

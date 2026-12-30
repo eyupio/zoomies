@@ -253,7 +253,7 @@
     grid-area: panel;
     padding: var(--z-space-6);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   h2 {

@@ -296,7 +296,13 @@
 
   /** Whether anything inside is cut off by its own edge: an ellipsis, or a clipped line. */
   function cutShort(root: HTMLElement): boolean {
-    for (const el of root.children) {
+    // A name cut in its middle clips a part of itself, which nothing around it
+    // shows. The nearest tooltip answers for it: a cell's own would otherwise claim
+    // every control beside the name as well.
+    const cut = [...root.querySelectorAll('[data-tip-cut]')].filter(
+      (el) => el.closest('.tip-wrap') === root,
+    );
+    for (const el of [...root.children, ...cut]) {
       if (el.hasAttribute('data-tip-skip')) continue;
       if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) return true;
     }

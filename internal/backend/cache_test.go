@@ -122,6 +122,8 @@ func TestPruneCacheEvictsTheLeastRecentlyUsedEntriesFirst(t *testing.T) {
 	write("old", 4000, 3*time.Hour)
 	write("middle", 4000, 2*time.Hour)
 	write("fresh", 4000, time.Minute)
+	// Maintenance is already deleting this one: it is neither weighed nor removed.
+	write(evictedPrefix+"1-0", 4000, 4*time.Hour)
 
 	pruneCache(dir, 9000, slog.New(slog.DiscardHandler))
 
@@ -136,7 +138,7 @@ func TestPruneCacheEvictsTheLeastRecentlyUsedEntriesFirst(t *testing.T) {
 	if names["old"] {
 		t.Fatal("the oldest cache entry survived a prune that had to free space")
 	}
-	if !names["middle"] || !names["fresh"] {
+	if !names["middle"] || !names["fresh"] || !names[evictedPrefix+"1-0"] {
 		t.Fatalf("prune removed more than it needed to: %v", names)
 	}
 }

@@ -14,6 +14,7 @@
   import { Lock } from '@lucide/svelte';
   import { roleLabel } from '$lib/roles';
   import { session } from '$lib/state/session.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import { SETTINGS_GROUPS, settingsPath } from './pages';
 
   interface Props {
@@ -25,9 +26,33 @@
 
   const canAdmin = $derived(session.can('admin'));
   const uid = $props.id();
+
+  /*
+   * Bring the page being looked at into the strip, or into a rail taller than
+   * its window: opened from a link, it was past the edge with nothing on
+   * screen marked as current. The rail's own scroll and never the page's, which
+   * scrollIntoView would move as well; and only when the link is not already
+   * in view, so a press never slides the strip under the finger.
+   */
+  let rail = $state<HTMLElement>();
+  $effect(() => {
+    // Read so that it runs again where the rail becomes a strip: a tablet turned.
+    void viewport.narrow;
+    void viewport.phone;
+    const link = rail?.querySelector<HTMLElement>(`a[href="${settingsPath(current)}"]`);
+    if (!rail || !link) return;
+    const box = rail.getBoundingClientRect();
+    const at = link.getBoundingClientRect();
+    if (at.left < box.left || at.right > box.right) {
+      rail.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
+    }
+    if (at.top < box.top || at.bottom > box.bottom) {
+      rail.scrollTop += at.top - box.top - (box.height - at.height) / 2;
+    }
+  });
 </script>
 
-<nav class="rail" aria-label="Settings">
+<nav class="rail" aria-label="Settings" bind:this={rail}>
   <p class="rail-title">Settings</p>
   {#each SETTINGS_GROUPS as group, i (group.label)}
     <div class="group">
@@ -89,7 +114,7 @@
     overflow-y: auto;
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .rail-title {

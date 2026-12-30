@@ -46,11 +46,11 @@ test('every status in force is All, and anything less is the statuses themselves
   assert.deepEqual(queueChipSelection(['paused']), ['paused']);
 });
 
-test('the eyebrow is the active demand and what is on hold, or nothing until counted', () => {
-  assert.equal(queueEyebrow(counts), '14 active demand, 3 on hold');
+test('the eyebrow is the active demand and what is paused, or nothing until counted', () => {
+  assert.equal(queueEyebrow(counts), '14 active demand, 3 paused');
   assert.equal(
     queueEyebrow({ ready: 0, expedited: 0, paused: 0, deleted: 0 }),
-    '0 active demand, 0 on hold',
+    '0 active demand, 0 paused',
   );
   assert.equal(queueEyebrow({}), undefined);
 });

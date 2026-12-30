@@ -80,7 +80,8 @@ const FIXTURE = {
  * after everything else, once it has (see `turnOnKennelClub`);
  * `path` may be a function of the signed-in request context, for a page whose
  * address is only known once the fleet has been read; `clip` names a region to
- * photograph instead of the whole page; `device`
+ * photograph instead of the whole page, or finds the element when it is not a
+ * named region; `device`
  * gives the shot a browser context of its own -- a phone, or a desktop whose
  * `prepare` changes a per-operator preference that must not follow the shots
  * captured after it; `signedOut` keeps the session cookie out of that
@@ -118,8 +119,15 @@ const SHOTS = [
   },
   // The command centre is an immersive page, so the shot is the whole screen
   // it would fill on a second monitor, bar included. `noRows` because it has no
-  // table: its hosts are lanes.
-  { name: 'command', path: '/command', heading: 'Command centre', noRows: true },
+  // table: its hosts are lanes. A little taller than a laptop, because at 900
+  // pixels the rail's foot cuts the link under its last problem in half.
+  {
+    name: 'command',
+    path: '/command',
+    heading: 'Command centre',
+    noRows: true,
+    device: { viewport: { width: DESKTOP.width, height: 960 }, deviceScaleFactor: SCALE },
+  },
   {
     name: 'command-phone-375',
     path: '/command',
@@ -141,11 +149,18 @@ const SHOTS = [
     path: '/',
     heading: 'Overview',
     noRows: true,
-    // Zero managed jobs, and no stream: the checklist is what a fleet that has
-    // run nothing here shows, and cutting the stream keeps a live event from
-    // retiring it while the shot is taken.
+    // Its own context: the checklist retires for good in a browser that has
+    // seen a job of this fleet's, and the shared one has by now.
+    device: { viewport: DESKTOP, deviceScaleFactor: SCALE },
+    // No job in the counters and none on record, because the checklist asks both
+    // before it says a fleet has run nothing. The stream is held rather than
+    // refused: nothing arrives to retire the checklist, and the page does not
+    // add that its live updates are interrupted.
     stub: async (page) => {
-      await page.route('**/api/v1/events*', (route) => route.abort());
+      await page.route('**/api/v1/events*', () => {});
+      await page.route('**/api/v1/jobs?*', (route) =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+      );
       await page.route('**/api/v1/stats*', async (route) => {
         const response = await route.fetch();
         const stats = await response.json();
@@ -153,12 +168,21 @@ const SHOTS = [
           response,
           json: {
             ...stats,
-            fleet: { ...stats.fleet, running_jobs: 0, completed: 0 },
+            fleet: { ...stats.fleet, queued_jobs: 0, running_jobs: 0, completed: 0 },
             // The Overview's running figure is this fleet's busy runners.
             runners: { ...stats.runners, busy: 0 },
+            hosts: {
+              ...stats.hosts,
+              used: Math.max(0, stats.hosts.used - stats.runners.busy),
+            },
           },
         });
       });
+    },
+    // The ordinary Overview has the same <h1>, so without this the shot goes
+    // wrong and nothing says so.
+    async prepare(page) {
+      await page.getByRole('heading', { name: 'Finish setting up', exact: true }).waitFor();
     },
   },
   {
@@ -169,7 +193,7 @@ const SHOTS = [
     // The first fetch never answers, which is the loading state. Nothing is
     // refused: this is what the page looks like before the fleet arrives.
     stub: async (page) => {
-      await page.route('**/api/v1/events*', (route) => route.abort());
+      await page.route('**/api/v1/events*', () => {});
       await page.route('**/api/v1/stats*', () => {});
     },
   },
@@ -199,6 +223,8 @@ const SHOTS = [
     path: '/pools',
     heading: 'Pools',
     noRows: true,
+    // Tall enough for the whole of the button the empty state offers.
+    device: { viewport: { width: DESKTOP.width, height: 1000 }, deviceScaleFactor: SCALE },
     // No pools at all: the state a new fleet is in, and the one the empty
     // state's own words are written for.
     stub: async (page) => {
@@ -214,12 +240,10 @@ const SHOTS = [
     path: '/jobs?repo=acme%2Fnothing-here',
     heading: 'Jobs',
     noRows: true,
-    // A filter that matches nothing is not an empty fleet, and says so. The
-    // page is taller than the fold, so the shot is taken where the empty
-    // result is rather than of the metrics above it.
-    async prepare(page) {
-      await page.getByText('No jobs match these filters', { exact: true }).scrollIntoViewIfNeeded();
-    },
+    // A filter that matches nothing is not an empty fleet, and says so. Tall
+    // enough for the sentence saying what to do next: scrolled to it, the page's
+    // black band showed through the top bar as a smear.
+    device: { viewport: { width: DESKTOP.width, height: 1100 }, deviceScaleFactor: SCALE },
   },
   {
     name: 'activity',
@@ -273,7 +297,13 @@ const SHOTS = [
       await palette.getByRole('combobox').fill('demo');
     },
   },
-  { name: 'pools', path: '/pools', heading: 'Pools' },
+  {
+    name: 'pools',
+    path: '/pools',
+    heading: 'Pools',
+    // A little taller, so the folded box at the foot is not sliced through its words.
+    device: { viewport: { width: DESKTOP.width, height: 940 }, deviceScaleFactor: SCALE },
+  },
   { name: 'pool', path: `/pools/${FIXTURE.linuxPool}` },
   { name: 'runners', path: '/runners', heading: 'Runners' },
   {
@@ -372,11 +402,11 @@ const SHOTS = [
       await page.getByRole('region', { name: 'Host capacity map', exact: true }).waitFor();
       // The cards sit below the map, off the first screen, so the pill link, its
       // chevron and the line naming what is wrong would never be in the picture.
-      // Scrolled to the cards' top edge, the chart's last rows and each card's
-      // header share the screen. The pointer is parked on the top bar: wherever
+      // Scrolled so that the list's heading and each card's header are on screen,
+      // with the heading clear of the translucent top bar. The pointer is parked on the top bar: wherever
       // it was left lands on a card after the scroll and opens its tooltip.
       await page.getByRole('article', { name: 'demo-builder-1', exact: true }).evaluate((el) => {
-        window.scrollBy(0, el.getBoundingClientRect().top - 120);
+        window.scrollBy(0, el.getBoundingClientRect().top - 150);
       });
       // Cards open closed. One is opened so that the picture shows both what a
       // card says at a glance and what is behind its Details button; it is the
@@ -390,12 +420,29 @@ const SHOTS = [
     },
   },
   { name: 'providers', path: '/providers', heading: 'Providers' },
-  { name: 'machine', path: `/machines/${FIXTURE.buildingMachine}` },
+  {
+    name: 'machine',
+    path: `/machines/${FIXTURE.buildingMachine}`,
+    // The seed's last step begins some seconds after the controller does, and until
+    // then the timeline ends in the future.
+    async prepare(page) {
+      await page.getByText('0ms', { exact: true }).waitFor({ state: 'detached', timeout: 90_000 });
+    },
+  },
   { name: 'installations', path: '/installations', heading: 'Installations' },
   {
     name: 'migrate',
     path: '/migrate',
     heading: 'Migrate repositories',
+    // The demo's App was not made with the migration option, and the notice
+    // saying so is tall enough to push either the diff or the step list out.
+    stub: async (page) => {
+      await page.route('**/api/v1/migrations/plan', async (route) => {
+        const response = await route.fetch();
+        const plan = await response.json();
+        await route.fulfill({ response, json: { ...plan, missing_permissions: [] } });
+      });
+    },
     async prepare(page) {
       // The review step: the exact diff, and the jobs it will not touch.
       await page.getByRole('radio', { name: 'acme', exact: false }).waitFor();
@@ -403,6 +450,16 @@ const SHOTS = [
         await page.getByRole('button', { name: 'Next' }).click();
       }
       await page.getByRole('heading', { level: 2, name: 'Review' }).waitFor();
+      // Scrolled so that the step list, the count, the whole of the first diff
+      // and the job left alone under it are in view.
+      await page
+        .getByText(/left alone in this repository/)
+        .first()
+        .click();
+      await page.getByText(/jobs\s+across/).evaluate((el) => {
+        window.scrollBy(0, el.getBoundingClientRect().top - 66);
+      });
+      await page.mouse.move(0, 0);
     },
   },
   {
@@ -492,7 +549,8 @@ const SHOTS = [
     },
   },
   {
-    // The hub: what needs the person, and the history with what each repair was about.
+    // The hub as it opens: what needs the person, over the two sections that stay
+    // one line each until they are asked for.
     name: 'eli-repairs',
     path: '/repairs',
     heading: 'Eli repairs',
@@ -500,22 +558,7 @@ const SHOTS = [
     device: { viewport: { width: DESKTOP.width, height: 1200 }, deviceScaleFactor: SCALE },
     async prepare(page) {
       await page.getByRole('region', { name: 'Needs you' }).waitFor();
-      const automatic = page.getByRole('region', { name: 'Automatic repairs' });
-      await automatic
-        .locator('details')
-        .first()
-        .evaluate((el) => {
-          el.open = true;
-        });
-      await automatic.getByRole('article').first().waitFor();
-      const history = page.getByRole('region', { name: 'History' });
-      await history
-        .locator('details')
-        .first()
-        .evaluate((el) => {
-          el.open = true;
-        });
-      await history.getByText('Checks passed', { exact: true }).first().waitFor();
+      await page.getByRole('region', { name: 'Automatic repairs' }).waitFor();
     },
   },
   {
@@ -566,6 +609,8 @@ const SHOTS = [
     repairs: true,
     device: { viewport: { width: DESKTOP.width, height: 1200 }, deviceScaleFactor: SCALE },
     async prepare(page) {
+      // Shut to begin with, since the sample repairs come with set-up repositories.
+      await page.getByRole('heading', { name: 'Add repository repairs' }).click();
       await page
         .getByRole('group', { name: 'Select repositories', exact: true })
         .getByRole('checkbox', { name: 'acme/widgets', exact: true })
@@ -582,6 +627,137 @@ const SHOTS = [
       await page.mouse.move(0, 0);
     },
   },
+  {
+    // The hand-off from the Overview: a pull request Eli can take, with its
+    // button, above a push it cannot. Both are stubbed, because the demo's jobs
+    // record no trigger and its GitHub App can confirm no pull request.
+    name: 'eli-mobile-overview',
+    path: '/',
+    heading: 'Overview',
+    // Taller than a phone, so the bar along its foot stays clear of the card.
+    device: {
+      viewport: { width: 375, height: 1400 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: SCALE,
+    },
+    stub: async (page) => {
+      const job = (id, run, branch, run_event, job_name) => ({
+        id,
+        repo: 'acme/widgets',
+        github_run_id: run,
+        run_number: run,
+        workflow: 'CI',
+        job_name,
+        head_branch: branch,
+        run_event,
+        state: 'completed',
+        conclusion: 'failure',
+        fault_domain: 'workflow',
+        completed_at: new Date(Date.now() - (run === 482 ? 14 : 52) * 60_000).toISOString(),
+      });
+      const items = [
+        job('job_pr_test', 482, 'fix/registry-retry', 'pull_request', 'Go (api-2)'),
+        job('job_pr_lint', 482, 'fix/registry-retry', 'pull_request', 'Lint'),
+        job('job_push', 479, 'main', 'push', 'package'),
+      ];
+      await page.route('**/api/v1/jobs?*attention=true*', (route) =>
+        route.fulfill({ json: { items, total: items.length } }),
+      );
+      await page.route('**/api/v1/assistant/repairs/readiness?*', (route) =>
+        route.fulfill({
+          json: { ready: true, repo: 'acme/widgets', pull_number: 17, blockers: [], checks: [] },
+        }),
+      );
+    },
+    async prepare(page) {
+      await page.locator('#failures > summary').click();
+      await page.getByRole('link', { name: 'Review with Eli' }).waitFor();
+      // Off the row it pressed, which is filled while it is pointed at.
+      await page.mouse.move(0, 0);
+    },
+    clip: (page) => page.locator('#failures'),
+  },
+  {
+    // A failure whose pull request has gone since it was listed. Only GitHub can
+    // say so, and the demo has none, so readiness is stubbed with the
+    // controller's own words for it (internal/github/eli_repairs.go).
+    name: 'eli-stale-failure',
+    path: '/repairs/new?repo=acme/widgets&run=482',
+    heading: 'Repair a failed check',
+    // Taller than a phone for the same bar.
+    device: {
+      viewport: { width: 375, height: 1400 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: SCALE,
+    },
+    stub: async (page) => {
+      const closed = {
+        code: 'closed',
+        message:
+          'PR #17 is closed or merged. This failure no longer needs a PR repair. You can still inspect the original run on GitHub.',
+      };
+      await page.route('**/api/v1/assistant/repairs/readiness?*', (route) =>
+        route.fulfill({
+          json: {
+            ready: false,
+            repo: 'acme/widgets',
+            pull_number: 17,
+            pull: {
+              number: 17,
+              title: 'Retry transient 502s',
+              author: 'dana',
+              branch: 'fix/registry-retry',
+              base: 'main',
+              url: 'https://github.com/acme/widgets/pull/17',
+              open: false,
+            },
+            blockers: [closed],
+            checks: [{ ...closed, code: 'pull', status: 'blocked', blocker: 'closed' }],
+          },
+        }),
+      );
+    },
+    async prepare(page) {
+      await page.getByRole('link', { name: /View the original run on GitHub/ }).waitFor();
+    },
+    clip: (page) => page.getByRole('complementary', { name: 'Next step' }),
+  },
+  {
+    // What an administrator is offered on the page of a failure Eli is not set up
+    // for. This is the seeded fleet as it is: nobody has linked a GitHub account,
+    // so the one save links it too. The name is typed and nothing is saved.
+    name: 'eli-failure-setup',
+    // The run of demoTimedOutJobID in internal/controller/seed.go.
+    path: '/repairs/new?repo=acme/widgets&run=40045',
+    heading: 'Repair a failed check',
+    // Narrower than a laptop, so the form is not mostly empty field.
+    device: { viewport: { width: 1024, height: 1400 }, deviceScaleFactor: SCALE },
+    async prepare(page) {
+      const username = page.getByRole('textbox', { name: 'Your GitHub username' });
+      await username.fill(ADMIN.username);
+      await username.blur();
+    },
+    clip: 'Set up repairs for this failure',
+  },
+  {
+    // The model calls behind a repair that failed, with the reply Eli refused and
+    // why, which the page keeps folded until somebody asks.
+    name: 'eli-repair-response',
+    path: (api) => repairAttemptPath(api, 44),
+    heading: 'Show the retention window on the Usage page',
+    repairs: true,
+    device: { viewport: { width: 1024, height: 1500 }, deviceScaleFactor: SCALE },
+    async prepare(page) {
+      await page.getByRole('heading', { name: 'Technical details' }).click();
+      await page.getByText('Model response 1', { exact: true }).click();
+      await page.getByRole('button', { name: 'Copy model response 1' }).waitFor();
+      await page.mouse.move(0, 0);
+    },
+    clip: (page) =>
+      page.locator('details', { has: page.getByRole('heading', { name: 'Technical details' }) }),
+  },
   // The pool editor and the provider wizard. The docs discuss both at length
   // and photographed neither, so the only way to know what "the labels preview
   // the runs-on line" looks like was to install Zoomies and find out.
@@ -594,9 +770,9 @@ const SHOTS = [
     heading: 'Create a pool',
     // Tall enough for the whole page. At the usual 900 pixels the open section
     // is cut off below its name and the bar lies across the last row, which is
-    // the opposite of what the shot is for: one section to read, five rows that
+    // the opposite of what the shot is for: one section to read, six rows that
     // already say their answer.
-    device: { viewport: { width: DESKTOP.width, height: 1750 }, deviceScaleFactor: SCALE },
+    device: { viewport: { width: DESKTOP.width, height: 2250 }, deviceScaleFactor: SCALE },
   },
   {
     name: 'add-host',
@@ -614,7 +790,7 @@ const SHOTS = [
     heading: 'Create a pool',
     // Tall enough to show the section from its heading to the controller's
     // note about what the setting cost, which is the sentence the shot is of.
-    device: { viewport: { width: DESKTOP.width, height: 1500 }, deviceScaleFactor: SCALE },
+    device: { viewport: { width: DESKTOP.width, height: 1790 }, deviceScaleFactor: SCALE },
     async prepare(page) {
       const row = (id) =>
         page.locator(`#pool-${id}`).getByRole('heading', { level: 2 }).getByRole('button');
@@ -632,6 +808,8 @@ const SHOTS = [
       // there rather than failing jobs, and the editor says so.
       await page.getByRole('checkbox', { name: 'Keep the work folder in memory' }).check();
       await page.getByRole('radio', { name: /^Auto/ }).waitFor();
+      // The controller's note first: the page grows by it, and the shot is of it.
+      await page.getByText(/in-memory folders were fitted to a small memory limit/).waitFor();
       // The section's own scroll margin keeps its heading clear of the top bar.
       await page.locator('#pool-speed').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
@@ -661,6 +839,7 @@ const SHOTS = [
       const swap = valve.getByRole('textbox', { name: 'Swap as the last resort', exact: true });
       await swap.fill('2g');
       await swap.press('Enter');
+      await swap.blur();
       await valve.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     },
   },
@@ -682,7 +861,8 @@ const SHOTS = [
       const split = page.getByTestId('pool-split');
       await split.waitFor();
       await split.getByRole('radio', { checked: true }).waitFor();
-      await split.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      // The section's own scroll margin keeps its heading clear of the top bar.
+      await page.locator('#pool-size').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
   },
   {
@@ -702,18 +882,18 @@ const SHOTS = [
       await dialog.waitFor();
       await dialog.getByRole('textbox', { name: 'Work folder size (MB)' }).fill('16384');
       await dialog.getByRole('textbox', { name: 'Largest folder (MB)' }).fill('20000');
+      await dialog.getByRole('textbox', { name: 'Largest folder (MB)' }).blur();
+      // The section's heading at the top of the dialog: from there the last size
+      // typed into still fits above its foot.
       await dialog
-        .getByText('In-memory folders')
-        .first()
-        .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        .locator('legend', { hasText: 'In-memory folders' })
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
   },
   {
-    // The first step, which opens on what the driver needs you to have done
-    // before the form is any use -- the token, the template, the block of
-    // VMIDs, each with the commands that make it. Nothing is typed: a
-    // screenshot of a half-filled form teaches the answers rather than the
-    // questions.
+    // The first step as it opens: the kind of provider and the ways to connect
+    // it, with automatic setup chosen. Nothing is typed: a screenshot of a
+    // half-filled form teaches the answers rather than the questions.
     name: 'provider-wizard',
     path: '/providers/new',
     heading: 'Add a provider',
@@ -742,6 +922,8 @@ const SHOTS = [
     heading: 'Sign in to Zoomies',
     signedOut: true,
     device: devices['Pixel 7'],
+    // The whole page: the panel under the form ends past any one screen of it.
+    clip: (page) => page.locator('body'),
   },
   // Read-only monitoring on a phone is a stated requirement, so it is shown.
   { name: 'overview-phone', path: '/', heading: 'Overview', device: devices['Pixel 7'] },
@@ -899,10 +1081,15 @@ async function joinHostsBehind(api) {
  * A browser override for sandboxes where Playwright's own Chromium download is
  * absent and a compatible build sits somewhere else. Same variable as the
  * suite's fixtures.ts.
+ *
+ * LANGUAGE is what a native date input takes its order from on Linux. It is
+ * drawn in the browser's own language, which neither a context's `locale` nor
+ * `--lang` changes.
  */
-const launchOptions = process.env.PLAYWRIGHT_CHROMIUM
-  ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM }
-  : {};
+const launchOptions = {
+  ...(process.env.PLAYWRIGHT_CHROMIUM && { executablePath: process.env.PLAYWRIGHT_CHROMIUM }),
+  env: { ...process.env, LANGUAGE: 'en_GB' },
+};
 
 /**
  * Saved AI Context drafts for the named demo repositories, through the API the
@@ -1109,6 +1296,17 @@ function updatesEnv(dir) {
 }
 
 /**
+ * The zone where it is the middle of the afternoon now. The pages draw today by the
+ * hour, and a set taken just after midnight showed one bar and twenty-three gaps.
+ */
+function afternoon() {
+  let offset = 15 - new Date().getUTCHours();
+  if (offset > 14) offset -= 24;
+  // The names count west of Greenwich, so the sign is the other way round.
+  return offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+}
+
+/**
  * Photograph `shots` in one colour scheme from a controller of their own. The
  * shots of updating are taken from a second one, since what it is told it runs
  * would otherwise show on every page.
@@ -1117,17 +1315,16 @@ async function capture(browser, scheme, pngDir, shots, { updates = false, repair
   const dir = mkdtempSync(join(tmpdir(), 'zoomies-screenshots-'));
   let { child, setupToken } = await bootController(dir, updates ? updatesEnv(dir) : {});
   const baseURL = `http://127.0.0.1:${PORT}`;
-  // en-GB, and a fixed one. Native date inputs render in the browser's locale,
-  // and a runner with none set takes the machine's -- so the shipped
-  // documentation showed `mm/dd/yyyy` placeholders to a project whose prose is
-  // British throughout. The timezone is pinned for the same reason: a
-  // screenshot of "3 minutes ago" should not depend on where CI is.
+  // en-GB, and a fixed one: a runner with none set takes the machine's, and
+  // this project's prose is British throughout. It settles the dates the page
+  // writes; the ones in a native date input are settled by `launchOptions`. The
+  // timezone is chosen for the same reason: see `afternoon`.
   const common = {
     baseURL,
     colorScheme: scheme,
     reducedMotion: 'reduce',
     locale: 'en-GB',
-    timezoneId: 'Europe/London',
+    timezoneId: afternoon(),
   };
   // The emulated scheme above no longer reaches a browser that has chosen
   // nothing, and an empty one is Mission Control, so the look is stored.
@@ -1203,7 +1400,12 @@ async function capture(browser, scheme, pngDir, shots, { updates = false, repair
       }
       // A shot may be one panel rather than the page, for the docs that
       // discuss that panel on its own.
-      const target = shot.clip ? page.getByRole('region', { name: shot.clip, exact: true }) : page;
+      const target =
+        typeof shot.clip === 'function'
+          ? shot.clip(page)
+          : shot.clip
+            ? page.getByRole('region', { name: shot.clip, exact: true })
+            : page;
       const png = await target.screenshot({ animations: 'disabled', caret: 'hide' });
       writeFileSync(join(pngDir, `${shot.name}-${scheme}.png`), png);
       await page.close();

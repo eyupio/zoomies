@@ -68,16 +68,6 @@ func (c *Controller) workflowFailingProblems(ctx context.Context, out *[]Problem
 	if len(bad) < failingRuns {
 		return nil
 	}
-	succeeded := base
-	succeeded.Conclusions = []string{"success"}
-	good, _, err := c.st.ListJobs(ctx, succeeded, store.Page{Limit: 500})
-	if err != nil {
-		return fmt.Errorf("listing jobs that passed: %w", err)
-	}
-	passed := map[string]bool{}
-	for _, j := range good {
-		passed[jobKey(j)] = true
-	}
 
 	type pattern struct {
 		jobs []*store.Job
@@ -85,9 +75,6 @@ func (c *Controller) workflowFailingProblems(ctx context.Context, out *[]Problem
 	}
 	byStep := map[string]*pattern{}
 	for _, j := range bad {
-		if passed[jobKey(j)] {
-			continue
-		}
 		step := "(no step recorded)"
 		if st := j.FailedStep(); st != nil {
 			step = st.Name
@@ -100,7 +87,19 @@ func (c *Controller) workflowFailingProblems(ctx context.Context, out *[]Problem
 	}
 	var patterns []*pattern
 	for _, p := range byStep {
-		if len(p.jobs) >= failingRuns {
+		if len(p.jobs) < failingRuns {
+			continue
+		}
+		// Asked of the store for this job alone: a page of every pass is cut at
+		// 500, and the one that matters can be behind them.
+		passed := base
+		passed.Conclusions = []string{"success"}
+		passed.Repos, passed.Workflows, passed.JobNames = []string{p.jobs[0].Repo}, []string{p.jobs[0].Workflow}, []string{p.jobs[0].JobName}
+		good, _, err := c.st.ListJobs(ctx, passed, store.Page{Limit: 1})
+		if err != nil {
+			return fmt.Errorf("listing a failing job's passes: %w", err)
+		}
+		if len(good) == 0 {
 			patterns = append(patterns, p)
 		}
 	}
@@ -128,6 +127,7 @@ func (c *Controller) workflowFailingProblems(ctx context.Context, out *[]Problem
 				len(p.jobs), failingWindow, where, workflowText(latest.Workflow)),
 			Fix:        fix,
 			TargetKind: "job", TargetID: latest.ID, Since: latest.CompletedAt,
+			about: "step " + digest(jobKey(latest), p.step),
 		})
 	}
 	return nil

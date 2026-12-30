@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -180,6 +181,8 @@ func pruneCacheContext(ctx context.Context, dir string, limit int64, log *slog.L
 		log.Warn("could not measure the cache directory to enforce its size limit", "dir", dir, "error", err)
 		return
 	}
+	// What maintenance has evicted already is its own to finish deleting.
+	items = slices.DeleteFunc(items, func(e cacheDiskEntry) bool { return strings.HasPrefix(e.name, evictedPrefix) })
 	var total int64
 	for _, it := range items {
 		total += it.size

@@ -42,6 +42,7 @@ class Session {
   #identity = $state<Identity | null>(null);
   #phase = $state<SessionPhase>('booting');
   #error = $state<ApiError | null>(null);
+  #expired = $state(false);
 
   get meta(): Meta | null {
     return this.#meta;
@@ -55,6 +56,10 @@ class Session {
   /** Why the boot failed, when it did. */
   get error(): ApiError | null {
     return this.#error;
+  }
+  /** Nobody is signed in because the server ended the session, not because they left. */
+  get expired(): boolean {
+    return this.#expired && this.#identity === null;
   }
   get role(): Role | undefined {
     return this.#identity?.role;
@@ -268,8 +273,21 @@ class Session {
     }
   }
 
-  /** Drop the identity without calling the server. The 401 handler uses this. */
+  /**
+   * The server refused the session. The 401 handler uses this. Refusals that
+   * arrive once nobody is signed in are the tail of the same one, or of a
+   * sign-out, and must not change what the sign-in page says.
+   */
+  expire(): void {
+    if (this.#phase === 'anonymous') return;
+    const signedIn = this.#identity !== null && !this.visitor;
+    this.clear();
+    this.#expired = signedIn;
+  }
+
+  /** Drop the identity without calling the server. */
   clear(): void {
+    this.#expired = false;
     prefs.disconnectAccount();
     notifications.disconnectAccount();
     this.#identity = null;

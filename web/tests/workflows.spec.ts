@@ -17,6 +17,7 @@ import {
   openFilters,
   pageHeading,
   rowCount,
+  withoutTheStream,
 } from './support/fixtures';
 
 const runs = (page: Page) => grid(page, 'Workflow runs');
@@ -180,6 +181,174 @@ test('a re-run counts its latest attempt and still lists the earlier one', async
   const jobs = page.getByRole('table', { name: `Jobs in run #${FIXTURE.rerunRun}` });
   await expect(jobs).toContainText('attempt 2');
   await expect(jobs).toContainText('attempt 1');
+  // The bars are the latest attempt's alone, so the earlier one keeps its figures in the table.
+  await expect(
+    page.getByRole('list', { name: `Time in attempt 2 of run #${FIXTURE.rerunRun}` }),
+  ).toBeVisible();
+  await expect(jobs.locator('td[data-label="Queue wait"]').first()).toBeVisible();
+});
+
+test('an opened run shows how long each job waited and ran, and what was not the fleet', async ({
+  page,
+}) => {
+  await withoutTheStream(page);
+  const start = Date.now() - 14 * 60_000;
+  const at = (minutes: number) => new Date(start + minutes * 60_000).toISOString();
+  await page.route(/\/api\/v1\/jobs\?.*run_id=/, async (route) => {
+    const answer = await (await route.fetch()).json();
+    const one = { ...answer.items[0], run_attempt: 1, provisioning: '', matched: true };
+    const items = Array.from({ length: 14 }, (_, i) => ({
+      ...one,
+      id: `job_bar${i}`,
+      job_name: `shard ${i + 1}`,
+      state: 'completed',
+      conclusion: 'success',
+      queued_at: at(0),
+      eligible_at: at(0),
+      started_at: at(2),
+      completed_at: at(5),
+    }));
+    items[1] = {
+      ...items[1],
+      state: 'queued',
+      provisioning: 'paused',
+      conclusion: undefined,
+      started_at: undefined,
+      completed_at: undefined,
+    };
+    await route.fulfill({ json: { items, total: items.length } });
+  });
+  await goto(page, '/workflows?faulted=true', 'Workflows');
+  await dataRows(runs(page)).first().getByRole('button', { name: 'Show jobs' }).click();
+
+  const bars = page.getByRole('list', { name: `Time in run #${FIXTURE.faultedRun}` });
+  await expect(bars.getByRole('listitem')).toHaveCount(12);
+  await expect(bars.getByRole('listitem').first()).toHaveText(
+    /shard 1\s*2m 00s waiting, 3m 00s running/,
+  );
+  await expect(bars.getByRole('listitem').first().locator('strong')).toHaveText([
+    '2m 00s',
+    '3m 00s',
+  ]);
+  await expect(bars.getByRole('listitem').nth(1)).toContainText('paused by an operator');
+  const jobs = page.getByRole('table', { name: `Jobs in run #${FIXTURE.faultedRun}` });
+  await expect(jobs.locator('td[data-label="Queue wait"]')).toHaveCount(0);
+
+  const more = page.getByRole('button', { name: 'Show all 14 jobs' });
+  const [button, key] = [
+    await more.boundingBox(),
+    await page.getByText('Not waiting for a runner', { exact: true }).boundingBox(),
+  ];
+  expect(button!.y, 'the button is under the key').toBeGreaterThan(key!.y + key!.height - 1);
+  await more.click();
+  await expect(bars.getByRole('listitem')).toHaveCount(14);
+  // The keyboard goes on from where it was, and not from the top of the page.
+  await expect(bars.getByRole('button', { name: 'shard 13' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+// The chart keeps the time it last ticked at, and a job that arrived between two ticks
+// was measured against that: no wait, no axis and no key for up to ten seconds.
+test('a job that joins an opened run is measured from when it arrives', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = window.EventSource;
+    const streams: EventSource[] = [];
+    (window as unknown as { __streams: EventSource[] }).__streams = streams;
+    window.EventSource = class extends Real {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        streams.push(this);
+      }
+    };
+  });
+  const opened = new Date();
+  await page.clock.setFixedTime(opened);
+  const read = page.waitForResponse(/\/api\/v1\/jobs\?.*run_id=/);
+  await goto(page, '/workflows?faulted=true', 'Workflows');
+  await dataRows(runs(page)).first().getByRole('button', { name: 'Show jobs' }).click();
+  await expect(page.getByRole('list', { name: /^Time in / })).toBeVisible();
+  const {
+    completed_at: _done,
+    started_at: _started,
+    ...job
+  } = (await (await read).json()).items[0];
+
+  // Somebody runs it again half an hour later, and it has been queued for three minutes.
+  const minutes = (n: number) => new Date(opened.getTime() + n * 60_000);
+  await page.clock.setFixedTime(minutes(33));
+  await page.evaluate(
+    (data) => {
+      for (const stream of (window as unknown as { __streams: EventSource[] }).__streams)
+        stream.dispatchEvent(new MessageEvent('job.updated', { data }));
+    },
+    JSON.stringify({
+      ...job,
+      id: 'job_again',
+      state: 'queued',
+      conclusion: '',
+      matched: true,
+      run_attempt: 2,
+      queued_at: minutes(30).toISOString(),
+      eligible_at: minutes(30).toISOString(),
+    }),
+  );
+  // Before the clock next ticks, which it does every ten seconds.
+  await expect(page.getByRole('list', { name: /^Time in / })).toHaveText(
+    /^\S+\s*3m 00s waiting so far$/,
+    { timeout: 3_000 },
+  );
+});
+
+// Long names and long sentences beside them left the bars 8rem of a tablet.
+test('the bars of an opened run have most of a tablet, whatever the names beside them', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a phone gives each bar a line of its own already');
+  await withoutTheStream(page);
+  await page.route(/\/api\/v1\/jobs\?.*run_id=/, async (route) => {
+    const answer = await (await route.fetch()).json();
+    const now = Date.now();
+    const item = {
+      ...answer.items[0],
+      job_name: 'Browser tests (ubuntu-24.04, chromium, shard 3 of 8)',
+      run_attempt: 1,
+      state: 'completed',
+      conclusion: 'success',
+      matched: true,
+      runner_name: 'one',
+      queued_at: new Date(now - 900_000).toISOString(),
+      eligible_at: new Date(now - 600_000).toISOString(),
+      started_at: new Date(now - 300_000).toISOString(),
+      completed_at: new Date(now).toISOString(),
+    };
+    await route.fulfill({ json: { items: [item], total: 1 } });
+  });
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await goto(page, '/workflows?faulted=true', 'Workflows');
+  await dataRows(runs(page)).first().getByRole('button', { name: 'Show jobs' }).click();
+  const row = page.getByRole('list', { name: /^Time in run/ }).getByRole('listitem');
+  const [bar, whole] = [await row.locator('.track').boundingBox(), await row.boundingBox()];
+  expect(bar!.width / whole!.width).toBeGreaterThan(0.5);
+});
+
+test('leaving out hosted runners leaves the runs all on them out of the list, as its chip says', async ({
+  page,
+}) => {
+  const total = async (query: string): Promise<number> =>
+    (
+      (await page.request.get(`/api/v1/workflow-runs?limit=1&${query}`).then((r) => r.json())) as {
+        total: number;
+      }
+    ).total;
+  const left = await total('hosted=false');
+  expect(left, 'the seed has a run on hosted runners alone').toBeLessThan(await total(''));
+  await goto(page, '/workflows?all=true&hosted=false', 'Workflows');
+  await expect(rowCount(page)).toContainText(`of ${left} runs`);
+  await expect(page.getByRole('group', { name: 'Filters in effect' })).toContainText(
+    'jobs on hosted runners',
+  );
 });
 
 test('a run links to the same run on GitHub, and the filters travel to the Jobs page', async ({
@@ -364,4 +533,25 @@ test('re-running a job from its run names the job and asks first', async ({ page
   await dialog.getByRole('button', { name: 'Run again' }).click();
   await expect(page.getByText('Re-run requested')).toBeVisible();
   expect(asked).toBe(1);
+});
+
+/*
+ * Jobs and Workflows read one address, and both draw the same chips from it. A
+ * chip for a filter the request leaves out says the list is narrower than it is.
+ */
+test('an address that asks what ran on a host at a time asks it of the runs too', async ({
+  page,
+}) => {
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/workflow-runs');
+  await goto(
+    page,
+    '/workflows?host_id=host_demoa&running_since=2026-01-01T00:00&running_until=2026-01-01T01:00',
+    'Workflows',
+  );
+  const sent = new URL((await asked).url()).searchParams;
+  expect(sent.get('host_id')).toBe('host_demoa');
+  expect(sent.has('running_since') && sent.has('running_until')).toBe(true);
+  const chips = page.getByRole('group', { name: 'Filters in effect' });
+  await expect(chips).toContainText('demo-builder-1');
+  await expect(chips).toContainText(/Running.* to /);
 });

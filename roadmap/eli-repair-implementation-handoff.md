@@ -1,6 +1,6 @@
 # Eli Repair implementation handoff
 
-Last updated: 25 December 2026.
+Last updated: 27 December 2026.
 
 This file is the continuation record for the repository-first Eli Repair setup,
 continuous PR watching and merge-conflict repair work. Read it before changing
@@ -2513,3 +2513,51 @@ either published byte for byte as Git has them or, for 171 of them, handed to th
 and none of 203 merges with renames and deletions that Git finished was refused. A
 smaller run of the first is kept as a test. Not run: the worker image, a live model or a
 real pull request, so the live validation in S4 is still the next unfinished step.
+
+## Corrective fixes from the 27 December 2026 UI audit
+
+PR: https://github.com/eyupio/zoomies/pull/1714. Not a slice; S4's
+remaining items in the checkpoint table are unchanged and still the next
+unfinished step. Interface only: no API, store or controller change.
+
+Scope:
+
+- **Needs you** offers **Clear from history** on each stopped repair, through the
+  bulk route History already uses and the hub's own confirmation. There is no undo:
+  the API has no restore action and none was added.
+- Repair settings lists the configured repositories first. The form that adds or
+  edits them is a `<details>` below, open when there are no policies, when a
+  repository is handed in, and on **Edit**. Closing it keeps what was typed.
+  A repository handed in by a link is scrolled to and focused, as **Edit** does,
+  because its form is under the list.
+- The settings page no longer says that nothing is being watched when it means that
+  no pull request is followed from start to finish, because automatic repairs go on
+  without a watch.
+- A finished attempt shows its outcome and next steps above the five-step track.
+  `trackSteps` is unchanged: the worker did finish every step.
+- The attempt page's closed list of failed jobs no longer opens a lone job by
+  itself, which asked GitHub for a log nobody could see.
+- Every summary on these pages draws the chevron that says it opens.
+
+Validation: the browser tests for each of these in `repair-hub`, `repair-settings`,
+`repair-attempt` and `repair-watching` failed first and pass, on a Vite server with
+fixture answers. Not run: a live model, a live GitHub installation or a real pull
+request. The Eli repair screenshots have not been recaptured.
+
+## Repair pictures retaken from the script (interface and docs only)
+
+PR: https://github.com/eyupio/zoomies/pull/1716. Not a slice; S4's remaining
+items in the checkpoint table are unchanged and still the next unfinished step.
+No API, store or controller change to repairs.
+
+- Every Eli repair picture now comes from `web/tests/support/screenshots.mjs`, the
+  hand-made ones included, so the note above that they had not been recaptured no
+  longer holds. The sample history's times add up to the time the attempt took.
+- A finished repair's **Progress** card has one line above its steps, not two, and
+  a fold with nothing to report is outlined all round.
+- `docs/eli.md` says when the setup line appears, and its pictures' text names the
+  five steps.
+
+Validation: `repair-attempt` has the test for the line and the outline, which failed
+first and passes on desktop and phone. Not run: a live model, a live GitHub
+installation or a real pull request.

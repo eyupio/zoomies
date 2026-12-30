@@ -306,6 +306,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		return err
 	}
 	srv.TLSConfig = tlsCfg
+	if tlsCfg != nil {
+		s.ctrl.SetServedCertificateExpiry(tlsCfg.Certificates[0].Leaf.NotAfter)
+	}
 
 	ln, err := net.Listen("tcp", s.cfg().Server.Bind)
 	if err != nil {

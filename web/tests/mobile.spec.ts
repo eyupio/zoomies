@@ -101,6 +101,12 @@ test('migration labels and job exceptions stay readable', async ({ page }) => {
   await expectNoSidewaysScroll(page, 'the migration wizard');
 });
 
+test('the AI Context views scroll inside their card, not the page with them', async ({ page }) => {
+  await goto(page, '/ai-context', 'AI Context');
+  await expect(page.getByRole('group', { name: 'AI Context views' })).toBeVisible();
+  await expectNoSidewaysScroll(page, 'AI Context');
+});
+
 test('the navigation is a bar at the bottom, aligned and reaching every page', async ({ page }) => {
   // Ten sections, each reached from a fresh Overview and most through the sheet
   // twice, is a few dozen navigations in one test. Every step passes on a
@@ -518,7 +524,7 @@ test('every text control is at least 16px, so tapping one does not zoom the page
 });
 
 /*
- * The pool editor is the widest form in the product -- six sections, two
+ * The pool editor is the widest form in the product -- seven sections, two
  * dozen sliders, selectors and paths -- and the one an operator is most likely
  * to use on a phone to change a single figure. It is checked section by
  * section, in the states that widen it, because a form that is fine as it opens
@@ -1178,14 +1184,12 @@ test('a host card sets its three bars side by side, under a summary and chips th
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'false');
 
-  // Over the cards: the summary is figures alone, with what each means kept for
-  // a screen reader, and the chips share one row under a heading that carries
+  // Over the cards: the summary is the band's figures, with what each means in
+  // its description, and the chips share one row under a heading that carries
   // Expand all.
-  const summary = page.locator('dl.metrics.strip').first();
+  const summary = page.getByRole('list', { name: 'Key figures' });
   expect((await summary.boundingBox())?.height ?? 0, 'the summary strip').toBeLessThan(200);
-  const meaning = summary.locator('.detail').first();
-  await expect(meaning).toHaveText(/\S/);
-  expect((await meaning.boundingBox())?.height ?? 0, 'an explanation is not drawn').toBeLessThan(2);
+  await expect(summary.getByRole('link', { name: /^Cordoned/ })).toHaveAccessibleDescription(/\S/);
   const chips = page.getByRole('group', { name: 'Show hosts by OS health' }).getByRole('button');
   const tops = await chips.evaluateAll((nodes) =>
     nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
@@ -1239,6 +1243,23 @@ test('the Settings default decides for every grid that has not chosen', async ({
   await goto(page, '/jobs', 'Jobs');
   await openColumnPanel(page);
   await expect(layout(page, 'Rows')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test("a runner's output is the first thing on its page", async ({ page }) => {
+  // It is what somebody opens a runner on a phone for, and it was three screens down.
+  await goto(page, `/runners/${FIXTURE.busyRunnerId}`, FIXTURE.busyRunner);
+  const output = page.getByRole('region', { name: 'Job output', exact: true });
+  const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
+  await expect(output).toBeVisible();
+  await expect(timeline).toBeVisible();
+  // The order in the document, so that Tab and a screen reader follow the screen.
+  expect(
+    await output.evaluate(
+      (node, other) =>
+        Boolean(node.compareDocumentPosition(other as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
+      await timeline.elementHandle(),
+    ),
+  ).toBe(true);
 });
 
 /*
@@ -1672,4 +1693,365 @@ test("a fact on a detail page keeps its value on its name's line where the two f
   );
   expect(value?.y ?? 0, 'on the same line').toBeLessThan((term?.y ?? 0) + (term?.height ?? 0));
   await expectNoSidewaysScroll(page, 'the runner page');
+});
+
+// Cards in a window of their own showed two at a time, with a page to scroll above
+// them and another below: a thumb had to find the right half of the screen first.
+test('a list of cards flows down the page, and every value stays on its card', async ({ page }) => {
+  await goto(page, '/jobs?state=in_progress', 'Jobs');
+  const cards = dataRows(grid(page, 'Jobs'));
+  await expect(cards.first()).toBeVisible();
+  const frame = await page
+    .locator('[data-grid-id="jobs"] .scroll')
+    .evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(frame).toBeLessThanOrEqual(1);
+
+  // "15m 10s so far" is longer than half a card, where a short figure sits.
+  await expect(cards.first()).toContainText('so far');
+  const over = await cards.evaluateAll((rows) =>
+    rows.map((row) => {
+      const edge = row.getBoundingClientRect().right;
+      return Math.max(
+        ...[...row.querySelectorAll('td, td *')].map(
+          (el) => el.getBoundingClientRect().right - edge,
+        ),
+      );
+    }),
+  );
+  for (const past of over) expect(past).toBeLessThanOrEqual(0);
+});
+
+// The labels are what a pool has to match, so the end of one is not decoration.
+test("the job drawer shows a job's longest label whole", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await goto(page, '/jobs?state=in_progress', 'Jobs');
+  await dataRows(grid(page, 'Jobs')).first().getByRole('button').first().click();
+  const labels = page.getByRole('dialog').locator('.labels').first();
+  await expect(labels).toBeVisible();
+  const past = await labels.evaluate((el) => {
+    const edge = el.closest('dd')!.getBoundingClientRect().right;
+    return Math.max(...[...el.children].map((x) => x.getBoundingClientRect().right - edge));
+  });
+  expect(past).toBeLessThanOrEqual(1);
+});
+
+test('Usage gives a pool and a release the whole line for its name', async ({ page }) => {
+  await goto(page, '/usage', 'Usage');
+  const names = page.locator('tbody th.key');
+  await expect(names.first()).toBeAttached();
+  const widths = await names.evaluateAll((all) =>
+    all.map((el) => el.getBoundingClientRect().width / el.parentElement!.clientWidth),
+  );
+  for (const share of widths) expect(share).toBeGreaterThan(0.85);
+});
+
+// The panels start below a phone's first screen, so the button lit up and nothing
+// else on it changed.
+test('Arrange brings what it opened into view', async ({ page }) => {
+  await goto(page, '/', 'Overview');
+  await page.getByRole('button', { name: 'Arrange', exact: true }).click();
+  const done = page.getByRole('button', { name: 'Done', exact: true });
+  await expect(done).toBeInViewport({ ratio: 1 });
+  const covered = await done.evaluate((el) => {
+    const at = el.getBoundingClientRect();
+    return !el.contains(document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2));
+  });
+  expect(covered, 'by the bar along the bottom').toBe(false);
+});
+
+test("Eli's box is 16px too, so Safari does not zoom the page to it", async ({ page }) => {
+  await goto(page, '/', 'Overview');
+  await page.getByRole('button', { name: 'Ask Eli', exact: true }).first().click();
+  const box = page.getByRole('dialog', { name: 'Eli assistant' }).locator('textarea');
+  await expect(box).toBeVisible();
+  expect(
+    Number.parseFloat(await box.evaluate((el) => getComputedStyle(el).fontSize)),
+  ).toBeGreaterThanOrEqual(16);
+});
+
+// The first record is what a list is opened for. The band's picture, a panel of
+// figures and a wrapped row of sorts each put it a little further down, until it was
+// most of a second screen away.
+for (const [path, title] of [
+  ['/runners', 'Runners'],
+  ['/pools', 'Pools'],
+  ['/jobs?state=in_progress', 'Jobs'],
+  ['/audit', 'Audit'],
+] as const) {
+  test(`the first record on ${title} is on a phone's first screen`, async ({ page }) => {
+    await goto(page, path, title);
+    const card = dataRows(page.locator('main [role="grid"]').first()).first();
+    await expect(card).toBeVisible();
+    // This fleet's demo banner stands over the page, and a real one has none.
+    const banner = (await page.locator('.topbar').boundingBox())?.y ?? 0;
+    const top = ((await card.boundingBox())?.y ?? Infinity) - banner;
+    expect(top).toBeLessThan((await nav(page).boundingBox())?.y ?? 0);
+  });
+}
+
+test('a fingertip fits every control a list is worked with', async ({ page }) => {
+  for (const [path, title] of [
+    ['/runners', 'Runners'],
+    ['/queue', 'Queue'],
+    ['/workflows', 'Workflows'],
+    ['/audit', 'Audit'],
+  ] as const) {
+    await goto(page, path, title);
+    await expect(dataRows(page.locator('main')).first()).toBeVisible();
+    const short = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '.topbar button, main .btn:not(.copy *), main .icon-btn, main .row-actions button, main .sort, ' +
+            'main .chevron, main select, main input:not([type="checkbox"])',
+        ),
+      ]
+        .filter((el) => el.checkVisibility())
+        .map((el) => ({
+          what: el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40),
+          height: Math.round(el.getBoundingClientRect().height),
+        }))
+        // A heading that only sorts in the table is one pixel here, for a screen reader.
+        .filter(({ height }) => height > 1 && height < 44),
+    );
+    expect(short, `${title}: controls under 44px`).toEqual([]);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await expectNoSidewaysScroll(page, title);
+    await page.setViewportSize({ width: 412, height: 839 });
+  }
+});
+
+test('a card with four actions keeps its status whole, and gives them the next line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await goto(page, '/workflows', 'Workflows');
+  const word = page.locator('tbody td.lead').getByText('Running', { exact: true }).first();
+  await expect(word).toBeVisible();
+  const lines = await word.evaluate(
+    (el) => el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight),
+  );
+  expect(lines).toBeLessThan(1.5);
+  await expectNoSidewaysScroll(page, 'Workflows');
+});
+
+/** The point `dx`, `dy` pixels from the middle of a control presses it. */
+const tapReaches = (control: Locator, dx: number, dy: number) =>
+  control.evaluate(
+    (el, [dx, dy]) => {
+      el.scrollIntoView({ block: 'center' });
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2 + dx!, y + height / 2 + dy!);
+      return hit === el || el.contains(hit);
+    },
+    [dx, dy],
+  );
+
+// These two sit inside a line of words, so they keep their size and take the room
+// around them: the copy button stands beside a link that opens something else.
+test('a copy button and the cross on a label take a fingertip where they stand', async ({
+  page,
+}) => {
+  await goto(page, '/runners', 'Runners');
+  const copy = page.getByRole('button', { name: 'Copy the runner name' }).first();
+  await expect(copy).toBeVisible();
+  for (const dy of [-19, 19]) expect(await tapReaches(copy, 0, dy)).toBe(true);
+
+  await goto(page, '/pools/new', 'Create a pool');
+  const field = page.getByPlaceholder('Type a label, then press Enter');
+  await field.scrollIntoViewIfNeeded();
+  await field.fill('gpu');
+  await field.press('Enter');
+  const cross = page.getByRole('button', { name: 'Remove the label gpu' });
+  for (const dy of [-15, 15]) expect(await tapReaches(cross, 0, dy)).toBe(true);
+  expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('the controls a list hides away fit a fingertip too', async ({ page }) => {
+  await goto(page, '/runners', 'Runners');
+  await page.getByRole('button', { name: 'Columns', exact: true }).tap();
+  const move = page.getByRole('button', { name: 'Move Pool left' });
+  await expect(move).toBeVisible();
+  const box = (await move.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+});
+
+test('four row actions are a thumb wide each in the table too', async ({ page }) => {
+  for (const [path, title] of [
+    ['/queue', 'Queue'],
+    ['/workflows', 'Workflows'],
+  ] as const) {
+    await goto(page, path, title);
+    await page
+      .getByRole('radio', { name: 'Rows' })
+      .or(page.getByRole('button', { name: 'Rows' }))
+      .first()
+      .click();
+    const buttons = dataRows(page.locator('main')).first().locator('.row-actions button');
+    await expect(buttons.first()).toBeAttached();
+    const widths = await buttons.evaluateAll((all) =>
+      all.map((el) => Math.round(el.getBoundingClientRect().width)),
+    );
+    expect(Math.min(...widths), title).toBeGreaterThanOrEqual(44);
+    expect(
+      await buttons.evaluateAll((all) => {
+        const cell = all[0]!.closest('td')!.getBoundingClientRect();
+        return all.every((el) => el.getBoundingClientRect().left >= cell.left);
+      }),
+      title,
+    ).toBe(true);
+  }
+});
+
+test('an opened run keeps its jobs inside the card', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await goto(page, '/workflows', 'Workflows');
+  await dataRows(page.locator('main')).first().locator('.chevron').first().tap();
+  const jobs = page.locator('main table table').first();
+  await expect(jobs.locator('tbody td').first()).toBeVisible();
+  const past = await jobs.evaluate((el) => {
+    const edge = el.closest('.grid')!.getBoundingClientRect().right;
+    return Math.max(
+      ...[...el.querySelectorAll('td *')].map((v) => v.getBoundingClientRect().right - edge),
+    );
+  });
+  expect(past).toBeLessThanOrEqual(0);
+});
+
+test('the top bar fits the narrowest phone while it reconnects', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  // The widest the bell gets on a bad day: a number for each severity, two figures long.
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        items: Array.from({ length: 69 }, (_, i) => ({
+          code: `x.${i}`,
+          severity: i < 57 ? 'error' : 'warning',
+          title: `it is odd ${i}`,
+          audience: 'fleet',
+        })),
+      },
+    }),
+  );
+  await goto(page, '/settings/tokens', 'API tokens');
+  await expect(page.locator('.bell .count')).toHaveText(['57', '12']);
+  await expect(page.locator('.topbar').getByText('Reconnecting', { exact: true })).toBeVisible();
+  await expectNoSidewaysScroll(page, 'a page while it reconnects');
+  // A way back with no room for its word left its chevron pointing at nothing.
+  await expect(page.locator('.topbar .crumb-sep')).toBeHidden();
+});
+
+test('the way back in the top bar is whole, as an arrow where its word does not fit', async ({
+  page,
+}) => {
+  for (const [path, heading, back] of [
+    ['/comparisons', 'Comparisons', 'Workflows'],
+    ['/optimisations/checkout', 'Checkout preview', 'Workflows'],
+    ['/settings/tokens', 'API tokens', 'Settings'],
+  ] as const) {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await goto(page, path, heading);
+    const way = page.locator('.topbar').getByRole('link', { name: back, exact: true });
+    const cut = () => way.evaluate((a) => a.scrollWidth - a.clientWidth);
+    expect(await cut(), `the way back from ${path} is cut`).toBeLessThanOrEqual(0);
+    const box = (await way.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+    // Wide enough for the word, it is the word.
+    await page.setViewportSize({ width: 600, height: 780 });
+    await expect.poll(async () => (await way.boundingBox())!.width).toBeGreaterThan(50);
+    expect(await cut()).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.locator('.topbar').getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test('saving a list setting is not laid over the field being typed in', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await goto(page, '/settings/configuration', 'Configuration');
+  await page
+    .locator('.row')
+    .filter({ hasText: 'Allowed browser origins' })
+    .getByRole('button', { name: 'Change' })
+    .click();
+  const field = page.locator('.editor').first();
+  const save = page.getByRole('button', { name: /^Save / }).first();
+  await expect(save).toBeVisible();
+  const [a, b] = [(await field.boundingBox())!, (await save.boundingBox())!];
+  expect(b.y >= a.y + a.height || b.x >= a.x + a.width).toBe(true);
+});
+
+test('a long pool name stops short of the button that replaces it', async ({ page }) => {
+  await goto(page, '/pools/new', 'Create a pool');
+  const name = page.getByRole('textbox', { name: 'Pool name' });
+  const dice = page.getByRole('button', { name: 'Spin a new name' });
+  await expect(dice).toBeVisible();
+  const textEnds = await name.evaluate(
+    (el) => el.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(el).paddingRight),
+  );
+  expect(textEnds).toBeLessThanOrEqual((await dice.boundingBox())!.x);
+});
+
+test('the slider under the usage chart leaves its reading alone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await goto(page, '/usage', 'Usage');
+  const slider = page.locator('.scrub input[type="range"]').first();
+  await slider.scrollIntoViewIfNeeded();
+  const [a, b] = [
+    (await slider.boundingBox())!,
+    (await page.locator('.scrub output').first().boundingBox())!,
+  ];
+  expect(b.y >= a.y + a.height || b.x >= a.x + a.width).toBe(true);
+});
+
+// A card writes its actions second, where they are drawn. The headings kept them last,
+// so a screen reader gave every value after them the name of the column beside its own.
+test("a card's values stand under their own headings", async ({ page }) => {
+  for (const [path, title] of [
+    ['/runners', 'Runners'],
+    ['/pools', 'Pools'],
+  ] as const) {
+    await goto(page, path, title);
+    const table = grid(page, title);
+    const first = dataRows(table).first();
+    await expect(first).toBeVisible();
+    const headings = await table
+      .locator('thead th[data-table-column]')
+      .evaluateAll((all) =>
+        all.map((el) => el.querySelector('.heading')?.textContent?.replace(/[↑↓]/g, '').trim()),
+      );
+    const cells = await first
+      .locator('td[data-label]:not(.expand)')
+      .evaluateAll((all) => all.map((el) => el.getAttribute('data-label')));
+    expect(headings, title).toEqual(cells);
+  }
+});
+
+// It was lifted over a button a phone never draws, into the middle of the page.
+test('a toast sits just above the navigation', async ({ page }) => {
+  await withoutTheStream(page);
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        items: [{ code: 'x.odd', severity: 'error', title: 'it is odd', audience: 'fleet' }],
+      },
+    }),
+  );
+  await goto(page, '/runners', 'Runners');
+  await page.getByRole('button', { name: /^Problems\./ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Dismiss all' }).click();
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const toast = page.locator('.toast');
+  await expect(toast).toBeVisible();
+  const top = (await nav(page).boundingBox())!.y;
+  const bottom = async () => {
+    const box = (await toast.boundingBox())!;
+    return top - (box.y + box.height);
+  };
+  await expect.poll(bottom).toBeGreaterThanOrEqual(0);
+  expect(await bottom()).toBeLessThanOrEqual(24);
 });

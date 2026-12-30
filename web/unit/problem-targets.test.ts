@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { controllerTarget, hostTarget } from '../src/lib/problems/targets.ts';
+import type { Problem } from '../src/lib/api/types.ts';
+import { controllerTarget, hostTarget, problemTarget } from '../src/lib/problems/targets.ts';
 
 // The three OS health codes are about what a host's report says, and the
 // report is on the host's own page.
@@ -62,4 +63,23 @@ test('every other controller problem has no link of its own', () => {
   ]) {
     assert.equal(controllerTarget(code), null, `${code}`);
   }
+});
+
+// A kill can take one step and leave its runner to finish, and that job is an
+// ordinary failure: the list of the fleet's own would not have it.
+test('jobs killed for memory open everything that failed', () => {
+  const problem = { code: 'jobs.oom_killed', target_kind: 'job', target_id: 'job_1' } as Problem;
+  assert.deepEqual(problemTarget(problem), {
+    href: '/jobs?failed=true',
+    label: 'Open failed jobs',
+  });
+});
+
+// Configuration only points at these two sections, so a link to a row there
+// lands on a page that does not draw the row it promised.
+test('a problem about a setting opens the page that setting is changed on', () => {
+  const about = (setting: string) => problemTarget({ code: 'config', setting } as Problem)?.href;
+  assert.equal(about('updates.mode'), '/settings/updates');
+  assert.equal(about('backup.interval'), '/settings/backups');
+  assert.equal(about('log.level'), '/settings/configuration?setting=log.level');
 });

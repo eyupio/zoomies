@@ -116,8 +116,22 @@ func TestProblemsReportsEachCategory(t *testing.T) {
 	t.Run("no webhook has ever arrived", func(t *testing.T) {
 		h := newHarness(t)
 		h.installation()
+		// Nobody's first webhook beats the page they connected GitHub on.
+		if contains(h.problemCodes(), "webhook.never_received") {
+			t.Fatal("an installation made this moment is already told its webhooks do not work")
+		}
+		h.advance(11 * time.Minute)
 		if !contains(h.problemCodes(), "webhook.never_received") {
 			t.Fatalf("problems = %v, want the polling-only warning", h.problemCodes())
+		}
+	})
+
+	t.Run("no webhook has ever arrived and nothing polls", func(t *testing.T) {
+		h := newHarness(t)
+		h.cfg.GitHub.PollFallback = false
+		h.installation()
+		if p := h.problem(t, "webhook.never_received"); p.Severity != config.SeverityError {
+			t.Fatalf("severity = %q, want an error at once: nothing would notice a job", p.Severity)
 		}
 	})
 
@@ -373,6 +387,14 @@ func TestSlotsUsedAreCountedOnTheHostsCapacityCounts(t *testing.T) {
 	h.runnerRow(pool, silent, store.RunnerIdle)
 	silent.LastHeartbeat = time.Now().Add(-2 * store.HeartbeatTimeout)
 	if err := h.st.UpdateHost(h.ctx, silent); err != nil {
+		t.Fatalf("UpdateHost: %v", err)
+	}
+
+	// Nothing is placed on an agent this controller cannot talk to, so its slots
+	// are no more usable than a cordoned host's.
+	old := h.host("vm-old-agent")
+	old.Incompatible = true
+	if err := h.st.UpdateHost(h.ctx, old); err != nil {
 		t.Fatalf("UpdateHost: %v", err)
 	}
 
@@ -672,6 +694,21 @@ func TestTheFailedRunnerCountIsNotAPage(t *testing.T) {
 		}
 	}
 	t.Fatalf("problems = %v, want runners.failed", ps)
+}
+
+// A runner whose image never arrived has no logs, so "look at the logs" sends
+// somebody to an empty page.
+func TestAFailedRunnersFixIsForItsKindOfFault(t *testing.T) {
+	h := newHarness(t)
+	_, pool, host := h.fleet()
+	r := h.runnerRow(pool, host, store.RunnerProvisioning)
+	if _, err := h.st.FailRunner(h.ctx, r.ID, "manifest unknown", store.FaultImage); err != nil {
+		t.Fatal(err)
+	}
+	p := h.problem(t, "runners.failed")
+	if !strings.Contains(p.Fix, "image") || strings.Contains(p.Fix, "logs") {
+		t.Errorf("fix = %q, want it about the image and not the logs", p.Fix)
+	}
 }
 
 // findProblem returns the problem with a code, or fails saying what was there.
@@ -1571,5 +1608,48 @@ func TestTheNewReleaseNoticeNamesSettingsOnlyWhereTheUpdateCanBeStarted(t *testi
 				t.Errorf("fix = %q, lost the release notes", p.Fix)
 			}
 		})
+	}
+}
+
+// One runner that failed while another is already on its way is a retry, not an
+// outage: the job that is waiting has its runner. Raised as an error it turned
+// the pool and every job in it red.
+func TestAFailedStartIsAWarningWhileTheWaitingJobsHaveARunnerComing(t *testing.T) {
+	h := newHarness(t)
+	severity := func(unserved int) config.Severity {
+		h.c.setLastPlan(scheduler.Plan{Pools: []scheduler.PoolPlan{{
+			PoolID: "pool_a", PoolName: "a", QueuedMatched: 1, Unserved: unserved,
+			Failing: "the last runner failed to start, trying again in 8s",
+		}}})
+		ps := h.c.PoolCapacityProblems()
+		if len(ps) != 1 || ps[0].Code != "pool.runners_failing" {
+			t.Fatalf("problems = %+v, want the failing pool alone", ps)
+		}
+		return ps[0].Severity
+	}
+	if got := severity(0); got != config.SeverityWarning {
+		t.Errorf("severity = %q with a runner coming for every job, want a warning", got)
+	}
+	if got := severity(1); got != config.SeverityError {
+		t.Errorf("severity = %q with a job no runner is coming for, want an error", got)
+	}
+}
+
+// A busy host lets runners start one at a time, and that hold lifts by itself.
+// Called an outage, it told somebody with a burst of jobs that no host could run
+// the pool while the pool's first runner was starting.
+func TestAPoolWhoseHostsArePacingStartsIsAWarning(t *testing.T) {
+	h := newHarness(t)
+	h.c.setLastPlan(scheduler.Plan{Pools: []scheduler.PoolPlan{{
+		PoolID: "pool_a", PoolName: "a", QueuedMatched: 4, Unserved: 3,
+		Blocked:             "no host can take a new docker runner (1 starting one runner at a time while CPU is busy)",
+		BlockedClearsItself: true,
+	}}})
+	ps := h.c.PoolCapacityProblems()
+	if len(ps) != 1 || ps[0].Severity != config.SeverityWarning {
+		t.Fatalf("problems = %+v, want one warning", ps)
+	}
+	if strings.Contains(ps[0].Title, "nowhere to run") {
+		t.Errorf("title = %q, but the jobs do have somewhere to run", ps[0].Title)
 	}
 }

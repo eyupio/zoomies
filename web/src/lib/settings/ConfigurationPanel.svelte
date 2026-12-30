@@ -45,12 +45,14 @@
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Segmented from '$lib/components/Segmented.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
+  import RemedyText from '$lib/components/RemedyText.svelte';
   import SettingRow from './SettingRow.svelte';
   import {
     SECTION_BLURB,
     SECTIONS_ELSEWHERE,
     displayValue,
     matches,
+    savedNotice,
     sectionTitle,
   } from './settings';
 
@@ -393,14 +395,11 @@
       settings = result;
       // Some of what changed is also what every page reads from /meta.
       void session.reloadMeta();
-      const now = result.settings?.find((s) => s.key === key);
-      if (value === null) {
-        toasts.success(`${key} reset`, 'It is back to the configuration file or the default.');
-      } else if (now?.pending) {
-        toasts.success(`${key} saved`, 'It takes effect the next time the controller restarts.');
-      } else {
-        toasts.success(`${key} changed`, 'It is in force now.');
-      }
+      const notice = savedNotice(
+        value,
+        result.settings?.find((s) => s.key === key),
+      );
+      toasts.success(notice.title, notice.detail);
       return '';
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -423,7 +422,7 @@
 
 <PageHeader
   title="Configuration"
-  subtitle="What Zoomies runs with, and where each value came from. Changes are kept in the database; the environment has the last word."
+  subtitle="What Zoomies runs with, and where each value came from. A value set in the environment cannot be changed here."
   onrefresh={() => {
     reload += 1;
   }}
@@ -487,9 +486,12 @@
               : `${pending.length} settings are waiting for a restart`}
           </h2>
           <p>
-            Stored, and in force the next time Zoomies starts. It cannot apply them to itself,
+            Stored, and in force the next time Zoomies starts. It cannot apply them to itself:
             rebinding a listener or rebuilding the container backends under running jobs is how a
             reload becomes an outage.
+            <RemedyText
+              text={settings.restart_hint ?? 'Ask whoever runs this controller to restart it.'}
+            />
           </p>
           <ul class="keys">
             {#each pending as key (key)}
@@ -727,7 +729,7 @@
 <style>
   .panel {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .pad {
@@ -750,7 +752,7 @@
     margin-bottom: var(--z-space-4);
     padding: var(--z-space-3) var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     box-shadow: var(--z-shadow-sm);
   }
@@ -807,7 +809,7 @@
   .notes {
     margin-bottom: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .notes.attention {
@@ -825,7 +827,7 @@
     min-height: var(--z-control-touch);
     padding: var(--z-space-2) var(--z-space-4);
     border: 0;
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -947,7 +949,7 @@
   .group {
     min-width: 0;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     overflow: hidden;
   }
@@ -1008,6 +1010,10 @@
     padding: var(--z-space-3) var(--z-space-4);
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
+  }
+  .elsewhere .pointer a {
+    color: var(--z-accent);
+    text-decoration: underline;
   }
 
   .empty-group {

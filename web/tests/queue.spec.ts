@@ -1,5 +1,14 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { goto, openFilters } from './support/fixtures';
+import {
+  dataRows,
+  facetTrigger,
+  goto,
+  grid,
+  openFilters,
+  readThrough,
+  rowCount,
+  withoutTheStream,
+} from './support/fixtures';
 
 type ProvisioningRow = {
   id: string;
@@ -73,9 +82,7 @@ test('queue controls persist, filter and restore demand without changing GitHub 
     await paused.click();
     await page.getByRole('searchbox', { name: 'Search jobs' }).fill(job.job_name);
     await expect(page).toHaveURL(/[?&]provisioning=paused(?:&|$)/);
-    await expect(page.getByRole('grid', { name: 'Provisioning queue' })).toContainText(
-      job.job_name,
-    );
+    await expect(page.getByRole('grid', { name: 'Queued jobs' })).toContainText(job.job_name);
     await page.getByRole('button', { name: 'Select all matching', exact: true }).click();
     await expect(page.getByText('Snapshot across all pages')).toBeVisible();
     await page.getByRole('button', { name: 'Run now', exact: true }).click();
@@ -134,7 +141,7 @@ test('a start with a time of day narrows the queue to that minute', async ({ pag
   const local = `${cut.getFullYear()}-${pad(cut.getMonth() + 1)}-${pad(cut.getDate())}T${pad(cut.getHours())}:${pad(cut.getMinutes())}`;
   await goto(page, `/queue?since=${encodeURIComponent(local)}`, 'Queue');
   await openFilters(page);
-  await expect(page.getByText('matching items')).toContainText(`${kept} matching items`);
+  await expect(rowCount(page)).toContainText(`of ${kept} `);
   await expect(page.getByRole('group', { name: 'Queued between' }).getByLabel('From')).toHaveValue(
     local,
   );
@@ -157,7 +164,7 @@ test('queue views preserve combined filters and cancel leaves demand unchanged',
     page.getByRole('button', { name: 'Select all matching', exact: true }),
   ).toBeEnabled();
   await page.getByRole('button', { name: 'Select all matching', exact: true }).click();
-  await page.getByRole('button', { name: 'Delete from queue', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove from queue', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByText('Snapshot across all pages')).toBeVisible();
 });
@@ -241,7 +248,7 @@ test("a row's actions are one stop on the keyboard, and the arrows move along th
   await expect(resume).toBeFocused();
   await expect(resume).toHaveAttribute('aria-disabled', 'true');
   // The reason is part of what the control is called, so it is announced with it.
-  await expect(resume).toHaveAccessibleName(/Already provisioning normally/);
+  await expect(resume).toHaveAccessibleName(/Already in the queue as normal/);
 
   // Pressing it does nothing rather than opening a confirmation for a no-op.
   await resume.press('Enter');
@@ -249,7 +256,7 @@ test("a row's actions are one stop on the keyboard, and the arrows move along th
 
   await page.keyboard.press('ArrowRight');
   await expect(
-    page.getByRole('button', { name: `Delete from queue: ${subject}`, exact: true }).first(),
+    page.getByRole('button', { name: `Remove from queue: ${subject}`, exact: true }).first(),
   ).toBeFocused();
 });
 
@@ -263,7 +270,12 @@ test('the bulk-action bar stays below the top bar while a long queue scrolls', a
   await page.setViewportSize({ width: 1280, height: 420 });
   await goto(page, '/queue', 'Queue');
   const select = page.getByRole('button', { name: 'Select all matching', exact: true });
-  await expect(select).toBeEnabled();
+  await expect(page.locator('.selection-bar')).toHaveCount(0);
+  await select.click();
+  const pause = page.locator('.selection-bar').getByRole('button', { name: 'Pause', exact: true });
+  await expect(pause).toBeVisible();
+  // The pressed button is gone, so the keyboard is taken to what it brought.
+  await expect(page.locator('.selection-bar strong')).toBeFocused();
 
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect
@@ -278,12 +290,12 @@ test('the bulk-action bar stays below the top bar while a long queue scrolls', a
   expect(bar!.y).toBeGreaterThanOrEqual(topBar!.y + topBar!.height);
 
   // Where it is drawn is not enough: the press has to reach the button.
-  const button = await select.boundingBox();
+  const button = await pause.boundingBox();
   const reached = await page.evaluate(
     ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent?.trim(),
     { x: button!.x + button!.width / 2, y: button!.y + button!.height / 2 },
   );
-  expect(reached).toBe('Select all matching');
+  expect(reached).toBe('Pause');
 });
 
 /*
@@ -293,11 +305,10 @@ test('the bulk-action bar stays below the top bar while a long queue scrolls', a
  * inside. The chips read and write the `provisioning` parameter the menu
  * they replace did.
  */
-const statusChips = (page: Page) =>
-  page.getByRole('group', { name: 'Filter by provisioning status' });
-const queueGrid = (page: Page) => page.getByRole('grid', { name: 'Provisioning queue' });
+const statusChips = (page: Page) => page.getByRole('group', { name: 'Filter by queue status' });
+const queueGrid = (page: Page) => page.getByRole('grid', { name: 'Queued jobs' });
 
-test('the eyebrow says the active demand and what is on hold, as the counts report them', async ({
+test('the eyebrow says the active demand and what is paused, as the counts report them', async ({
   page,
   request,
 }) => {
@@ -306,9 +317,9 @@ test('the eyebrow says the active demand and what is on hold, as the counts repo
   };
   await goto(page, '/queue', 'Queue');
   const card = page.locator('section.list-card');
-  await expect(card.getByRole('heading', { name: 'Provisioning queue' })).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Queued jobs' })).toBeVisible();
   await expect(card.locator('.eyebrow')).toHaveText(
-    `${(counts.ready ?? 0) + (counts.expedited ?? 0)} active demand, ${counts.paused ?? 0} on hold`,
+    `${(counts.ready ?? 0) + (counts.expedited ?? 0)} active demand, ${counts.paused ?? 0} paused`,
   );
   // The grid draws no frame of its own: the card is the one frame.
   await expect(card.locator('.grid.bare')).toHaveCount(1);
@@ -401,10 +412,33 @@ test('Labels is hidden by default and a click away in Columns', async ({ page })
   await expect(queueGrid(page).getByRole('columnheader', { name: /\bLabels\b/ })).toBeVisible();
 });
 
+// Three chips squeezed into the column read "l… x… z…", which names no label at all.
+for (const { path, heading, table } of [
+  { path: '/queue', heading: 'Queue', table: 'Queued jobs' },
+  { path: '/jobs', heading: 'Jobs', table: 'Jobs' },
+])
+  test(`a label shown on ${heading} is one that can be read`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone lists every label in the card');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await goto(page, path, heading);
+    await page.getByRole('button', { name: 'Columns' }).click();
+    await page
+      .getByRole('group', { name: 'Column layout' })
+      .getByRole('checkbox', { name: 'Labels' })
+      .check();
+    await page.keyboard.press('Escape');
+    const label = page
+      .getByRole('grid', { name: table, exact: true })
+      .getByText('linux', { exact: true })
+      .first();
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
 test('a confirmation for several items names them', async ({ page }) => {
-  // "2 provisioning items" cannot be checked against what somebody meant to tick.
+  // "2 queued jobs" cannot be checked against what somebody meant to tick.
   await goto(page, '/queue?provisioning=ready', 'Queue');
-  const boxes = queueGrid(page).getByRole('checkbox', { name: 'Select this row' });
+  const boxes = queueGrid(page).getByRole('checkbox', { name: /^Select (?!all)/ });
   await boxes.nth(0).check();
   await boxes.nth(1).check();
   await page
@@ -412,10 +446,74 @@ test('a confirmation for several items names them', async ({ page }) => {
     .getByRole('button', { name: 'Pause', exact: true })
     .click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('2 provisioning items');
+  await expect(dialog).toContainText('2 queued jobs');
   await expect(dialog.getByRole('listitem').first()).toContainText(
     // The run too: two runs of one job are otherwise the same words twice.
     /\S+\/\S+ \/ .+ #\d+ and \S+\/\S+ \/ .+ #\d+/,
   );
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
+
+test('the band says the wait of the jobs this fleet took, not of every job GitHub reports', async ({
+  page,
+}) => {
+  await withoutTheStream(page);
+  await page.route('**/api/v1/stats*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const { response, body } = read;
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        median_wait_ms: 3_600_000,
+        fleet: { ...body.fleet, queued_jobs: 4, median_wait_ms: 45_000 },
+      },
+    });
+  });
+  await goto(page, '/queue', 'Queue');
+  await expect(page.getByTestId('band-queue')).toContainText('The median wait is 45s.');
+});
+
+test('the search starts on the line of the first menu, and a cut cell says it is cut', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a phone folds the menus away and gives each row a card');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await goto(page, '/queue', 'Queue');
+  await expect(dataRows(grid(page, 'Queued jobs')).first()).toBeVisible();
+  const tops = await Promise.all(
+    [page.getByRole('searchbox', { name: 'Search jobs' }), facetTrigger(page, 'Repository')].map(
+      async (control) => (await control.boundingBox())!.y,
+    ),
+  );
+  expect(Math.abs(tops[0]! - tops[1]!)).toBeLessThan(2);
+  const cut = await page
+    .locator('td .cell > *')
+    .evaluateAll((lines) => lines.map((el) => getComputedStyle(el).textOverflow));
+  expect(cut.length).toBeGreaterThan(0);
+  expect(new Set(cut)).toEqual(new Set(['ellipsis']));
+});
+
+test('an empty queue is not blamed on filters nobody set', async ({ page }) => {
+  await withoutTheStream(page);
+  await page.route('**/api/v1/provisioning?*', (route) =>
+    route.fulfill({ json: { items: [], total: 0, counts: {} } }),
+  );
+  await goto(page, '/queue', 'Queue');
+  await expect(page.getByText('Nothing is waiting for a runner', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear filters', exact: true })).toHaveCount(0);
+
+  await goto(page, '/queue?q=nothing', 'Queue');
+  const title = page.getByText('No queued jobs match these filters', { exact: true });
+  await expect(title).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(page).toHaveURL(/\/queue$/);
+
+  // The default statuses spelled out in the address narrow nothing; one of them does.
+  await goto(page, '/queue?provisioning=paused&provisioning=ready&provisioning=expedited', 'Queue');
+  await expect(page.getByText('Nothing is waiting for a runner', { exact: true })).toBeVisible();
+  await goto(page, '/queue?provisioning=paused', 'Queue');
+  await expect(title).toBeVisible();
 });

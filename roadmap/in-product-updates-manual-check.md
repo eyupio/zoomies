@@ -23,8 +23,7 @@ only whether it passed.
   host that systemd does not run (Alpine with OpenRC, say), a Mac, and a
   container deployment under rootless Podman or rootless Docker.
 * `updates.mode` set to `manual`. On a running controller that is the
-  Configuration page (Settings → Configuration, the setting `updates.mode`; the
-  Updates page links to it for the platform role), or
+  Updates page (Settings → Updates, under **Update mode**), or
   `PATCH /api/v1/settings` with `{"updates": {"mode": "manual"}}` as the
   platform role. `zoomies config set updates.mode manual` works only while the
   controller is stopped: with it running, it refuses, because the running

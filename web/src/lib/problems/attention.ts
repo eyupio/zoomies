@@ -44,17 +44,26 @@ export function dismissedSentence(dismissed: readonly Rated[]): string {
   }.`;
 }
 
-export function attentionSentence(active: readonly Rated[], dismissed: readonly Rated[]): string {
+/** For a public view's `visitor` it is what is open: they run nothing here, so nothing
+ * needs them. */
+export function attentionSentence(
+  active: readonly Rated[],
+  dismissed: readonly Rated[],
+  visitor = false,
+): string {
   const needed = active.filter(needsSomeone);
   const notes = active.length - needed.length;
   if (needed.length > 0) {
     const verb = needed.length === 1 ? 'needs' : 'need';
     const plus = notes > 0 ? `, plus ${pluralise(notes, 'note')}` : '';
+    if (visitor) return `${counted(needed)} ${needed.length === 1 ? 'is' : 'are'} open${plus}.`;
     return `${counted(needed)} ${verb} your attention${plus}.`;
   }
   const clear =
     countErrors(dismissed) > 0
-      ? `Nothing new needs your attention. ${dismissedSentence(dismissed)}`
-      : 'Nothing needs your attention.';
+      ? `${visitor ? 'No new problems are open.' : 'Nothing new needs your attention.'} ${dismissedSentence(dismissed)}`
+      : visitor
+        ? 'No problems are open.'
+        : 'Nothing needs your attention.';
   return notes > 0 ? `${clear} ${pluralise(notes, 'note')} to read.` : clear;
 }

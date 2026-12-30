@@ -444,7 +444,8 @@ stateDiagram-v2
   somebody started, and it is why draining a busy runner asks first.
 * **removed** / **failed** -- terminal. A failed runner stays on the Runners
   page for ten minutes before it is removed, because its message is the only
-  record of why it failed, and the scheduler reads the failures still on the
+  record of why it failed, and it keeps that message once it is removed. The
+  scheduler reads the failures still on the
   page to decide how long to wait before creating another
   ([how the wait works](hosts-and-pools.md#when-runners-keep-failing-to-start)).
 

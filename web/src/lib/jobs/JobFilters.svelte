@@ -6,6 +6,7 @@
     q: string;
     repo: string[];
     workflow: string[];
+    branch: string[];
     pool_id: string[];
     /** The hosts the jobs ran on, as stamped when a runner took them: a queued job has none. */
     host_id: string[];
@@ -36,6 +37,13 @@
      */
     completed_since: string;
     completed_until: string;
+    /**
+     * Only the jobs a runner was working on at some point between two instants, which a
+     * link from a moment on the capacity map sets. No input for it either: one chip says
+     * both ends.
+     */
+    running_since: string;
+    running_until: string;
     unmatched: boolean;
     /**
      * `'false'` leaves out the jobs that ran on somebody else's hosted runners, GitHub's
@@ -75,6 +83,7 @@
     q: '',
     repo: [],
     workflow: [],
+    branch: [],
     pool_id: [],
     host_id: [],
     label: [],
@@ -85,6 +94,8 @@
     until: '',
     completed_since: '',
     completed_until: '',
+    running_since: '',
+    running_until: '',
     unmatched: false,
     hosted: '',
     failed: false,
@@ -105,7 +116,7 @@
   Nothing is stored here: the page owns the state and puts it in the URL.
 -->
 <script lang="ts">
-  import { Search } from '@lucide/svelte';
+  import { ChevronRight, Search } from '@lucide/svelte';
   import { registerSearch } from '$lib/keys';
   import { JOB_STATES, PROVISIONING_STATUSES } from '$lib/api/types';
   import type { Host, Pool } from '$lib/api/types';
@@ -118,6 +129,7 @@
   import DateRange from './DateRange.svelte';
   import FacetMenu from './FacetMenu.svelte';
   import type { FacetOption } from './FacetMenu.svelte';
+  import { runningWords } from './running-window';
 
   interface Props {
     queue?: boolean;
@@ -147,7 +159,12 @@
     said?: readonly Omit<FilterChip, 'focusOnly'>[];
     value: JobFilterState;
     /** Distinct values from GET /jobs/facets. */
-    facets: { repos?: string[]; workflows?: string[]; conclusions?: string[] };
+    facets: {
+      repos?: string[];
+      workflows?: string[];
+      branches?: string[];
+      conclusions?: string[];
+    };
     pools: readonly Pool[];
     /** The fleet's hosts, to offer by name. Omitted where a job cannot have run on one yet. */
     hosts?: readonly Host[];
@@ -185,6 +202,9 @@
   const workflowOptions = $derived<FacetOption[]>(
     (facets.workflows ?? []).map((w) => ({ value: w, label: w })),
   );
+  const branchOptions = $derived<FacetOption[]>(
+    (facets.branches ?? []).map((b) => ({ value: b, label: b })),
+  );
   const poolOptions = $derived<FacetOption[]>(
     pools.map((p) => ({
       value: p.id ?? '',
@@ -211,13 +231,14 @@
   // force that the field does not.
   const withTime = $derived(value.since.includes('T') || value.until.includes('T'));
   const moment = (v: string) => v.replace('T', ' ');
+  const running = $derived(runningWords(value.running_since, value.running_until));
 
   const poolName = $derived(new Map(pools.map((p) => [p.id ?? '', p.name ?? p.id ?? ''])));
   // A host the fleet no longer has still filters, so its chip says the id rather than nothing.
   const hostName = $derived(new Map(hosts.map((h) => [h.id ?? '', h.name ?? h.id ?? ''])));
 
   function listChip(
-    key: 'repo' | 'workflow' | 'pool_id' | 'host_id' | 'label' | 'conclusion' | 'state',
+    key: 'repo' | 'workflow' | 'branch' | 'pool_id' | 'host_id' | 'label' | 'conclusion' | 'state',
     label: string,
     display: (v: string) => string = (v) => v,
   ): FilterChip[] {
@@ -236,6 +257,7 @@
       : []),
     ...listChip('repo', 'Repository'),
     ...listChip('workflow', 'Workflow'),
+    ...listChip('branch', 'Branch'),
     ...listChip('pool_id', 'Pool', (v) => poolName.get(v) ?? v),
     ...listChip('host_id', 'Host', (v) => hostName.get(v) ?? v),
     ...listChip('label', 'Label'),
@@ -304,6 +326,16 @@
           },
         ]
       : []),
+    ...(running
+      ? [
+          {
+            id: 'running',
+            label: 'Running',
+            value: running,
+            onremove: () => onchange({ running_since: '', running_until: '' }),
+          },
+        ]
+      : []),
     ...(value.unmatched
       ? [
           {
@@ -358,7 +390,8 @@
           (chip.id !== 'since' &&
             chip.id !== 'until' &&
             chip.id !== 'completed_since' &&
-            chip.id !== 'completed_until')),
+            chip.id !== 'completed_until' &&
+            chip.id !== 'running')),
     ).length,
   );
 </script>
@@ -376,7 +409,7 @@
       type="search"
       size="sm"
       icon={Search}
-      placeholder="Search repository, workflow or job name"
+      placeholder="Search name, branch, run number or ID"
       ariaLabel="Search jobs"
       oninput={(event) => onchange({ q: (event.currentTarget as HTMLInputElement).value })}
     />
@@ -394,7 +427,9 @@
       open={expanded}
       ontoggle={(event) => (expanded = event.currentTarget.open)}
     >
-      <summary>Filters ({foldedCount})</summary>
+      <summary
+        ><ChevronRight size={16} class="chev" aria-hidden="true" />Filters ({foldedCount})</summary
+      >
       <div class="advanced-controls">{@render controls()}</div>
     </details>
   {:else if foldFacets}
@@ -405,7 +440,9 @@
       open={expanded}
       ontoggle={(event) => (expanded = event.currentTarget.open)}
     >
-      <summary>Filters ({foldedCount})</summary>
+      <summary
+        ><ChevronRight size={16} class="chev" aria-hidden="true" />Filters ({foldedCount})</summary
+      >
       <div class="advanced-controls">
         {@render facetMenus()}
         <div class="scope">{@render narrowings()}</div>
@@ -413,7 +450,7 @@
     </details>
   {:else}
     {@render search()}
-    <div class="advanced-controls">{@render controls()}</div>
+    {@render controls()}
   {/if}
 </FilterBar>
 
@@ -433,6 +470,16 @@
     emptyHint="No workflow has run a job here yet."
     onchange={(next) => onchange({ workflow: next })}
   />
+  {#if !queue}
+    <!-- The Queue has a field of its own for this, which takes an exact name. -->
+    <FacetMenu
+      label="Branch"
+      options={branchOptions}
+      selected={value.branch}
+      emptyHint="No branch has run a job here yet."
+      onchange={(next) => onchange({ branch: next })}
+    />
+  {/if}
   <FacetMenu
     label="Pool"
     options={poolOptions}
@@ -586,7 +633,8 @@
       max-width: none;
     }
     .advanced.compact:not([open]) {
-      flex: 1 1 auto;
+      flex: none;
+      width: auto;
     }
     .advanced.compact[open] {
       flex: 1 1 100%;
@@ -605,6 +653,7 @@
   summary {
     display: inline-flex;
     align-items: center;
+    gap: var(--z-space-1);
     height: var(--z-space-6);
     padding: 0 var(--z-space-2);
     cursor: pointer;

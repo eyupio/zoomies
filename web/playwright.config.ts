@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/test';
 import { browserOverride, SETUP_TOKEN_FILE } from './tests/support/fixtures';
 
 /**
@@ -65,6 +65,43 @@ const UPDATES_PORT = 8094;
  */
 const GALLERY_PORT = 8092;
 const FAKE_GITHUB_FILE = 'test-results/fakegithub.json';
+
+/**
+ * The projects that need each server, so a run that names its projects boots
+ * only what they talk to. Every run used to boot all of them, and a CI leg of
+ * 1,200 tests on a two-core runner shared it with six idle controllers and a
+ * Vite that no test in the leg ever asked for anything.
+ *
+ * A project is listed under a server its specs reach by address as well as the
+ * one its baseURL names: ui-style.spec.ts opens the first-run controller, and
+ * status-page.spec.ts the diagnostics one.
+ */
+const SERVERS_FOR: Record<string, string[]> = {
+  chromium: ['shared', 'first-run'],
+  mobile: ['shared', 'first-run'],
+  gallery: ['gallery'],
+  transfer: ['transfer'],
+  'transfer-mobile': ['transfer'],
+  'first-run': ['first-run'],
+  diagnostics: ['stuck'],
+  status: ['status', 'stuck'],
+  connect: ['connect'],
+  updates: ['updates'],
+  'updates-mobile': ['updates'],
+};
+// Only `--project=name` is understood. Any other spelling, a wildcard or a name
+// this list does not hold boots everything, which is slower and never wrong.
+const named = process.argv
+  .filter((arg) => arg.startsWith('--project'))
+  .map((arg) => SERVERS_FOR[arg.slice('--project='.length)]);
+const servers = named.length > 0 && named.every(Boolean) ? new Set(named.flat()) : null;
+
+type Server = Exclude<PlaywrightTestConfig['webServer'], readonly unknown[] | undefined>;
+
+/** The server, or nothing when no project in this run needs it. */
+function server(name: string, config: Server): Server[] {
+  return !servers || servers.has(name) ? [config] : [];
+}
 
 export default defineConfig({
   testDir: './tests',
@@ -148,15 +185,15 @@ export default defineConfig({
     },
   ],
   webServer: [
-    {
+    ...server('transfer', {
       command: 'node tests/support/serve-transfer.mjs 8093',
       url: 'http://127.0.0.1:8093/healthz',
       reuseExistingServer: false,
       timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
-    },
-    {
+    }),
+    ...server('shared', {
       command: `node tests/support/serve.mjs ${PORT}`,
       url: `http://127.0.0.1:${PORT}/healthz`,
       // Meet a second Vite on the same port; never in CI, where a stale server
@@ -170,8 +207,8 @@ export default defineConfig({
       timeout: 300_000,
       stdout: 'pipe',
       stderr: 'pipe',
-    },
-    {
+    }),
+    ...server('first-run', {
       command: `node tests/support/serve-firstrun.mjs ${FIRST_RUN_PORT} ${SETUP_TOKEN_FILE}`,
       url: `http://127.0.0.1:${FIRST_RUN_PORT}/healthz`,
       // Never reused: the bootstrap route closes for ever once an account
@@ -180,8 +217,8 @@ export default defineConfig({
       timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
-    },
-    {
+    }),
+    ...server('connect', {
       command: `node tests/support/serve-connect.mjs ${CONNECT_PORT} ${FAKE_GITHUB_FILE}`,
       url: `http://127.0.0.1:${CONNECT_PORT}/healthz`,
       // Never reused: the spec connects an installation, and a database that
@@ -194,24 +231,24 @@ export default defineConfig({
       timeout: 180_000,
       stdout: 'pipe',
       stderr: 'pipe',
-    },
-    {
+    }),
+    ...server('status', {
       command: `node tests/support/serve-status.mjs ${STATUS_PORT}`,
       url: `http://127.0.0.1:${STATUS_PORT}/healthz`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
-    },
-    {
+    }),
+    ...server('stuck', {
       command: `node tests/support/serve-stuck.mjs ${STUCK_PORT}`,
       url: `http://127.0.0.1:${STUCK_PORT}/healthz`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
-    },
-    {
+    }),
+    ...server('updates', {
       command: `node tests/support/serve-updates.mjs ${UPDATES_PORT}`,
       url: `http://127.0.0.1:${UPDATES_PORT}/healthz`,
       // Never reused: one spec moves the soak and puts it back, and a controller
@@ -221,8 +258,8 @@ export default defineConfig({
       timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
-    },
-    {
+    }),
+    ...server('gallery', {
       command: `node tests/support/serve-gallery.mjs ${GALLERY_PORT}`,
       url: `http://127.0.0.1:${GALLERY_PORT}/gallery.html`,
       // Reused locally so a developer already running `npm run dev` does not
@@ -232,6 +269,6 @@ export default defineConfig({
       timeout: 60_000,
       stdout: 'pipe',
       stderr: 'pipe',
-    },
+    }),
   ],
 });

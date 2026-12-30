@@ -214,7 +214,7 @@ test('a host that cannot be updated from here says why in the controller’s wor
 // sentence saying why, as text, and a button that cannot be pressed.
 test('with updating off the card says so as text and nothing on it can be pressed', () => {
   const why =
-    'Updating is off, so hosts are not updated from here. Somebody with the platform role can turn it on by setting updates.mode to manual or auto on the Configuration page.';
+    'Updating is off, so hosts are not updated from here. Somebody with the platform role can turn it on by setting updates.mode to manual or auto on the Updates page.';
   const words = hostUpdateWords(host({}, { can_update: false, reason: why }));
   assert.ok(words);
   assert.equal(words.canPress, false);

@@ -28,6 +28,7 @@ import {
   Settings,
   Trophy,
   Workflow,
+  Wrench,
 } from '@lucide/svelte';
 import type { LucideIcon } from '@lucide/svelte';
 
@@ -78,7 +79,7 @@ export const SECTIONS: readonly NavItem[] = [
     label: 'Pools',
     icon: Boxes,
     key: 'p',
-    hint: 'What labels your runners answer to, and how many exist.',
+    hint: 'What labels runners answer to, and how many exist.',
     primary: true,
     group: 'Fleet',
   },
@@ -143,7 +144,7 @@ export const SECTIONS: readonly NavItem[] = [
   {
     path: '/repairs',
     label: 'Eli repairs',
-    icon: GitPullRequestArrow,
+    icon: Wrench,
     key: 'e',
     hint: 'Catch failed PR checks and review repair offers.',
     group: 'GitHub',
@@ -161,7 +162,7 @@ export const SECTIONS: readonly NavItem[] = [
     label: 'Kennel Club',
     icon: Trophy,
     key: 'k',
-    hint: 'How your repositories measure up against what affects CI.',
+    hint: 'How repositories measure up against what affects CI.',
     group: 'GitHub',
   },
   {
@@ -200,6 +201,7 @@ const HIDDEN_FROM_VISITORS: readonly string[] = [
   '/kennel/ai-context',
   '/ai-context',
   '/audit',
+  '/comparisons',
   '/settings',
 ];
 
@@ -263,15 +265,20 @@ export function ownsItsBreadcrumb(path: string): boolean {
  * every job -- so the sidebar keeps Workflows lit while an operator is there.
  * AI Context lives under Kennel Club now; its old addresses still open the same
  * pages, and the sidebar lights the section they belong to from either.
+ * Comparisons and the workflow previews are opened from Workflows' runs and
+ * jobs, and a rented machine from its provider. Each takes the pages below it.
  */
 const WITHIN: Readonly<Record<string, string>> = {
   '/jobs': '/workflows',
+  '/comparisons': '/workflows',
+  '/optimisations': '/workflows',
+  '/machines': '/providers',
   '/ai-context': '/kennel',
-  '/ai-context/setup': '/kennel',
 };
 
 /** Whether `path` is the section the address bar is currently inside. */
 export function isCurrentSection(path: string, here: string): boolean {
-  const section = WITHIN[here] ?? here;
+  const parent = Object.keys(WITHIN).find((p) => here === p || here.startsWith(`${p}/`));
+  const section = parent ? WITHIN[parent]! : here;
   return path === '/' ? section === '/' : section === path || section.startsWith(`${path}/`);
 }

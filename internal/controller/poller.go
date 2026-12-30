@@ -162,6 +162,9 @@ func (c *Controller) discoverJobs(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		if fresh[inst.ID] {
+			c.unannounced.Delete(inst.ID)
+		}
 		if IsDemoID(inst.ID) {
 			// The demo fixtures are already in the database; there is nothing
 			// to poll for, and trying would log a credential failure on every
@@ -295,6 +298,9 @@ func (c *Controller) ingestQueuedJobsWith(ctx context.Context, polled *store.Ins
 		}
 		saved = c.stampSize(ctx, saved, classing)
 		c.recordJobChange(ctx, saved, change, sourcePoller, nil)
+		if change.Created {
+			c.noteUnannounced(ctx, saved)
+		}
 		if saved.State == store.JobQueued {
 			changed++
 		}
@@ -360,7 +366,77 @@ func (c *Controller) ingestStartedJob(ctx context.Context, q github.QueuedJob) {
 	}
 	if err := c.applyWorkflowJob(ctx, started, sourcePoller, nil); err != nil {
 		c.log.Warn("could not record a polled running job", "github_job_id", q.ID, "error", err)
+		return
 	}
+	if known == nil {
+		if saved, err := c.st.GetJobByGitHubID(ctx, q.ID); err == nil {
+			c.noteUnannounced(ctx, saved)
+		}
+	}
+}
+
+// webhookGrace is how long after the poller finds a job its delivery may still
+// arrive. The two race for every job, and the job's next event is a second chance.
+const webhookGrace = 5 * time.Minute
+
+// noteUnannounced remembers that a job reached this controller by polling alone,
+// which is the one sign there is that webhooks have stopped: silence is not, since
+// a fleet with nothing to build is silent too. The next delivery for the
+// installation forgets it.
+//
+// Only a job GitHub queued while this controller was up, for an installation it
+// already had, can say anything. A delivery sent while it was down is not sent
+// again, and an upgrade is not a broken webhook.
+func (c *Controller) noteUnannounced(ctx context.Context, j *store.Job) {
+	if j.InstallationID == "" || j.QueuedAt.Before(c.startedAt) {
+		return
+	}
+	inst, err := c.st.GetInstallation(ctx, j.InstallationID)
+	if err != nil || j.QueuedAt.Before(inst.CreatedAt) {
+		return
+	}
+	c.unannounced.LoadOrStore(j.InstallationID, c.Now())
+}
+
+// noteDelivered forgets a mark noteUnannounced left, now that a delivery for the
+// repository has been accepted. A sweep forgets it too, for a mark left just after
+// the delivery was recorded, but a sweep sees only the last two intervals and can be
+// longer than that in coming.
+//
+// The installation is the one covering the repository, as it is for the mark, and
+// not the one whose secret verified the delivery, which may be another.
+func (c *Controller) noteDelivered(ctx context.Context, repo string) {
+	marked := false
+	c.unannounced.Range(func(any, any) bool { marked = true; return false })
+	if !marked {
+		// The ordinary case, on the busiest path there is.
+		return
+	}
+	if owner, err := c.st.FindInstallationByTarget(ctx, repo); err == nil {
+		c.unannounced.Delete(owner.ID)
+	}
+}
+
+// WebhooksStopped reports whether an installation's jobs are reaching this
+// controller by polling alone, having had time to arrive the other way.
+func (c *Controller) WebhooksStopped(installationID string) bool {
+	found, ok := c.unannounced.Load(installationID)
+	return ok && c.Now().Sub(found.(time.Time)) >= webhookGrace
+}
+
+// StoppedWebhooks names the organisations and accounts WebhooksStopped is true of.
+func (c *Controller) StoppedWebhooks(ctx context.Context) ([]string, error) {
+	installations, err := c.st.ListInstallations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, inst := range installations {
+		if c.WebhooksStopped(inst.ID) {
+			out = append(out, inst.Target)
+		}
+	}
+	return out, nil
 }
 
 // holdRateLimited stands every background sweep down from one installation for

@@ -24,6 +24,7 @@ const FILTER_KEYS = [
   'q',
   'repo',
   'workflow',
+  'branch',
   'pool_id',
   'host_id',
   'label',
@@ -34,6 +35,8 @@ const FILTER_KEYS = [
   'until',
   'completed_since',
   'completed_until',
+  'running_since',
+  'running_until',
   'unmatched',
   'hosted',
   'failed',
@@ -63,7 +66,8 @@ export interface JobFilterHandle {
   readonly inHand: boolean;
   /**
    * A search or facet is doing some of the narrowing. The dates are left out on
-   * purpose: an empty window has its own advice, to widen it.
+   * purpose: an empty window has its own advice, to widen it. The windows over when
+   * jobs ran and finished are in, because no control here widens them.
    */
   readonly narrowed: boolean;
   patch(next: Partial<JobFilterState>): void;
@@ -123,6 +127,7 @@ export function jobFilterState(): JobFilterHandle {
     q: router.param('q'),
     repo: router.paramList('repo'),
     workflow: router.paramList('workflow'),
+    branch: router.paramList('branch'),
     pool_id: router.paramList('pool_id'),
     host_id: router.paramList('host_id'),
     label: router.paramList('label'),
@@ -140,6 +145,8 @@ export function jobFilterState(): JobFilterHandle {
     until: router.param('until'),
     completed_since: router.param('completed_since'),
     completed_until: router.param('completed_until'),
+    running_since: router.param('running_since'),
+    running_until: router.param('running_until'),
     unmatched: router.param('unmatched') === 'true',
     // Anything but `false` is no filter: the API refuses it with a 400, and a typo in an
     // address is not worth an error page.
@@ -173,10 +180,13 @@ export function jobFilterState(): JobFilterHandle {
     Boolean(filters.q) ||
       filters.repo.length > 0 ||
       filters.workflow.length > 0 ||
+      filters.branch.length > 0 ||
       filters.pool_id.length > 0 ||
       filters.host_id.length > 0 ||
       filters.label.length > 0 ||
-      filters.conclusion.length > 0,
+      filters.conclusion.length > 0 ||
+      Boolean(filters.completed_since || filters.completed_until) ||
+      Boolean(filters.running_since || filters.running_until),
   );
 
   /**

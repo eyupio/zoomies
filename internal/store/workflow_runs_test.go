@@ -167,6 +167,7 @@ func TestWorkflowRunsAreFilteredByTheirOwnStatusAndByAnyJob(t *testing.T) {
 		{"the fleet's own failures", JobFilter{FaultedOnly: true}, []int64{4}},
 		{"the workflows' own failures", JobFilter{WorkflowFailedOnly: true}, nil},
 		{"runs this fleet has a hand in", JobFilter{ManagedOnly: true}, []int64{1, 2, 4}},
+		{"runs with a job not on hosted runners", JobFilter{Hosted: &no}, []int64{1, 2, 4}},
 		{"a repository", JobFilter{Repos: []string{"acme/site"}}, []int64{3}},
 		{"a workflow", JobFilter{Workflows: []string{"Nightly"}}, []int64{4}},
 		{"a job on a pool keeps its whole run", JobFilter{PoolIDs: []string{"pool_b"}}, []int64{2}},
@@ -453,6 +454,13 @@ func TestEveryViewAnswersExactlyWhatSummingEveryJobWould(t *testing.T) {
 		"a failed conclusion":        {Conclusions: []string{"failure", "cancelled"}},
 		"a passing conclusion":       {Conclusions: []string{"success"}, ManagedOnly: true},
 		"all, as the page asks":      {States: every, ManagedOnly: true},
+		// Run 17 is one row and "test" is every run: the search narrows the first
+		// and must not change the second. The last is a job of a superseded
+		// attempt, which keeps its run without being one of the jobs it is summed from.
+		"one run by its number":       {States: every, ManagedOnly: true, Search: "17"},
+		"a word every run has":        {States: every, Search: "test"},
+		"one finished run by its ID":  {States: []JobState{JobCompleted}, Search: "9003"},
+		"an old attempt's own job ID": {Search: "1000002"},
 	} {
 		for _, p := range []Page{{Limit: 50}, {Limit: 25, Offset: 25}} {
 			want, wantTotal := slow(f, p)

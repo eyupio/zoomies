@@ -9,7 +9,7 @@
  */
 import type { Stats } from '$lib/api/types';
 import type { BandStat } from '$lib/bands/stats';
-import { formatDuration, formatNumber, parseGoDuration, pluralise } from '$lib/format';
+import { formatDuration, formatNumber, parseGoDuration } from '$lib/format';
 
 export interface OverviewMetricInput {
   stats: Stats | null | undefined;
@@ -55,7 +55,8 @@ export function runningJobs(stats: Stats | null | undefined, others: boolean): n
 const ALL = '&all=true';
 const BUSY = '/runners?state=busy#runners-list';
 const RUNNING_ALL = `/jobs?state=in_progress${ALL}`;
-const LIVE = '/runners?state=provisioning&state=registering&state=idle&state=busy#runners-list';
+const LIVE =
+  '/runners?state=provisioning&state=registering&state=idle&state=busy&state=draining#runners-list';
 const AN_HOUR = 60 * 60 * 1000;
 
 /**
@@ -67,7 +68,10 @@ function slotHint(stats: Stats): string | undefined {
   const hosts = stats.hosts;
   if (!hosts) return undefined;
   if ((hosts.total ?? 0) === 0) return 'No hosts connected';
-  return `${hosts.used ?? 0} of ${hosts.capacity ?? 0} slots on ${pluralise(hosts.healthy ?? 0, 'connected host')}`;
+  // "Usable", and no count of hosts: a cordoned or silent host is left out of
+  // both figures, so naming the connected ones credited its slots to them.
+  if ((hosts.capacity ?? 0) === 0) return 'No usable slots';
+  return `${hosts.used ?? 0} of ${hosts.capacity} usable slots`;
 }
 
 export function overviewMetrics(input: OverviewMetricInput): BandStat[] {
@@ -121,7 +125,7 @@ export function overviewMetrics(input: OverviewMetricInput): BandStat[] {
       hint: others
         ? 'Runners that exist or are on their way. Runners and hosts belong to this fleet, whichever scope is chosen.'
         : 'Runners that exist or are on their way. Open them.',
-      // The four live states, not the removed history a bare /runners includes.
+      // The five live states, not the removed history a bare /runners includes.
       href: LIVE,
       detail: slotHint(stats),
     },

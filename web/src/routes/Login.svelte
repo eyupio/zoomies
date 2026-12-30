@@ -36,6 +36,7 @@
   import { authFailureText, sentence } from '$lib/errors';
   import { MIN_PASSWORD_LENGTH, passwordStrength } from '$lib/passwords';
   import { router } from '$lib/router';
+  import { hiddenFromVisitors } from '$lib/shell/sections';
   import { session } from '$lib/state/session.svelte';
   import Button from '$lib/components/Button.svelte';
   import Field from '$lib/components/Field.svelte';
@@ -238,10 +239,11 @@
    * Anything other than the overview is a deep link somebody followed while
    * signed out -- GitHub returning an operator to the App setup address with a
    * single-use code in it, most importantly -- and sending them to the overview
-   * throws it away.
+   * throws it away. From the sign-in page itself it is the page they were on, as the
+   * router remembers it: never an address in the URL, which a link could choose.
    */
   const destination = untrack(() =>
-    location.pathname === '/login' ? '/' : location.pathname + location.search,
+    location.pathname === '/login' ? (router.previous ?? '/') : location.pathname + location.search,
   );
 
   const meta = $derived(session.meta);
@@ -253,7 +255,8 @@
     returning = true;
     try {
       if (!session.visitor) await session.refresh();
-      router.navigate('/');
+      // Somebody who signed out of a page a visitor may not open has nothing to go back to.
+      router.navigate(hiddenFromVisitors(destination.split('?')[0]!) ? '/' : destination);
     } finally {
       returning = false;
     }
@@ -300,7 +303,11 @@
    * send the operator off to fix in entirely the wrong place.
    */
   const failureText = $derived.by(() => {
-    if (!failure) return ssoFailure ? sentence(ssoFailure) : '';
+    if (!failure) {
+      if (ssoFailure) return sentence(ssoFailure);
+      // Not "carry on where you were": single sign-on comes back to the Overview.
+      return session.expired ? 'Your session has ended. Sign in again to continue.' : '';
+    }
     if (failure.status === 429) {
       return 'Too many sign-in attempts from this address. Wait a minute, then try again.';
     }
@@ -654,14 +661,6 @@
           Continue without signing in
         </Button>
       {/if}
-
-      <details class="account-help">
-        <summary>Need help signing in?</summary>
-        <p>
-          <strong>Forgotten your password?</strong> An administrator of this instance can reset it.
-        </p>
-        <p><strong>Need an account?</strong> Ask an administrator of this instance to add you.</p>
-      </details>
     {/if}
   </div>
 {/snippet}
@@ -795,40 +794,5 @@
     outline: var(--z-focus-width) solid var(--z-focus-colour);
     outline-offset: var(--z-focus-offset);
     border-radius: var(--z-radius-sm);
-  }
-
-  .account-help {
-    border-top: var(--z-border-width) solid var(--z-border);
-    margin-top: var(--z-space-6);
-    padding-top: var(--z-space-4);
-    color: var(--z-text-muted);
-    font-size: var(--z-text-xs);
-    line-height: var(--z-leading-base);
-  }
-  .account-help summary {
-    cursor: pointer;
-    min-height: var(--z-control-touch);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    list-style: none;
-  }
-  .account-help summary::-webkit-details-marker {
-    display: none;
-  }
-  .account-help summary::after {
-    content: '+';
-    font-size: var(--z-text-lg);
-  }
-  .account-help[open] summary::after {
-    content: '−';
-  }
-  .account-help summary:focus-visible {
-    outline: var(--z-focus-width) solid var(--z-focus-colour);
-    outline-offset: var(--z-focus-offset);
-    border-radius: var(--z-radius-sm);
-  }
-  .account-help p {
-    margin: var(--z-space-3) 0 0;
   }
 </style>

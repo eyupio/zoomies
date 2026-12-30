@@ -423,10 +423,23 @@ func TestPoolValidateWarnsWhenNoHostMatches(t *testing.T) {
 	for _, w := range verdict.Warnings {
 		if w.Code == "pool.no_matching_hosts" {
 			found = true
+			// The pool has no host selector, so there is nothing to relax.
+			if !strings.Contains(w.Detail, "no host has joined") || strings.Contains(w.Fix, "selector") {
+				t.Errorf("a fleet with no hosts is told %q, %q", w.Detail, w.Fix)
+			}
 		}
 	}
 	if !found {
 		t.Errorf("a pool no host can run produced no warning: %+v", verdict.Warnings)
+	}
+}
+
+// With no host at all, the machine to add is still the one the pool asked for: any
+// other host would join and the pool would go on having nowhere to run.
+func TestAHostlessFleetIsToldThePlatformItsPoolNeeds(t *testing.T) {
+	_, fix := noHostWarning(&store.Pool{Platform: store.Platform{OS: "debian", OSVersion: "12"}}, controller.HostFit{})
+	if !strings.Contains(fix, "add a Debian 12 host") || strings.Contains(fix, "every host") {
+		t.Errorf("fix = %q, want it to name the host this pool can use", fix)
 	}
 }
 

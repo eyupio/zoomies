@@ -164,10 +164,16 @@ func runnerTimeline(r *store.Runner, now time.Time) []timelineEntry {
 		})
 	}
 	if r.FinishedAt != nil {
+		message := r.Message
+		if r.State == store.RunnerRemoved && r.FaultKind != "" && message != "" {
+			// The row keeps why the runner failed, and this entry is dated by its
+			// removal, which can be minutes later.
+			message = "removed after it had failed: " + message
+		}
 		entries = append(entries, timelineEntry{
 			State:   r.State,
 			At:      *r.FinishedAt,
-			Message: r.Message,
+			Message: message,
 		})
 	} else {
 		entries = append(entries, timelineEntry{

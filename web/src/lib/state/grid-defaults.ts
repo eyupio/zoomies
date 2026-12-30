@@ -33,6 +33,22 @@ export function shownAfterUpgrade(
   return [...hiddenByDefault];
 }
 
+/**
+ * The columns in the saved order. One the saved order has not heard of goes
+ * after the column the page declares before it, not at the end, where it would
+ * stand beyond the row's actions; one the page has dropped leaves no gap.
+ */
+export function orderWith(
+  saved: readonly string[] | undefined,
+  declared: readonly string[],
+): string[] {
+  const order = [...new Set(saved)].filter((id) => declared.includes(id));
+  declared.forEach((id, index) => {
+    if (!order.includes(id)) order.splice(order.indexOf(declared[index - 1] ?? '') + 1, 0, id);
+  });
+  return order;
+}
+
 /** The record a layout write leaves: with its `shown` list pinned. */
 export function pinShown(grid: GridPrefs | undefined): GridPrefs {
   return { ...grid, shown: grid?.shown ?? [] };

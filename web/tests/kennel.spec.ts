@@ -168,6 +168,12 @@ test.describe('while Kennel Club is off', () => {
     const registry = (await page.request.get('/api/v1/kennel/checks').then((r) => r.json())) as {
       items: { code: string }[];
     };
+    // Closed at first, saying how many: on a phone the list is six screens long.
+    await expect(checks).toBeHidden();
+    await page
+      .locator('summary')
+      .filter({ hasText: `What it checks ${registry.items.length} checks` })
+      .click();
     // The body's rows: on a phone the header row is hidden and each row is a card.
     await expect(checks.locator('tbody tr')).toHaveCount(registry.items.length);
     for (const { code } of registry.items) {
@@ -527,6 +533,11 @@ test.describe('with Kennel Club on', () => {
     await goto(page, `/kennel/repositories/${quiet.id}`, quiet.name);
     await expect(page.getByText('No open findings', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Best in show', { exact: true })).toHaveCount(0);
+    // Said once on each page: the standing, then the same words as a count, then a
+    // link called the same again was one line saying nothing three times.
+    await expect(page.locator('p.standing').getByText('No open findings')).toHaveCount(1);
+    await goto(page, `/kennel/repositories/${quiet.id}/ci`, quiet.name);
+    await expect(page.locator('.findings').getByText('No open findings')).toHaveCount(1);
   });
 
   test('best in show is the kennel word when the kennel words are on', async ({ page }) => {
@@ -1357,7 +1368,7 @@ test.describe('with Kennel Club on', () => {
       await goto(page, `${base}/overview`, PUBLIC_REPO);
       await plantMarker(page);
       // What Kennel Club says is one link away from what the fleet knows.
-      await page.getByRole('link', { name: 'Open findings' }).click();
+      await page.getByRole('link', { name: 'Go to Findings' }).click();
       await expect(page).toHaveURL(new RegExp(`${base}/ci$`));
       await selected('Findings');
       await page.goBack();
@@ -1396,6 +1407,10 @@ test.describe('with Kennel Club on', () => {
       await expect(page.getByRole('button', { name: /^Protection/ })).toHaveAttribute(
         'aria-pressed',
         'true',
+      );
+      // Nothing was looked at, which a 0 on the button would have called clean.
+      await expect(page.getByRole('button', { name: /^Protection/ })).toHaveText(
+        /^\s*Protection\s+Off\s*$/,
       );
       await expect(page.getByText('Repository settings checks are off.')).toBeVisible();
       await expect(page.getByRole('link', { name: 'Open Settings' })).toBeVisible();
@@ -2041,7 +2056,7 @@ test.describe('with Kennel Club on', () => {
       await expect(page.locator('p.meta')).not.toContainText('Not tracked');
       const standing = page.locator('p.standing');
       await expect(standing).toContainText('No open findings');
-      await expect(standing.getByRole('link', { name: 'Open findings' })).toBeVisible();
+      await expect(standing.getByRole('link', { name: 'Go to Findings' })).toBeVisible();
 
       await trackSwitch(page).click();
       const dialog = stopDialog(page);
@@ -2106,7 +2121,7 @@ test.describe('with Kennel Club on', () => {
       ).toBeVisible();
       await expect(standing).not.toContainText('Pending');
       await expect(standing).not.toContainText('No open findings');
-      await expect(standing.getByRole('link', { name: 'Open findings' })).toHaveCount(0);
+      await expect(standing.getByRole('link', { name: 'Go to Findings' })).toHaveCount(0);
 
       const now = await tracking(page, row.id);
       expect(now.tracking.tracked).toBe(false);
@@ -2665,7 +2680,7 @@ test.describe('with Kennel Club on', () => {
       // selects nothing, so the rows are waited for first. Without this the test
       // failed whenever the list was a moment slower than the click.
       await expect(listRows(page)).toHaveCount(11);
-      await page.getByRole('checkbox', { name: /^Select every/ }).check();
+      await page.getByRole('checkbox', { name: /^Select all/ }).check();
       await bulkBar(page).getByRole('button', { name: 'Stop tracking' }).click();
       const dialog = bulkDialog(page, 'Stop tracking 11 repositories');
       const named = dialog.getByRole('list', { name: 'Repositories to stop tracking' });
@@ -3506,8 +3521,9 @@ test.describe('the cards on the Overview', () => {
     // The verdict comes first now, so the counts are a scroll away on a phone.
     await box.scrollIntoViewIfNeeded();
     await expect(box).toBeInViewport({ ratio: 1 });
-    // Its far corner is nowhere near the label, and still opens the list.
-    await box.click({ position: { x: size.width - 6, y: size.height - 6 } });
+    // Its far corner is nowhere near the label, and still opens the list. Inside the
+    // curve of it: nearer than this is the page behind the card.
+    await box.click({ position: { x: size.width - 12, y: size.height - 12 } });
     await expect(page).toHaveURL(/\/kennel\/repositories\?state=attention&active=all$/);
     await auditThePage(page, 'the list from a card');
   });

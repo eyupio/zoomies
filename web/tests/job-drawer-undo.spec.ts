@@ -1,7 +1,7 @@
 /**
  * The Undo on "Marked as known", when it is pressed after the drawer has moved on.
  *
- * The toast outlives the drawer that raised it by up to five seconds. A drawer
+ * The toast outlives the drawer that raised it by up to ten seconds. A drawer
  * shows whatever job its page last selected, and Escape clears the selection, so
  * an Undo that looked at the drawer when it was pressed rather than when it was
  * offered did nothing at all once the drawer was closed, and put back the wrong
@@ -32,6 +32,8 @@ test('Undo puts the failure back after the drawer it was marked in has closed', 
   await expect(drawer).toBeHidden();
   await expect(rows).toHaveCount(before - 1);
 
+  // It is the fleet's list and not this reader's, which only the toast says after the fact.
+  await expect(page.locator('.toast')).toContainText('Marked as known for everybody');
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('Back on the attention list')).toBeVisible();
   await expect(rows).toHaveCount(before);

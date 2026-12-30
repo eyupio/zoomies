@@ -76,3 +76,10 @@ test('a club that is off or empty draws nothing, and a huge fleet becomes a coun
   assert.equal(huge.squares.length, MAX_REPO_SQUARES);
   assert.equal(huge.more, 100 - MAX_REPO_SQUARES);
 });
+
+test('one repository needs attention, and two need it', () => {
+  const one = repoSquares(
+    overview({ states: { pending: 0, partial: 0, attention: 1, best_in_show: 0 } }),
+  );
+  assert.match(one.summary, /1 needs attention/);
+});

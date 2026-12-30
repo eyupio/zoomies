@@ -20,7 +20,7 @@
      * differently from the row around it.
      */
     href?: string;
-    /** Show the "3 of 4 busy" line under the bar. */
+    /** Show the "3 busy · 4 of 8 live" line under the bar. */
     showText?: boolean;
     /**
      * What the filled part means.
@@ -57,7 +57,9 @@
   const atCeiling = $derived(max !== undefined && max > 0 && live >= max);
 
   const summary = $derived(
-    `${label}: ${formatNumber(busy)} of ${formatNumber(live)} runners busy` +
+    `${label}: ${formatNumber(busy)} of ${formatNumber(live)}` +
+      // A slot in use may hold an idle runner, so a host's bar does not say busy.
+      (tone === 'capacity' ? '' : ' runners busy') +
       (max !== undefined
         ? `, ceiling ${formatNumber(max)}${atCeiling ? ', at the ceiling' : ''}`
         : '') +
@@ -88,8 +90,14 @@
 </div>
 
 {#snippet figures()}
-  <strong>{formatNumber(busy)}</strong> of {formatNumber(live)} busy
-  {#if atCeiling}<span class="ceiling">· at the ceiling</span>{/if}
+  {#if max !== undefined}
+    <span class="part"><strong>{formatNumber(busy)}</strong> busy ·</span>
+    <span class="part" class:ceiling={atCeiling}
+      >{formatNumber(live)} of {formatNumber(max)} live</span
+    >
+  {:else}
+    <strong>{formatNumber(busy)}</strong> of {formatNumber(live)} busy
+  {/if}
 {/snippet}
 
 <style>
@@ -142,6 +150,12 @@
     font-size: var(--z-text-xs);
     color: var(--z-text-muted);
     font-variant-numeric: tabular-nums;
+    /* In a narrow table cell a maximum of 120 was cut to 12: the line breaks between
+       its two figures instead. */
+    white-space: normal;
+  }
+  .part {
+    white-space: nowrap;
   }
   .text strong {
     color: var(--z-text);
@@ -170,6 +184,9 @@
   @media (forced-colors: active) {
     .track {
       border: var(--z-border-width) solid CanvasText;
+    }
+    .live {
+      background: transparent;
     }
     .busy,
     .capacity .busy {

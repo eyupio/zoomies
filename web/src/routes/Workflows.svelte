@@ -55,6 +55,7 @@
   import { viewport } from '$lib/state/viewport.svelte';
   import { endOfDay, endOfMoment, startOfDay, startOfMoment } from '$lib/jobs/DateRange.svelte';
   import { jobFilterState } from '$lib/jobs/filter-state.svelte';
+  import { runningBound } from '$lib/jobs/running-window';
   import GitHubLink from '$lib/jobs/GitHubLink.svelte';
   import JobDrawer from '$lib/jobs/JobDrawer.svelte';
   import JobFilters from '$lib/jobs/JobFilters.svelte';
@@ -86,7 +87,12 @@
 
   /* -- facets and live rows -------------------------------------------------- */
 
-  let facets = $state<{ repos?: string[]; workflows?: string[]; conclusions?: string[] }>({});
+  let facets = $state<{
+    repos?: string[];
+    workflows?: string[];
+    branches?: string[];
+    conclusions?: string[];
+  }>({});
   let liveKey = $state(0);
 
   async function loadFacets(signal: AbortSignal): Promise<void> {
@@ -135,7 +141,7 @@
       : filters.unmatched
         ? 'No run is stuck'
         : filters.attention
-          ? 'No run is waiting on you'
+          ? `No run is waiting ${session.visitor ? 'to be looked at' : 'on you'}`
           : filters.faulted
             ? 'This fleet has broken nothing'
             : filters.failed
@@ -181,7 +187,9 @@
         q: filters.q || undefined,
         repo: filters.repo,
         workflow: filters.workflow,
+        branch: filters.branch,
         pool_id: filters.pool_id,
+        host_id: filters.host_id,
         label: filters.label,
         conclusion: filters.conclusion,
         state: filters.state,
@@ -191,7 +199,10 @@
         until: endOfDay(filters.until),
         completed_since: startOfMoment(filters.completed_since),
         completed_until: endOfMoment(filters.completed_until),
+        running_since: runningBound(filters.running_since),
+        running_until: runningBound(filters.running_until),
         unmatched: filters.unmatched ? true : undefined,
+        hosted: filters.hosted === 'false' ? false : undefined,
         failed: filters.failed ? true : undefined,
         faulted: filters.faulted ? true : undefined,
         attention: filters.attention ? true : undefined,
@@ -322,7 +333,7 @@
           : undefined;
       default:
         return paused + expedited === 0
-          ? 'Every queued job of this run is already provisioning normally, with nothing to restore.'
+          ? 'Every queued job of this run is already in the queue as normal, with nothing to restore.'
           : undefined;
     }
   }
@@ -419,7 +430,9 @@
       id: 'state',
       header: 'State',
       sortable: true,
-      width: '10rem',
+      // The widths are shares of the table. The state's words and the run's number,
+      // which cannot be cut and still be read, have the larger ones.
+      width: '11rem',
       hideable: false,
       value: (run) => workflowActivity(run, false).status.label,
       cell: stateCell,
@@ -428,7 +441,7 @@
       id: 'run_number',
       header: 'Run',
       sortable: true,
-      width: '7rem',
+      width: '8rem',
       hideable: false,
       value: (run) => (run.run_number ? `#${run.run_number}` : String(run.github_run_id ?? '')),
       cell: runCell,
@@ -437,7 +450,8 @@
       id: 'repo',
       header: 'Repository',
       sortable: true,
-      width: '9rem',
+      sorts: 'text',
+      width: '8rem',
       value: (run) => run.repo ?? '',
       cell: repoCell,
     },
@@ -445,7 +459,8 @@
       id: 'workflow',
       header: 'Workflow',
       sortable: true,
-      width: '9rem',
+      sorts: 'text',
+      width: '7rem',
       value: (run) => run.workflow ?? '',
     },
     {
@@ -457,10 +472,13 @@
       cell: branchCell,
     },
     {
+      // A tablet has no room for this and for the state's own words, and the
+      // state is what the list is read for; the run lists its jobs when opened.
       id: 'jobs',
       header: 'Jobs',
+      priority: 'wide',
       sortable: true,
-      width: '10rem',
+      width: '10.5rem',
       value: (run) => `${formatNumber(run.jobs?.total ?? 0)}: ${jobsSummary(run)}`,
       cell: jobsCell,
     },
@@ -480,6 +498,7 @@
     {
       id: 'duration',
       header: 'Duration',
+      priority: 'wide',
       help: 'From the first job starting to the last one finishing.',
       sortable: true,
       align: 'end',
@@ -491,7 +510,7 @@
       id: 'queued_at',
       header: 'Queued',
       sortable: true,
-      width: '9rem',
+      width: '7rem',
       value: (run) => run.queued_at ?? '',
       cell: queuedCell,
     },
@@ -503,7 +522,7 @@
             fixed: true,
             hideable: false,
             // Three or four buttons, the gaps between them and the cell's own padding.
-            width: canCancel ? '9rem' : '7.5rem',
+            width: compact ? '13rem' : canCancel ? '9rem' : '7.5rem',
             align: 'end' as const,
             cell: actionCell,
           },
@@ -683,6 +702,7 @@
     value={filters}
     {facets}
     pools={fleet.pools}
+    hosts={fleet.hosts}
     {labelOptions}
     onchange={patch}
     onclear={clearFilters}
@@ -726,6 +746,11 @@
     >
       {#snippet emptyAction()}
         {#if narrowed}
+          {#if view !== '' && view !== 'all'}
+            <!-- Most jobs somebody looks up by ID or branch have finished, and
+       the page opens on what is running. -->
+            <Button onclick={() => setView('all')}>Search every status</Button>
+          {/if}
           <Button variant="secondary" onclick={clearFilters}>Clear filters</Button>
         {:else if view !== '' && view !== 'all'}
           <Button variant="secondary" onclick={() => setView('all')}>Show every status</Button>
@@ -787,8 +812,10 @@
   .state,
   .run {
     display: inline-flex;
+    /* A second attempt goes under the number rather than off the cell's edge. */
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--z-space-2);
+    gap: var(--z-space-1) var(--z-space-2);
     white-space: nowrap;
   }
   .state {
@@ -806,6 +833,7 @@
     align-items: baseline;
     gap: var(--z-space-2);
     min-width: 0;
+    max-width: 100%;
   }
   .summary {
     overflow: hidden;

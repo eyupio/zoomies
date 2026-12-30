@@ -355,8 +355,24 @@ pressure that prevents placement no longer prevents cleanup. It checks both
 the daemon's containers and local starts/tool fills before deleting package
 or tool entries. Service eviction goes through its live budget and index.
 Active jobs can exceed this target; an uninterrupted stream of jobs can defer
-package/tool eviction until the pool is idle. A changed limit reaches the
-agent on its next heartbeat. Controller and agent both need this release for
+package eviction until the pool is idle.
+
+Old tool generations do not wait. Every change of runner image leaves a complete
+set of toolchains behind, often more than a gigabyte, and no runner is given one
+again. In a pool with a size limit the agent deletes each as soon as no container
+has it mounted, while jobs run and whether or not the pool is over the limit. If
+the host card still says the cache is over its limit, wait for an idle host, or
+raise the limit to what the pool's jobs really use.
+
+Jobs write to the cache as the runner's account, and the agent is usually the
+unprivileged `zoomies` account, which may not delete those files. An evicted
+entry is first renamed to a name beginning `.zoomies-evicted-`, then deleted, and
+anything the agent is refused is removed by a short-lived container of the pool's
+own image, with no network and only that cache folder mounted. The image has to be
+on the host already, and have `/bin/rm`; if it is not, the host card says the
+entries are still being deleted and the agent's log says why.
+
+A changed limit reaches the agent on its next heartbeat. Controller and agent both need this release for
 background maintenance and host-card measurements.
 
 The Hosts card and host detail show cache bytes, with a package/tools/service

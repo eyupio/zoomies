@@ -23,7 +23,7 @@
   It is the one control that does not ask where it lands: it hides the band under it.
 -->
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import {
     Minus,
     RectangleHorizontal,
@@ -35,13 +35,22 @@
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import Tooltip from '$lib/components/Tooltip.svelte';
   import BrandStage from '$lib/public/BrandStage.svelte';
+  import { fleet } from '$lib/state/fleet.svelte';
   import { pageAnswer } from '$lib/state/page-answer.svelte';
-  import { prefs } from '$lib/state/prefs.svelte';
+  import { innerWidth } from 'svelte/reactivity/window';
+  import { prefs, remember, remembered } from '$lib/state/prefs.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
   import BandApplyPanel from './BandApplyPanel.svelte';
   import BandStats from './BandStats.svelte';
   import { figuresPlacement } from './placement';
-  import { BAND_PAGES, BAND_SIZES, type BandPage, type BandSize } from './pages';
+  import {
+    BAND_PAGES,
+    BAND_SIZES,
+    PHONE_SENTENCE_PAGES,
+    type BandPage,
+    type BandSize,
+  } from './pages';
   import { bandPageLabel } from './scope';
   import type { BandLine } from './lines';
   import type { BandMore, BandStat } from './stats';
@@ -50,6 +59,8 @@
     page: BandPage;
     /** The sentence, or null while the figures it is made from have not arrived. */
     line: BandLine | null;
+    /** The figures are not coming, so there is nothing to hold a place for. */
+    failed?: boolean;
     /** Figures the band carries, so the page does not need a panel of its own for them. */
     stats?: readonly BandStat[];
     /** The way on to the fuller view, at the end of the strip. */
@@ -69,6 +80,7 @@
   let {
     page,
     line,
+    failed = fleet.error !== null,
     stats = [],
     more,
     eyebrow = 'Right now',
@@ -89,14 +101,28 @@
     expanded: RectangleVertical,
   };
 
+  const HELD: BandLine = { headline: '\u00a0', accent: '\u00a0', lede: '\u00a0' };
+
   const shown = $derived(prefs.bandShown(page));
   const size = $derived(prefs.bandSize(page));
+  // A list on a phone, either way up: the band is its sentence, and the rows follow it.
+  const sentenceOnly = $derived(
+    (viewport.phone || viewport.short) && PHONE_SENTENCE_PAGES.has(page),
+  );
   // Whether the band carries a picture: the page gave one and the operator has not
-  // switched it off. A phone draws the band only for that.
-  const pictureShown = $derived(aside !== undefined && prefs.bandPictureShown(page));
+  // switched it off.
+  const pictureShown = $derived(
+    aside !== undefined && prefs.bandPictureShown(page) && !sentenceOnly,
+  );
   const name = $derived(BAND_PAGES.find((p) => p.key === page)?.label ?? page);
+  /**
+   * What the stage says. While the figures are on their way it is the stage with
+   * nothing on it, at the height it will have, so the page under it does not start
+   * at the top and then drop out from under a pointer.
+   */
+  const words = $derived(line ?? (failed ? null : HELD));
   const placement = $derived(
-    figuresPlacement({ shown, hasLine: line !== null, hasStats: stats.length > 0 }),
+    figuresPlacement({ shown, hasLine: words !== null, hasStats: stats.length > 0 }),
   );
   let confirming = $state(false);
 
@@ -105,6 +131,36 @@
     the figure a page opened on is still in sight at the foot of its list.
   */
   let band = $state<HTMLElement>();
+  // How tall it was here last time, figures and picture included, which is the height
+  // to hold: an empty stage is a line of figures too short.
+  // Kept with the shape it was measured in: a phone's band is a third of a desktop's, and
+  // another cut or no picture is another height too.
+  const heightKey = untrack(() => `zoomies.band.${page}.height`);
+  const shape = $derived(
+    [innerWidth.current, size, sentenceOnly, prefs.bandPictureShown(page)].join(' '),
+  );
+  type Measured = { shape: string; height: number };
+  const last = remembered<Measured | null>(
+    heightKey,
+    null,
+    (v): v is Measured => typeof (v as Measured | null)?.height === 'number',
+  );
+  const lastHeight = untrack(() => (last?.shape === shape ? last.height : 0));
+  let height = $state(0);
+  // The sentence is not the last to arrive: a figure or a picture with a read of its own
+  // follows it, and a height let go at once is taken back a moment later.
+  const SETTLE_MS = 1000;
+  const arrived = $derived(line !== null);
+  let settled = $state(false);
+  $effect(() => {
+    if (!arrived) return;
+    const timer = setTimeout(() => (settled = true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
+  const held = $derived(!arrived || !settled);
+  $effect(() => {
+    if (!held && height > 0) remember(heightKey, { shape, height });
+  });
   $effect(() => {
     pageAnswer.text = line && shown ? (line.accent || line.headline).replace(/\.$/, '') : '';
     return () => (pageAnswer.text = '');
@@ -183,20 +239,23 @@
   }
 </script>
 
-{#if line && shown}
+{#if words && shown}
   <div
     bind:this={band}
+    bind:offsetHeight={height}
+    style:--held={held ? `${lastHeight}px` : undefined}
     class="band"
-    class:with-picture={pictureShown}
+    class:on-phone={pictureShown || PHONE_SENTENCE_PAGES.has(page)}
     data-size={size}
+    data-held={held ? '' : undefined}
     data-testid={testid ?? `band-${page}`}
   >
     <BrandStage
       wide
       {eyebrow}
-      headline={line.headline}
-      accent={line.accent || undefined}
-      lede={line.lede}
+      headline={words.headline}
+      accent={words.accent || undefined}
+      lede={words.lede}
       treatment={prefs.logoTreatment}
       art={false}
       aside={pictureShown ? aside : undefined}
@@ -252,7 +311,7 @@
 
 <!--
   The figures on their own: always when the band is off or has no sentence yet, and on a
-  phone when it is on, since a phone never draws the stage. Nothing when there are none.
+  phone when it is on, since a phone's slim band has no room for them. Nothing when there are none.
 -->
 {#if placement !== 'none'}
   <div class="alone" class:phone-only={placement === 'phone-only'}>
@@ -281,6 +340,10 @@
   .band {
     position: relative;
     margin-bottom: var(--z-space-4);
+  }
+  .band[data-held] :global(.stage) {
+    box-sizing: border-box;
+    min-height: var(--held);
   }
   .actions {
     margin-top: var(--z-space-5);
@@ -483,16 +546,16 @@
   }
 
   /*
-    A phone draws the band when it has a picture to carry, slim: the sentence,
-    then the picture at the full width, with the figures in their own panel
-    under it (the cut and the dismiss are for a screen with the room, and
-    Appearance has the switches). A band with no picture, or with its picture
-    switched off, is hidden as it always was, so the rows stay on the first screen.
+    A phone, either way up, draws the band slim, with the figures in their own panel under it
+    (the cut and the dismiss are for a screen with the room, and Appearance has
+    the switches). On a list it is the sentence alone, so the rows are on the
+    first screen; elsewhere the picture follows it at the full width, and a band
+    with none to carry is hidden.
     It has no eyebrow there and the least air the stage reads well with: the
     sentence is the first thing in it and the picture follows a line below.
   */
-  @media (max-width: 768px) {
-    .band:not(.with-picture) {
+  @media (max-width: 768px), (max-height: 500px) {
+    .band:not(.on-phone) {
       display: none;
     }
     .band .figures,
@@ -503,33 +566,33 @@
        phone takes the slim one whatever it says: the selector is more specific
        than the four cuts' own, which would otherwise win and draw an Expanded
        band's headline and air on a screen with no room for either. */
-    .band.with-picture[data-size] :global(.stage) {
+    .band.on-phone[data-size] :global(.stage) {
       gap: var(--z-space-3);
       padding-block: var(--z-space-4);
       padding-inline: var(--z-space-4);
     }
-    .band.with-picture[data-size] :global(.aside) {
+    .band.on-phone[data-size] :global(.aside) {
       padding-block-start: 0;
     }
-    .band.with-picture[data-size] :global(.art) {
+    .band.on-phone[data-size] :global(.art) {
       width: clamp(3rem, 7%, 5rem);
     }
-    .band.with-picture[data-size] :global(.headline) {
+    .band.on-phone[data-size] :global(.headline) {
       font-size: var(--z-text-xl);
       line-height: var(--z-leading-xl);
     }
-    .band.with-picture[data-size] :global(.eyebrow) {
+    .band.on-phone[data-size] :global(.eyebrow) {
       display: none;
     }
-    .band.with-picture[data-size] :global(.rule) {
+    .band.on-phone[data-size] :global(.rule) {
       margin-block: var(--z-space-2);
     }
-    .band.with-picture[data-size] :global(.lede) {
+    .band.on-phone[data-size] :global(.lede) {
       font-size: var(--z-text-sm);
       line-height: var(--z-leading-sm);
     }
   }
-  @media (min-width: 769px) {
+  @media (min-width: 769px) and (min-height: 501px) {
     .alone.phone-only {
       display: none;
     }

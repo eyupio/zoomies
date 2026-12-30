@@ -556,6 +556,27 @@ test('the page holds together at 200% zoom without scrolling sideways', async ({
   expect(overflow, 'the document does not scroll sideways').toBeLessThanOrEqual(1);
 });
 
+test('the sidebar grows with larger text, so no name in it is cut short', async ({ page }) => {
+  test.skip(!!test.info().project.use.isMobile, 'a phone has no sidebar');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await goto(page, '/', 'Overview');
+  // A browser set to larger text raises the root size, which zoom does not.
+  await page.addStyleTag({ content: 'html { font-size: 24px }' });
+  const labels = page.locator('nav[aria-label="Sections"] .label');
+  expect(await labels.count()).toBeGreaterThan(10);
+  // Asked until it holds: the sidebar slides to its new width.
+  await expect
+    .poll(() =>
+      labels.evaluateAll((all) =>
+        all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+      ),
+    )
+    .toEqual([]);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+    .toBeLessThanOrEqual(0);
+});
+
 /*
  * The pool editor opens on one section and shuts the rest, so the audits above
  * see a sixth of it. This opens every section and asks the same questions of

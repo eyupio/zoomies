@@ -9,10 +9,13 @@
  * sides, so one shape serves both and the component chooses the colouring.
  */
 import type { Host, Runner } from '../api/types';
-import { slotsOf } from '../hosts/slots';
+import { holdOn, openSlots, slotsOf, type Hold } from '../hosts/slots';
 
-/** What a square is: a live runner's state, or a slot nothing holds. */
-export type SlotKind = 'busy' | 'idle' | 'starting' | 'draining' | 'free';
+/**
+ * What a square is: a live runner's state, a slot a runner could have, or a slot
+ * nothing holds and no runner can have (the host is holding back: see holdOn).
+ */
+export type SlotKind = 'busy' | 'idle' | 'starting' | 'draining' | 'free' | 'closed';
 
 export interface SlotRow {
   id: string;
@@ -37,7 +40,14 @@ export interface SlotMap {
 /** How many hosts a band shows before it says "and n more": seven rows is a week. */
 export const MAX_ROWS = 7;
 
-const ORDER: Record<SlotKind, number> = { busy: 0, draining: 1, starting: 2, idle: 3, free: 4 };
+const ORDER: Record<SlotKind, number> = {
+  busy: 0,
+  draining: 1,
+  starting: 2,
+  idle: 3,
+  free: 4,
+  closed: 5,
+};
 
 function kindOf(runner: Runner): SlotKind | null {
   switch (runner.state) {
@@ -57,9 +67,24 @@ function kindOf(runner: Runner): SlotKind | null {
 }
 
 const counts = (slots: readonly SlotKind[]) => {
-  const out: Record<SlotKind, number> = { busy: 0, idle: 0, starting: 0, draining: 0, free: 0 };
+  const out: Record<SlotKind, number> = {
+    busy: 0,
+    idle: 0,
+    starting: 0,
+    draining: 0,
+    free: 0,
+    closed: 0,
+  };
   for (const s of slots) out[s] += 1;
   return out;
+};
+
+const HOLD_WORDS: Record<Hold, string> = {
+  unreachable: 'not heard from',
+  incompatible: 'agent too old',
+  cordoned: 'cordoned',
+  throttled: 'throttled',
+  held: 'starts held',
 };
 
 /**
@@ -69,10 +94,10 @@ const counts = (slots: readonly SlotKind[]) => {
 export function rowNote(
   slots: readonly SlotKind[],
   detail: 'occupancy' | 'state',
-  flags: { unreachable: boolean; cordoned: boolean },
+  hold?: Hold,
 ): string {
   const c = counts(slots);
-  const taken = slots.length - c.free;
+  const taken = slots.length - c.free - c.closed;
   const parts: string[] = [];
   if (detail === 'occupancy') {
     parts.push(`${taken} of ${slots.length} in use`);
@@ -84,8 +109,7 @@ export function rowNote(
     if (c.draining > 0) parts.push(`${c.draining} draining`);
     if (parts.length === 0) parts.push(slots.length > 0 ? 'no runners' : 'no slots');
   }
-  if (flags.unreachable) parts.push('not heard from');
-  else if (flags.cordoned) parts.push('cordoned');
+  if (hold) parts.push(HOLD_WORDS[hold]);
   return parts.join(' · ');
 }
 
@@ -120,32 +144,34 @@ export function slotMap(
     .map((host) => {
       const held = byHost.get(host.id) ?? [];
       const total = Math.max(slotsOf(host), held.length);
-      const slots = [...held, ...Array<SlotKind>(total - held.length).fill('free')].sort(
-        (a, b) => ORDER[a] - ORDER[b],
-      );
-      const unreachable = host.healthy === false;
-      const cordoned = host.cordoned === true;
+      const open = openSlots(host, held.length);
+      const slots = [
+        ...held,
+        ...Array.from({ length: total - held.length }, (_, i): SlotKind =>
+          i < open ? 'free' : 'closed',
+        ),
+      ].sort((a, b) => ORDER[a] - ORDER[b]);
       return {
         id: host.id,
         name: host.name || host.id,
         slots,
-        note: rowNote(slots, detail, { unreachable, cordoned }),
-        unreachable,
-        cordoned,
+        note: rowNote(slots, detail, holdOn(host)),
+        unreachable: host.healthy === false,
+        cordoned: host.cordoned === true,
       };
     })
     .sort((a, b) => {
-      const taken = (r: SlotRow) => r.slots.filter((s) => s !== 'free').length;
+      const taken = (r: SlotRow) => r.slots.filter((s) => s !== 'free' && s !== 'closed').length;
       return taken(b) - taken(a) || a.name.localeCompare(b.name);
     });
   const all = rows.flatMap((r) => r.slots);
   const c = counts(all);
-  const taken = all.length - c.free;
+  const taken = all.length - c.free - c.closed;
   const summary =
     rows.length === 0
       ? 'No hosts'
       : detail === 'occupancy'
-        ? `${taken} of ${all.length} in use · ${c.free} free`
+        ? `${taken} of ${all.length} in use · ${c.free} free${c.closed > 0 ? ` · ${c.closed} closed` : ''}`
         : `${c.busy} busy · ${c.idle} idle${c.starting > 0 ? ` · ${c.starting} starting` : ''}${c.draining > 0 ? ` · ${c.draining} draining` : ''}`;
   return { rows: rows.slice(0, MAX_ROWS), more: Math.max(0, rows.length - MAX_ROWS), summary };
 }

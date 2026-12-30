@@ -16,7 +16,7 @@ func TestTheDemoSummarisesTheFleetWithoutShowingRawToolData(t *testing.T) {
 		"**Fleet summary**", "**Right now**", "**Over the last hour**", "**Next step**",
 		"**Jobs:** 4 waiting; 2 running.", "**Runners:** 12 total; 2 busy; 5 idle.",
 		"**Hosts:** 2 of 3 healthy.", "6 finished; 3 passed; 1 failed; 1 cancelled; 1 with an unknown outcome",
-		"**Runner-related job failures:** 1.", "median 2.3 seconds", "95% of measured waits were 4.5 seconds or less",
+		"**Runner-related job failures:** 1.", "median 2.3 seconds", "p95 4.5 seconds",
 		"A runner ran out of memory.", "review its memory limit and runner logs before changing its size",
 	} {
 		if !strings.Contains(got, want) {

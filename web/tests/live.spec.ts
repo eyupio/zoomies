@@ -20,6 +20,9 @@ import {
   grid,
   openEventsFeed,
   plantMarker,
+  readThrough,
+  rowCount,
+  withoutTheStream,
 } from './support/fixtures';
 
 interface Named {
@@ -143,6 +146,78 @@ test('a live refresh of a grid does not announce that it is loading', async ({ p
   );
 });
 
+/** Answer the runner list through `change`, with the stream away so only R refreshes it. */
+async function rewriteRunners(
+  page: Page,
+  change: (body: { items: { name: string }[]; total: number }) => void,
+): Promise<void> {
+  await withoutTheStream(page);
+  await page.route(/\/api\/v1\/runners\?/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    change(read.body);
+    await route.fulfill({ json: read.body });
+  });
+}
+
+test('a live refresh that changes the count does not read it out, and a filter does', async ({
+  page,
+}) => {
+  let total = 0;
+  await rewriteRunners(page, (body) => {
+    if (total) body.total = total;
+  });
+  await goto(page, '/runners', 'Runners');
+  await expect(dataRows(grid(page, 'Runners')).first()).toBeVisible();
+  const region = page.locator('p.sr-only[aria-live="polite"]', { hasText: /runners$/ });
+  await expect(region).toHaveText(/^\d+ runners$/);
+  const said = (await region.textContent())!.trim();
+
+  total = 48;
+  await page.keyboard.press('r');
+  // The count under the grid is live, and nobody is interrupted with it.
+  await expect(rowCount(page)).toContainText('of 48');
+  await expect(region).toHaveText(said);
+
+  await page.getByRole('button', { name: /^Idle \d/ }).click();
+  await expect(region).toHaveText('48 runners');
+});
+
+test('a row stays put for a moment under a mouse aimed at its tick box', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!!isMobile, 'a mouse aims; a finger lands');
+  let turned = false;
+  await rewriteRunners(page, (body) => {
+    if (turned) body.items.reverse();
+  });
+  // The page's own clock, so a slow machine cannot use the hold up.
+  await page.clock.install();
+  await goto(page, '/runners', 'Runners');
+  const rows = dataRows(grid(page, 'Runners'));
+  await expect(rows.first()).toBeVisible();
+  const first = rows.first().getByRole('checkbox');
+  const name = (await first.getAttribute('aria-label'))!;
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000);
+
+  turned = true;
+  await first.hover();
+  await page.keyboard.press('r');
+  // Longer than a refresh waits, shorter than the hold. In steps, because the page
+  // asks the server first and only then sets its timer.
+  for (let step = 0; step < 9; step += 1) {
+    await page.clock.runFor(100);
+    await page.waitForTimeout(100);
+  }
+  await expect(first).toHaveAttribute('aria-label', name, { timeout: 1 });
+  // It is a hold and not a stop: the order arrives with the mouse still there.
+  await expect(async () => {
+    await page.clock.runFor(200);
+    await expect(first).not.toHaveAttribute('aria-label', name, { timeout: 100 });
+  }).toPass();
+});
+
 test('a pool edited from elsewhere changes in the Pools grid', async ({ page }) => {
   const pool = await findByName(page.request, '/api/v1/pools', FIXTURE.linuxPool);
   await goto(page, '/pools', 'Pools');
@@ -244,7 +319,7 @@ test('a dropped stream says so, and the page catches up by itself when it return
 test('an optimistic change that the controller refuses is put back', async ({ page }) => {
   // Optimism is what makes the grid feel immediate, and a refusal that left the
   // wrong answer on screen would be worse than no optimism at all: the operator
-  // would believe the pool was disabled and walk away.
+  // would believe the pool was paused and walk away.
   await goto(page, '/pools', 'Pools');
   const rows = dataRows(grid(page, 'Pools'));
   const linux = rows.filter({ hasText: FIXTURE.linuxPool });
@@ -261,7 +336,7 @@ test('an optimistic change that the controller refuses is put back', async ({ pa
   );
 
   await linux.getByRole('button', { name: new RegExp(`Actions for ${FIXTURE.linuxPool}`) }).click();
-  await page.getByRole('menuitem', { name: 'Disable' }).click();
+  await page.getByRole('menuitem', { name: 'Pause' }).click();
 
   // The refusal is reported, and the row is what the controller says it is
   // rather than what the click hoped for.
@@ -411,4 +486,23 @@ test('a runner that comes up ready is a line of its own, and the states on the w
   await expect(ready).toContainText(runner.name);
   await expect(feed.getByRole('listitem').filter({ hasText: 'Provisioning' })).toHaveCount(0);
   await expectNoReload(page);
+});
+
+// Only the Overview said it in words. Every other page went on showing rows that
+// looked current, under a small word in the top bar.
+test('a page whose live updates have stopped says so, once, wherever it is', async ({ page }) => {
+  const notice = page.getByText('Live updates are interrupted. What is shown may be out of date.');
+  await withoutTheStream(page);
+  await goto(page, '/runners', 'Runners');
+  await expect(notice).toBeVisible();
+  await goto(page, '/', 'Overview');
+  await expect(notice).toHaveCount(1);
+});
+
+test('a connection that is only slow to open is not reported as a fault', async ({ page }) => {
+  await page.route('**/api/v1/events*', () => new Promise(() => {}));
+  await goto(page, '/', 'Overview');
+  // How the top bar draws `slow`, which it stays in while no answer comes.
+  await expect(page.locator('.connection')).toHaveAttribute('data-state', 'reconnecting');
+  await expect(page.getByText(/Live updates are interrupted/)).toHaveCount(0);
 });

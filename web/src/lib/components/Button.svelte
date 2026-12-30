@@ -261,6 +261,15 @@
       height: var(--z-control-touch);
     }
   }
+  /* A phone has no pointer finer than a thumb, and no rows beside these to keep
+     dense: every size is a fingertip's. */
+  @media (max-width: 768px) {
+    .sm,
+    .md,
+    .lg {
+      height: var(--z-control-touch);
+    }
+  }
   .btn:disabled,
   .btn[aria-disabled='true'] {
     cursor: not-allowed;

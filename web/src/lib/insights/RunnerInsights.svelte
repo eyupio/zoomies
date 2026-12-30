@@ -116,8 +116,8 @@
     <StateBreakdown {segments} label="Live runner states" noun="live runners" />
   </ChartPanel>
   <p class="note">
-    Job queue depth is waiting GitHub work, including jobs whose provisioning demand is held; it is
-    not a count of runner creation requests. Search, host and state filters do not change this {poolId
+    Job queue depth is waiting GitHub work, including jobs whose demand is paused; it is not a count
+    of runner creation requests. Search, host and state filters do not change this {poolId
       ? 'pool'
       : 'fleet'} context.
   </p>
@@ -173,7 +173,7 @@
   .how summary {
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
     color: var(--z-accent);
     font-size: var(--z-text-sm);

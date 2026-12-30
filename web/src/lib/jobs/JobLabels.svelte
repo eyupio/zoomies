@@ -56,6 +56,7 @@
     align-items: center;
     gap: var(--z-space-1);
     min-width: 0;
+    max-width: 100%;
   }
   .label {
     padding: 0 var(--z-space-1);
@@ -66,6 +67,12 @@
     font-size: var(--z-text-2xs);
     line-height: var(--z-leading-2xs);
     white-space: nowrap;
+  }
+  /* A label can be longer than a phone, and it is what a pool has to match: it
+     breaks where it must rather than run off the edge. */
+  .labels.wrap .label {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   /* One line unless asked otherwise, and the counter is never the thing that
      gets pushed out: it is the only sign that there is more to see. */

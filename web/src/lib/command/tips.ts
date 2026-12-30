@@ -29,7 +29,7 @@ import { row, rowsSentence, type TipDetail, type TipRow } from '../tooltip-detai
 import { lastWindow, measured, type HeroFigure } from './figures';
 import { finishedOutcome } from './jobs-merge';
 import { freeSlots, type Cell, type Lane } from './lanes';
-import { slotsOf } from '../hosts/slots';
+import { holdOn, slotsOf, usableSlots } from '../hosts/slots';
 import { elapsedMs } from './time';
 
 /** How many pools the ring's card lists before it says how many more there are. */
@@ -185,10 +185,12 @@ function throttleWords(host: Host): string | undefined {
 /**
  * What a throttled host will actually take: the scheduler places against its
  * effective capacity, which a throttle lowers below its slots, so a card that
- * said only "5 free slots" would promise room it will refuse.
+ * said only "5 free slots" would promise room it will refuse. A host that is
+ * taking nothing keeps its throttle, and is not taking two.
  */
 function taking(host: Host): TipRow[] {
-  if (!throttled(host.throttle) || host.effective_capacity === undefined) return [];
+  if (!throttled(host.throttle) || host.effective_capacity === undefined || usableSlots(host) === 0)
+    return [];
   return [
     {
       label: 'Taking',
@@ -197,13 +199,23 @@ function taking(host: Host): TipRow[] {
   ];
 }
 
+/**
+ * What is held of all the slots the host has. The lane's own count leaves out
+ * the ones it is not giving away now, and a cordoned host is not a host of none.
+ */
+function inUse({ host, slots, free }: Pick<Lane, 'host' | 'slots' | 'free'>): [number, number] {
+  const held = slots - free;
+  return [held, Math.max(slotsOf(host), held)];
+}
+
 /** The free cell: how much room is left, and what decides how much room there is. */
 export function freeTip(lane: Pick<Lane, 'host' | 'slots' | 'free'>): TipDetail {
-  const { host, slots, free } = lane;
+  const { host, free } = lane;
+  const [held, slots] = inUse(lane);
   return {
     title: freeSlots(free),
     rows: [
-      { label: 'In use', value: `${formatNumber(slots - free)} of ${pluralise(slots, 'slot')}` },
+      { label: 'In use', value: `${formatNumber(held)} of ${pluralise(slots, 'slot')}` },
       ...row('Limited by', host.slots_limited_by ? LIMITED_BY[host.slots_limited_by] : undefined),
       ...row('Throttle', throttleWords(host)),
       ...taking(host),
@@ -211,14 +223,22 @@ export function freeTip(lane: Pick<Lane, 'host' | 'slots' | 'free'>): TipDetail 
   };
 }
 
-/** The lane's status in the same order its note picks one: the worst first. */
+/** The lane's status, for the same reason its note gives. */
 function hostState(host: Host): string {
-  if (host.healthy === false) return 'Not answering';
-  if (throttled(host.throttle)) {
-    return `Throttled, step ${host.throttle?.level} of ${MAX_THROTTLE_LEVEL}`;
+  switch (holdOn(host)) {
+    case 'unreachable':
+      return 'Not answering';
+    case 'incompatible':
+      return 'Agent too old';
+    case 'cordoned':
+      return 'Cordoned';
+    case 'throttled':
+      return `Throttled, step ${host.throttle?.level} of ${MAX_THROTTLE_LEVEL}`;
+    case 'held':
+      return 'Starts held';
+    default:
+      return 'Healthy';
   }
-  if (host.cordoned) return 'Cordoned';
-  return 'Healthy';
 }
 
 /**
@@ -236,14 +256,15 @@ export function hostText(host: Host): string {
  * figure on a wall display reads as the host being calm.
  */
 export function hostTip(lane: Pick<Lane, 'host' | 'slots' | 'free'>): TipDetail {
-  const { host, slots, free } = lane;
+  const { host } = lane;
+  const [held, slots] = inUse(lane);
   const usage = host.usage_fresh ? host.usage : undefined;
   const load = usage?.load_average_1m;
   return {
     title: host.name || host.id || 'Host',
     rows: [
       { label: 'Status', value: hostState(host) },
-      { label: 'Slots', value: `${formatNumber(slots - free)} of ${formatNumber(slots)} in use` },
+      { label: 'Slots', value: `${formatNumber(held)} of ${formatNumber(slots)} in use` },
       ...taking(host),
       ...row('CPU', percent(usage?.cpu_percent)),
       ...row('Load average', load === undefined ? undefined : load.toFixed(2)),
@@ -448,7 +469,7 @@ export function finishedText(job: Job): string {
 }
 
 function finishedTook(job: Job): TipRow[] {
-  return row('Took', typeof job.duration_ms === 'number' ? formatDuration(job.duration_ms) : null);
+  return row('Took', job.duration_ms ? formatDuration(job.duration_ms) : null);
 }
 
 /** A finished row: how it ended, how long it took, and where it ran. */

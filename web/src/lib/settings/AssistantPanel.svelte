@@ -240,8 +240,11 @@
   open={removing !== null}
   title="Remove provider"
   name={removing?.name}
-  description="The assistant will no longer be able to use it, and its key is gone with it."
-  requireName
+  description="The assistant will no longer be able to use {removing?.name ??
+    'it'}, and its key is gone with it."
+  consequences={removing?.owner_id === ''
+    ? ['Automatic repairs that use it stop until their repositories are given another provider.']
+    : undefined}
   confirmLabel="Remove"
   onconfirm={remove}
   oncancel={() => (removing = null)}
@@ -271,7 +274,7 @@
     margin-top: var(--z-space-5);
     padding: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .switches h3 {

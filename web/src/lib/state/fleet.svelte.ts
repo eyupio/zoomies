@@ -39,6 +39,7 @@ import {
   listScalingEvents,
   getStats,
 } from '../api/client';
+import { isHidden } from '../api/sight';
 import { events, type SseStatus } from '../api/sse';
 import type { Host, Pool, Problem, Resources, Runner, ScalingEvent, Stats } from '../api/types';
 import { restoreUnlessMoved } from '../frame-layer';
@@ -309,6 +310,22 @@ class Fleet {
       }
     });
     return this.#reconciling;
+  }
+
+  /**
+   * Read the problems alone, for a tab nobody can see: it holds no stream, and
+   * this is what its title counts. A read that fails, or that the stream's
+   * return has overtaken, leaves what is there.
+   */
+  async glanceAtProblems(): Promise<void> {
+    try {
+      const problems = await listProblems();
+      if (!this.#started || !isHidden()) return;
+      this.#problems = problems.items;
+      this.#problemsOk = problems.ok;
+    } catch {
+      /* what was last known stands, and the next look is a minute away */
+    }
   }
 
   async #fetchAll(): Promise<void> {

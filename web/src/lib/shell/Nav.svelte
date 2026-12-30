@@ -71,6 +71,23 @@
    * and a navigation that cannot say where you are is not doing its job.
    */
   const inMenu = $derived(phone && !primary.some((item) => isCurrent(item.path)));
+
+  /**
+   * Bring the entry for this page out from under the pinned group on a short window.
+   * Only the column's own scroll: scrollIntoView would move the page as well.
+   */
+  let column = $state<HTMLElement>();
+  $effect(() => {
+    void router.pathname;
+    void collapsed;
+    const link = column?.querySelector<HTMLElement>('.group:not(.pinned) a.current');
+    if (!column || !link) return;
+    const pinned = column.querySelector('.pinned')?.getBoundingClientRect().height ?? 0;
+    const box = column.getBoundingClientRect();
+    const at = link.getBoundingClientRect();
+    if (at.top < box.top) column.scrollTop += at.top - box.top;
+    else column.scrollTop += Math.max(0, at.bottom - (box.bottom - pinned));
+  });
 </script>
 
 {#snippet entry(item: NavItem)}
@@ -118,6 +135,7 @@
           type="button"
           class="more"
           class:current={menuOpen || inMenu}
+          aria-current={inMenu ? 'true' : undefined}
           aria-haspopup="dialog"
           aria-expanded={menuOpen}
           onclick={() => onmore?.()}
@@ -139,7 +157,7 @@
       {/if}
     </div>
 
-    <div class="groups">
+    <div class="groups" bind:this={column}>
       {#each groups as group, i (group.label ?? 'top')}
         <div class="group" class:pinned={group.label === 'Administration'}>
           {#if group.label}
@@ -262,8 +280,11 @@
   }
   /*
     The groups take the height between the masthead and the foot, and the
-    last of them is pushed to the bottom. A window too short for all twelve
-    scrolls this column rather than pushing the collapse control off screen.
+    last of them stays at the bottom. A window too short for all of them
+    scrolls this column rather than pushing the collapse control off screen,
+    and the last group stays put over it: Settings and Audit are what somebody
+    goes looking for, and on a common laptop they were below the fold of a
+    column that does not look as though it scrolls.
   */
   .groups {
     flex: 1;
@@ -272,9 +293,19 @@
     gap: var(--z-space-2);
     min-height: 0;
     overflow-y: auto;
+    /* An entry reached with Tab stops above the pinned group, not under it. */
+    scroll-padding-block-end: calc(var(--z-space-8) * 3 + var(--z-space-4));
   }
   .group.pinned {
+    position: sticky;
+    bottom: 0;
     margin-top: auto;
+    background: var(--z-surface-sunken);
+  }
+  /* The entries scroll under it, and without an edge the last ones looked absent.
+     Collapsed, the group's own hairline is that edge. */
+  .nav:not(.collapsed) .group.pinned {
+    border-top: var(--z-border-width) solid var(--z-border);
   }
   .group-label {
     margin: 0;

@@ -11,7 +11,8 @@
  * The whole page was untested until this file.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { dataRows, goto, grid } from './support/fixtures';
+import type { AuditEvent } from '../src/lib/api/types';
+import { dataRows, goto, grid, withoutTheStream } from './support/fixtures';
 
 const log = (page: Page) => grid(page, 'Audit log');
 const rows = (page: Page) => dataRows(log(page));
@@ -43,7 +44,8 @@ test('the log lists what was done, by whom, newest first', async ({ page }) => {
   // writes to it just by doing its job -- so whether a seeded row is on page
   // one is a fact about how many specs ran before this one, not about the page.
   for (const entry of SEEDED) {
-    await goto(page, `/audit?action=${entry.action}`, 'Audit');
+    // Its actor is asked for too: every host another spec joined is a `host.join` as well.
+    await goto(page, `/audit?action=${entry.action}&q=${entry.actor}`, 'Audit');
     const seeded = rows(page).filter({ hasText: entry.action }).filter({ hasText: entry.actor });
     if (entry.kind === 'system') {
       // The controller's rows are taken one at a time: the hosts specs leave
@@ -220,7 +222,8 @@ test('a kind chip narrows the log to that kind, a second replaces it, and the sa
     'aria-pressed',
     'true',
   );
-  await expect(page.getByRole('button', { name: /Remove the Thing filter host/ })).toBeVisible();
+  // The pressed chip says it; a line above the list would push the chips from the pointer.
+  await expect(page.getByRole('group', { name: 'Filters in effect' })).toHaveCount(0);
 
   // The same chip again is no filter.
   await chips.getByRole('button', { name: 'host', exact: true }).click();
@@ -248,4 +251,101 @@ test('a kind chip narrows the log to that kind, a second replaces it, and the sa
   );
   await expect(rows(page).filter({ hasText: 'host.join' })).toHaveCount(0);
   for (const row of await rows(page).all()) await expect(row.locator('.kind')).toHaveText(kind);
+});
+
+/* Rows the fixture has no way to make, in the shape the server sends them. */
+async function serveRows(page: Page, items: Partial<AuditEvent>[]): Promise<void> {
+  await withoutTheStream(page);
+  await page.route('**/api/v1/audit?*', (route) =>
+    route.fulfill({
+      json: {
+        items: items.map((item, i) => ({
+          id: `aud_${i}`,
+          created_at: '2026-12-27T10:00:00Z',
+          actor_id: 'usr_alice',
+          actor_kind: 'user',
+          actor_name: 'alice',
+          ...item,
+        })),
+        total: items.length,
+        limit: 50,
+        offset: 0,
+      },
+    }),
+  );
+}
+
+test('only a pool or a host the fleet no longer has is struck through', async ({ page }) => {
+  // The line through a name is a claim that the thing is gone. It used to be
+  // drawn over everything the page had no link for, so making a provider the
+  // default read as though the provider had been deleted.
+  await serveRows(page, [
+    { action: 'assistant.default', target_kind: 'assistant_provider', target_id: 'aip_kept' },
+    { action: 'auth.login', target_kind: 'auth', target_id: 'usr_alice' },
+    { action: 'pools.export', target_kind: 'pool', target_id: 'pools' },
+    { action: 'pool.delete', target_kind: 'pool', target_id: 'pool_deleted' },
+    { action: 'runner.drain', target_kind: 'runner', target_id: 'run_tidied' },
+  ]);
+  await goto(page, '/audit', 'Audit');
+  await expect(rows(page)).toHaveCount(5);
+  await expect(log(page).locator('.gone')).toHaveText(['pool_deleted']);
+  // A runner keeps its page after it has left the live list.
+  await expect(log(page).getByRole('link', { name: 'run_tidied' })).toHaveAttribute(
+    'href',
+    '/runners/run_tidied',
+  );
+});
+
+test('an entry without its documents says so, and does not say nothing changed', async ({
+  page,
+}) => {
+  const same = JSON.stringify({ name: 'linux' });
+  await serveRows(page, [
+    { action: 'user.update', target_kind: 'user', target_id: 'usr_bob' },
+    { action: 'pool.update', target_kind: 'pool', target_id: 'p1', before: same, after: same },
+  ]);
+  await goto(page, '/audit', 'Audit');
+  const drawer = page.getByRole('dialog');
+
+  await rows(page).filter({ hasText: 'user.update' }).click();
+  await expect(drawer).toContainText('There are no before and after values to show.');
+  await expect(drawer).not.toContainText('No field differs');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+
+  await rows(page).filter({ hasText: 'pool.update' }).click();
+  await expect(drawer).toContainText('No field differs');
+});
+
+test('a settings change names the settings it changed', async ({ page }) => {
+  const settings = { action: 'settings.update', target_kind: 'settings', target_id: 'settings' };
+  await serveRows(page, [
+    {
+      ...settings,
+      before: JSON.stringify({ 'log.level': 'info' }),
+      after: JSON.stringify({ 'log.level': 'debug' }),
+    },
+    {
+      ...settings,
+      before: JSON.stringify({ 'a.one': 1, 'b.two': 1, 'c.three': 1 }),
+      after: JSON.stringify({ 'a.one': 2, 'b.two': 2, 'c.three': 2 }),
+    },
+    settings,
+    {
+      ...settings,
+      before: JSON.stringify({ 'updates.mode': 'off' }),
+      after: JSON.stringify({ 'updates.mode': 'auto' }),
+    },
+  ]);
+  await goto(page, '/audit', 'Audit');
+  const names = log(page).locator('.target a');
+  await expect(names).toHaveText([
+    'log.level',
+    'a.one, b.two and 1 more',
+    'settings',
+    'updates.mode',
+  ]);
+  // Configuration does not draw the update settings, so their name leads to the page that does.
+  await expect(names.nth(0)).toHaveAttribute('href', '/settings/configuration');
+  await expect(names.nth(3)).toHaveAttribute('href', '/settings/updates');
 });

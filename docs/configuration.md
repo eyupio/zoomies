@@ -411,7 +411,17 @@ ui:
 Where each setting can live, and when a change to it takes effect. "At once"
 means the running controller picks it up on its next pass; "next restart" means
 the change is stored and applied when the controller starts again, which the
-settings page reports rather than refusing the edit.
+settings page reports rather than refusing the edit: the row gives both values,
+"7d now, 2d after a restart", and the problems drawer carries
+`settings.restart_pending`, with how to restart this controller, until it is
+done.
+
+Every change is checked on top of what is already stored, waiting or not. So
+settings that need each other, such as the ones for single sign-on, can be saved
+one at a time in the order they depend on, and two changes that would stop the
+next start are refused at the second one. A change that applies at once is also
+checked against what is running now: it cannot rely on one that is still
+waiting, or on one saved with it that has to wait.
 
 ### `agent`
 
@@ -1897,12 +1907,19 @@ A runner that dies under a job (the host rebooted, the container was killed
 for its memory limit, the daemon stopped answering) fails that job in a way
 that is, on GitHub, indistinguishable from a test failure. The job did not
 fail on its merits, and the ordinary remedy is to run it again. With
-`auto_rerun` on, Zoomies asks as soon as GitHub reports the job over.
+`auto_rerun` on, Zoomies asks as soon as GitHub reports the job failed.
 
 It is narrow on purpose:
 
 * **Only the fleet's own failures.** The same split the Jobs page shows: a job
   Zoomies has confessed to breaking. A test that failed is never re-run.
+* **Only when GitHub reports the job failed.** A host that drops off the
+  network and comes back can finish a job Zoomies had given up on, and one that
+  passed is left alone. So is one that was cancelled: re-running a pull
+  request's old run after a new push would cancel the new commit's. GitHub can
+  also call a job cancelled when its runner died before the first step, or when
+  it passes its `timeout-minutes`; the button on the job is still there for
+  those.
 * **Only while GitHub's attempt number is at or below `auto_rerun_limit`.**
   That is what bounds a fault the fleet causes every time (a host out of
   disk, an image that will not pull) rather than re-running the same job
@@ -2627,11 +2644,13 @@ give, so two pools never collide, and refuses a source containing `..`.
 retained tool image generation and the local Actions cache service share it.
 The agent checks on its reconciliation tick (normally every 30 seconds), even
 when no new runner can be placed. At an idle point it evicts whole package and
-tool entries, oldest first, then gives the service the room left over. Limit
+tool entries, oldest first, then gives the service the room left over. The
+tool generations of older runner images do not wait for that, nor for the limit
+to be passed: each goes once no container has it mounted. Limit
 changes arrive on heartbeats and apply without restarting the agent or service.
 
 A running or starting container, an in-flight tool fill, an unavailable
-inventory or an unreadable directory defers package/tool eviction. This is not
+inventory or an unreadable directory defers the rest. This is not
 a filesystem quota: a live job can still fill the disk, and a continuously
 busy pool can remain over its limit until it becomes idle. Host cards show
 measured cache bytes and explain deferrals, including an over-limit cache. If

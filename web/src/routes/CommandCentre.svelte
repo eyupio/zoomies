@@ -191,7 +191,9 @@
     chrome, so it keeps the corner itself, on the same condition the widget
     draws the button on.
   */
-  const assistantShown = $derived(session.can('viewer') && !fullscreen.active && !viewport.phone);
+  const assistantShown = $derived(
+    session.can('viewer') && !fullscreen.active && !viewport.phone && !viewport.short,
+  );
 
   const time = $derived(
     new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(now),
@@ -296,8 +298,8 @@
       <span class="time">{time}</span>
       <span class="date">{date}</span>
     </time>
-    <!-- The bar's own way into Eli on a phone, where the floating launcher
-         would cover the rail's legend. -->
+    <!-- The bar's own way into Eli on a phone or in a short window, where
+         the floating launcher would cover the page. -->
     {#if session.can('viewer') && !fullscreen.active}
       <span class="eli-bar">
         <IconButton
@@ -445,6 +447,8 @@
   }
   .bar {
     display: flex;
+    /* Two lines when it wraps, not one with the second over the hero. */
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--z-space-3) var(--z-space-4);
@@ -501,6 +505,11 @@
   }
   .eli-bar {
     display: none;
+  }
+  @media (max-width: 768px), (max-height: 500px) {
+    .eli-bar {
+      display: inline-flex;
+    }
   }
   /* Information about the view, not about the fleet: the accent, as the
      shell's own visitor notice uses it. */
@@ -661,7 +670,7 @@
     gap: var(--z-space-2);
     padding: var(--z-space-3);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .cells-skeleton {
@@ -699,9 +708,6 @@
   @media (max-width: 768px) {
     .bar {
       padding: var(--z-space-2) var(--z-space-4);
-    }
-    .eli-bar {
-      display: inline-flex;
     }
     /* A phone is pressed with a finger, whatever pointer it reports: every
        link and button on the page is a whole fingertip tall. */

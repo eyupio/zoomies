@@ -495,6 +495,7 @@ const reapGrace = 5 * time.Second
 func abandon(cmd *exec.Cmd, log *os.File) {
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
+	releaseRunner(cmd.Process.Pid)
 	_ = log.Close()
 }
 
@@ -558,7 +559,7 @@ func (b *ProcessBackend) Status(ctx context.Context, h Handle) (Status, error) {
 		switch err := verifyProcessIdentity(meta, pid); {
 		case errors.Is(err, errProcessReused):
 			reused = true
-		case err != nil:
+		case err != nil && processAlive(pid):
 			return Status{}, err
 		}
 	}
@@ -583,6 +584,11 @@ func (b *ProcessBackend) Status(ctx context.Context, h Handle) (Status, error) {
 			// handover into an unknown outcome and lose a real non-zero code.
 			st.Phase = PhaseRunning
 			return st, nil
+		}
+		// The waiter writes the exit down before it lets go, so a runner that
+		// ended since the top of this function has its code on disk by now.
+		if _, ok := readExit(dir); ok {
+			return b.Status(ctx, h)
 		}
 		// No exit file and no process: the agent was restarted while the runner
 		// died, so nobody recorded the code.
@@ -667,17 +673,18 @@ func (b *ProcessBackend) Logs(ctx context.Context, h Handle, opts LogOptions) (i
 func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Duration) error {
 	dir := string(h)
 	pid := readPID(dir)
-	// A dead leader cannot be identified, and its number may already belong to
-	// another group, so whatever it left behind is not signalled from here.
-	if pid <= 0 || !processAlive(pid) {
+	if pid <= 0 {
 		return nil
+	}
+	if !processAlive(pid) {
+		return b.killLeftovers(ctx, dir, pid)
 	}
 	meta, err := readMeta(dir)
 	if err != nil {
 		return err
 	}
-	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) {
-		return nil
+	if err := verifyProcessIdentity(meta, pid); errors.Is(err, errProcessReused) || (err != nil && !processAlive(pid)) {
+		return b.killLeftovers(ctx, dir, pid)
 	} else if err != nil {
 		return err
 	}
@@ -693,7 +700,12 @@ func (b *ProcessBackend) Stop(ctx context.Context, h Handle, timeout time.Durati
 		// There is no interrupt to send: a service has no console to raise
 		// Ctrl-C on, so a drain is a kill here. The runner's ephemeral
 		// registration is single-use and the reaper removes it either way.
-		return b.kill(ctx, proc, dir)
+		if err := b.kill(ctx, proc, dir); err != nil {
+			return err
+		}
+		// For an adopted runner that walked its tree by parentage, which loses
+		// a child whose parent has already exited.
+		return b.killLeftovers(ctx, dir, pid)
 	}
 	// The whole group, not the listener alone: the job runs in a worker the
 	// listener spawned, and it is the worker that has to be told to stop.
@@ -722,9 +734,10 @@ const killGrace = 5 * time.Second
 
 func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string) error {
 	if !processAlive(proc.Pid) {
-		// Stop verified this leader before it exited, and a group with a
-		// member in it keeps its number from being handed out again, so what
-		// is left in the group is still the runner's and is killed below.
+		// Either Stop verified this leader before it exited, or killLeftovers
+		// proved the runner's hold on its group. A group with a member in it
+		// keeps its number from being handed out again, so what is left is
+		// still the runner's and is killed below.
 		if !runnerGroupAlive(proc.Pid) {
 			return nil
 		}
@@ -733,9 +746,10 @@ func (b *ProcessBackend) kill(ctx context.Context, proc *os.Process, dir string)
 		if err != nil {
 			return err
 		}
+		// A leader that ended since falls through, for its group to be killed.
 		if err := verifyProcessIdentity(meta, proc.Pid); errors.Is(err, errProcessReused) {
 			return nil
-		} else if err != nil {
+		} else if err != nil && processAlive(proc.Pid) {
 			return err
 		}
 	}
@@ -772,10 +786,8 @@ func (b *ProcessBackend) wipe(ctx context.Context, dir string) error {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if pid := readPID(dir); pid > 0 && processAlive(pid) {
-		if err := b.Stop(ctx, Handle(dir), 10*time.Second); err != nil {
-			return fmt.Errorf("refusing to remove a runner whose process could not be stopped: %w", err)
-		}
+	if err := b.Stop(ctx, Handle(dir), 10*time.Second); err != nil {
+		return fmt.Errorf("refusing to remove a runner whose process could not be stopped: %w", err)
 	}
 	// The process being gone is not the end of the writing. The goroutine
 	// reaping it records the exit code in this very directory, and it gets
@@ -1569,14 +1581,21 @@ func seekToLastLines(f *os.File, n int) error {
 // fails closed.
 var errProcessReused = errors.New("PID was reused")
 
+// readProcessIdentity is processIdentity, for a test to end the process under it.
+var readProcessIdentity = processIdentity
+
 // An existing PID alone is never authority to signal a process after restart.
 // Legacy metadata remains visible for operator recovery, but cannot kill a PID
 // whose birth identity was never recorded.
+//
+// A process can end between a caller finding it alive and its identity being
+// read here, so a caller asks whether it is still alive before it reads an
+// error as doubt.
 func verifyProcessIdentity(meta processMeta, pid int) error {
 	if meta.PID != pid || meta.ProcessIdentity == "" {
 		return fmt.Errorf("%w: native runner process identity is unverified; inspect the runner before cleanup", ErrUnavailable)
 	}
-	identity, err := processIdentity(pid)
+	identity, err := readProcessIdentity(pid)
 	if err != nil {
 		return fmt.Errorf("%w: reading native process identity: %v", ErrUnavailable, err)
 	}

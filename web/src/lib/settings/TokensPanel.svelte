@@ -19,6 +19,7 @@
     createToken,
     deleteToken,
     listTokens,
+    listUsers,
     purgeTokens,
     revokeToken,
   } from '$lib/api/client';
@@ -58,6 +59,8 @@
   const roleOptions = $derived(ROLE_OPTIONS.filter((option) => session.can(option.value)));
 
   let tokens = $state<APIToken[]>([]);
+  /** Usernames by account, for the Owner column. */
+  let owners = $state<Record<string, string>>({});
   let loading = $state(true);
   let error = $state<unknown>(null);
   let reload = $state(0);
@@ -76,6 +79,15 @@
         error = cause;
       })
       .finally(() => (loading = false));
+    if (everybodys) {
+      // Without the accounts the column falls back to their IDs; the tokens
+      // are what the page is for, so this failing is not the page's failure.
+      void listUsers(controller.signal)
+        .then((result) => {
+          owners = Object.fromEntries((result.items ?? []).map((u) => [u.id, u.username]));
+        })
+        .catch(() => {});
+    }
     return () => controller.abort();
   });
 
@@ -245,7 +257,16 @@
         role="table"
         use:tableLayout={{
           id: 'api-tokens',
-          columns: ['name', 'prefix', 'role', 'scopes', 'last-used', 'expires', 'actions'],
+          columns: [
+            'name',
+            ...(everybodys ? ['owner'] : []),
+            'prefix',
+            'role',
+            'scopes',
+            'last-used',
+            'expires',
+            'actions',
+          ],
         }}
       >
         <caption class="sr-only">API tokens</caption>
@@ -254,6 +275,7 @@
           <!-- svelte-ignore a11y_no_redundant_roles -->
           <tr role="row">
             <th role="columnheader" scope="col">Name</th>
+            {#if everybodys}<th role="columnheader" scope="col">Owner</th>{/if}
             <th role="columnheader" scope="col">Prefix</th>
             <th role="columnheader" scope="col">Role</th>
             <th role="columnheader" scope="col">Scopes</th>
@@ -268,13 +290,28 @@
             {@const state = apiTokenStatus(token)}
             <tr role="row" class:revoked={token.revoked}>
               <td role="cell" data-label="Name" class="name">{token.name}</td>
+              {#if everybodys}
+                <td role="cell" data-label="Owner">
+                  {#if token.user_id}
+                    {owners[token.user_id] ?? token.user_id}
+                  {:else}
+                    <span class="muted">No owner</span>
+                  {/if}
+                </td>
+              {/if}
               <td role="cell" data-label="Prefix" class="mono">{token.prefix ?? NO_VALUE}</td>
               <td role="cell" data-label="Role">{roleLabel(token.role)}</td>
               <td role="cell" data-label="Scopes" class="scopes mono">
                 {#if (token.scopes ?? []).length === 0}
                   <span class="muted">Whatever the role allows</span>
                 {:else}
-                  {(token.scopes ?? []).join(' ')}
+                  <!-- A long one breaks after its colon, not inside a word. -->
+                  <span>
+                    {#each token.scopes ?? [] as scope, i (i)}
+                      {@const colon = scope.indexOf(':') + 1}
+                      {i ? ' ' : ''}{scope.slice(0, colon)}<wbr />{scope.slice(colon)}
+                    {/each}
+                  </span>
                 {/if}
               </td>
               <td role="cell" data-label="Last used">
@@ -284,7 +321,7 @@
                   <span class="muted">Never used</span>
                 {/if}
               </td>
-              <td role="cell" data-label="Expires">
+              <td role="cell" data-label="Expires" class="expires">
                 <Badge status={state} size="sm" />
                 {#if token.expires_at && !token.revoked}
                   <span class="second"><RelativeTime value={token.expires_at} plain /></span>
@@ -383,7 +420,7 @@
 
       <Field
         label="Scopes"
-        hint="Optional. Space-separated, e.g. pools:read runners:write. Empty means everything the role allows."
+        hint="Optional. Space-separated, e.g. pools:read runners:drain. Empty means everything the role allows."
         error={errors.scopes}
       >
         {#snippet children({ id, describedBy, invalid })}
@@ -453,7 +490,7 @@
 <style>
   .panel {
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .pad {
@@ -481,7 +518,8 @@
     /* A heading has nowhere to wrap when it is one word, and one cut to
        "Last sig..." names nothing, so it breaks instead. */
     overflow-wrap: anywhere;
-    padding: var(--z-space-2) var(--z-space-5);
+    /* The left holds the grip that moves the column. */
+    padding: var(--z-space-2) var(--z-space-2) var(--z-space-2) var(--z-space-5);
     border-bottom: var(--z-border-width) solid var(--z-border);
     color: var(--z-text-muted);
     font-size: var(--z-text-xs);
@@ -491,7 +529,7 @@
   td {
     overflow: hidden;
     overflow-wrap: anywhere;
-    padding: var(--z-space-3) var(--z-space-5);
+    padding: var(--z-space-3) var(--z-space-2) var(--z-space-3) var(--z-space-5);
     border-bottom: var(--z-border-width) solid var(--z-border);
     color: var(--z-text);
     vertical-align: top;
@@ -507,19 +545,41 @@
   }
   .scopes {
     font-size: var(--z-text-xs);
-    max-width: 20rem;
     overflow-wrap: anywhere;
+  }
+  /* The columns share the frame by what each cell measures, and a cell that
+     breaks anywhere measures no more than it was given. This is the room the
+     longest scope and the longest state want. */
+  .scopes::after,
+  .expires::after {
+    display: block;
+    width: 10rem;
+    content: '';
+  }
+  .scopes::after {
+    width: 11rem;
   }
   .second {
     display: block;
     font-size: var(--z-text-xs);
     color: var(--z-text-subtle);
   }
+  /* A whole date on one line is cut at its column, and takes the room the
+     scopes need. */
+  td :global(time.relative) {
+    white-space: normal;
+  }
   .muted {
     color: var(--z-text-subtle);
   }
   .actions {
     text-align: right;
+  }
+  /* The button has padding of its own, and this heading shows no name to keep clear of. */
+  @media (min-width: 769px) {
+    .actions {
+      padding-inline: 0;
+    }
   }
   .form {
     display: flex;
@@ -585,6 +645,17 @@
       font-size: var(--z-text-xs);
       font-weight: var(--z-weight-medium);
       text-align: left;
+    }
+    .scopes::after,
+    .expires::after {
+      display: none;
+    }
+    /* A state and a whole date are more than the narrowest card holds on one line. */
+    tbody td[data-label='Expires'] {
+      flex-wrap: wrap;
+    }
+    .second {
+      margin-inline-start: auto;
     }
   }
 </style>

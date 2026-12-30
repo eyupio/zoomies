@@ -4,6 +4,8 @@
   import { session } from '$lib/state/session.svelte';
   import ChartPanel from '$lib/components/ChartPanel.svelte';
   import MetricGrid from '$lib/components/MetricGrid.svelte';
+  import { isOutOfUse } from '$lib/pools/auto';
+  import { poolStatus } from '$lib/status';
   import { poolSignals, queueTone } from './signals';
   import { formatNumber, NO_VALUE } from '$lib/format';
   let { pools, summary = true }: { pools: Pool[]; summary?: boolean } = $props();
@@ -28,7 +30,7 @@
         {
           label: 'Pools in view',
           value: formatNumber(pools.length),
-          detail: `${pools.filter((p) => p.enabled === true).length} enabled · ${pools.filter((p) => p.enabled === false).length} disabled`,
+          detail: `${pools.filter((p) => p.enabled === true).length} enabled · ${pools.filter((p) => p.enabled === false && !isOutOfUse(p)).length} paused`,
         },
         {
           label: 'Matched job queue',
@@ -59,7 +61,7 @@
           <div class="identity">
             <a href={`/pools/${s.pool.id}`}>{s.pool.name ?? s.pool.id}</a><span
               >{s.pool.enabled === false
-                ? 'Disabled'
+                ? poolStatus(s.pool).label
                 : s.atCeiling
                   ? 'At ceiling with queued jobs'
                   : `${s.headroom ?? NO_VALUE} pool slots below maximum`}</span

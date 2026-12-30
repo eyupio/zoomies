@@ -303,14 +303,16 @@ const (
 	whyUIOnly      = "a column the page sorts its table by; the tools return the newest first, and a sort would break the cursor"
 	whyWindowPaged = "the tool pages by narrowing since and until, which cannot skip or repeat a row as the list moves; an offset can"
 	whyBrowser     = "the Jobs page's own paused and expedited provisioning state"
+	whyCapacityMap = "how the Hosts page's capacity map links a moment to the Jobs page; no tool offers it yet"
 )
 
 var routeParameters = map[string]parameterCoverage{
 	"GET /audit": {tool: "list_audit", skip: map[string]string{"offset": whyWindowPaged, "sort": whyUIOnly, "order": whyUIOnly}},
 	"GET /jobs": {tool: "list_jobs", alias: map[string]string{"q": "query", "faulted": "ours", "workflow_failed": "theirs"}, skip: map[string]string{
 		"provisioning": whyBrowser, "sort": whyUIOnly, "order": whyUIOnly, "offset": "the tool pages with before, the cursor the route sends back",
+		"running_since": whyCapacityMap, "running_until": whyCapacityMap,
 	}},
-	"GET /jobs/stats":                  {tool: "job_stats"},
+	"GET /jobs/stats":                  {tool: "job_stats", skip: map[string]string{"running_since": whyCapacityMap, "running_until": whyCapacityMap}},
 	"GET /jobs/{id}/explanation":       {tool: "get_job", alias: map[string]string{"logs": "log_lines"}},
 	"GET /kennel/repositories":         {tool: "kennel_findings", skip: map[string]string{"sort": whyUIOnly, "order": whyUIOnly}},
 	"GET /label-advice":                {tool: "label_advice", skip: map[string]string{"window": "the advice is worked out over the window the controller was configured with"}},
@@ -324,6 +326,7 @@ var routeParameters = map[string]parameterCoverage{
 	"GET /usage":                       {tool: "get_usage", alias: map[string]string{"from": "since", "to": "until"}},
 	"GET /workflow-runs": {tool: "list_workflow_runs", alias: map[string]string{"faulted": "ours", "workflow_failed": "theirs"}, skip: map[string]string{
 		"provisioning": whyBrowser, "sort": whyUIOnly, "order": whyUIOnly, "offset": whyWindowPaged,
+		"host_id": whyCapacityMap, "running_since": whyCapacityMap, "running_until": whyCapacityMap,
 	}},
 }
 

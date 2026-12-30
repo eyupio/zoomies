@@ -160,6 +160,7 @@ var shippedMigrations = []string{
 	"0146_runners_live_indexes.sql",
 	"0147_runners_drain_after_job.sql",
 	"0148_runners_pair_sized.sql",
+	"0149_problem_spells.sql",
 }
 
 // The prefixes shared by pairs of files that already shipped. They sort by what

@@ -400,6 +400,8 @@ func IsOlderSetupWorkflow(key RepositoryKey, config Config, content string) bool
 // that is not package-lock.json, because nothing installs them and a dependency
 // scanner has no reason to read a tree that exists only to be recognised.
 var olderGeneratorLocks = []string{
+	// Eight packages with open advisories, cross-spawn's critical ones among them.
+	"templates/previous_package-lock.json",
 	// handlebars 4.7.9, which carried two critical advisories; 4.7.10 is the fix.
 	"templates/older_package-lock.json",
 }

@@ -136,10 +136,14 @@ make lint           # vet, gofmt, staticcheck and the UI lint
 make test           # every Go test with the race detector
 ```
 
-`make test` can take an hour with few CPUs (CI splits it across six runners), so
+`make test` can take half an hour with few CPUs (CI splits it across four runners), so
 `make test-short` is the loop to work in. `make lint` runs staticcheck only if it is installed and says
 so when it is not; CI always runs it, so installing it
 (`go install honnef.co/go/tools/cmd/staticcheck@latest`) saves a round trip.
+
+On a pull request CI prints `(cached)` beside a package whose code, dependencies
+and files are as they were when it last passed, and replays that pass instead of
+running it. A run on `main` tests everything.
 
 A change made for speed is held to a number. Run the benchmarks of the package
 it touches before the change and after it, and put the comparison in the commit
@@ -236,28 +240,32 @@ top of `.github/workflows/ci.yml`, on a pull request and on `main` alike:
 | Markdown, `docs/`, the site, the workflows | the `internal/docs` and `internal/naming` checks, which hold the prose to the code, about a minute |
 | `install.sh` | the `install.sh` checks and the upgrade test; no binaries or images |
 | `web/` | the UI and Playwright jobs, and the docs checks |
+| `web/unit/` | the UI job and the docs checks, no browser |
 | `deploy/` | the image builds and the tests that read those files |
-| Go, or anything not listed | the whole set |
-| `ci.yml`, the `Makefile`, `go.mod` | everything |
+| Go tests and their `testdata` alone | the Go suite, vet and staticcheck; nothing that drives a binary (`main` treats them as Go) |
+| Go, or anything not listed | the Go suite and everything that drives the binary, Playwright included; not the UI's own lint and unit tests |
+| `ci.yml`, `.github/actions/`, the `Makefile`, `go.mod` | everything |
 
-The Go suite is split by package across six runners (the controller and API
-packages are two shards each, the store is one, and everything else shares the
-last); `make test TEST_PKGS=./internal/store/` runs one the way CI does. Coverage is
+The Go suite is split by package across four runners (the controller, API and
+store packages are one each, and everything else shares the last); `make test TEST_PKGS=./internal/store/` runs one the way CI does. Coverage is
 measured on `main`, when the whole Go suite ran. `main` publishes the dev
 channel's binaries and images only from a commit that changes what ships (Go,
 the UI or `deploy/`) so a documentation merge leaves `--version dev` where it
-was. A manual dispatch runs everything. CodeQL, govulncheck, the fuzz targets
+was. A manual dispatch runs everything, and so does the push after a run of
+`main` that failed. CodeQL, govulncheck, the fuzz targets
 and Scorecard run only when their own inputs change, and weekly regardless.
 
 A pull request's checks stop when the pull request does. Pushing to it replaces
 the run in flight, and closing or merging it starts a run that takes over the
-pull request's concurrency group, cancels the one still going and skips every
-job, so a merged pull request does not keep its fleet slots while the commit
-on `main` queues behind them. Only a pull request is ever cancelled: runs on
+pull request's concurrency group and cancels the one still going, so a merged
+pull request does not keep its fleet slots while the commit on `main` queues
+behind them. Only a pull request is ever cancelled: runs on
 `main` queue instead, because they publish the dev channel. A new workflow that
 runs on `pull_request` needs the same three parts, and `internal/docs` fails
 without them: the `closed` type, the shared group, and a
-`github.event.action != 'closed'` guard leading every job's condition.
+`github.event.action != 'closed'` guard leading every job's condition. `ci.yml`
+is the exception, because GitHub counts a skipped check as passed and `CI gate`
+is the check `main` requires: `cancel-merged-checks.yml` stops its run instead.
 
 ## Commit and open a pull request
 

@@ -47,14 +47,19 @@
   import Tooltip from '$lib/components/Tooltip.svelte';
   import { Check, Workflow } from '@lucide/svelte';
   import { readableJobText } from '$lib/jobs/name';
+  import { sayKnown, subjectOf } from '$lib/jobs/known';
   import { visualStyle } from '$lib/state/ui-style.svelte';
   import { viewport } from '$lib/state/viewport.svelte';
   import JobsInsights from '$lib/insights/JobsInsights.svelte';
   import FleetHistory from '$lib/insights/FleetHistory.svelte';
+  import { tick, untrack } from 'svelte';
+  import { layers, registerMark } from '$lib/keys';
   import {
+    ApiError,
     acknowledgeJob,
     analyseQueueWait,
     analyseRecurringFailures,
+    getJob,
     getJobFacets,
     listJobs,
     reopenJobAttention,
@@ -125,6 +130,7 @@
   import { failureSummary } from '$lib/jobs/why';
   import UnmatchedNote from '$lib/jobs/UnmatchedNote.svelte';
   import { jobFilterState } from '$lib/jobs/filter-state.svelte';
+  import { runningBound } from '$lib/jobs/running-window';
   import LevelSwitch from '$lib/workflows/LevelSwitch.svelte';
 
   /* -- filter state, held in the URL ---------------------------------------
@@ -150,7 +156,12 @@
 
   /* -- facets and live rows -------------------------------------------------- */
 
-  let facets = $state<{ repos?: string[]; workflows?: string[]; conclusions?: string[] }>({});
+  let facets = $state<{
+    repos?: string[];
+    workflows?: string[];
+    branches?: string[];
+    conclusions?: string[];
+  }>({});
   let pageRows = $state<Job[]>([]);
   let liveKey = $state(0);
 
@@ -178,6 +189,7 @@
     events.subscribe('job.updated', (job) => {
       liveKey += 1;
       if (selected && job.id === selected.id) selected = job;
+      else if (job.id === arriving) heard = job;
     }),
   );
   $effect(() => events.subscribe('resync', () => (liveKey += 1)));
@@ -354,7 +366,7 @@
       : filters.unmatched
         ? 'No unmatched jobs'
         : filters.attention
-          ? 'No failure is waiting on you'
+          ? `No failure is waiting ${session.visitor ? 'to be looked at' : 'on you'}`
           : filters.faulted
             ? 'This fleet has broken nothing'
             : filters.failed
@@ -400,6 +412,7 @@
         q: filters.q || undefined,
         repo: filters.repo,
         workflow: filters.workflow,
+        branch: filters.branch,
         pool_id: filters.pool_id,
         host_id: filters.host_id,
         label: filters.label,
@@ -411,6 +424,8 @@
         until: endOfMoment(filters.until),
         completed_since: startOfMoment(filters.completed_since),
         completed_until: endOfMoment(filters.completed_until),
+        running_since: runningBound(filters.running_since),
+        running_until: runningBound(filters.running_until),
         unmatched: filters.unmatched ? true : undefined,
         hosted: filters.hosted === 'false' ? false : undefined,
         failed: filters.failed ? true : undefined,
@@ -462,15 +477,160 @@
   let drawerOpen = $state(false);
 
   function open(job: Job): void {
+    rowDue = false;
     selected = job;
     drawerOpen = true;
+    router.setQuery({ job: job.id });
   }
 
-  /** The job whose triage action is in flight, so its button cannot be pressed twice. */
-  let acking = $state<string | null>(null);
+  /*
+   * The open job is in the address as `job=`, so a copied link shows the job and
+   * not only the list it was in, and Back from the runner it ran on returns to
+   * it. It replaces the entry, as a filter does: a drawer is not a page, and
+   * Back should not have to be pressed once for every job somebody looked at.
+   *
+   * `arriving` is a job the address named and a click did not. Its row has never
+   * had the keyboard and may be far down a list drawn from its top, so the page
+   * brings the row into view behind the drawer and gives it the focus on close.
+   */
+  const addressed = $derived(router.param('job'));
+  let arriving = '';
+  /** What the stream said of it while it was being read, which is newer than the read. */
+  let heard: Job | null = null;
+  let rowDue = false;
+  /** The job was closed before its list had come, so its row still waits for the keyboard. */
+  let landing = false;
 
-  function subjectOf(job: Job): string {
-    return `${job.repo ?? 'this repository'} / ${readableJobText(job.job_name) || 'this job'}`;
+  $effect(() => {
+    const id = addressed;
+    if (id === untrack(() => selected?.id ?? '')) return;
+    if (!id) {
+      rowDue = false;
+      drawerOpen = false;
+      selected = null;
+      return;
+    }
+    const controller = new AbortController();
+    arriving = id;
+    heard = null;
+    rowDue = true;
+    void (async () => {
+      try {
+        const job = await getJob(id, controller.signal);
+        if (controller.signal.aborted) return;
+        selected = heard ?? job;
+        drawerOpen = true;
+        showArriving();
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        if (cause instanceof ApiError && cause.status === 404) {
+          toasts.warning(
+            'That job is not here',
+            'The link names a job this controller has no record of. Its history may have been cleared since.',
+          );
+          router.setQuery({ job: null });
+        } else toasts.fromError(cause, 'Could not open the job this link names');
+      }
+    })();
+    return () => controller.abort();
+  });
+
+  /** One job's row, on this page of the list, once the grid has drawn it. */
+  function toRow(id: string, then: (row: HTMLElement) => void): boolean {
+    const index = listed.findIndex((job) => job.id === id);
+    if (index < 0) return false;
+    // A frame on: the drawer's own hand-back of the focus runs in the first one.
+    void tick().then(() =>
+      requestAnimationFrame(() => {
+        const row = document.querySelector<HTMLElement>(`#jobs-list tr[data-row="${index}"]`);
+        if (row) then(row);
+      }),
+    );
+    return true;
+  }
+
+  /** Once, and only while the job is open: nothing may pull the list back under somebody reading it. */
+  function showArriving(): void {
+    if (rowDue && toRow(arriving, (row) => row.scrollIntoView({ block: 'center' }))) rowDue = false;
+  }
+
+  function land(): void {
+    toRow(arriving, (row) => {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'center' });
+    });
+  }
+
+  function closed(): void {
+    rowDue = false;
+    if (selected?.id === arriving) {
+      landing = pageRows.length === 0;
+      land();
+    }
+    selected = null;
+    router.setQuery({ job: null });
+  }
+
+  /** The jobs whose triage action is in flight, so none can be sent twice. */
+  let acking = $state<string[]>([]);
+
+  // A row M marked leaves at once, not with the refetch up to a second behind, or
+  // somebody working down the list would read on through rows they had dealt with.
+  const canMark = $derived(filters.attention && session.can('operator'));
+  let marked = $state<string[]>([]);
+  /** The rows the grid is showing, which is what a row's number counts. */
+  const listed = $derived(pageRows.filter((job) => !marked.includes(job.id ?? '')));
+  /** The last row was marked, so the keyboard waits for whatever takes its place. */
+  let stranded = false;
+
+  $effect(() => (canMark ? registerMark(markFocused) : undefined));
+
+  function markFocused(): void {
+    const row = document.activeElement;
+    if (!(row instanceof HTMLTableRowElement) || !row.matches('#jobs-list tr[data-row]')) return;
+    const job = listed[Number(row.dataset.row)];
+    if (!job?.id) return;
+    // Moved before the row goes, so a press that follows at once has its row.
+    const next = row.nextElementSibling ?? row.previousElementSibling;
+    if (next instanceof HTMLElement) next.focus();
+    marked = [...marked, job.id];
+    if (!next) {
+      stranded = true;
+      void settle();
+    }
+    void acknowledge(job);
+  }
+
+  /** Give a stranded keyboard the first row of the list, or its empty state, once there is one. */
+  async function settle(): Promise<void> {
+    await tick();
+    const to = document.querySelector<HTMLElement>('#jobs-list :is(tr[data-row], .empty)');
+    if (!stranded || !to) return;
+    stranded = false;
+    if (document.activeElement !== document.body) return;
+    if (to.matches('.empty')) to.tabIndex = -1;
+    to.focus();
+  }
+
+  /** The failure a refusal last gave the focus to. */
+  let returned = '';
+
+  /** Put back a row that M took away and the controller would not. */
+  function putBack(id: string): void {
+    if (!marked.includes(id)) return;
+    marked = marked.filter((other) => other !== id);
+    stranded = false;
+    toRow(id, (row) => {
+      // Not from somebody who has gone on to a field, a menu or a dialog.
+      const at = document.activeElement;
+      if (layers.size > 0 || !at?.matches('body, #jobs-list :is(tr, .empty)')) return;
+      // Of several refused together the first keeps it, to be worked down from again.
+      const held = listed.findIndex((job) => job.id === returned);
+      const here = listed.findIndex((job) => job.id === id);
+      if (held >= 0 && held < here && at.matches(`tr[data-row="${held}"]`)) return;
+      returned = id;
+      row.focus();
+    });
   }
 
   /**
@@ -481,13 +641,13 @@
    * on it would be a list that refuses to be worked through.
    */
   function rowActions(job: Job): RowAction[] {
-    if (!filters.attention || !session.can('operator') || !job.id) return [];
+    if (!canMark || !job.id) return [];
     return [
       {
         id: 'acknowledge',
         label: 'Mark as known',
         icon: Check,
-        disabled: acking === job.id,
+        disabled: acking.includes(job.id),
         onSelect: () => void acknowledge(job),
       },
     ];
@@ -499,20 +659,18 @@
    * the Overview's panel.
    */
   async function acknowledge(job: Job): Promise<void> {
-    if (!job.id || acking !== null) return;
-    acking = job.id;
+    const id = job.id;
+    if (!id || acking.includes(id)) return;
+    acking = [...acking, id];
     try {
-      await acknowledgeJob(job.id);
+      await acknowledgeJob(id);
       liveKey += 1;
-      toasts.success(
-        'Marked as known',
-        'The failure stays in the failed view; a re-run that passes is what settles it.',
-        { label: 'Undo', run: () => void reopen(job) },
-      );
+      sayKnown(job, () => void reopen(job));
     } catch (cause) {
       toasts.fromError(cause, 'Could not mark the failure as known');
+      putBack(id);
     } finally {
-      acking = null;
+      acking = acking.filter((other) => other !== id);
     }
   }
 
@@ -520,6 +678,7 @@
     if (!job.id) return;
     try {
       await reopenJobAttention(job.id);
+      marked = marked.filter((id) => id !== job.id);
       liveKey += 1;
     } catch (cause) {
       toasts.fromError(cause, 'Could not put the failure back');
@@ -531,6 +690,16 @@
   // in response to its own results.
   function takePage(rows: Job[]): void {
     pageRows = rows;
+    // Forgotten once an answer comes without them, or one put back on the list
+    // from elsewhere would stay out of sight.
+    marked = filters.attention ? marked.filter((id) => rows.some((job) => job.id === id)) : [];
+    if (stranded) void settle();
+    showArriving();
+    if (landing && rows.length > 0) {
+      landing = false;
+      // Not from somebody who has gone on to something else while they waited.
+      if (document.activeElement?.matches('body, h1')) land();
+    }
   }
 
   function rowId(job: Job): string {
@@ -561,7 +730,9 @@
       id: 'state',
       header: 'State',
       sortable: true,
-      width: '7rem',
+      // The width of the longest badge, which wraps under the word beside it: at
+      // the word's own width "Unmatched" and "Runner lost" were cut away whole.
+      width: '8.5rem',
       hideable: false,
       value: (job) => {
         const queue = queueStatus(job);
@@ -578,6 +749,7 @@
       id: 'repo',
       header: 'Repository',
       sortable: true,
+      sorts: 'text',
       width: '8rem',
       value: (job) => job.repo ?? '',
     },
@@ -585,6 +757,7 @@
       id: 'workflow',
       header: 'Workflow',
       sortable: true,
+      sorts: 'text',
       width: '7.5rem',
       value: (job) => job.workflow ?? '',
     },
@@ -765,7 +938,8 @@
 {/snippet}
 
 {#snippet labelsCell(job: Job)}
-  <JobLabels labels={job.labels} />
+  <!-- As on Pools: the column has room for one label whole and the count. -->
+  <JobLabels labels={job.labels} max={compact ? 0 : 1} />
 {/snippet}
 
 {#snippet poolCell(job: Job)}
@@ -819,6 +993,12 @@
   />
 {/snippet}
 
+{#snippet triageKeys()}
+  <p class="keys" data-testid="triage-keys">
+    <kbd>J</kbd> and <kbd>K</kbd> move, <kbd>M</kbd> marks as known, <kbd>Enter</kbd> opens
+  </p>
+{/snippet}
+
 {#snippet triageCell(job: Job)}
   <RowActions actions={rowActions(job)} subject={subjectOf(job)} />
 {/snippet}
@@ -845,6 +1025,8 @@
           patch({
             since: '',
             until: '',
+            running_since: '',
+            running_until: '',
             completed_since: localMoment(at),
             completed_until: localMoment(new Date(at.getTime() + 59 * 60_000)),
           });
@@ -878,11 +1060,6 @@
         onchange={patch}
         onclear={clearFilters}
       />
-
-      <!-- Before the list, where its question is asked; on a Mission Control
-           phone after it, since records come before supplementary analytics
-           there (docs/ui-guidelines.md). -->
-      {#if !compact}{@render queuedCard()}{@render failingCard()}{/if}
 
       {#if filters.unmatched && unmatchedOnPage > 0}
         <UnmatchedNote count={unmatchedOnPage} />
@@ -928,6 +1105,8 @@
             noun="jobs"
             bare
             {liveKey}
+            gone={marked}
+            toolbar={canMark && total && !compact ? triageKeys : undefined}
             onopen={open}
             onrows={takePage}
             {emptyTitle}
@@ -935,6 +1114,11 @@
           >
             {#snippet emptyAction()}
               {#if narrowed}
+                {#if view !== '' && view !== 'all'}
+                  <!-- Most jobs somebody looks up by ID or branch have finished, and
+       the page opens on what is running. -->
+                  <Button onclick={() => setView('all')}>Search every status</Button>
+                {/if}
                 <Button variant="secondary" onclick={clearFilters}>Clear filters</Button>
               {:else if view !== '' && view !== 'all'}
                 <!--
@@ -958,7 +1142,9 @@
         </Panel>
       </div>
 
-      {#if compact}{@render queuedCard()}{@render failingCard()}{/if}
+      <!-- After the list, so that pressing the filter that brings one moves neither
+           the filter nor the rows. -->
+      {@render queuedCard()}{@render failingCard()}
 
       <p class="footnote">
         Sort by queue wait to find work that waited, or by duration to find work that took its time.
@@ -1142,7 +1328,7 @@
   </details>
   <SizeAdvice refresh={adviceKey} />
 {/snippet}
-<JobDrawer bind:open={drawerOpen} bind:job={selected} onclose={() => (selected = null)} />
+<JobDrawer bind:open={drawerOpen} bind:job={selected} onclose={closed} />
 
 <style>
   .jump-target {
@@ -1174,7 +1360,7 @@
     color: var(--z-accent);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .fleet-context[open] > summary {
@@ -1190,7 +1376,7 @@
     font-size: var(--z-text-sm);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .activity-history[open] summary {
@@ -1203,9 +1389,16 @@
   }
   .state {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--z-space-2);
+    gap: var(--z-space-1) var(--z-space-2);
+    max-width: 100%;
     white-space: nowrap;
+  }
+  /* A state of two long words takes two lines before it is cut short. */
+  .state :global(.cell) {
+    max-width: 100%;
+    white-space: normal;
   }
   a {
     color: var(--z-accent);
@@ -1224,6 +1417,23 @@
   .failed-at.danger {
     color: var(--z-danger);
     font-weight: var(--z-weight-medium);
+  }
+  .keys {
+    margin: 0;
+    color: var(--z-text-muted);
+    font-size: var(--z-text-xs);
+  }
+  /* A finger has none of these keys. A mouse or a trackpad comes with a keyboard. */
+  @media (any-hover: none) and (any-pointer: coarse) {
+    .keys {
+      display: none;
+    }
+  }
+  .keys kbd {
+    padding: 0 var(--z-space-1);
+    border: var(--z-border-width) solid var(--z-border);
+    border-radius: var(--z-radius-sm);
+    background: var(--z-surface);
   }
   .footnote {
     margin: 0;

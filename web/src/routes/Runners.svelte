@@ -55,6 +55,7 @@
   import { navigate, router } from '$lib/router';
   import { QUEUE_STATUS_LABELS, runnerStatus } from '$lib/status';
   import { fleet } from '$lib/state/fleet.svelte';
+  import { viewport } from '$lib/state/viewport.svelte';
   import { prefs } from '$lib/state/prefs.svelte';
   import { session } from '$lib/state/session.svelte';
   import Button from '$lib/components/Button.svelte';
@@ -79,7 +80,9 @@
   import RunnerConfirm from '$lib/runners/RunnerConfirm.svelte';
   import { AFTER_GRACE } from '$lib/runners/grace';
   import RunnerMemoryBadges from '$lib/runners/RunnerMemoryBadges.svelte';
+  import RunnerName from '$lib/runners/RunnerName.svelte';
   import RunnerStatus from '$lib/runners/RunnerStatus.svelte';
+  import Badge from '$lib/components/Badge.svelte';
   import { runnerDisplayStatus } from '$lib/runners/runner-status';
   import FilterChips from '$lib/components/FilterChips.svelte';
   import Panel from '$lib/components/Panel.svelte';
@@ -195,8 +198,8 @@
   });
 
   // The chips' counts are the fleet's, so they are shown only while the rows
-  // under them are the fleet's too.
-  const counted = $derived(poolId === '' && hostId === '');
+  // under them are the fleet's too. Its total leaves removed runners out.
+  const counted = $derived(search === '' && poolId === '' && hostId === '');
   const filtered = $derived(
     search !== '' || poolId !== '' || hostId !== '' || includeRemoved || states.length > 0,
   );
@@ -250,6 +253,8 @@
         label: 'State',
         value: runnerStatus(state, prefs.quirkyStatus).label,
         onremove: () => router.setQuery({ state: states.filter((s) => s !== state) }),
+        // Its own chip is pressed, unless it is the one state that has none.
+        focusOnly: state !== 'removed',
       });
     }
     if (includeRemoved) {
@@ -329,7 +334,7 @@
     return ids.map((id) => onScreen.find((row) => row.id === id) ?? fleet.runner(id) ?? { id });
   }
 
-  /* -- drain and delete ------------------------------------------------------- */
+  /* -- drain and remove ------------------------------------------------------- */
 
   let confirmOpen = $state(false);
   let confirmAction = $state<'drain' | 'delete'>('drain');
@@ -371,7 +376,7 @@
           },
           {
             id: 'delete',
-            label: 'Delete',
+            label: 'Remove',
             icon: Trash2,
             danger: true,
             run: (ids) => ask('delete', resolve(ids)),
@@ -395,7 +400,7 @@
       },
       {
         id: 'delete',
-        label: 'Delete',
+        label: 'Remove',
         icon: Trash2,
         danger: true,
         separated: true,
@@ -412,6 +417,7 @@
         id: 'state',
         header: 'Status',
         sortable: true,
+        sorts: 'text',
         hideable: false,
         width: '11.5rem',
         fixed: true,
@@ -423,6 +429,7 @@
         id: 'name',
         header: 'Name',
         sortable: true,
+        sorts: 'text',
         hideable: false,
         width: '18rem',
         value: (row) => row.name ?? '',
@@ -434,6 +441,7 @@
         id: 'pool',
         header: 'Pool',
         sortable: true,
+        sorts: 'text',
         width: '11rem',
         value: (row) => row.pool_name ?? '',
         cell: poolCell,
@@ -443,6 +451,7 @@
         header: 'Host',
         priority: 'wide',
         sortable: true,
+        sorts: 'text',
         width: '10rem',
         value: (row) => row.host_name ?? '',
       },
@@ -459,6 +468,7 @@
         priority: 'wide',
         hiddenByDefault: true,
         sortable: true,
+        sorts: 'elapsed',
         align: 'end',
         width: '7rem',
         value: (row) => row.created_at ?? '',
@@ -524,7 +534,15 @@
 
 {#snippet stateCell(runner: Runner)}
   <!-- One cache snapshot supplies both lifecycle and CPU allocation. -->
-  <RunnerStatus runner={fleet.runner(runner.id) ?? runner} />
+  {@const now = fleet.runner(runner.id) ?? runner}
+  <span class="state-cell">
+    <RunnerStatus runner={now} />
+    <!-- Tidied away after ten minutes, and otherwise the same grey word as a
+         runner that finished its job. -->
+    {#if now.state === 'removed' && now.fault_kind}
+      <Badge tone="danger" label="Had failed" size="sm" help={now.message} />
+    {/if}
+  </span>
 {/snippet}
 
 {#snippet memoryCell(runner: Runner)}
@@ -541,8 +559,8 @@
 {#snippet nameCell(runner: Runner)}
   <div class="name-cell">
     <Tooltip bare whenTruncated text={runner.name ?? ''}>
-      <a class="name mono" href="/runners/{runner.id}">
-        {runner.name ?? 'unnamed'}
+      <a class="name mono" href="/runners/{runner.id}" aria-label={runner.name}>
+        <RunnerName name={runner.name ?? 'unnamed'} />
       </a>
     </Tooltip>
     <span class="copy" role="presentation" onclick={stopRowClick}>
@@ -609,9 +627,12 @@
   }}
 />
 
+<!-- On a phone the figures are a panel of their own above the runners, four lines of
+     what the Queue page is for. How many wait is the one that bears on this list,
+     and the way to the rest is beside it. -->
 <PageBand
   page="runners"
-  stats={bandFigures}
+  stats={viewport.phone || viewport.short ? bandFigures.slice(0, 1) : bandFigures}
   more={demandMore(poolId)}
   line={fleet.stats?.runners
     ? runnersLine({
@@ -637,6 +658,105 @@
 <!-- The filters in effect, each removable; it draws nothing when there are none. -->
 <FilterBar {chips} onclear={clearFilters} class="in-effect" />
 
+<!--
+  The list as one card: the count over the title, the search and the menus
+  opposite it, the states as chips in the grid's own toolbar, and the grid bare
+  inside, so the page shows one frame. The jump target stays on the wrapper, so
+  the band's figure still lands on the list.
+-->
+{#snippet stateChips()}
+  <FilterChips
+    label="Filter by runner state"
+    total={counted && !includeRemoved ? fleet.stats?.runners?.total : undefined}
+    options={runnerStateChips(fleet.stats?.runners, prefs.quirkyStatus, counted)}
+    selected={states}
+    onchange={(next) => router.setQuery({ state: next.length > 0 ? next : null })}
+  />
+{/snippet}
+<div id="runners-list" class="jump-target" tabindex="-1" use:revealHash>
+  <Panel
+    title="All runners"
+    icon={Server}
+    eyebrow={runnersEyebrow(fleet.stats?.runners)}
+    flush
+    class="list-card"
+  >
+    {#snippet actions()}
+      <div class="search">
+        <Input
+          bind:element={searchField}
+          value={search}
+          type="search"
+          icon={Search}
+          size="sm"
+          placeholder="Search by name, ID or container"
+          ariaLabel="Search runners"
+          oninput={(event) =>
+            router.setQuery({ q: (event.currentTarget as HTMLInputElement).value || null })}
+        />
+      </div>
+      <div class="picker">
+        <Select
+          value={poolId}
+          size="sm"
+          ariaLabel="Filter by pool"
+          options={poolOptions}
+          onchange={(value) => router.setQuery({ pool_id: value || null })}
+        />
+      </div>
+      <div class="picker">
+        <Select
+          value={hostId}
+          size="sm"
+          ariaLabel="Filter by host"
+          options={hostOptions}
+          onchange={(value) => router.setQuery({ host_id: value || null })}
+        />
+      </div>
+      <Switch
+        checked={includeRemoved}
+        size="sm"
+        label="Include removed"
+        labelToggles={false}
+        description="Kept for a while as history."
+        onchange={(on) => router.setQuery({ include_removed: on ? '1' : null })}
+      />
+    {/snippet}
+    <DataGrid
+      gridId="runners"
+      toolbar={stateChips}
+      label="Runners"
+      bare
+      {columns}
+      {filters}
+      {bulkActions}
+      fetcher={fetchRunners}
+      rowId={(row) => row.id ?? ''}
+      rowName={(row) => row.name}
+      defaultSort="created_at"
+      defaultOrder="desc"
+      selectable={canOperate}
+      liveKey={fleet.shape}
+      noun="runners"
+      onopen={(row) => navigate(`/runners/${row.id ?? ''}`)}
+      onrows={takeRows}
+      emptyTitle={filtered ? 'No runners match these filters' : 'No runners right now'}
+      emptyDescription={filtered
+        ? 'Nothing in the fleet answers all of these at once. Removing one of them will widen the search.'
+        : 'That is normal when nothing is queued, runners are created on demand.'}
+    >
+      {#snippet emptyAction()}
+        {#if filtered}
+          <Button variant="secondary" onclick={clearFilters}>Clear filters</Button>
+        {:else}
+          <Button variant="secondary" href="/pools">Look at the pools</Button>
+        {/if}
+      {/snippet}
+    </DataGrid>
+  </Panel>
+</div>
+
+<!-- After the list, so that pressing Failed does not push the chip and the rows off the screen. -->
 {#if failedShown}
   <div class="startup">
     <AnalysisCard
@@ -721,103 +841,6 @@
 {/if}
 
 <!--
-  The list as one card: the count over the title, the search and the menus
-  opposite it, the states as chips in the grid's own toolbar, and the grid bare
-  inside, so the page shows one frame. The jump target stays on the wrapper, so
-  the band's figure still lands on the list.
--->
-{#snippet stateChips()}
-  <FilterChips
-    label="Filter by runner state"
-    total={counted ? fleet.stats?.runners?.total : undefined}
-    options={runnerStateChips(fleet.stats?.runners, prefs.quirkyStatus, counted)}
-    selected={states}
-    onchange={(next) => router.setQuery({ state: next.length > 0 ? next : null })}
-  />
-{/snippet}
-<div id="runners-list" class="jump-target" tabindex="-1" use:revealHash>
-  <Panel
-    title="All runners"
-    icon={Server}
-    eyebrow={runnersEyebrow(fleet.stats?.runners)}
-    flush
-    class="list-card"
-  >
-    {#snippet actions()}
-      <div class="search">
-        <Input
-          bind:element={searchField}
-          value={search}
-          type="search"
-          icon={Search}
-          size="sm"
-          placeholder="Search by name, ID or container"
-          ariaLabel="Search runners"
-          oninput={(event) =>
-            router.setQuery({ q: (event.currentTarget as HTMLInputElement).value || null })}
-        />
-      </div>
-      <div class="picker">
-        <Select
-          value={poolId}
-          size="sm"
-          ariaLabel="Filter by pool"
-          options={poolOptions}
-          onchange={(value) => router.setQuery({ pool_id: value || null })}
-        />
-      </div>
-      <div class="picker">
-        <Select
-          value={hostId}
-          size="sm"
-          ariaLabel="Filter by host"
-          options={hostOptions}
-          onchange={(value) => router.setQuery({ host_id: value || null })}
-        />
-      </div>
-      <Switch
-        checked={includeRemoved}
-        size="sm"
-        label="Include removed"
-        labelToggles={false}
-        description="Kept for a while as history."
-        onchange={(on) => router.setQuery({ include_removed: on ? '1' : null })}
-      />
-    {/snippet}
-    <DataGrid
-      gridId="runners"
-      toolbar={stateChips}
-      label="Runners"
-      bare
-      {columns}
-      {filters}
-      {bulkActions}
-      fetcher={fetchRunners}
-      rowId={(row) => row.id ?? ''}
-      defaultSort="created_at"
-      defaultOrder="desc"
-      selectable={canOperate}
-      liveKey={fleet.shape}
-      noun="runners"
-      onopen={(row) => navigate(`/runners/${row.id ?? ''}`)}
-      onrows={takeRows}
-      emptyTitle={filtered ? 'No runners match these filters' : 'No runners right now'}
-      emptyDescription={filtered
-        ? 'Nothing in the fleet answers all of these at once. Removing one of them will widen the search.'
-        : 'That is normal when nothing is queued, runners are created on demand.'}
-    >
-      {#snippet emptyAction()}
-        {#if filtered}
-          <Button variant="secondary" onclick={clearFilters}>Clear filters</Button>
-        {:else}
-          <Button variant="secondary" href="/pools">Look at the pools</Button>
-        {/if}
-      {/snippet}
-    </DataGrid>
-  </Panel>
-</div>
-
-<!--
   Everything that is context rather than the list, folded under it: the
   scope line, the lifecycle, and the last day's activity. The band carries
   the figures, so what was a strip and a disclosure above the grid, costing
@@ -845,7 +868,7 @@
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));
   }
   .startup {
-    margin: 0 0 var(--z-space-4);
+    margin: var(--z-space-4) 0 0;
   }
   .fold {
     margin: var(--z-space-4) 0 var(--z-space-5);
@@ -856,7 +879,7 @@
     font-size: var(--z-text-sm);
     cursor: pointer;
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   .fold[open] summary {
@@ -874,6 +897,21 @@
   }
   .picker {
     width: 11rem;
+  }
+  @media (max-width: 768px) {
+    .search {
+      width: 100%;
+    }
+    .picker {
+      flex: 1 1 8rem;
+    }
+  }
+  .state-cell {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--z-space-1);
+    max-width: 100%;
   }
   .name-cell {
     display: flex;

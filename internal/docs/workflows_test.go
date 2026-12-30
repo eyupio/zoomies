@@ -377,7 +377,8 @@ func TestMainPublishesAnInstallableDevBinary(t *testing.T) {
 	for _, want := range []string{
 		"dev-binaries:",
 		"github.event_name == 'push' && github.ref == 'refs/heads/main'",
-		"make dist VERSION=${{ steps.build.outputs.version }}",
+		`targets="dist image-binaries"`,
+		"name: dev-binaries\n          path: dist\n",
 		"gh release create dev",
 		"--prerelease --latest=false",
 		// A documentation merge leaves the channel where it was rather than
@@ -429,9 +430,10 @@ func TestMainPublishingRunsCannotCancelOneAnother(t *testing.T) {
 // on every job.
 //
 // cancel-merged-checks.yml is the closed handler itself, so a guard on its job
-// would switch it off.
+// would switch it off. ci.yml leaves its closed run to that workflow, which
+// TestClosingAPullRequestReportsNoCIGate holds it to.
 func TestAClosedPullRequestStopsItsOwnChecksAndStartsNothing(t *testing.T) {
-	handlers := map[string]bool{"cancel-merged-checks.yml": true}
+	handlers := map[string]bool{"cancel-merged-checks.yml": true, "ci.yml": true}
 	const (
 		wantGroup  = "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
 		wantCancel = "${{ github.event_name == 'pull_request' }}"
@@ -489,6 +491,75 @@ func TestAClosedPullRequestStopsItsOwnChecksAndStartsNothing(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no workflow runs on pull_request; this test is looking at the wrong thing")
+	}
+}
+
+// CI gate is the check main requires, and GitHub counts a skipped check as
+// passed. When ci.yml ran for `closed`, the run that closing started skipped
+// every job, so closing a pull request in the middle of its checks replaced the
+// gate's cancelled result with a skipped one on the same commit. Reopened, the
+// pull request could be merged before its new run had tested anything.
+//
+// So ci.yml must not run for `closed`, and cancel-merged-checks.yml, which has no
+// gate, takes over the group that ci.yml's run is holding.
+func TestClosingAPullRequestReportsNoCIGate(t *testing.T) {
+	type workflow struct {
+		Name        string    `yaml:"name"`
+		On          yaml.Node `yaml:"on"`
+		Concurrency struct {
+			Group            string `yaml:"group"`
+			CancelInProgress string `yaml:"cancel-in-progress"`
+		} `yaml:"concurrency"`
+		Jobs map[string]struct {
+			Name string `yaml:"name"`
+		} `yaml:"jobs"`
+	}
+	read := func(name string) (wf workflow, types []string) {
+		t.Helper()
+		if err := yaml.Unmarshal([]byte(workflowFiles(t)[name]), &wf); err != nil {
+			t.Fatalf("parsing %s: %v", name, err)
+		}
+		types, found := pullRequestTypes(wf.On)
+		if !found {
+			t.Fatalf("%s does not run on pull_request", name)
+		}
+		return wf, types
+	}
+
+	ci, types := read("ci.yml")
+	if slices.Contains(types, "closed") {
+		t.Error("ci.yml runs for a closed pull request, which leaves a skipped CI gate on its commit, and GitHub counts skipped as passed")
+	}
+	for _, want := range []string{"opened", "synchronize", "reopened"} {
+		// No types at all means GitHub's defaults, which are these three.
+		if len(types) > 0 && !slices.Contains(types, want) {
+			t.Errorf("ci.yml: pull_request does not list %q, so its checks do not run for it", want)
+		}
+	}
+	if want := "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"; ci.Concurrency.Group != want {
+		t.Errorf("ci.yml: concurrency group is %q, want %q, or the closed run below does not join it", ci.Concurrency.Group, want)
+	}
+
+	closed, types := read("cancel-merged-checks.yml")
+	if !slices.Equal(types, []string{"closed"}) {
+		t.Errorf("cancel-merged-checks.yml runs for %v, want closed alone: any other event would cancel CI's run and put nothing in its place", types)
+	}
+	if want := ci.Name + "-${{ github.event.pull_request.number }}"; closed.Concurrency.Group != want {
+		t.Errorf("cancel-merged-checks.yml: concurrency group is %q, want %q, the group ci.yml's run holds; in any other, "+
+			"closing a pull request leaves its checks running", closed.Concurrency.Group, want)
+	}
+	if closed.Concurrency.CancelInProgress != "true" {
+		t.Errorf("cancel-merged-checks.yml: cancel-in-progress is %q, so the closed run waits for CI instead of cancelling it",
+			closed.Concurrency.CancelInProgress)
+	}
+	gate := ci.Jobs["ci-gate"].Name
+	if gate == "" {
+		t.Fatal("ci.yml has no named ci-gate job; this test is looking at the wrong thing")
+	}
+	for id, job := range closed.Jobs {
+		if job.Name == gate || id == gate {
+			t.Errorf("cancel-merged-checks.yml: job %s reports as %q, the check main requires", id, gate)
+		}
 	}
 }
 
@@ -726,7 +797,7 @@ func TestCIDogfoodsZoomiesWithRecoveryForEveryJob(t *testing.T) {
 	if strings.Contains(ci, "useblacksmith/") {
 		t.Error("CI still depends on Blacksmith-specific builders")
 	}
-	if !strings.Contains(ci, "if: ${{ !cancelled() && github.event.action != 'closed' && (github.event_name == 'pull_request'") {
+	if !strings.Contains(ci, "if: ${{ !cancelled() && (github.event_name == 'pull_request'") {
 		t.Error("Images must respect cancellation while allowing skipped PR publishing dependencies")
 	}
 }
@@ -737,11 +808,12 @@ func TestContainerBuildsStampTheirRunnerChannel(t *testing.T) {
 		file, stamp string
 		count       int
 	}{
-		{"ci.yml", "RUNNER_IMAGE_TAG=dev", 2},
+		// Once: the images are given binaries `make image-binaries` stamped.
+		{"ci.yml", "RUNNER_IMAGE_TAG=dev", 1},
 		{"release.yml", "RUNNER_IMAGE_TAG=${{ needs.setup.outputs.tag }}", 4},
 	} {
 		if got := strings.Count(workflows[tc.file], tc.stamp); got != tc.count {
-			t.Errorf("%s: found %d runner tag stamps, want %d controller/agent build paths", tc.file, got, tc.count)
+			t.Errorf("%s: found %d runner tag stamps, want %d", tc.file, got, tc.count)
 		}
 	}
 	dockerfile, err := os.ReadFile("../../deploy/Dockerfile")
@@ -750,6 +822,59 @@ func TestContainerBuildsStampTheirRunnerChannel(t *testing.T) {
 	}
 	if !strings.Contains(string(dockerfile), "-X github.com/eyupio/zoomies/internal/naming.RunnerImageTag=${RUNNER_IMAGE_TAG}") {
 		t.Error("container build does not pass its runner tag to the binary")
+	}
+}
+
+// CI hands the images a directory in place of the Dockerfile's build stage. The
+// two have to agree on what is in it, and an image left without the directory
+// would compile its own again, slowly and with nothing to say so. The binaries
+// dist writes must stay out of it: they carry the released runner tag, so a
+// controller image built from one would start released runners on the dev channel.
+func TestTheImagesCarryTheBinariesCIAlreadyCompiled(t *testing.T) {
+	ci := workflowFiles(t)["ci.yml"]
+	for _, target := range []string{"controller", "agent", "gitworker"} {
+		step := regexp.MustCompile(`(?m)^          target: ` + target + `\n(?:          .*\n)*?          push: \$\{\{.*\n          build-contexts: build=dist/images\n`)
+		if !step.MatchString(ci) {
+			t.Errorf("ci.yml's published %s image is not given the compiled binaries, so Docker compiles them again", target)
+		}
+	}
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	dockerfile, makefile := read("../../deploy/Dockerfile"), read("../../Makefile")
+	if got := strings.Count(dockerfile, "COPY --from=build /out/zoomies_linux_${TARGETARCH} /usr/local/bin/zoomies"); got != 3 {
+		t.Errorf("%d image stages copy the binary by its architecture, want 3", got)
+	}
+	for _, want := range []string{
+		`naming.RunnerImageTag=$(RUNNER_IMAGE_TAG)"`,
+		"-o $(DIST)/images/out/$(BIN)_linux_$$arch ./cmd/zoomies",
+	} {
+		if !strings.Contains(makefile, want) {
+			t.Errorf("make image-binaries is missing %q, which the images depend on", want)
+		}
+	}
+}
+
+// The image plan, the images and the dev release run one after another, and each
+// spent over two minutes fetching every file of every old commit. None of them
+// reads one.
+func TestNoCIJobFetchesTheFilesOfEveryOldCommit(t *testing.T) {
+	ci := workflowFiles(t)["ci.yml"]
+	for _, with := range regexp.MustCompile(`(?m)^.*fetch-depth: 0.*$`).FindAllString(ci, -1) {
+		if !strings.Contains(with, `filter: "blob:none"`) {
+			t.Errorf("a checkout takes the whole history and its files: %q; add filter: \"blob:none\"", strings.TrimSpace(with))
+		}
+	}
+	// What a checkout without those files changes: the length Git shortens a
+	// commit to, and a rename search, which would go back for them.
+	for _, want := range []string{"git rev-parse --short=9 HEAD", `git diff --no-renames --name-only "$BASE" HEAD`} {
+		if !strings.Contains(ci, want) {
+			t.Errorf("ci.yml's image plan no longer runs %q", want)
+		}
 	}
 }
 
@@ -766,9 +891,9 @@ func TestTheDevChannelPublishesEveryBinaryDistBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading the Makefile: %v", err)
 	}
-	platforms := regexp.MustCompile(`for platform in ([^;]+); do`).FindSubmatch(makefile)
+	platforms := regexp.MustCompile(`(?m)^PLATFORMS := (.+)$`).FindSubmatch(makefile)
 	if platforms == nil {
-		t.Fatal("the dist target no longer lists its platforms in a loop this test can read")
+		t.Fatal("the Makefile no longer lists its platforms in PLATFORMS, where this test can read them")
 	}
 	ci := workflowFiles(t)["ci.yml"]
 	for _, platform := range strings.Fields(string(platforms[1])) {
@@ -786,44 +911,13 @@ func TestTheDevChannelPublishesEveryBinaryDistBuilds(t *testing.T) {
 		}
 	}
 
-	// The cross-compile matrix is the other place the platforms are listed, and
-	// since a push that publishes leaves them to `make dist` the two lists now
-	// decide different runs: a pull request cross-compiles in the matrix, a
-	// publishing push builds the same five in dev-binaries. One list drifting
-	// from the other would compile a platform twice on main, or on no pull
-	// request at all, and neither would fail anything else.
-	var workflow struct {
-		Jobs map[string]struct {
-			Strategy struct {
-				Matrix struct {
-					Include []struct {
-						GOOS   string `yaml:"goos"`
-						GOARCH string `yaml:"goarch"`
-					} `yaml:"include"`
-				} `yaml:"matrix"`
-			} `yaml:"strategy"`
-		} `yaml:"jobs"`
+	// A pull request compiles the same list, so a platform cannot be published
+	// that no pull request has built.
+	if !strings.Contains(ci, "run: make cross") {
+		t.Error("ci.yml does not run `make cross`, so no pull request compiles the platforms make dist builds")
 	}
-	if err := yaml.Unmarshal([]byte(ci), &workflow); err != nil {
-		t.Fatalf("parsing ci.yml: %v", err)
-	}
-	built := map[string]bool{}
-	for _, leg := range workflow.Jobs["build-matrix"].Strategy.Matrix.Include {
-		built[leg.GOOS+"/"+leg.GOARCH] = true
-	}
-	if len(built) == 0 {
-		t.Fatal("ci.yml's build-matrix job lists no goos/goarch legs; this test needs to follow how they are written")
-	}
-	dist := strings.Fields(string(platforms[1]))
-	for platform := range built {
-		if !slices.Contains(dist, platform) {
-			t.Errorf("ci.yml's Cross-compile matrix builds %s and the Makefile's dist target does not, so a publishing push builds fewer platforms than a pull request does", platform)
-		}
-	}
-	for _, platform := range dist {
-		if !built[platform] {
-			t.Errorf("make dist builds %s and ci.yml's Cross-compile matrix does not, so no pull request compiles that platform", platform)
-		}
+	if got := strings.Count(string(makefile), "for platform in $(PLATFORMS); do"); got != 2 {
+		t.Errorf("%d Makefile targets loop over PLATFORMS, want 2: dist and cross have to build the same list", got)
 	}
 }
 

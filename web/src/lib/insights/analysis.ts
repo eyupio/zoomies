@@ -107,9 +107,16 @@ export interface QueueListFilters {
   pool_id: readonly string[];
   repo: readonly string[];
   workflow: readonly string[];
+  branch: readonly string[];
   host_id: readonly string[];
   label: readonly string[];
   q: string;
+  /** When jobs finished, which an hour pressed on the activity squares sets. */
+  completed_since?: string;
+  completed_until?: string;
+  /** When jobs were running, which a link from the capacity map sets. */
+  running_since?: string;
+  running_until?: string;
   /** Provisioning statuses the address chose; never the Queued view's default. */
   provisioning?: readonly string[];
   /** Unmatched, when an address keeps the list queued with it on. */
@@ -139,8 +146,11 @@ export function queueWaitScope(
     f.pool_id.length > 1 ? 'pool' : '',
     f.repo.length ? 'repository' : '',
     f.workflow.length ? 'workflow' : '',
+    f.branch.length ? 'branch' : '',
     f.host_id.length ? 'host' : '',
     f.label.length ? 'label' : '',
+    f.completed_since || f.completed_until ? 'finished' : '',
+    f.running_since || f.running_until ? 'running' : '',
     f.q.trim() ? 'search' : '',
     f.provisioning?.length ? 'provisioning' : '',
     f.unmatched ? 'unmatched' : '',
@@ -174,8 +184,11 @@ export function recurringFailuresScope(f: QueueListFilters): {
     f.pool_id.length ? 'pool' : '',
     f.repo.length ? 'repository' : '',
     f.workflow.length ? 'workflow' : '',
+    f.branch.length ? 'branch' : '',
     f.host_id.length ? 'host' : '',
     f.label.length ? 'label' : '',
+    f.completed_since || f.completed_until ? 'finished' : '',
+    f.running_since || f.running_until ? 'running' : '',
     f.q.trim() ? 'search' : '',
   ].filter((w) => w !== '');
   return {

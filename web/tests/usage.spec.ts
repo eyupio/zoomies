@@ -430,3 +430,47 @@ test('a page with no completed jobs marks its missing figures the way the rest o
   await expect(tile.locator('.value')).toHaveText('--');
   await expect(band.locator('.stat').filter({ hasText: 'Average queue wait' })).toContainText('--');
 });
+
+test('the band names the range the report covers, not this moment', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone hides the line over the band');
+  await goto(page, '/usage', 'Usage');
+  const eyebrow = page.getByTestId('band-usage').locator('.eyebrow');
+  await expect(eyebrow).toHaveText('Today');
+  await page
+    .getByRole('group', { name: 'Quick ranges' })
+    .getByRole('button', { name: /^6h/ })
+    .click();
+  await expect(eyebrow).toHaveText('The last 6 hours');
+});
+
+test('no row is busy for more than all of its runner-hours', async ({ page }) => {
+  await page.route('**/api/v1/usage?*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    for (const row of read.body.items)
+      Object.assign(row, { job_execution_seconds: 7200, allocated_runner_seconds: 3600 });
+    await route.fulfill({ response: read.response, json: read.body });
+  });
+  await goto(page, '/usage', 'Usage');
+  await expect(table(page).locator('td[data-label="Busy share"]').first()).toHaveText('--');
+});
+
+test('capacity squares are explained while the matrix is coloured by capacity, and not before', async ({
+  page,
+}) => {
+  await goto(page, '/usage', 'Usage');
+  const matrix = page.getByRole('region', { name: 'Activity matrix', exact: true });
+  await expect(matrix.getByText('All history reflects retained records')).toBeVisible();
+  await expect(matrix.getByText('Capacity reached counts')).toHaveCount(0);
+  await matrix.getByRole('combobox', { name: 'Colour the matrix by' }).selectOption('capacity');
+  await expect(matrix.getByText('Capacity reached counts')).toBeVisible();
+});
+
+test('the two menus beside the range share a row', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone stacks the controls');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await goto(page, '/usage', 'Usage');
+  const group = await page.getByLabel('Group by').boundingBox();
+  const focus = await page.getByLabel('Focus group').boundingBox();
+  expect(Math.abs(focus!.y - group!.y)).toBeLessThan(4);
+});

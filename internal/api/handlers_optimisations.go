@@ -568,13 +568,18 @@ func (s *Server) handleSetOptimisationEnablement(w http.ResponseWriter, r *http.
 			flat[optimisationSourceKey], flat[optimisationEditsKey] = true, true
 		}
 	}
-	candidate, staged, fields := s.planSettings(current, flat, callerRole(r))
+	next, err := s.nextStart(r.Context(), current)
+	if err != nil {
+		s.internal(w, r, "reading the stored settings", err)
+		return
+	}
+	candidate, staged, fields := s.planSettings(next, flat, callerRole(r))
 	if len(fields) > 0 {
 		unprocessable(w, "these settings could not be changed", fields)
 		return
 	}
 	if len(staged) > 0 {
-		if fields := validatePlan(current, candidate, staged); len(fields) > 0 {
+		if fields := validatePlan(current, next, candidate, staged); len(fields) > 0 {
 			unprocessable(w, "that would leave a controller that will not start", fields)
 			return
 		}

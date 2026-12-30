@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Installation, Pool } from '$lib/api/types';
   import { fleet } from '$lib/state/fleet.svelte';
+  import { isOutOfUse } from '$lib/pools/auto';
   import { hostMatchesSelector } from '$lib/pools/hostSelector';
   import TestJob from '$lib/pools/TestJob.svelte';
   import Select from '$lib/components/Select.svelte';
@@ -26,32 +27,46 @@
   const warning = $derived(
     !pool
       ? 'Choose a pool that still exists.'
-      : pool.enabled === false
-        ? 'This pool is paused. Resume it on the Pools page before running the test.'
-        : (pool.max_runners ?? 0) < 1
-          ? 'This pool has no runner capacity. Increase its maximum on the Pools page.'
-          : !installation
-            ? 'The pool’s GitHub installation is unavailable. Review GitHub connections.'
-            : installation.healthy === false
-              ? 'The GitHub connection needs attention. Verify it on GitHub connections.'
-              : !hosts.some((host) => host.healthy !== false && !host.cordoned)
-                ? 'No available host matches this pool. Review its host selector and host health. Rented capacity may still arrive; check the queue if the job waits.'
-                : '',
+      : isOutOfUse(pool)
+        ? 'This pool is out of use, so no runner would take the test. Its own page says why.'
+        : pool.enabled === false
+          ? 'This pool is paused. Resume it on the Pools page before running the test.'
+          : (pool.max_runners ?? 0) < 1
+            ? 'This pool has no runner capacity. Increase its maximum on the Pools page.'
+            : !installation
+              ? 'The pool’s GitHub installation is unavailable. Review GitHub connections.'
+              : installation.healthy === false
+                ? 'The GitHub connection needs attention. Verify it on GitHub connections.'
+                : !hosts.some((host) => host.healthy !== false && !host.cordoned)
+                  ? 'No available host matches this pool. Review its host selector and host health. Rented capacity may still arrive; check the queue if the job waits.'
+                  : '',
   );
 </script>
 
 <div class="setup">
-  <label for="activation-pool">Destination pool</label>
-  <Select
-    id="activation-pool"
-    value={pool?.id ?? selected}
-    options={pools.map((item) => ({ value: item.id ?? '', label: item.name ?? item.id ?? 'Pool' }))}
-    onchange={(id) => {
-      selected = id;
-      repository = '';
-    }}
-  />
+  {#if pools.length > 1 || !pool}
+    <label for="activation-pool">Destination pool</label>
+    <Select
+      id="activation-pool"
+      value={pool?.id ?? selected}
+      options={pools.map((item) => ({
+        value: item.id ?? '',
+        label: item.name ?? item.id ?? 'Pool',
+      }))}
+      onchange={(id) => {
+        selected = id;
+        repository = '';
+      }}
+    />
+  {/if}
   {#if warning}<p role="status">{warning} <a href="/pools">Review pools</a></p>{/if}
+  {#if pool}
+    <TestJob labels={pool.labels ?? []} windows={pool.platform?.os === 'windows'} open />
+  {/if}
+  <p>
+    If the default branch is protected, add the file on a new branch and merge a pull request first.
+    Use your own repository permissions; Zoomies does not commit or dispatch this workflow.
+  </p>
   <label for="activation-repository">Repository (owner/name)</label>
   <Input
     id="activation-repository"
@@ -68,13 +83,6 @@
     Repository access is not verified here. Check that the App includes this repository, Actions is enabled,
     and your account can add workflow files and run Actions. An organisation’s runner-group policy must
     also allow it.
-  </p>
-  {#if pool}
-    <TestJob labels={pool.labels ?? []} windows={pool.platform?.os === 'windows'} open />
-  {/if}
-  <p>
-    If the default branch is protected, add the file on a new branch and merge a pull request first.
-    Use your own repository permissions; Zoomies does not commit or dispatch this workflow.
   </p>
   {#if actions}
     <Button variant="secondary" href={actions} newTab>Open the test workflow on GitHub</Button>

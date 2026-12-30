@@ -796,7 +796,7 @@ Flags:
   --ours                     only the failures this fleet caused, not the workflows' own
   --output=table             table, json or yaml
   --pool                     only jobs that ran in this pool (repeatable)
-  --q                        substring match on repository, workflow or job name
+  --q                        substring match on repository, workflow, job name, runner or branch, or a whole run number, run ID or job ID
   --repo                     only this repository, e.g. acme/widgets (repeatable)
   --since                    only jobs queued since then: a duration like 24h, or an RFC 3339 timestamp
   --sort                     column to sort by; an unknown one falls back to the default

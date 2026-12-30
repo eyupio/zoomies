@@ -387,8 +387,9 @@ cards or navigation. A card is a rounded rectangle, not a lozenge.
   The sign-in form's large controls also take a 44px touch height.
 
 ### Navigation
-- **Style:** a sunken column, 232px wide, with 32px entries at 8px radius. Each
-  entry is 14px/500 Inter in muted text with a 14px icon.
+- **Style:** a sunken column, 232px wide at the normal text size, with 32px
+  entries at 8px radius. Each entry is 14px/500 Inter in muted text with a 14px
+  icon.
 - **States:** hover is the hover surface with primary text; the current page is
   the raised surface, semibold, with a 2px inset Runner Blue rail and a hairline
   lift. The phone replaces the column with a bottom bar and a More sheet, never
@@ -406,9 +407,8 @@ cards or navigation. A card is a rounded rectangle, not a lozenge.
 
 ### Metric tile
 - **Shape:** 14px radius, 16px padding, 1px hairline, deep deck ground.
-- **Content:** a 13px/500 muted label, a 28px/34px bold tabular value with a
-  small unit, then a wrapping foot with a delta, a one-line hint and an inline
-  sparkline. Hover is for the linked variant only: a border step and the hover
+- **Content:** a muted label, a bold tabular value with its unit, then a line of
+  detail. Hover is for the linked variant only: a border step and the hover
   surface, never a lift.
 
 ## Do's and Don'ts

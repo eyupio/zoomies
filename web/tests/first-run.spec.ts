@@ -214,7 +214,9 @@ test('a wrong setup token is refused, and nobody is created', async ({ page }) =
   await page.getByRole('button', { name: 'Create the account' }).click();
 
   // The refusal lands on the field it is about and says where the real one is.
-  await expect(page.getByText(/is not this controller's setup token/i).first()).toBeVisible();
+  // Once: the same sentence used to stand in a banner above the form as well.
+  await expect(page.getByText(/is not this controller's setup token/i)).toHaveCount(1);
+  await expect(page.getByLabel('Setup token')).toBeFocused();
   // Still on the first-run form: the route has not closed, so the operator who
   // does have the token can still use it. The test after this one does.
   await expect(page.getByRole('heading', { name: 'Create the first account' })).toBeVisible();
@@ -233,7 +235,14 @@ test('creating the administrator lands somewhere that names the next step', asyn
   // can actually be completed, and it is not "Create a pool".
   const checklist = page.getByRole('region', { name: 'Finish setting up' });
   await expect(checklist).toBeVisible();
-  await expect(checklist.getByRole('link', { name: /Connect GitHub/ })).toBeVisible();
+  // Here that is the address: this fixture has no external URL, and "Connect
+  // GitHub" would open a dialog that can only refuse.
+  await expect(checklist.getByRole('link', { name: 'Set the external URL' })).toHaveAttribute(
+    'href',
+    '/settings/configuration?setting=server.external_url',
+  );
+  await expect(checklist.getByText('then restart the controller')).toBeVisible();
+  await expect(checklist.getByRole('link', { name: /Connect GitHub/ })).toHaveCount(0);
   // A pool is impossible without an installation, so it is not offered as one.
   await expect(checklist.getByText('After GitHub is connected.')).toBeVisible();
 });
@@ -251,10 +260,12 @@ test('a fleet that has done nothing says so in dashes, and blames no filter', as
   // into a disclosure under the headline tiles, so open it before reading them.
   await page.locator('details.performance summary').click();
   for (const name of [/^Median queue wait/, /^Runner startup/, /^Registration/]) {
+    // Read from the link's name, which holds the figure whether the text of the link
+    // does, as in the band, or the figure stands beside it, as in a tile.
     const tile = page.getByRole('link', { name });
     await expect(tile).toBeVisible();
-    await expect(tile).toContainText('--');
-    await expect(tile).not.toContainText(/\b0\s?ms\b/);
+    await expect(tile).toHaveAccessibleName(/--/);
+    await expect(tile).not.toHaveAccessibleName(/\b0\s?ms\b/);
   }
 
   // Two kinds of event are off by default, and a fleet that has done nothing
@@ -312,6 +323,16 @@ test('signing out and back in reports the three kinds of failure differently', a
 test('the checklist button opens the connect dialog instead of a page that asks again', async ({
   page,
 }) => {
+  // With an address set, GitHub is the step's own action again.
+  await page.route('**/api/v1/meta', async (route) => {
+    const read = await readThrough<Record<string, unknown>>(route);
+    if (!read) return;
+    const { response, body } = read;
+    await route.fulfill({
+      response,
+      json: { ...body, external_url: 'https://zoomies.example.com' },
+    });
+  });
   await signIn(page);
   const checklist = page.getByRole('region', { name: 'Finish setting up' });
   await checklist.getByRole('link', { name: /Connect GitHub/ }).click();
@@ -752,6 +773,8 @@ type ApiResponse = import('@playwright/test').APIResponse;
 
 const FLEET_ROLES = ['viewer', 'operator', 'admin'] as const;
 const PASSWORD = ADMIN.password;
+/** What an account is made with; choosing it again is refused. */
+const TEMPORARY = 'a-temporary-password-1';
 /** Set by the platform while each role watches, so the stream has a frame to carry. */
 const BACKUP_DIRECTORY = '/srv/zoomies-admin-backups';
 
@@ -769,12 +792,13 @@ async function apiAs(
   request: typeof import('@playwright/test').request,
   baseURL: string,
   username: string,
+  password = PASSWORD,
 ): Promise<ApiContext> {
   const api = await request.newContext({
     baseURL,
     extraHTTPHeaders: { Origin: baseURL },
   });
-  const login = await api.post('/api/v1/auth/login', { data: { username, password: PASSWORD } });
+  const login = await api.post('/api/v1/auth/login', { data: { username, password } });
   expect(login.status(), `signing ${username} in`).toBe(200);
   return api;
 }
@@ -925,11 +949,16 @@ test.describe('what each role is shown', () => {
     facts = await platformFacts(platform);
     for (const role of FLEET_ROLES) {
       const made = await platform.post('/api/v1/users', {
-        data: { username: `fleet-${role}`, password: PASSWORD, role },
+        data: { username: `fleet-${role}`, password: TEMPORARY, role },
       });
       expect(made.status(), `creating the ${role}`).toBe(201);
       // Theirs from here on: an account goes nowhere on a password it was given.
-      const own = await apiAs(playwright.request, info.project.use.baseURL!, `fleet-${role}`);
+      const own = await apiAs(
+        playwright.request,
+        info.project.use.baseURL!,
+        `fleet-${role}`,
+        TEMPORARY,
+      );
       const changed = await own.post('/api/v1/auth/password', { data: { new_password: PASSWORD } });
       expect(changed.status(), `the ${role} choosing a password`).toBe(204);
       await own.dispose();

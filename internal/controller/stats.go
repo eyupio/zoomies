@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/eyupio/zoomies/internal/scheduler"
 	"github.com/eyupio/zoomies/internal/store"
 )
 
@@ -72,6 +73,10 @@ type Stats struct {
 	Runners RunnerStats `json:"runners"`
 	Hosts   HostStats   `json:"hosts"`
 	Pools   []PoolStats `json:"pools"`
+
+	// oldestQueuedAt is when the fleet's longest-waiting job was queued, zero with
+	// none. Unexported so the event stream's frame stays as it is.
+	oldestQueuedAt time.Time
 }
 
 // ScopedJobStats is the job half of Stats over one scope.
@@ -92,6 +97,8 @@ type ScopedJobStats struct {
 	Unknown      int   `json:"unknown"`
 	MedianWaitMS int64 `json:"median_wait_ms"`
 	P95WaitMS    int64 `json:"p95_wait_ms"`
+	// waitsMeasured is for the status page, which has to tell a wait of 0 from none.
+	waitsMeasured bool
 }
 
 // RunnerStats counts the fleet by runner state.
@@ -155,6 +162,8 @@ func (c *Controller) Stats(ctx context.Context, window time.Duration) (*Stats, e
 			Unknown:      fleet.Unknown,
 			MedianWaitMS: fleet.MedianWaitMS,
 			P95WaitMS:    fleet.P95WaitMS,
+
+			waitsMeasured: fleet.WaitsMeasured,
 		},
 		Window:       window.String(),
 		QueuedJobs:   js.Queued,
@@ -202,6 +211,10 @@ func (c *Controller) Stats(ctx context.Context, window time.Duration) (*Stats, e
 	queuedByPool := map[string]int{}
 	for _, j := range queued {
 		queuedByPool[j.PoolID]++
+		// Oldest first, so the first of the fleet's own is the oldest.
+		if out.oldestQueuedAt.IsZero() && (j.Matched || j.PoolID != "" || !hostedJob(j.Labels)) {
+			out.oldestQueuedAt = j.QueuedAt
+		}
 	}
 	// The samples come from a query over the window rather than a page of
 	// runner rows: the page was capped at 500, so the percentiles described
@@ -262,7 +275,9 @@ func (c *Controller) Stats(ctx context.Context, window time.Duration) (*Stats, e
 		// counting it made "used of capacity" read as full, or over full,
 		// while the healthy hosts beside it sat free. Runners.Total still
 		// counts every live runner.
-		if h.Healthy(now) && !h.Cordoned {
+		// A host whose agent speaks a protocol this controller does not is
+		// left out as well: it is given no new runner either.
+		if scheduler.HostPresent(h, now) {
 			out.Hosts.Capacity += h.EffectiveCapacity()
 			out.Hosts.Used += h.ActiveRunners
 		}

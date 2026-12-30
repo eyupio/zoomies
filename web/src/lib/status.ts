@@ -56,6 +56,7 @@ import {
 } from '@lucide/svelte';
 import type { LucideIcon } from '@lucide/svelte';
 import DogSitting from './icons/DogSitting.svelte';
+import { isOutOfUse } from './pools/auto';
 import { stateLabel as repairStateLabel } from './repairs/history';
 import type {
   APIToken,
@@ -303,11 +304,11 @@ const JOB_QUEUED = meta(
 const JOB_RUNNING = meta('in_progress', 'Running', 'busy', 'filled', Activity);
 const JOB_WAITING = meta(
   'waiting',
-  'Waiting',
+  'Awaiting review',
   'neutral',
   'hollow',
   Clock,
-  'Held by GitHub for a deployment review. Nothing runs it until someone approves it.',
+  'Held by GitHub until its deployment review or environment rule lets it through. No runner here can start it before then.',
 );
 
 const CONCLUSIONS: Record<string, StatusMeta> = {
@@ -386,7 +387,7 @@ export function stuckUnmatched(job: {
 }
 
 /**
- * The operator's vocabulary for a queued job's provisioning demand, in one
+ * The operator's vocabulary for a queued job's demand, in one
  * place: the Queue's status buttons, the Jobs page's filter chip and the badge
  * on a job row all read from here, so the same state is never called two
  * things on two pages. "Removed" rather than "deleted" throughout -- the row
@@ -400,7 +401,7 @@ export const QUEUE_STATUS_LABELS: Record<ProvisioningStatus, string> = {
 };
 
 /**
- * What an operator has done to a queued job's provisioning demand, where they
+ * What an operator has done to a queued job's demand, where they
  * have done anything. Undefined for the ordinary case, which needs no badge.
  *
  * A job stood down from the queue is still `queued` as far as GitHub is
@@ -416,7 +417,7 @@ export const QUEUE_PAUSED: StatusMeta = meta(
   'draining',
   'hollow',
   OctagonPause,
-  'An operator put this job\u2019s provisioning demand on hold. It is still waiting, and no new runner will be created for it until it is resumed.',
+  'An operator paused this job. It is still waiting, and no new runner will be created for it until it is resumed.',
 );
 
 /**
@@ -729,7 +730,7 @@ export function hostStatus(
       'danger',
       'triangle',
       TriangleAlert,
-      'Spare slots cannot take runners of one or more pools because of disk. Open the host for its disk requirements and next steps. Running jobs continue.',
+      'This host cannot take new runners of one or more pools because of disk. Open the host for its disk requirements and next steps. Running jobs continue.',
     );
   }
   if (throttled(host.throttle)) {
@@ -871,14 +872,41 @@ export function machineStatus(state: MachineState | undefined, hasRunners = fals
 
 /* -- pools ---------------------------------------------------------------- */
 
-export function poolStatus(pool: Pick<Pool, 'enabled'>): StatusMeta {
+/** A pool with jobs waiting that it cannot start a runner for. */
+export const POOL_BLOCKED: StatusMeta = meta(
+  'blocked',
+  'Blocked',
+  'danger',
+  'triangle',
+  TriangleAlert,
+  'Jobs are waiting and this pool cannot start a runner for them.',
+);
+
+/**
+ * `blocked` is the caller's to decide, from the fleet's problems: a pool that is
+ * switched on and stuck is not well, and "Enabled" in the colour of well said it was.
+ */
+export function poolStatus(pool: Pick<Pool, 'enabled' | 'auto'>, blocked = false): StatusMeta {
+  if (blocked && pool.enabled !== false) return POOL_BLOCKED;
+  if (isOutOfUse(pool)) {
+    return meta(
+      'unused',
+      'Out of use',
+      'draining',
+      'slash',
+      CircleSlash,
+      pool.auto?.kept
+        ? 'The controller keeps this pool and none of its hosts counts now. It comes back by itself when one does.'
+        : 'The controller made this pool and is not keeping it now, so it does not come back by itself.',
+    );
+  }
   return pool.enabled === false
     ? meta(
-        'disabled',
-        'Disabled',
+        'paused',
+        'Paused',
         'draining',
         'slash',
-        CircleSlash,
+        OctagonPause,
         'Existing runners drain; no new ones are made.',
       )
     : meta('enabled', 'Enabled', 'idle', 'hollow', Circle);

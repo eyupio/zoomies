@@ -171,7 +171,10 @@
     gap: var(--z-space-4);
     flex-wrap: wrap;
   }
+  /* A width of its own to ask for, or a long description asks for the whole row and
+     sends the buttons under it. */
   .titles {
+    flex: 1 1 20rem;
     min-width: 0;
   }
   .titles[data-eyebrow]::before {

@@ -12,7 +12,16 @@
  * form that does not lose what was typed when a section is shut.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { dataRows, FIXTURE, goto, grid, pageHeading } from './support/fixtures';
+import {
+  cellUnder,
+  dataRows,
+  FIXTURE,
+  goto,
+  grid,
+  pageHeading,
+  readThrough,
+  withoutTheStream,
+} from './support/fixtures';
 
 type SectionId = 'basics' | 'hosts' | 'providers' | 'runner' | 'size' | 'scaling' | 'speed';
 const SECTIONS: readonly SectionId[] = [
@@ -151,6 +160,59 @@ test('the list shows both pools and names the risk the arm64 one carries', async
   // about the page the figures led to, in either layout.
   await expect(page.getByRole('heading', { level: 1, name: 'Runners' })).toBeVisible();
   await expect(page.getByText(FIXTURE.linuxPool).first()).toBeVisible();
+});
+
+test("a pool's row says busy, live and the maximum, and counts the labels it has no room for", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a phone lists every label in the card');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await goto(page, '/pools', 'Pools');
+  const pools = grid(page, 'Pools');
+  const linux = dataRows(pools).filter({ hasText: FIXTURE.linuxPool });
+  await expect(linux.getByRole('link', { name: /^\d+ busy · \d+ of \d+ live$/ })).toBeVisible();
+
+  const cell = await cellUnder(pools, linux, 'Labels');
+  const count = cell.getByText(/^\+\d+$/);
+  await expect(count).toBeVisible();
+  const [inner, outer] = [await count.boundingBox(), await cell.boundingBox()];
+  expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
+});
+
+// One label is shown and the rest counted, so a cut one leaves nothing to read.
+test('the label a pool shows is whole on a tablet and a laptop', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone lists every label in the card');
+  const label = grid(page, 'Pools').getByText('arm64', { exact: true });
+  for (const width of [820, 1181, 1440]) {
+    // Loaded at each width, because the rail starts shut on a tablet.
+    await page.setViewportSize({ width, height: 900 });
+    await goto(page, '/pools', 'Pools');
+    await expect
+      .poll(() => label.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width}`)
+      .toBe(0);
+  }
+});
+
+// Cut at the cell's edge, a maximum of 120 read as 12.
+test("a pool's figures are whole in a narrow table, however large", async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone draws the pool as a card');
+  await page.setViewportSize({ width: 820, height: 900 });
+  await withoutTheStream(page);
+  await page.route(/\/api\/v1\/pools(\?|$)/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    for (const pool of read.body.items)
+      Object.assign(pool, { max_runners: 1200, counts: { ...pool.counts, busy: 136, live: 148 } });
+    await route.fulfill({ response: read.response, json: read.body });
+  });
+  await goto(page, '/pools', 'Pools');
+  const figures = dataRows(grid(page, 'Pools')).first().getByText('148 of 1,200 live');
+  await expect(figures).toBeVisible();
+  const past = await figures.evaluate(
+    (el) => el.getBoundingClientRect().right - el.closest('td')!.getBoundingClientRect().right,
+  );
+  expect(past).toBeLessThanOrEqual(0);
 });
 
 test('a filter that matches nothing settles on the empty state, not the skeleton', async ({
@@ -1513,6 +1575,30 @@ test("a pool page's recent jobs each link to GitHub under their own name", async
   await expect(page.getByRole('link', { name: 'Open this run on GitHub' })).toHaveCount(0);
 });
 
+// The API sends a duration of 0 until a job completes, and the list printed it.
+test('a job still running on a pool says how long so far, never 0ms', async ({ page }) => {
+  await page.route('**/api/v1/jobs?*', async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const [running, cancelled, ...rest] = read.body.items;
+    Object.assign(running, {
+      state: 'in_progress',
+      started_at: new Date(Date.now() - 90_000).toISOString(),
+      duration_ms: 0,
+    });
+    // Cancelled before it started, so it ran for no time at all.
+    Object.assign(cancelled, { state: 'completed', conclusion: 'cancelled', duration_ms: 0 });
+    await route.fulfill({
+      response: read.response,
+      json: { ...read.body, items: [running, cancelled, ...rest] },
+    });
+  });
+  await goto(page, '/pools/pool_demolinux', FIXTURE.linuxPool);
+  const jobs = page.getByRole('region', { name: 'Recent jobs' });
+  await expect(jobs.getByRole('listitem').first()).toContainText(/1m \d+s so far/);
+  await expect(jobs).not.toContainText('0ms');
+});
+
 /*
  * The last mile ends in a job. A pool's page used to end in one line of YAML,
  * which is not a file anybody can run: it has no trigger, so GitHub refuses it,
@@ -1662,7 +1748,7 @@ test('the Providers section says how a provider comes to rent for the pool, and 
 /*
  * The list card. The Pools page is band, the size-class panel, the card and
  * one fold under it: the card has the pools' tile, a count over its title,
- * the search opposite, Enabled and Disabled as chips in place of the status
+ * the search opposite, Enabled and Paused as chips in place of the status
  * menu, and the grid bare inside. The chips read and write the `status`
  * parameter the menu did, one value at a time.
  */
@@ -1690,7 +1776,7 @@ test('the eyebrow counts the pools and how many are enabled, as the API lists th
   ).toHaveText(String(enabled));
 });
 
-test('a status chip is one value: Disabled narrows the rows, Enabled replaces it, and again clears it', async ({
+test('a status chip is one value: Paused narrows the rows, Enabled replaces it, and again clears it', async ({
   page,
 }) => {
   await goto(page, '/pools', 'Pools');
@@ -1698,20 +1784,19 @@ test('a status chip is one value: Disabled narrows the rows, Enabled replaces it
   const chips = statusChips(page);
   await expect(chips.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
 
-  await chips.getByRole('button', { name: /^Disabled/ }).click();
+  await chips.getByRole('button', { name: /^Paused/ }).click();
   await expect(page).toHaveURL(/[?&]status=disabled(?:&|#|$)/);
-  await expect(chips.getByRole('button', { name: /^Disabled/ })).toHaveAttribute(
+  await expect(chips.getByRole('button', { name: /^Paused/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await expect(
-    page.getByRole('button', { name: 'Remove the Status filter Disabled' }),
-  ).toBeVisible();
+  // The pressed chip says it; a line above the list would push the chips from the pointer.
+  await expect(page.getByRole('group', { name: 'Filters in effect' })).toHaveCount(0);
 
   // The parameter holds one value, so the second chip replaces the first.
   await chips.getByRole('button', { name: /^Enabled/ }).click();
   await expect(page).toHaveURL(/[?&]status=enabled(?:&|#|$)/);
-  await expect(chips.getByRole('button', { name: /^Disabled/ })).toHaveAttribute(
+  await expect(chips.getByRole('button', { name: /^Paused/ })).toHaveAttribute(
     'aria-pressed',
     'false',
   );
@@ -1721,6 +1806,16 @@ test('a status chip is one value: Disabled narrows the rows, Enabled replaces it
   await chips.getByRole('button', { name: /^Enabled/ }).click();
   await expect(page).not.toHaveURL(/status=/);
   await expect(chips.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the status chips count what the search left', async ({ page }) => {
+  await goto(page, `/pools?q=${FIXTURE.armPool}`, 'Pools');
+  await expect(dataRows(grid(page, 'Pools'))).toHaveCount(1);
+  const count = (name: RegExp) =>
+    statusChips(page).getByRole('button', { name }).locator('.count').innerText();
+  await expect(statusChips(page).locator('.count')).toHaveCount(3);
+  expect(await count(/^All/)).toBe('1');
+  expect(Number(await count(/^Enabled/)) + Number(await count(/^Paused/))).toBe(1);
 });
 
 test('the configuration columns are a click away rather than on by default', async ({ page }) => {

@@ -1190,15 +1190,15 @@ func TestDisabledPoolDrainsToZero(t *testing.T) {
 		t.Fatalf("drained %v, want the non-busy runners", got)
 	}
 	for _, a := range actionsOf(pp.Actions, ActionDrain) {
-		if a.Reason != "pool is disabled" {
+		if a.Reason != "pool is paused or out of use" {
 			t.Fatalf("drain reason = %q", a.Reason)
 		}
 	}
-	if want := "scaled linux-x64 3 -> 1: pool is disabled"; pp.Reason != want {
+	if want := "scaled linux-x64 3 -> 1: pool is paused or out of use"; pp.Reason != want {
 		t.Fatalf("reason = %q, want %q", pp.Reason, want)
 	}
 	if len(plan.Unmatched) != 1 || plan.Unmatched[0].Job.ID != "j1" {
-		t.Fatalf("a job whose only pool is disabled must be reported unmatched, got %v", plan.Unmatched)
+		t.Fatalf("a job whose only pool is paused or out of use must be reported unmatched, got %v", plan.Unmatched)
 	}
 }
 
@@ -1386,7 +1386,7 @@ func TestBusyFleetPlan(t *testing.T) {
 			byPool["general"].QueuedMatched, byPool["gpu"].QueuedMatched)
 	}
 
-	if want := "scaled retired 1 -> 0: pool is disabled"; byPool["retired"].Reason != want {
+	if want := "scaled retired 1 -> 0: pool is paused or out of use"; byPool["retired"].Reason != want {
 		t.Fatalf("retired reason = %q, want %q", byPool["retired"].Reason, want)
 	}
 	if len(plan.Unmatched) != 1 || plan.Unmatched[0].Job.ID != "j_lost" {

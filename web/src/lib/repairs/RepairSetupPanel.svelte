@@ -11,7 +11,7 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { Link } from '@lucide/svelte';
+  import { ChevronRight, Link } from '@lucide/svelte';
   import {
     ApiError,
     admitEliWatchRepository,
@@ -86,6 +86,8 @@
   let bulkResults = $state<SaveResult[]>([]);
   let lastSettings = $state<PolicySettings | null>(null);
   let editing = $state('');
+  /** Whether the form shows: shut once there are repositories to read first, open to be used. */
+  let formOpen = $state(false);
   let policySearch = $state('');
   let installation = $state('');
   let provider = $state('');
@@ -138,6 +140,9 @@
     } catch (cause) {
       settingsError = cause instanceof ApiError ? cause.message : 'Could not read PR repairs.';
     } finally {
+      // Decided once, when the first read answers, so the form neither flashes
+      // open over a list nor moves under somebody later.
+      if (!heard.settings && !policies.length) formOpen = true;
       heard.settings = true;
     }
   }
@@ -201,6 +206,7 @@
     const policy = policies.find((item) => item.repo.toLowerCase() === repo.toLowerCase());
     if (policy) editPolicy(policy);
     else {
+      formOpen = true;
       selectedRepos = [repo];
       const match =
         installations.find((item) => item.target?.toLowerCase() === repo.toLowerCase()) ??
@@ -209,6 +215,8 @@
         );
       installation = match?.id ?? '';
     }
+    // The form is under the list, so opening it is not enough to show it.
+    if (policies.length) void focusPolicyForm();
     linkRepos = [repo];
     linkInstallation = installation;
     user = session.identity?.id ?? '';
@@ -283,6 +291,7 @@
     heading.focus({ preventScroll: true });
   }
   function editPolicy(p: Schemas['EliRepairPolicy'], focus = false): void {
+    formOpen = true;
     editing = p.repo;
     bulkResults = [];
     lastSettings = null;
@@ -299,6 +308,7 @@
     if (focus) void focusPolicyForm();
   }
   function startNewPolicy(): void {
+    formOpen = true;
     editing = '';
     selectedRepos = [];
     mode = 'automatic';
@@ -499,150 +509,6 @@
         Enable failed-check repairs for a few repositories or all the repositories you select. No
         personal GitHub link is needed for automatic repairs.
       </p>
-      <form
-        onsubmit={(event) => {
-          event.preventDefault();
-          void savePolicies();
-        }}
-      >
-        <h3 id="policy-form-heading" tabindex="-1">
-          {editing ? `Editing ${editing}` : 'Add repository repairs'}
-        </h3>
-        {#if editing}
-          <Button disabled={busy} onclick={startNewPolicy}>Add repositories instead</Button>
-        {/if}
-        {#if installations.length > 1}
-          <Field id="policy-installation" label="GitHub connection">
-            <Select
-              id="policy-installation"
-              bind:value={installation}
-              onchange={() => (selectedRepos = [])}
-              options={installationOptions}
-              placeholder="Choose a connection"
-              required
-              disabled={busy || !!editing}
-            />
-          </Field>
-        {:else if installations.length === 1}
-          <p>Connected through {installations[0]?.target}.</p>
-        {:else if heard.choices && !choicesError}
-          <p><a href="/installations">Connect GitHub</a> to choose repositories.</p>
-        {/if}
-        {#if !editing}
-          {#key installation}<RepositoryPicker
-              {installation}
-              bind:selected={selectedRepos}
-              bind:selectingAll
-              disabled={busy}
-            />{/key}
-        {/if}
-        <RadioGroup
-          name="repair-behaviour"
-          legend="What should Eli do in these repositories?"
-          bind:value={behaviour}
-          disabled={busy}
-          options={BEHAVIOURS.map((choice) => ({
-            value: choice.value,
-            label: choice.label,
-            description: choice.description,
-          }))}
-        />
-        {#if mode === 'automatic' && enabled}
-          {#if usableProviders.length === 1 && selectedProvider?.enabled}
-            <p>
-              Using <strong>{selectedProvider.name}</strong> ({selectedProvider.model}), paid by the
-              installation. <a href="/settings/assistant">Manage model providers</a>.
-            </p>
-          {:else if usableProviders.length}
-            <Field id="policy-provider" label="Team model provider">
-              <Select
-                id="policy-provider"
-                bind:value={provider}
-                disabled={busy}
-                options={usableProviders.map((p) => ({ value: p.id, label: p.name }))}
-                placeholder="Choose a provider"
-                required
-              />
-            </Field>
-          {:else}
-            <p role="status">
-              Add an enabled installation model provider to turn on automatic repairs. <a
-                href="/settings/assistant">Set up a model provider</a
-              >, then refresh this page.
-            </p>
-          {/if}
-          <p>
-            Eli reads source and failed-job evidence, publishes one fix per failing commit, then
-            checks CI. It never merges. Earlier failures are not picked up automatically.
-          </p>
-        {:else if mode === 'ask'}
-          <p>
-            Eli offers help when checks fail. Reviewing an offer uses no model tokens. Accepting it
-            uses your personal provider.
-          </p>
-        {:else if mode === 'manual'}
-          <p>
-            A person requests each repair using their own provider. Personal repair setup is below.
-          </p>
-        {/if}
-        <details class="advanced">
-          <summary>When Eli acts, and what it may edit</summary>
-          <Field id="repair-mode" label="Repair mode">
-            <Select
-              id="repair-mode"
-              bind:value={mode}
-              disabled={busy}
-              options={[
-                { value: 'automatic', label: 'Repair without asking, and keep watching' },
-                { value: 'ask', label: 'Offer a fix for failed checks' },
-                { value: 'manual', label: 'Manual requests only' },
-              ]}
-            />
-          </Field>
-          <p class="hint">
-            Only the first can follow pull requests. The other two keep their one-attempt behaviour:
-            an offer waits for a person, and a manual request is made for one failure at a time.
-          </p>
-          <Switch
-            bind:checked={enabled}
-            disabled={busy}
-            label="Allow PR repairs in these repositories"
-            description="Turn off to pause repairs while keeping these settings."
-          />
-          <Switch
-            bind:checked={workflows}
-            disabled={busy}
-            label="Allow edits to workflow files"
-            description="Off by default. Allows changes to .github/workflows files."
-          />
-        </details>
-        {#if !selectedRepos.length}<p class="hint">Choose at least one repository above.</p>{/if}
-        <Button
-          type="submit"
-          disabled={busy ||
-            selectingAll ||
-            !!error ||
-            !selectedRepos.length ||
-            (enabled && mode === 'automatic' && !selectedProvider?.enabled)}
-          loading={busy}
-          >Save in {selectedRepos.length}
-          {selectedRepos.length === 1 ? 'repository' : 'repositories'}</Button
-        >
-        {#if bulkResults.length}
-          <div aria-live="polite">
-            {#each bulkResults as result (result.repo)}<p class:error={!result.saved}>
-                {result.repo}: {resultWords(result)}
-              </p>{/each}
-          </div>
-        {/if}
-        {#if failedRepos.length && lastSettings}
-          <Button disabled={busy} onclick={() => void savePolicies([...failedRepos], lastSettings!)}
-            >Retry {failedRepos.length} failed {failedRepos.length === 1
-              ? 'repository'
-              : 'repositories'}</Button
-          >
-        {/if}
-      </form>
       {#if policies.length}
         <h3>Configured repositories</h3>
         <Field id="policy-search" label="Filter configured repositories">
@@ -689,6 +555,162 @@
           {/each}
         </div>
       {/if}
+      <details class="policy-form" bind:open={formOpen}>
+        <summary>
+          <ChevronRight size={16} class="chev" aria-hidden="true" />
+          <h3 id="policy-form-heading" tabindex="-1">
+            {editing ? `Editing ${editing}` : 'Add repository repairs'}
+          </h3>
+        </summary>
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            void savePolicies();
+          }}
+        >
+          {#if editing}
+            <Button disabled={busy} onclick={startNewPolicy}>Add repositories instead</Button>
+          {/if}
+          {#if installations.length > 1}
+            <Field id="policy-installation" label="GitHub connection">
+              <Select
+                id="policy-installation"
+                bind:value={installation}
+                onchange={() => (selectedRepos = [])}
+                options={installationOptions}
+                placeholder="Choose a connection"
+                required
+                disabled={busy || !!editing}
+              />
+            </Field>
+          {:else if installations.length === 1}
+            <p>Connected through {installations[0]?.target}.</p>
+          {:else if heard.choices && !choicesError}
+            <p><a href="/installations">Connect GitHub</a> to choose repositories.</p>
+          {/if}
+          {#if !editing}
+            {#key installation}<RepositoryPicker
+                {installation}
+                bind:selected={selectedRepos}
+                bind:selectingAll
+                disabled={busy}
+              />{/key}
+          {/if}
+          <RadioGroup
+            name="repair-behaviour"
+            legend="What should Eli do in these repositories?"
+            bind:value={behaviour}
+            disabled={busy}
+            options={BEHAVIOURS.map((choice) => ({
+              value: choice.value,
+              label: choice.label,
+              description: choice.description,
+            }))}
+          />
+          {#if mode === 'automatic' && enabled}
+            {#if usableProviders.length === 1 && selectedProvider?.enabled}
+              <p>
+                Using <strong>{selectedProvider.name}</strong> ({selectedProvider.model}), paid by
+                the installation. <a href="/settings/assistant">Manage model providers</a>.
+              </p>
+            {:else if usableProviders.length}
+              <Field id="policy-provider" label="Team model provider">
+                <Select
+                  id="policy-provider"
+                  bind:value={provider}
+                  disabled={busy}
+                  options={usableProviders.map((p) => ({ value: p.id, label: p.name }))}
+                  placeholder="Choose a provider"
+                  required
+                />
+              </Field>
+            {:else}
+              <p role="status">
+                Add an enabled installation model provider to turn on automatic repairs. <a
+                  href="/settings/assistant">Set up a model provider</a
+                >, then refresh this page.
+              </p>
+            {/if}
+            <p>
+              Eli reads source and failed-job evidence, publishes one fix per failing commit, then
+              checks CI. It never merges. Earlier failures are not picked up automatically.
+            </p>
+          {:else if mode === 'ask'}
+            <p>
+              Eli offers help when checks fail. Reviewing an offer uses no model tokens. Accepting
+              it uses your personal provider.
+            </p>
+          {:else if mode === 'manual'}
+            <p>
+              A person requests each repair using their own provider. Personal repair setup is
+              below.
+            </p>
+          {/if}
+          <details class="advanced">
+            <summary
+              ><ChevronRight size={16} class="chev" aria-hidden="true" />When Eli acts, and what it
+              may edit</summary
+            >
+            <Field id="repair-mode" label="Repair mode">
+              <Select
+                id="repair-mode"
+                bind:value={mode}
+                disabled={busy}
+                options={[
+                  { value: 'automatic', label: 'Repair without asking, and keep watching' },
+                  { value: 'ask', label: 'Offer a fix for failed checks' },
+                  { value: 'manual', label: 'Manual requests only' },
+                ]}
+              />
+            </Field>
+            <p class="hint">
+              Only the first can follow pull requests. The other two keep their one-attempt
+              behaviour: an offer waits for a person, and a manual request is made for one failure
+              at a time.
+            </p>
+            <Switch
+              bind:checked={enabled}
+              disabled={busy}
+              label="Allow PR repairs in these repositories"
+              description="Turn off to pause repairs while keeping these settings."
+            />
+            <Switch
+              bind:checked={workflows}
+              disabled={busy}
+              label="Allow edits to workflow files"
+              description="Off by default. Allows changes to .github/workflows files."
+            />
+          </details>
+          {#if !selectedRepos.length}<p class="hint">Choose at least one repository above.</p>{/if}
+          <Button
+            type="submit"
+            disabled={busy ||
+              selectingAll ||
+              !!error ||
+              !selectedRepos.length ||
+              (enabled && mode === 'automatic' && !selectedProvider?.enabled)}
+            loading={busy}
+            >Save in {selectedRepos.length}
+            {selectedRepos.length === 1 ? 'repository' : 'repositories'}</Button
+          >
+          {#if bulkResults.length}
+            <div aria-live="polite">
+              {#each bulkResults as result (result.repo)}<p class:error={!result.saved}>
+                  {result.repo}: {resultWords(result)}
+                </p>{/each}
+            </div>
+          {/if}
+          {#if failedRepos.length && lastSettings}
+            <Button
+              disabled={busy}
+              onclick={() => void savePolicies([...failedRepos], lastSettings!)}
+              >Retry {failedRepos.length} failed {failedRepos.length === 1
+                ? 'repository'
+                : 'repositories'}</Button
+            >
+          {/if}
+        </form>
+      </details>
     </section>
 
     <section class="card" id="watching" aria-labelledby="watching-heading">
@@ -715,7 +737,11 @@
     </section>
   {/if}
   <details class="card" id="access" open={!admin}>
-    <summary>Personal repair requests{admin ? ' (optional)' : ''}</summary>
+    <summary
+      ><ChevronRight size={16} class="chev" aria-hidden="true" />Personal repair requests{admin
+        ? ' (optional)'
+        : ''}</summary
+    >
     <p>
       Use your own model provider when requesting an individual repair. This is separate from
       repository automation.
@@ -750,7 +776,9 @@
   </details>
   {#if admin}
     <details class="card" id="link-account">
-      <summary><Link size={16} /> Link a GitHub account</summary>
+      <summary
+        ><ChevronRight size={16} class="chev" aria-hidden="true" /><Link size={16} /> Link a GitHub account</summary
+      >
       <p>
         Verify that the selected person owns this GitHub account before linking it. Eli checks its
         numeric identity and repository write permission.
@@ -867,7 +895,7 @@
     padding: var(--z-space-4);
     scroll-margin-top: calc(var(--z-topbar-height) + var(--z-control-touch) + var(--z-space-3));
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-lg);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   /* The held-link card is the move press's frame: it sits beside the fields
@@ -890,6 +918,12 @@
   form {
     display: grid;
     gap: var(--z-space-4);
+  }
+  .policy-form {
+    margin-top: var(--z-space-4);
+  }
+  .policy-form > form {
+    margin-top: var(--z-space-4);
   }
   #policy-form-heading {
     margin: 0;

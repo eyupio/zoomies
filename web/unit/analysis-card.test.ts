@@ -245,7 +245,15 @@ const plainTime = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 // one repository would read as that repository's, so it says what it covers
 // and which of the list's filters it does not apply.
 test('the queue-wait card names its scope and the filters it cannot apply', () => {
-  const none = { pool_id: [], repo: [], workflow: [], host_id: [], label: [], q: '' };
+  const none = {
+    pool_id: [],
+    repo: [],
+    workflow: [],
+    branch: [],
+    host_id: [],
+    label: [],
+    q: '',
+  };
   const name = (id: string) => (id === 'pool_a' ? 'linux' : id);
   assert.deepEqual(queueWaitScope(none, name), { scope: 'Every pool', unapplied: null });
   assert.deepEqual(queueWaitScope({ ...none, pool_id: ['pool_a'] }, name), {
@@ -263,6 +271,7 @@ test('the queue-wait card names its scope and the filters it cannot apply', () =
         pool_id: ['pool_a', 'pool_b'],
         repo: [],
         workflow: ['CI'],
+        branch: ['main'],
         host_id: ['host_1'],
         label: ['gpu'],
         q: 'build',
@@ -272,7 +281,7 @@ test('the queue-wait card names its scope and the filters it cannot apply', () =
     {
       scope: 'Every pool',
       unapplied:
-        "The list's pool, workflow, host, label and search filters are not applied here: this analysis reads every pool, or one pool.",
+        "The list's pool, workflow, branch, host, label and search filters are not applied here: this analysis reads every pool, or one pool.",
     },
   );
 });
@@ -282,7 +291,15 @@ test('the queue-wait card names its scope and the filters it cannot apply', () =
 // card's period already says it is not) and unmatched. The card covers every
 // pool under either, so it names them.
 test('a chosen provisioning filter is named, the default one is not', () => {
-  const none = { pool_id: [], repo: [], workflow: [], host_id: [], label: [], q: '' };
+  const none = {
+    pool_id: [],
+    repo: [],
+    workflow: [],
+    branch: [],
+    host_id: [],
+    label: [],
+    q: '',
+  };
   const id = (x: string) => x;
   assert.deepEqual(queueWaitScope({ ...none, provisioning: ['paused'] }, id), {
     scope: 'Every pool',
@@ -297,7 +314,15 @@ test('a chosen provisioning filter is named, the default one is not', () => {
 });
 
 test('the unmatched filter is named', () => {
-  const none = { pool_id: [], repo: [], workflow: [], host_id: [], label: [], q: '' };
+  const none = {
+    pool_id: [],
+    repo: [],
+    workflow: [],
+    branch: [],
+    host_id: [],
+    label: [],
+    q: '',
+  };
   assert.deepEqual(
     queueWaitScope({ ...none, repo: ['acme/api'], unmatched: true }, (x) => x),
     {
@@ -316,7 +341,15 @@ test('the unmatched filter is named', () => {
 // the card does not, which is the one thing a reader comparing the two would
 // not guess, so the card says it.
 test('the Include other runners switch is named when it is on, and only then', () => {
-  const none = { pool_id: [], repo: [], workflow: [], host_id: [], label: [], q: '' };
+  const none = {
+    pool_id: [],
+    repo: [],
+    workflow: [],
+    branch: [],
+    host_id: [],
+    label: [],
+    q: '',
+  };
   const said =
     "The list's Include other runners switch is not applied here: this analysis leaves out the jobs another vendor's runners ran.";
   assert.deepEqual(
@@ -511,7 +544,15 @@ test('the longest waits name the unclaimed jobs as unclaimed', () => {
 // and an answer about every job under a list of one repository would read as
 // that repository's.
 test('the Failed card says it covers every job and names the filters it leaves out', () => {
-  const none = { pool_id: [], repo: [], workflow: [], host_id: [], label: [], q: '' };
+  const none = {
+    pool_id: [],
+    repo: [],
+    workflow: [],
+    branch: [],
+    host_id: [],
+    label: [],
+    q: '',
+  };
   assert.deepEqual(recurringFailuresScope(none), {
     scope: 'Every repository and workflow',
     unapplied: null,
@@ -525,4 +566,18 @@ test('the Failed card says it covers every job and names the filters it leaves o
     "The list's repository and search filters are not applied here: this analysis reads every job this fleet ran in the period.",
   );
   assert.equal(recurringFailuresScope({ ...none, q: '  ' }).unapplied, null);
+  assert.match(
+    recurringFailuresScope({ ...none, branch: ['main'] }).unapplied ?? '',
+    /branch filter/,
+  );
+  // The capacity map links here with a window; the card reads its own period.
+  assert.match(
+    recurringFailuresScope({ ...none, host_id: ['h1'], running_since: '2026-12-27T15:24:00Z' })
+      .unapplied ?? '',
+    /host and running filters are/,
+  );
+  // An hour pressed on the activity squares narrows the list by when a job finished.
+  const finished = { ...none, completed_until: '2026-12-27T15:24' };
+  assert.match(recurringFailuresScope(finished).unapplied ?? '', /finished filter is/);
+  assert.match(queueWaitScope(finished, (id) => id).unapplied ?? '', /finished filter is/);
 });

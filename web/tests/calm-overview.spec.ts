@@ -117,12 +117,34 @@ test('jump links reveal history, retain its range and remember explicit disclosu
   await expect(history).toHaveAttribute('open');
 });
 
+test('the startup tiles hold their place while the fleet loads, and claim no figure', async ({
+  page,
+}) => {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/v1\/stats(\?|$)/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await goto(page, '/', 'Overview');
+  await page.locator('#startup > summary').click();
+  const tiles = page.locator('#startup .metrics');
+  await expect(tiles.getByRole('link', { name: 'Runner startup p50: loading' })).toBeVisible();
+  await expect(tiles).not.toContainText('p95');
+  await expect(tiles).not.toContainText('--');
+  const height = () => tiles.evaluate((node) => node.getBoundingClientRect().height);
+  const before = await height();
+  release();
+  await expect(tiles.locator('.detail').first()).toContainText('p95');
+  expect(await height()).toBeCloseTo(before, 1);
+});
+
 test('a bookmarked diagnostic opens and a closed history summary remains live', async ({
   page,
 }) => {
   await goto(page, '/#startup', 'Overview');
   await expect(page.locator('#startup')).toHaveAttribute('open');
-  await expect(page.getByText('Runner startup p50', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Runner startup p50:/ })).toBeVisible();
   await expect(page.locator('#history')).not.toHaveAttribute('open');
   await expect(page.locator('#history > summary')).toContainText('finished');
   await page.getByRole('combobox', { name: 'Overview scope' }).selectOption('all');
@@ -263,4 +285,24 @@ test('Eli retains an explicitly saved side', async ({ page }) => {
   await openAtTheSavedSide();
   await page.reload();
   await openAtTheSavedSide();
+});
+
+// One rounded box in another with the same corner reads as two cards on top of
+// each other, so what a disclosure holds takes the inner one.
+test('a box inside an Overview disclosure has the inner corner', async ({ page }) => {
+  await goto(page, '/', 'Overview');
+  const corner = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
+  for (const [id, box] of [
+    ['history', '.panel'],
+    ['capacity', '.chart-panel'],
+    ['startup', '.metric'],
+  ] as const) {
+    await page.locator(`#${id} > summary`).click();
+    expect(await corner(`#${id}`), id).toBe('14px');
+    expect(await corner(`#${id} ${box}`), `${box} in ${id}`).toBe('8px');
+  }
 });

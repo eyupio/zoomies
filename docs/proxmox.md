@@ -66,12 +66,14 @@ Zoomies created it, knows it did, and is the only thing allowed to delete it.
 
 Run the setup command once as root on the Proxmox node. After setup, Zoomies
 uses the Proxmox API over the private gateway; it needs no SSH connection or
-root password. See [the provider wizard](#the-provider) for automatic setup.
+root password. See [the provider wizard](#the-provider) for automatic setup. It
+needs private connections, so on a controller where they are off the wizard opens
+on the direct connection and says so beside the automatic choice.
 
 ## The API token
 
 Automatic setup creates this for you. The following steps are for
-**Configure connection manually**.
+**Configure a direct connection**.
 
 Create a dedicated user and an API token for it. Do not reuse `root@pam`: the
 whole point of the privilege list below is that a mistake in Zoomies, or a
@@ -491,7 +493,7 @@ completion. Interrupted template imports can be retried; setup resumes only a VM
 marked as belonging to that setup and refuses to change an unrelated guest.
 
 For a direct network connection or credentials you manage yourself, choose
-**Configure connection manually**. The table and terminal command below describe
+**Configure a direct connection**. The table and terminal command below describe
 that alternative.
 
 | Setting | What it means |

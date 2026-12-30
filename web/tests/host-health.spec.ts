@@ -520,6 +520,67 @@ test('the host page does not call a host with runners on it safe to reboot', asy
   }
 });
 
+test('a throttled or held host offers no slot in the band, where its runners could not start', async ({
+  page,
+}) => {
+  // The old strip read the controller's plain free count, which leaves neither
+  // out, so the page offered slots the Queue's band said were not there.
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  const room = { healthy: true, slots: 4, capacity: 4, free: 3, active_runners: 1 };
+  await page.route(/\/api\/v1\/hosts(\?.*)?$/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const plain = { ...read.body.items[0], ...room, cordoned: false, incompatible: false };
+    delete plain.throttle;
+    delete plain.admission_reason;
+    await route.fulfill({
+      response: read.response,
+      json: {
+        ...read.body,
+        items: [
+          { ...plain, id: 'host_open', name: 'open' },
+          { ...plain, id: 'host_held', name: 'held', admission_reason: 'memory is short' },
+        ],
+      },
+    });
+  });
+  await goto(page, '/hosts', 'Hosts');
+  const figures = page.getByRole('list', { name: 'Key figures' });
+  await expect(
+    figures.getByRole('link', { name: /^Available slots/ }).locator('.value'),
+  ).toHaveText('3');
+});
+
+test('no host needing attention is not a clean bill of health while some have not reported', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  await page.route(/\/api\/v1\/problems(\?.*)?$/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await page.route(/\/api\/v1\/hosts(\?.*)?$/, async (route) => {
+    const read = await readThrough(route);
+    if (!read) return;
+    const silent = { ...read.body.items[0], healthy: true, incompatible: false };
+    delete silent.doctor;
+    delete silent.throttle;
+    await route.fulfill({ response: read.response, json: { ...read.body, items: [silent] } });
+  });
+  await goto(page, '/hosts', 'Hosts');
+  // On the page, and not only in a tooltip that nobody has a reason to open over a 0.
+  const figures = page.getByRole('list', { name: 'Key figures' });
+  await expect(figures.getByRole('link', { name: /^Need attention/ })).toContainText(
+    '1 without a current OS report',
+  );
+  // A figure is a way into the cards under it, clear of the bar that stays on top.
+  await figures.getByRole('link', { name: /^Cordoned/ }).click();
+  const list = page.locator('#hosts-list');
+  await expect(list).toBeFocused();
+  expect(
+    await list.evaluate((node) => parseFloat(getComputedStyle(node).scrollMarginTop)),
+  ).toBeGreaterThan((await page.locator('.topbar').boundingBox())?.height ?? 0);
+});
+
 // The Hosts page counts the hosts whose health pill is amber or red, and the tile,
 // the chip and the cards are three views of one number. They are checked against
 // each other, against the page's own live updates, and by pressing the chip and
@@ -548,10 +609,12 @@ test('the Hosts page counts the hosts that need attention, and the tile, the fil
     // from, so what it counts first is the fleet without it.
     credentials = await enrol(page, name);
     await goto(page, '/hosts', 'Hosts');
-    const tile = page.getByRole('link', { name: /^Need attention: \d+\./ });
-    const before = Number(
-      /^Need attention: (\d+)\./.exec((await tile.getAttribute('aria-label')) ?? '')?.[1],
-    );
+    // The band carries the figure; a phone shows the same one on its own.
+    const tile = page
+      .getByRole('list', { name: 'Key figures' })
+      .getByRole('link', { name: /^Need attention/ });
+    const value = tile.locator('.value');
+    const before = Number(await value.innerText());
     expect(Number.isFinite(before), 'the tile says a number').toBe(true);
     await plantMarker(page);
 
@@ -560,9 +623,6 @@ test('the Hosts page counts the hosts that need attention, and the tile, the fil
     await heartbeat(page, credentials, watches('warn'));
     const chips = page.getByRole('group', { name: 'Show hosts by OS health' });
     const chip = chips.getByRole('button', { name: /^Need attention \d+$/ });
-    // A tile's number is its own element; nothing in the accessibility tree
-    // separates it from the line under it, so it is reached through its tile.
-    const value = page.locator('.metric', { has: tile }).locator('.value');
     await expect(value).toHaveText(String(before + 1));
     await expect(chip).toHaveAccessibleName(`Need attention ${before + 1}`);
     await expectNoReload(page);
@@ -572,8 +632,6 @@ test('the Hosts page counts the hosts that need attention, and the tile, the fil
     // title says only what the band does not (the private hosts, and why an
     // update cannot be offered).
     await expect(page.getByTestId('band-hosts')).toContainText(/hosts? are connected/);
-    await expect(page.getByText('Hosts connected', { exact: true })).toBeVisible();
-    await expect(page.getByText('Sending heartbeats')).toBeVisible();
     await expect(page.getByText('Healthy', { exact: true })).toHaveCount(0);
 
     // The chip filters, in the address, without a new history entry.
@@ -595,7 +653,7 @@ test('the Hosts page counts the hosts that need attention, and the tile, the fil
     await expect(card).toHaveCount(1);
     await expect(page.getByRole('status').filter({ hasText: 'Showing' })).toHaveText(
       new RegExp(
-        `^Showing ${before + 1} of \\d+ hosts: disk blocking placement, OS settings below the recommendation, or a reboot pending\\.$`,
+        `^Showing ${before + 1} of \\d+ hosts: a warning or an error, an OS setting below the recommendation, or a reboot pending\\.$`,
       ),
     );
 
@@ -891,7 +949,13 @@ test('a link to a check lands on its row, moves focus there and stays quiet once
     // The report is swapped in every few seconds; that must not take focus back.
     await page.locator('.health-content').getByRole('link', { name: 'File watches' }).click();
     await expect(page.locator('.health-content tr[id="inotify.watches"]')).toBeFocused();
-    await expect(page.locator('.health-content tr[id="inotify.watches"]')).toBeFocused();
+    // The browser focuses the row as the link is pressed, and the page lands on it a
+    // moment after, when it hears the address change. Moving away between the two is
+    // not moving away.
+    await expect(page.locator('.health-content tr[id="inotify.watches"]')).toHaveAttribute(
+      'data-landed',
+      '',
+    );
     // Move away, so a re-land would be visible as focus and scroll coming back.
     await page.evaluate(() => {
       (document.activeElement as HTMLElement | null)?.blur();
@@ -1306,7 +1370,7 @@ test('a host that has only just joined is told to wait, with no command and no t
   const credentials = await enrol(page, name);
   try {
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    const panel = page.getByRole('region', { name: 'No health report yet' });
+    const panel = page.getByRole('region', { name: 'No OS report yet' });
     await expect(panel).toContainText('Waiting for this host’s first report.');
     await expect(panel).toContainText('This host joined');
     // The header badge says the same thing in its tooltip, so the sentence is in the
@@ -1341,7 +1405,7 @@ test('an older release is told it may be too old and gets the controller’s own
     };
     expect(api.upgrade_command, 'the controller offers a command for a dev build').toBeTruthy();
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    const panel = page.getByRole('region', { name: 'No health report yet' });
+    const panel = page.getByRole('region', { name: 'No OS report yet' });
     await expect(panel).toContainText('may be too old to send OS reports');
     await expect(panel).not.toContainText('Waiting for this host’s first report.');
     await expect(panel).toContainText('so a report may still be on its way');
@@ -1365,7 +1429,7 @@ test('a viewer is asked to involve an operator rather than shown an update comma
   try {
     await signedInAs(page, 'viewer');
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    const panel = page.getByRole('region', { name: 'No health report yet' });
+    const panel = page.getByRole('region', { name: 'No OS report yet' });
     await expect(panel).toContainText('An agent is updated by an administrator');
     await expect(panel).toContainText('by an operator, who can run its upgrade command');
     await expect(panel).toContainText('Ask an administrator or an operator');
@@ -1382,7 +1446,7 @@ test('an agent that names no release is not given a command either', async ({ pa
   const credentials = await enrol(page, name, '');
   try {
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    const panel = page.getByRole('region', { name: 'No health report yet' });
+    const panel = page.getByRole('region', { name: 'No OS report yet' });
     await expect(panel).toBeVisible();
     await expect(panel.locator('pre')).toHaveCount(0);
     await expect(panel.getByRole('button')).toHaveCount(0);
@@ -1492,7 +1556,7 @@ test('the host page title names the host and large check values have separators'
       }),
     ]);
     await goto(page, `/hosts/${credentials.host_id}`, name);
-    await expect(page).toHaveTitle(`${name} · Host health · Zoomies`);
+    await expect(page).toHaveTitle(new RegExp(`^(\\(\\d+\\) )?${name} · Host health · Zoomies$`));
     const row = page.locator('tr[id="inotify.watches"]');
     await expect(row).toContainText('65,536');
     await expect(row).toContainText('524,288');

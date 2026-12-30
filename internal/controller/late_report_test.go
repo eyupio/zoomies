@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -199,6 +200,11 @@ func TestAReturnedRunnerIsNotReapedWhileItsJobIsStillRunning(t *testing.T) {
 	}
 	if reaped.State != store.RunnerRemoved {
 		t.Fatalf("state = %q once the job had ended, want removed: nothing is running on it any more", reaped.State)
+	}
+	// The note outlives the job, so it cannot be written as though the job were
+	// still going.
+	if strings.Contains(reaped.Message, "is being left") || !strings.Contains(reaped.Message, "its job was left to finish") {
+		t.Errorf("message = %q, want one that stays true once the job is over", reaped.Message)
 	}
 	if !h.hasTaskOfKind(r.HostID, agent.TaskRemoveRunner) {
 		t.Fatal("no remove task once the job had ended; the container would stay on the host for ever")

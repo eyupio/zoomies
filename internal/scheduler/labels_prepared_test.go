@@ -60,7 +60,7 @@ func referenceEligible(p *store.Pool, j *store.Job) (bool, string) {
 	case p == nil || j == nil:
 		return false, ""
 	case !p.Enabled:
-		return false, "the pool is disabled"
+		return false, "the pool is paused or out of use"
 	case j.InstallationID == "":
 		return false, "no GitHub App installation here covers that repository"
 	case p.InstallationID != j.InstallationID:

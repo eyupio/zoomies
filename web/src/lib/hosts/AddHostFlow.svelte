@@ -600,6 +600,12 @@
           This command contains private connection credentials. Run it only on the intended host;
           keep it out of screenshots, chat and source control.
         </p>{/if}
+      {#if connection === 'direct' && controllerLocal}
+        <p class="loopback" role="status">
+          This command dials {chosenURL}, which only the controller's own machine can reach. On any
+          other machine it cannot join: discard this token and change the address.
+        </p>
+      {/if}
       {#if installCommand}
         <Terminal
           title={windowsHost ? 'PowerShell on the new host' : 'A shell on the new host'}
@@ -978,7 +984,7 @@
     gap: var(--z-space-5);
     padding: var(--z-space-6);
     border: var(--z-border-width) solid var(--z-border);
-    border-radius: var(--z-radius-md);
+    border-radius: var(--z-radius-xl);
     background: var(--z-surface);
   }
   h2 {
@@ -1071,10 +1077,12 @@
   }
 
   /* The waiting view. Pending until something happens, in words and in colour. */
-  .watch {
+  .watch,
+  .loopback {
     display: flex;
     align-items: flex-start;
     gap: var(--z-space-3);
+    margin: 0;
     padding: var(--z-space-4);
     border: var(--z-border-width) solid var(--z-pending-border);
     border-radius: var(--z-radius-md);

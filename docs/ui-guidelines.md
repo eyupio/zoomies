@@ -51,8 +51,9 @@ clearing output. No fleet setting or API call is needed to change style.
 
 Both styles use the Calm operations Overview: first-run guidance, attention
 summaries and four compact live metrics, then pools and active jobs beside a
-three-entry recent-events preview. One scope selector controls the page. Sticky
-jump links assist navigation; phones put supplementary destinations under More.
+three-entry recent-events preview. One scope selector controls the page. Up to
+1180px wide, sticky jump links assist navigation, and phones put supplementary
+destinations under More; a wider screen has no jump links.
 History, host capacity and startup/registration timings are expandable sections
 with live summaries and browser-local expansion preferences. History remains
 this fleet's activity, with its own labelled range, even when other runners are
@@ -85,7 +86,7 @@ The Eli repairs pages use the same grammar: a sticky **On this page** navigation
 with counts, native disclosures whose closed summaries stay useful, and the
 supporting detail (History, Automatic repairs, the attempt's case and technical
 details) closed until somebody asks for it. A section that holds live work opens
-by itself; a quiet History does too, because then it is the content. A browser's
+by itself; History stays one line until it is pressed. A browser's
 explicit open or closed choice is remembered, and the phone keeps the last two
 destinations behind **More**.
 
@@ -101,9 +102,9 @@ fleet's responses stubbed just enough to reach it, in Mission Control with
 Classic beside it:
 
 - [First run](screenshots/mission-control/overview-first-run-dark.webp) keeps the
-  setup checklist first.
-- [Loading](screenshots/mission-control/overview-loading-dark.webp) puts
-  skeletons where the figures have not arrived.
+  setup checklist first, straight under a band that says setup is not finished.
+- [Loading](screenshots/mission-control/overview-loading-dark.webp) holds the
+  status band's place and puts skeletons where the pools have not arrived.
 - [A failed fetch](screenshots/mission-control/overview-error-dark.webp) says the
   fleet could not be read and offers a retry, rather than showing a stale figure
   as though it were current.
@@ -132,7 +133,9 @@ tokens select the full atmospheric backdrop assets and define inset spacing.
 Decoration is static and never carries status meaning. The main logo uses the
 same detailed artwork on desktop and portrait phones. Paw icons remain unchanged:
 black in light mode, white in dark mode, with no decorative backdrop.
-Backdrops are lossless WebP files; the original black logo remains a separate SVG.
+Backdrops are WebP files at 640 pixels, twice the size they are drawn at, because
+every first visit fetches one: `web/unit/brand-pictures.test.ts` holds them under
+160 KB each. The original black logo remains a separate SVG.
 
 Runner, workflow and queue status share `ZoomiesStatusIcon`. Settings →
 Appearance → **Zoomies vocabulary** offers three choices:
@@ -167,7 +170,7 @@ the eye by moving, and reduced motion stops all of it. A glyph the motion map
 does not know holds still too, unless the state's tone is the busy one, in
 which case it falls back to the quiet breathe: a new in-progress glyph nobody
 mapped yet must not look finished. **An icon names a state, never an action**: the
-Queue's Run now, Pause, Resume and Delete carry Zap, Pause, Play and the bin,
+Queue's Run now, Pause, Resume and Remove carry Zap, Pause, Play and the bin,
 Re-run a turning arrow, and the Runners page's Drain the slashed circle, so a
 status drawn with one of them beside those buttons reads as something to press.
 One glyph also means one thing wherever it appears:
@@ -183,8 +186,8 @@ One glyph also means one thing wherever it appears:
 | `CircleMinus`                       | gone                                  | removed runner; job removed from the queue                     |
 | `Clock`                             | queued                                | queued or waiting job; a Ready queue row                       |
 | `ChevronsUp`                        | prioritised                           | a job somebody pressed Run now on                              |
-| `OctagonPause`                      | held by an operator                   | a paused job                                                   |
-| `CircleSlash`                       | stopped taking work                   | cancelling job or run; cordoned host; disabled pool            |
+| `OctagonPause`                      | held by an operator                   | a paused job; a paused pool                                    |
+| `CircleSlash`                       | stopped taking work                   | cancelling job or run; cordoned host; pool out of use          |
 | `TimerOff`                          | ran out of time                       | timed-out job                                                  |
 | `IterationCcw`                      | another attempt asked for             | a re-run requested on a job's timeline                         |
 | `Zap`, `TrendingUp`, `TrendingDown` | CPU lent at maximum, lent, taken back | elastic CPU on a busy or idle runner                           |
@@ -289,7 +292,7 @@ is the favicon artwork, which is a PNG rather than a colour any rule sets.
 | `--z-surface-raised` | `#FFFFFF` | `#1B1E23` | Popovers, dialogs, dropdowns      |
 | `--z-surface-sunken` | `#EEF0F3` | `#050607` | Wells, code blocks, table headers |
 | `--z-border`         | `#E2E5EA` | `#262A31` | Default hairlines                 |
-| `--z-border-strong`  | `#C7CBD3` | `#363B44` | Inputs, focused containers        |
+| `--z-border-strong`  | `#828893` | `#646B77` | Inputs, focused containers        |
 | `--z-text`           | `#0B0C0E` | `#F4F5F7` | Primary text                      |
 | `--z-text-muted`     | `#5B6069` | `#B9BCC2` | Secondary text, labels            |
 | `--z-text-subtle`    | `#666B74` | `#868B94` | Timestamps, placeholders          |
@@ -300,7 +303,16 @@ page ground. Subtle -- the weakest text in the product -- is 5.0:1 light and
 lowest is a sunken well at 4.7:1 in the light theme and a raised surface at
 4.9:1 in the dark. It is measured on all of them, not only on white, because a
 breadcrumb sits straight on the page ground; `web/unit/text-contrast.test.ts`
-holds it there.
+holds it there. The same file holds `--z-border-strong` at 3:1 on every surface,
+because an empty text box and a switch that is off are nothing but their outline.
+
+**Windows high contrast mode** draws every background in the page's colour and drops
+every shadow, so a state that is only one of those disappears. `app.css` gives it back
+to anything that says its state in its markup (`aria-pressed`, `aria-current` on a
+link, a switch's `aria-checked`), draws the focus ring as an outline, and lets an
+element with nothing in it keep its own colour, since that is a drawing: a slot's
+square, a bar's fill, a legend's key. A new control needs no rule of its own as long as
+it does the same. `web/tests/high-contrast.spec.ts` reads the colours off the screen.
 
 #### Brand accent
 
@@ -521,16 +533,21 @@ Page gutters are `--z-space-6`, card padding `--z-space-5`, table cell padding
 ### 1.4 Radii, borders and geometry
 
 `--z-radius-sm` 4 (checkboxes, radio boxes, status badges and chips) ·
-`--z-radius-md` 8 (buttons, icon controls, text fields, selects, textareas and
-boxes inside a card) · `--z-radius-lg` 12 (dialogs, panels, the terminal and the
-facts panel) · `--z-radius-xl` 14 (the stage on the pages before sign in, and
-the card beside it) · `--z-radius-full` 9999 (dots and circular indicators).
+`--z-radius-md` 8 (buttons, icon controls, text fields, selects, textareas,
+boxes inside a card and the row cards a phone makes of a table) ·
+`--z-radius-lg` 12 (dialogs, drawers, the terminal and the facts panel) ·
+`--z-radius-xl` 14 (the outermost card on a page, metric tiles, page bands and
+the stage) · `--z-radius-full` 9999 (dots and circular indicators).
+
+One corner says one thing: whatever sits straight on the page takes
+`--z-radius-xl`, and a box inside it takes `--z-radius-md`, so two cards side by
+side never have different corners. `web/unit/card-corners.test.ts` lists them.
 
 Borders come in three weights and the choice between them is meaning, not
 taste. `--z-border-width` (1px) is the hairline that separates things belonging
 to the same list. `--z-border-width-thick` (2px) marks the one that is selected,
 focused or wrong. `--z-border-width-rail` (3px) is the flag down the left edge
-of a problem, a disabled pool or a failed step, thicker because it is a signal
+of a problem, a paused pool or a failed step, thicker because it is a signal
 rather than a boundary.
 
 Below the 4px spacing grid there are three optical nudges, `--z-nudge-1` to
@@ -548,7 +565,13 @@ form that is the whole page) is `--z-space-10`. The one exception is `--z-contro
 switches every trend carries, a slider's thumb, a column heading's reposition
 grip and resize edge, and the sign-in form's `lg` fields and button) because a 24px row
 a mouse is fine with is two rows under one fingertip. It applies only where the pointer is coarse,
-so the desktop keeps its density.
+so the desktop keeps its density. **On a phone (`max-width: 768px`) every button,
+icon button, field and select is that height whatever size it asks for**, the top
+bar's and a row's actions included, because Pause stands beside Cancel and there is
+nothing on the screen finer than a thumb. Two stand inside a line of words and would
+break it at that height, the copy icon beside a value and the cross on a label, so
+they keep their size and take a fingertip's room around them with an `::after`. A tablet keeps the smaller sizes: its lists
+are still tables, and a 44px control in each row would halve them.
 
 Dialogs and drawers are cut to their content's comfortable measure rather than
 to the viewport, so each has three widths and they are the three shapes we
@@ -571,7 +594,7 @@ is laid beside the rail rather than in its grid so that each scrolls alone.
 full-screen focus) keeps clear at its foot, and the length its last lines fade
 over, so the pager that floats there never covers a lane or a row.
 
-A host with nothing running on it is one line in the deck (its name, its note,
+A host with no runner on it is one line in the deck (its name, its note,
 its CPU and the free slots as a chip), so a quiet fleet is a short list and the
 working hosts are the tall ones. A fleet still taller than the deck is toured a
 page at a time, ten seconds a page, since nobody scrolls a wall: a page begins
@@ -703,25 +726,28 @@ stage as a hero, Zoomies Black in both themes: the dog, an eyebrow, a large head
 blue rule and one sentence that answers "is anything wrong" in counts by
 severity, never a problem's own words, and with no status colour in it. It costs
 the Overview some height, so the pools start within the first 1000px of a
-desktop window and no longer within 900px; the hero is left out on a phone,
-where the pools must still be on the first screen. The fleet pages (Runners,
+desktop window and no longer within 900px; a phone draws the hero slim, with its
+figures in a panel under it. The fleet pages (Runners,
 Pools, Queue, Jobs, Workflows, Usage, Hosts, Providers, Installations, Migrate
 and Kennel Club) open on the same stage, with one sentence from the page's own
-figures. A band takes one of four cuts, Slim, Compact, Standard or Expanded,
+figures. While its figures load a band is its empty stage, at the height it had
+last time in this browser, so the page under it does not drop when the sentence
+arrives; when they cannot be read it takes no room at all. A band takes one of four cuts, Slim, Compact, Standard or Expanded,
 chosen per page from the band itself or in Appearance; a size pressed on a band
 asks where it lands (this page, pages picked one at a time, or every page), so
 one deliberate answer serves every page that needs it. Each is switched off per
 page in Appearance (a list of hidden pages, so a band added later is on). A
-phone draws a band only to carry its picture, slim: the sentence, then the
-picture at the full width, with the figures in their own panel under it and the
-cut and the dismiss left to Appearance; a band with no picture, or with its
-picture switched off, is hidden on a phone as it always was, so the rows stay on
-the first screen. Standing alone on a phone a figure is one line, its name and
+phone draws a band slim, with the figures in their own panel under it and the
+cut and the dismiss left to Appearance. On a list (Runners, Pools, Queue, Jobs,
+Workflows and Hosts) it is the sentence alone, because the first record has to be
+on the first screen and the list says the rest of what the picture did; a new list
+page joins `PHONE_SENTENCE_PAGES`. On the other pages the picture follows the
+sentence at the full width, and a band with none to carry is hidden. For the same
+reason a phone's Runners shows one figure and the way to the Queue, a list's card
+puts its name and count on one line without the icon, and the sorts are one line
+that scrolls sideways. Standing alone on a phone a figure is one line, its name and
 then the figure at the right with any detail under both, two to a row, and the
-way on takes the cell an odd count leaves. The band has no eyebrow there, and a row of its picture is two short
-lines: the name with its note, whole and on one line, then the squares a size
-smaller, so a fleet of seven hosts and the figures after it fit a phone's first
-screen. Once the band's sentence has scrolled under the top bar, the top bar
+way on takes the cell an odd count leaves. The band has no eyebrow there. Once the band's sentence has scrolled under the top bar, the top bar
 carries its answer (the accent line, or the headline when there is none) under
 the page's name, small, in the room the name had, and gives the name back when
 the band is in sight again; it is drawn from an attribute and hidden from a
@@ -746,7 +772,10 @@ same fourteen slots from two sides as a slot map: a row per host, a square per
 slot, solid while held, half-shade while starting, empty when free, dashed on a
 host no heartbeat has come from, and on Runners coloured by what the runner is
 doing (idle faint, draining hollow). Each row is a link to its host, and past
-seven hosts the rest are a count. Pools draws each enabled pool as a bar, busy
+seven hosts the rest are a count. A row whose band has no room for its name, its
+squares and its note side by side puts the squares on a line of their own; the
+band's own width decides that, not the window's, because a long name or note
+beside the picture left it squares less than a pixel across on every laptop. Pools draws each enabled pool as a bar, busy
 over live against its ceiling with the floor as a tick, the one at its ceiling
 first and edged in white; Queue draws the last hour as two sparklines, waiting
 and running, from the minute samples the fleet trend reads, with the newest
@@ -785,9 +814,15 @@ fixed, because muscle memory is the point:
    jobs inside it. The job-level list is one step down, at `/jobs`: it is not
    in the navigation, but every link that names a job (the problems drawer's,
    the Overview's) lands there, and the two pages share their filters.
+   Comparisons (`/comparisons`) and the workflow previews (`/optimisations/…`)
+   belong to this section too: the entry is lit on them, and the top bar's trail
+   leads back here. On a phone too narrow for both names the way back is an
+   arrow, never a word cut short; at 380px and under the page's name has the bar
+   to itself.
 7. **Usage**: runner-hours and job activity by pool, repository or workflow
 8. **Hosts**: where runners can go
-9. **Providers**: the infrastructure that machines are rented from
+9. **Providers**: the infrastructure that machines are rented from. A
+   rented machine's page, at `/machines/<id>`, lights this entry.
 10. **Installations**: GitHub App connections
 11. **Eli repairs**: review failed PR offers, follow what is running and what
     happened, and set up the accounts and repositories behind them. It is one
@@ -796,9 +831,9 @@ fixed, because muscle memory is the point:
     on all four.
 12. **Migrate repositories**: move repositories off GitHub's runners onto this
     fleet. The navigation shortens it to _Migrate_, because a nav label has to
-    fit beside an icon in a 232px column; every other place that names the page
-    (its heading, the palette, the shortcut sheet, the browser title) uses the
-    full name.
+    fit beside an icon in a column 232px wide at the normal text size; every other
+    place that names the page (its heading, the palette, the shortcut sheet, the
+    browser title) uses the full name.
 13. **Kennel Club**: which repositories could hurt the fleet or stop its CI
     ([Kennel Club](kennel-club.md)). It is a section of pages, like Settings:
     _Standards_ (the Overview and the list of Repositories, and each
@@ -818,7 +853,8 @@ fixed, because muscle memory is the point:
 The sidebar reads the same order under four headings (_Fleet_, _Infrastructure_,
 _GitHub_ and _Administration_, with the Overview and the command centre standing
 alone at the top and
-Administration pinned to the foot) so an entry is found by its neighbourhood
+Administration pinned to the foot, over the list when the window is too short
+for all of it) so an entry is found by its neighbourhood
 rather than read for from the top. Collapsed, the headings become hairlines
 and nothing moves. The headings change nothing about the order or the `g`
 chords, which is what lets them be added without anyone relearning anything.
@@ -848,15 +884,19 @@ tab, as does every link to GitHub or to the documentation from a dialog,
 somebody who cannot see it happen is disorienting rather than helpful.
 
 A **command palette** on `Cmd/Ctrl+K` jumps to any page, any pool, any runner by
-ID or name, and runs quick actions (drain a runner, cordon a host or uncordon
-it, create a pool). It is the fastest path to everything and is discoverable from a hint in
-the top bar.
+ID or name, and runs quick actions (drain an idle runner, cordon a host or
+uncordon it, create a pool). It is the fastest path to everything and is
+discoverable from a hint in the top bar. A page of Settings is an entry of its
+own, above the reader's role or not, and so is Comparisons, which the sidebar
+does not name. An entry may carry a sentence (`about`), which is matched by whole pieces
+and never letter by letter, below anything named for what was typed. An action
+the controller would refuse, or would want confirmed, is not offered here.
 
 ### Overview
 
 The one page that has to earn the second monitor.
 
-- **The activity matrix**, first: today by the hour, and up to a year of the
+- **The activity matrix**, in **History**: today by the hour, and up to a year of the
   fleet's days as one band of squares, a column per week and a row per
   weekday, coloured by what finished,
   greener as more jobs finish, red the moment any fail, darker red the
@@ -977,9 +1017,12 @@ The one page that has to earn the second monitor.
   listed there as dismissed. The header also carries _Dismiss all_, the same
   menu as the drawer's header (snooze everything listed for 15 minutes, 1, 4
   or 24 hours, or dismiss it all until resolved), whether the card is shut or
-  open; pressing it does not toggle the card. The card's own line ("and N more", or "Open the
-  drawer") opens the problems drawer for the rest; everything past three stays
-  the drawer's. Whether the section is open is remembered like the other
+  open; pressing it does not toggle the card. A toast then says how many went
+  and names the errors among them, with an _Undo_ that brings back those and
+  nothing put away before them. The card's own _Open the drawer_ is the way to
+  the rest; everything past three stays the drawer's, and the counts in the
+  header are the only ones on the card. Three or more problems of one severity
+  and code share a row, which says how many more there are like it. Whether the section is open is remembered like the other
   sections' choices. **When everything is fine it is a single quiet line, not an
   empty box and not a green celebration.** A phone keeps the one-line summary
   with its _Review_ button, as before, under the slim band that carries the
@@ -1010,7 +1053,14 @@ hosts, failed registrations, webhook delivery failures, unmatched queued jobs,
 jobs whose runner stopped under them in the last hour, and every dangerous
 configuration setting the validator flagged) worst first,
 each entry saying what is true, why it matters and what to change, with a link
-to the pool, host, runner or installation it is about.
+to the pool, host, runner or installation it is about. Three or more of one
+severity and code are drawn as the first of them and an "and N more like this"
+that opens the rest (`foldLike`), so a network fault over many hosts cannot bury
+the one thing that is different. The counts stay whole, and each keeps its own
+dismissal.
+
+The bell draws a number for the errors and one for the warnings, each in its own
+colour, and leaves out the one that is zero.
 
 Every entry can be **dismissed** or **snoozed** for 15 minutes, an hour, four
 hours or a day, for that one problem, or for every problem of its kind. A
@@ -1019,19 +1069,29 @@ decision is the operator's own, kept on their account in the database
 holds on another browser, another device and a second tab, and is never fleet
 state: `GET /api/v1/problems`, `zoomies status` and any alerting rule still see
 everything. An identity with no account behind it, such as an auth-disabled
-instance, keeps them in `localStorage` instead. Three rules stop a dismissal
+instance, keeps them in `localStorage` instead. On an account a browser removes
+only what a person restored: the controller forgets a dismissal whose problem is
+over, because a tab's own list may be hours old. A public view's visitor reads
+the list and is offered neither, and its wording for them is what is open, never
+what needs them. Three rules stop a dismissal
 from hiding a real fault:
 
-- a plain dismissal is forgotten the moment the controller stops reporting that
-  problem, so the same fault happening again is news again, except while the
-  controller says its list is incomplete, when nothing is forgotten;
+- a plain dismissal covers the problem as it was raised that time (`key` and
+  `raised_at`, both the controller's), so the same fault happening again is news
+  again, whether or not a browser was open to see it clear. A gap of under five
+  minutes is the same time, and so is a list the controller could not finish;
 - a snooze is not: it ends when its own clock does, so a problem that clears for
   one pass and comes back inside the window stays put away; and
 - it only covers the severity it was made at, so a warning that becomes an
   error comes back.
 
+Putting everything away at once says what it hid, naming the errors, and its
+_Undo_ puts back exactly what was held before, which _Restore all_ does not.
+
 Dismissed entries stay listed at the bottom of the drawer, dated, and can be
-restored one at a time or all at once.
+restored one at a time or all at once. A snooze that is hiding nothing just now
+is listed there too, with when it ends and a button to end it: it still decides
+whether the next problem reaches the bell.
 
 The bell, the drawer, the Overview, the Command centre and the palette answer
 "does anything need me" with the same rules, from `lib/problems/attention.ts`.
@@ -1046,20 +1106,21 @@ purpose would cost an operator the all-clear for good.
 
 A page whose body is a list (Runners, Queue, Pools, Audit, Jobs and
 Workflows) is, under its band, one card: the page's own
-icon in a tile, a count in small capitals over the title ("11 known, 9 live",
+icon in a tile, a small count over the title ("11 known, 9 live",
 absent until the stats have arrived), the search field and the menus opposite,
 the primary filter as `FilterChips` in a row of their own, and the grid bare
 inside, so the page shows one frame. The chips read and write the same query
 parameter the filter always had, so a pasted address and a band figure's link
-land where they did; their counts are the fleet's, so a pool or host filter
-takes them away rather than let them disagree with the rows. Everything that
+land where they did; their counts are the fleet's, so a search, or a pool or
+host filter, takes them away rather than let them disagree with the rows. Everything that
 is context rather than the list (the Runners page's scope line, lifecycle and
 last day's activity) is folded under the card in one _Fleet context_
 disclosure, as the Overview folds its History, and a wide column the mock
 leaves out (Age and CPU on Runners, Labels on Jobs and Queue, the Backend,
 Platform, Idle timeout, Lifetime and Docker settings on Pools) is hidden by default and
 a click away in Columns, with a saved layout winning as it always has. The
-Pools chips are Enabled and Disabled, counted from the fleet's pools, one in
+Pools chips are Enabled and Paused, counted from the pools the search left, with Out of
+use beside them when an automatic pool has lost its hosts, one in
 force at a time as the `status` parameter always was; the size-class panel
 stays above the card, because it opens by itself when a change waits on an
 operator and a fold under the list would hide that. The Audit chips are the
@@ -1083,13 +1144,14 @@ because the band's figures count jobs and its rows are runs, so no figure the
 page has would be true of them. A run's queue wait, which is its first job's
 wait, is also a click away rather than a default: the band already says how
 many jobs are waiting, and the per-job figure is on Jobs. The
-Queue's chips are the four provisioning statuses, counted from the list's own
+Queue's chips are the four queue statuses, counted from the list's own
 counts, with Ready, Run now and Paused pressed by default and Removed a press
 away; the job filters it shares with the Jobs page (`JobFilters`: the search,
 the menus, the date range and the fold a phone gives them) stay in their bar
 above the card, and only the controls that are the page's alone, the branch
-field, the saved views, Reset and the hint on how filters combine, sit opposite
-its title.
+field, the saved views, Select all matching, Reset and the hint on how filters
+combine, sit opposite its title. The bar for a selection across pages is drawn
+only while there is one.
 
 Every list card's grid also has a **Focus** view: a link beside Columns, with
 the shared tooltip "Show only this table, full page", and `f` from the keyboard.
@@ -1119,9 +1181,9 @@ an overlay a page opens is not hidden with the page, and everything that narrows
 or explains the rows from outside the card, because a narrowed list with no sign
 of why is worse than a busier screen. That is `FilterBar`'s "filters in
 effect" row on every list page (one line, each filter removable, and nothing at
-all when none is on; a filter the card's own chips say, the Jobs and Workflows
-view and the Queue's status, is a chip there in focus only, `focusOnly`, since
-on the whole page the pressed chip already says it), the
+all when none is on; a filter the card's own chips say, on Runners, Pools and
+Audit as on Jobs, Workflows and the Queue, is a chip there in focus only,
+`focusOnly`, since on the whole page the pressed chip already says it), the
 unmatched-jobs note, the Queue's selection across pages and the Kennel
 repositories' scope line; a kept element is a direct child of the path. The
 marks are counted (`FocusMarks` in `lib/table-focus.ts`), so on a page with two
@@ -1171,7 +1233,7 @@ rather than on the day it is written. Svelte 5 runes (`$state`, `$derived`,
 | `NavMenu`                                                         | the phone's menu: a sheet that rises from the bottom edge, where the thumb that pressed More is, carrying every section named and in order, plus the account, the theme and sign out; same focus rules, closes when a section is chosen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `DropdownMenu`                                                    | roving tabindex, type-ahead; the list opens in the browser's top layer, placed against its trigger and flipped above where there is no room below, so a menu on a grid's last row is not cut off by the frame that scrolls. It closes when its trigger scrolls out of that frame. A `header` snippet names who the menu is about, and items sharing a `choice` are one segmented row of radio items with the one in force checked                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `Tabs`                                                            | `aria-selected` and arrow-key navigation; `aria-controls` only when the component renders the panel, because a caller that draws what the tabs switch between elsewhere leaves it none to point at, and an `aria-controls` naming an id that is not on the page is an error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `Toast`                                                           | bottom-right, `aria-live="polite"` (`assertive` for errors), auto-dismiss except on error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Toast`                                                           | bottom-right, `aria-live="polite"` (`assertive` for errors and warnings). Leaves by itself after five seconds, or ten when it carries an action, and not while it is pointed at or holds the focus; an error or a warning stays until it is closed; on a phone the newest success covers the ones before it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `Skeleton`                                                        | **the only loading affordance for content.** Spinners are for in-flight _actions_ only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `EmptyState`                                                      | icon + one sentence of what this is + the action that fills it; a `visual` snippet replaces the icon disc where artwork is wanted, as the not-found page does with the mark                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `CopyButton`                                                      | wraps any ID; announces "copied" to screen readers; uses the medium radius even when it is the icon alone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -1179,7 +1241,6 @@ rather than on the day it is written. Svelte 5 runes (`$state`, `$derived`,
 | `Facts`                                                           | a block of facts about one thing on the dark stage: a definition list in two columns, one on a phone, with a value in the mono face or with its status pill after it. The version selected for a new host is the first to use it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `RelativeTime`                                                    | "4m ago", the exact local time and the ISO timestamp in the tooltip, updates itself                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `Duration`                                                        | humanised, tabular numerals                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `Sparkline`                                                       | inline SVG, no chart library, `role="img"` with a text summary                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `Slider`                                                          | the browser's own range control between notches, with the recommended notch ringed and words at the ones worth naming; a second row when two would collide. `aria-valuetext` says the value in the same words the readout shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `QuantityField`                                                   | **every size and CPU figure**; a runner's limits, a host's reserve, a machine's shape, and every numeric or duration setting on the Configuration page. A `Slider` for choosing beside a field that reads what people write (`4gb`, `4096mb`, `4g`, `4 GiB`, `1.5`, `1500m`) and, on Enter or blur, writes it back in the largest unit that says it exactly: `4096mb` becomes “4 GB”, `1536` becomes “1.5 GB”, and `3000 MB` stays as it is rather than turning into a rounded, different limit. A gigabyte is 1024 MB, as it is everywhere else on the page. A length of time reads Go's spelling and the one people say (`168h`, `7d`, `2 weeks`, `1h30m`, `90 seconds`) is shown as “7d” or “1h 30m”, and is sent to the controller in Go's spelling, which has no day. What cannot be read is said beside the field and changes nothing. Never a bare `type="number"` box with the unit in its label |
 | `UtilisationBar`                                                  | busy/live with min and max ticks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -1189,16 +1250,16 @@ rather than on the day it is written. Svelte 5 runes (`$state`, `$derived`,
 
 | Component                                               | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DataGrid`                                              | TanStack Table core + our own markup. Server-side pagination, sorting and filtering; column show/hide, width and order persisted per grid; a column's `help` makes its heading a dotted-underline button that opens a sentence; sticky header; row selection with a bulk action bar; full keyboard navigation (`↑ ↓` rows, `Enter` opens, `Space` selects, `Shift+↑/↓` range). Defaults fit the frame, and columns that leave part of it empty share the rest out among those nobody sized; an explicitly widened layout scrolls inside its own frame, see _Tables use the space they need_. `bare` drops its own border, radius and background for a grid drawn inside a `Panel`, so a list card is one frame. `fill={false}` keeps its columns at their own widths. Every grid has a Focus view, see _The list pages_                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `DataGrid`                                              | TanStack Table core + our own markup. Server-side pagination, sorting and filtering; column show/hide, width and order persisted per grid; a sort whose column is hidden is named in the toolbar; a column's `help` makes its heading a dotted-underline button that opens a sentence; sticky header; row selection with a bulk action bar; full keyboard navigation (`↑ ↓` rows, `Enter` opens, `Space` selects, `Shift+↑/↓` range). Defaults fit the frame, and columns that leave part of it empty share the rest out among those nobody sized; an explicitly widened layout scrolls inside its own frame, see _Tables use the space they need_. `bare` drops its own border, radius and background for a grid drawn inside a `Panel`, so a list card is one frame. `fill={false}` keeps its columns at their own widths. Every grid has a Focus view, see _The list pages_                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `RowActions`                                            | a row's actions as buttons rather than a menu, as an ARIA toolbar: one tab stop per row, `← →` along it, and every button's name carries what it acts on                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `FilterBar`                                             | chips for active filters, each individually removable, plus a clear-all                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `FilterChips`                                           | a list's primary filter as a row of compact chips: All, then one per value with its count when the count is true of the rows under it; more than one in force at once, each saying so with `aria-pressed`, a tick and the weight of its words, never by colour alone; a chip may carry a `hint` in the shared tooltip, a row may be drawn with nothing pressed (`none`) when the filter in force is one no chip can say, and at a phone's width the row is one line that scrolls sideways, on every list alike, so a row of seven never wraps to three lines before the first record. The Runners page's states are the first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `Panel`                                                 | a titled card: a heading, an optional `icon` in a tinted tile, an optional `eyebrow` in small capitals above the heading (a count or a scope), a `description` under it, `actions` opposite, an optional `toolbar` row between the head and the body for a list's filter chips, and `flush` for a body that draws its own rows. The Overview's cards and the list card are all this. On a phone the head and the body keep less padding (`--z-space-3`/`--z-space-4` and `--z-space-4`), so a page of panels gives the room to what they hold                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `Panel`                                                 | a titled card: a heading, an optional `icon` in a tinted tile, an optional small `eyebrow` above the heading (a count or a scope), a `description` under it, `actions` opposite, an optional `toolbar` row between the head and the body for a list's filter chips, and `flush` for a body that draws its own rows. The Overview's cards and the list card are all this. On a phone the head and the body keep less padding (`--z-space-3`/`--z-space-4` and `--z-space-4`), so a page of panels gives the room to what they hold                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `PageHeader`                                            | title, subtitle, breadcrumb, primary action, and the refresh button where the page passes `onrefresh`. On a phone it is one line where it can be: the name with its actions beside it (they drop under the name when they do not fit), refresh as its icon with its word kept as its name, no section above the name, and a subtitle cut to one line that Read more opens and Read less closes, offered only when the line does not hold it all                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `RefreshButton`                                         | the one refresh: registers the page's handler so the button, `R` and the palette all run it; turning icon while it works                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `MetricTile`                                            | number, label, delta, sparkline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `MetricGrid`                                            | the one figure tile: a definition list of names, values and a line of detail each, a whole tile a link where it has an `href`; `compact` for a row of small ones and `strip` for figures that are context for the list under them; a tile marked `loading` keeps its place and claims no figure                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `LogViewer`                                             | `lib/logs/`. xterm.js with search, follow/pause, wrap toggle, download, and a line counter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `MemoryBadgePill`, `MemoryBadgeCard`                    | `lib/runners/`. A small pill and the card it opens, for what the memory valve has done for a runner and which of its folders are kept in memory. The model is `memory-badges.ts`, free of components so a unit test reads it: a badge names a tone (`accent` for something to notice, `pending` for something to look at, `neutral` for a fact, `danger` for a refusal) and an icon by meaning, and the components resolve both from tokens. A pill is as wide as its words -- a short column wraps its pills, it never squeezes one to a glyph -- a dashed one is something that has not happened, and a dot on one means the runner wants more and cannot have it. The card is a `Tooltip` `content` with the `wide` size, and the same markup is drawn open in the runner page's panel, so what an operator reads in the tooltip is what the page says. A pill is for reading, never for navigating: its click stops at it                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `MemoryBadgePill`, `MemoryBadgeCard`                    | `lib/runners/`. A small pill and the card it opens, for what the memory valve has done for a runner and which of its folders are kept in memory. A list draws the folders pill only when one stayed on disk; the runner's page always does. The model is `memory-badges.ts`, free of components so a unit test reads it: a badge names a tone (`accent` for something to notice, `pending` for something to look at, `neutral` for a fact, `danger` for a refusal) and an icon by meaning, and the components resolve both from tokens. A pill is as wide as its words -- a short column wraps its pills, it never squeezes one to a glyph -- a dashed one is something that has not happened, and a dot on one means the runner wants more and cannot have it. The card is a `Tooltip` `content` with the `wide` size, and the same markup is drawn open in the runner page's panel, so what an operator reads in the tooltip is what the page says. A pill is for reading, never for navigating: its click stops at it                                                                                                                                                                                                                                                                                                                                                                       |
 | `HostMemoryPool`                                        | `lib/hosts/`. The memory a host may lend, as a figure and a bar drawn against the whole machine, so segments compare between hosts of different sizes; the ledger it was worked out from, line by line, is the card behind it. The figure and bar are one button, so the ledger opens on focus and a tap as well as on hover                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `HostCard`                                              | `lib/hosts/`. One host, closed unless asked. It opens on what the Hosts page exists to answer: the host's state, what kind of host it is, why it is not taking work if it is not, the slot bar and three utilisation bars, then a **Details** disclosure that opens the rest beneath it. The rule it keeps is that a fold may hide detail and never a reason: every sentence that explains why a host takes no work, and the Backends block for a host with nothing to run a job in, stay on the closed card. The page that holds the cards owns which are open, because a filter that takes a card off the screen must not close it; the choice is remembered per browser, written when it is made and never on sight. The open part is not mounted while closed. A card is a subgrid of the page's grid and its sections are rows of it, so the cards in a row are one height and the same section sits at the same height in each (a notice on one card leaves the space for it on the others, and opening one makes the whole row as tall as that card needs), with the page's row gap at zero so that it does not also open up the rows inside every card. On a phone, where a card has no neighbour, the name takes only the lines it needs, the sections sit closer, and the three utilisation bars stand side by side, each with its figure above it and what it is a share of beneath |
 | `HostVitals`                                            | `lib/hosts/`. CPU, memory and disk as a share of the whole machine: three rows of one grid, so the bars align across a card and, by the columns' least widths, across a row of cards, each with the figures it is a share of. The arithmetic is the capacity map's (`hostSeries.ts`) and the lines are the product's own, one for each: amber from the scheduler's 85% for CPU, counted without the CPU it has lent to runners; at or below the host reserve for memory, where the scheduler holds new starts; and by the doctor's low-disk rule for the disk, with a warning triangle and a sentence in the row's label so colour is never the only cue. A figure that is not measured is the absent-value mark, and a host that has stopped sending heartbeats shows none as current                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -1245,7 +1306,9 @@ sends `Last-Event-ID` and the server replays what it buffered, then the page
 does one reconciling fetch; frames that land while that fetch is in flight are
 held and applied on top of its result, because they are newer than it. The
 connection state is visible in the top bar: a quiet dot when live, an explicit
-"reconnecting…" when not, never a silent stall.
+"reconnecting…" when not, never a silent stall. While it is `reconnecting` or
+`offline`, or the last refresh failed, a line under the bar says on every page
+that what is shown may be out of date; the Command centre says it in its own way.
 
 A tab nobody can see holds no stream. Over plain HTTP a browser allows six
 connections to one address and shares them between its tabs, so a few left in
@@ -1254,11 +1317,17 @@ seconds after a tab is hidden and opens again when it is looked at. That is not
 a fault: the state reads `connecting`, then `slow` if no answer comes in three
 seconds, and only `reconnecting` and `offline` say the controller has gone.
 
+A tab's title carries the errors its reader has not put away, "(2) Runners ·
+Zoomies", and nothing else that can be counted. A hidden tab reads the problems
+once a minute to keep that number true, which holds no connection open.
+
 `resync` is how the stream says a tab has missed something. Whoever follows the
 stream reads again on it, and a read that fails then leaves what is on the page.
 
-A log does not let go yet: its stream has no place to resume from, so it would
-show the same lines again on every return.
+A log lets go too, but only where connections are scarce (not on HTTP/2),
+because a runner can finish and be cleared away while nobody is listening. When
+a log's stream reopens, the replay is joined to what is on screen: only new
+lines are added, and a line marks the seam where the two do not meet.
 
 A grid that fetches its rows from the server refetches on the cache's _shape_
 (a runner appearing, changing state, pool, host or job) not on every frame,
@@ -1359,7 +1428,7 @@ of each host · elastic CPU observing`), so the whole pool reads down the page
   the draft is one object, so nothing typed is lost by closing it.
 - **A new pool opens on one section** and leaves the rest at their defaults,
   under _Fine-tune (optional)_. **An existing pool opens on none**, because an
-  operator who came to change one setting is better served by six lines they
+  operator who came to change one setting is better served by seven lines they
   can read than by a form to scroll. A link to a section opens it: `#size`.
 - **The rows are the navigation.** From `--z-bp-lg` up a rail beside the page
   lists the same sections, marks the ones that are edited or have something to
@@ -1395,7 +1464,7 @@ explicitly. Irreversible actions require typing the resource name.
 Never a blank table. Each says what the thing is and what to do next, with the
 action inline:
 
-- Pools: _"No pools yet. A pool decides what labels your runners answer to and
+- Pools: _"No pools yet. A pool decides what labels its runners answer to and
   how many of them exist."_ + **Create a pool**
 - Runners: _"No runners right now. That is normal when nothing is queued,
   runners are created on demand."_
@@ -1436,10 +1505,12 @@ total is zero.
 
 Everything reachable, in a sensible order, with a visible focus ring
 (`2px` `--z-accent`, `2px` offset, never removed). `Cmd/Ctrl+K` palette,
-`g` then `o/d/p/r/q/w/j/u/h/v/i/m/k/c/a/s` to jump between sections (`d` is the
+`g` then `o/d/p/r/q/w/j/u/h/v/i/e/m/k/c/a/s` to jump between sections (`d` is the
 command centre, `j` is the Jobs list, one step down from Workflows, and `c` is
-AI Context), `/` focuses the current page's search, `R` refreshes it, `?` opens the shortcut sheet, `f` shows only
-the page's table, full page, or comes back from it (see _The list pages_),
+AI Context, `e` is Eli repairs), `J` and `K` go to a list's rows and then down and up them, `/` focuses the current page's search, `R` refreshes it, `?` opens the shortcut sheet, `f` shows
+the page's table, full page, or comes back from it (see _The list pages_), `M`
+marks the focused row as known in the Jobs page's Needs attention view and moves
+to the next,
 `Esc` closes the topmost layer, and a tooltip is the first thing it closes. While a dialog, drawer, menu or the palette is open, `Esc` is
 the only one of these the shell answers; the rest belong to the overlay, so a
 `g r` typed into a confirmation cannot navigate away from the thing being
@@ -1544,7 +1615,8 @@ ranges:
   Escape closes it, the page behind it is inert, and choosing a section closes
   it. Settings has no room for its rail here, so `/settings` is the list of its
   pages and each page carries a way back to it; between 768 and 1180px the rail
-  is a strip of the same pages above the one being read.
+  is a strip of the same pages above the one being read, scrolled to the page it
+  is on.
   Collapsing is a _desktop_ idea and the phone must never inherit it; a bar
   along the bottom has nothing to collapse, and `.nav.collapsed` outranking the
   phone's own rules is what once made that bar 56px wide with every entry piled
@@ -1560,11 +1632,13 @@ ranges:
   collapse.
 - `> 1180px`: **full.**
 
-One page also answers to the window's height. On a desktop the sign-in page's
+Two things also answer to the window's height. A phone on its side is wider than
+the phone threshold and 390 pixels tall, so at 500px tall or less a page's band is
+the phone's, its sentence with the figures in a panel under it, and the command
+centre keeps Eli in its bar (`viewport.short`). On a desktop the sign-in page's
 brand panel drops its three facts when the window is under 720px tall (a laptop
 with its browser chrome is often less) rather than grow a scrollbar on the one
-page that should fit without one. It is the only height query in the product,
-and it hides nothing a person needs to sign in.
+page that should fit without one, and it hides nothing a person needs to sign in.
 
 On a phone that page's brand column becomes a band drawn to the very top of the
 screen, so it pads by `--z-safe-top`, the status bar's height, which is zero
@@ -1594,6 +1668,21 @@ this on a phone" rule written to a width somebody eyeballed. They are all 768px
 now. A media query cannot say "above 1180" without naming the next pixel, so the
 one `min-width: 1181px` in `Overview.svelte` is the same threshold from the
 other side and carries a comment saying so.
+
+The one exception is a component that is put in columns of different widths,
+where the window's width says nothing about its own. A settings row is on three
+pages and had 71px left for its name on a 1280px laptop, so it is a container
+and stacks below 46rem of itself.
+
+A settings row is edited from the keyboard as a small form is: **Change** puts
+the cursor in the field, Enter saves, Escape cancels, and focus returns to
+**Change**. A figure written another way is read back first, "2 weeks" as `14d`,
+and the next Enter saves it, so nothing is stored that nobody has seen. A list
+keeps Enter for adding what was typed and a menu keeps it for choosing. On a
+switch Enter saves and the space bar turns it. A credential's field opens empty,
+because its value is never sent to the page, and saving it empty changes nothing:
+**Reset** is what clears one. A save that finishes after somebody has moved on
+leaves focus where it is.
 
 ### Tables use the space they need
 
@@ -1628,11 +1717,16 @@ Five things make it fit, in this order:
   than from its content. A declared `width` is the useful measure when all the
   useful measures fit, and a share of the frame when they do not. A cell too
   small for its content truncates and keeps the whole value in a tooltip, which
-  opens only on a cell that is actually cut off.
+  opens only on a cell that is actually cut off. A runner's name goes through
+  `RunnerName`, which cuts the middle: a pool's runners differ only at the end.
 - **A deliberate layout stays deliberate.** Every heading has a drag handle and
-  a resize edge. The handle also moves with left/right arrow keys and the edge
-  resizes in eight-pixel keyboard steps; double-clicking an edge restores that
-  column and the chooser can restore the whole layout. A layout wider than the
+  a resize edge for a pointer. Neither is a Tab stop: two on every heading put
+  twenty presses before the first row. The Columns menu does both jobs from the
+  keyboard, for every column, resizing in eight-pixel steps; double-clicking an
+  edge restores that column and the menu can restore the whole layout. Under a
+  mouse the handle sits in the heading's own padding, so a heading starts where
+  its column's values do. The hand-written tables have no Columns menu, so there
+  both stay Tab stops and answer to the left and right arrow keys. A layout wider than the
   frame scrolls _inside the grid_, because shrinking other columns behind the
   operator's back would make the resize handle lie. Widths and order are saved
   under stable column ids to the signed-in account, with local storage as the
@@ -1653,7 +1747,9 @@ Five things make it fit, in this order:
   768px window leaves is 55 pixels each, which fits and says nothing. Between
   `--z-bp-md` and `--z-bp-lg`, columns marked `priority: 'wide'` wait for a
   window with the room to show them properly. Which ones those are is each
-  page's judgement: the columns that answer the page's own question stay.
+  page's judgement: the columns that answer the page's own question stay, and
+  the ones whose words cannot be cut take the larger share (Workflows' state and
+  run number).
 - **In Classic a phone keeps the table, and the frame takes the scroll.** A grid
   is the same shape at every width unless it is told otherwise: below
   `--z-bp-md` the columns take the widths they declare rather than dividing a
@@ -1667,7 +1763,8 @@ Five things make it fit, in this order:
   every grid that has not chosen follows (Cards in Mission Control, Rows in
   Classic, until it is set). In the card layout every row becomes a card and
   every cell carries its own heading, taken from its `data-label`; the shape the
-  usage report and the Hosts page already had. Nothing is dropped and nothing is
+  usage report and the Hosts page already had. From 600px to the threshold the
+  value stands beside its heading rather than at the card's far edge. Nothing is dropped and nothing is
   truncated; a `wide` column is back, because a card has a line for it. Two
   things a heading row does that a card cannot are kept as a strip above the
   cards: the sort, and the tick that takes every row on the page. The rest of
@@ -1824,9 +1921,11 @@ a controller with the demo fleet (`ZOOMIES_SEED_DEMO`) and authentication on,
 signs in as a freshly bootstrapped administrator, and photographs every page in
 both themes at 1440×900 on a 2× display, plus the sign-in page from a browser
 that was never given the session, and the Overview and the command centre on a
-phone. The
-files are lossless WebP. The script is `web/tests/support/screenshots.mjs`,
-and it needs Pillow (`pip install pillow`) to encode them.
+phone. A few shots are one card rather than a page, for prose about that card,
+and a state the demo fleet cannot be in is made by stubbing the controller's own
+answer for it. The files are lossless WebP. The script is
+`web/tests/support/screenshots.mjs`, and it needs Pillow (`pip install pillow`)
+to encode them.
 
 Refresh them when a page changes in a way a reader would notice, and commit
 the whole set: a gallery in which one page has the new navigation and the rest
@@ -1843,7 +1942,7 @@ refreshes `design/theme-review/gallery/`; see the README beside those files.
 
 Every user can open Eli from the Ask Eli button in the top bar. The command
 centre, which has no top bar, keeps the circular dog button on a desktop and
-puts the same button in its own bar on a phone. Drag the identity in the panel
+puts the same button in its own bar on a phone or in a short window. Drag the identity in the panel
 header to move it, or focus it and use arrow keys (Shift for larger steps). The panel stays within the viewport when moved or resized;
 left and right placement reset its position. Thinking is the avatar's own dog icon
 and two paw prints on a short track, and nothing else moves: each of its six

@@ -186,6 +186,45 @@ test('a host with no backend that works says why on the closed card, and one wit
   await expect(card(page, LOW_DISK)).not.toContainText('no socket at');
 });
 
+test('a backend a host does without is not drawn as a fault, and a host with none that works is', async ({
+  page,
+}) => {
+  const missing = (kind: string) => ({ kind, available: false, detail: `no socket for ${kind}` });
+  await rewriteHosts(page, (hosts) =>
+    hosts.map((host) => {
+      if (host.name === BUILDER)
+        return { ...host, backend_info: [{ kind: 'docker', available: true }, missing('podman')] };
+      if (host.name === LOW_DISK)
+        return { ...host, backend_info: [missing('docker'), missing('podman')] };
+      return host;
+    }),
+  );
+  await goto(page, '/hosts', 'Hosts');
+  const danger = await page.evaluate(() => {
+    const probe = document.createElement('i');
+    probe.style.color = 'var(--z-danger)';
+    document.body.append(probe);
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  });
+  const row = async (name: string): Promise<Locator> => {
+    await toggle(page, name).click();
+    return card(page, name)
+      .getByRole('region', { name: `Backends on ${name}` })
+      .getByRole('listitem')
+      .filter({ hasText: 'podman' });
+  };
+  // Docker runs the jobs here, so the reason is there to read and nothing is red.
+  const spare = await row(BUILDER);
+  await expect(spare).toContainText('unavailable');
+  await expect(spare.getByText('no socket for podman')).not.toHaveCSS('color', danger);
+  await expect(spare.locator('.mark')).not.toHaveCSS('color', danger);
+  const broken = await row(LOW_DISK);
+  await expect(broken.getByText('no socket for podman')).toHaveCSS('color', danger);
+  await expect(broken.locator('.mark')).toHaveCSS('color', danger);
+});
+
 /**
  * Let the page finish asking before a spec that rewrites its answers ends.
  *
@@ -630,7 +669,7 @@ test('Expand all is a finger-sized target on a touch screen, and a page of open 
 });
 
 test('a card that a filter takes off the page comes back as it was left', async ({ page }) => {
-  // Every host without an OS report, so no filter but All has anything to show.
+  // Every host without an OS report, so the stale filter has nothing to show.
   // The list response is rewritten rather than the fleet changed, because the
   // demo fleet is shared, and there is no stream, or a heartbeat's host frame
   // would put a report back.
@@ -656,7 +695,7 @@ test('a card that a filter takes off the page comes back as it was left', async 
   // the screen and returns is not closed by the trip.
   await page
     .getByRole('group', { name: 'Show hosts by OS health' })
-    .getByRole('button', { name: /^Need attention \d+$/ })
+    .getByRole('button', { name: /^Report stale \d+$/ })
     .click();
   await expect(card(page, BUILDER)).toHaveCount(0);
   await page.getByRole('button', { name: 'Show all hosts' }).click();
@@ -686,7 +725,8 @@ async function measure(page: Page, name: string) {
     // The state pills under the name: the first thing in a card that a name
     // wrapping onto a second line can push out of line with its neighbours.
     pills: await box(host.locator('header .badges')),
-    slots: await box(host.getByRole('img', { name: /^Runner slots in use on / })),
+    // A slot in use holds an idle runner too, so the name counts slots and stops.
+    slots: await box(host.getByRole('img', { name: /^Runner slots in use on .+: \d+ of \d+$/ })),
     bars: await box(host.getByRole('group', { name: /^Utilisation of / })),
     details: await box(toggle(page, name)),
   };
@@ -1069,4 +1109,51 @@ test('a host that joins after Expand all arrives closed, and the button offers E
   await expect(expandAll(page)).toBeVisible();
   for (const name of FLEET)
     await expect(toggle(page, name)).toHaveAttribute('aria-expanded', 'true');
+});
+
+// An alert opens the host's own page, and that page said nothing of the throttle
+// the alert was about, nor of the slots, the CPU, the memory or the disk.
+test("a host's own page says whether it is taking work, and why not", async ({ page }) => {
+  const sentence =
+    'throttled to 6 of 8 slots (step 1 of 3) after sustained pressure: the 1-minute load average is 20.0';
+  await reshape(page, BUILDER, (host) => ({
+    ...host,
+    capacity: 8,
+    slots: 8,
+    effective_capacity: 6,
+    active_runners: 2,
+    free: 4,
+    throttle: { level: 1, since: NOW_ISO() },
+    throttle_reason: sentence,
+  }));
+  await goto(page, '/hosts', 'Hosts');
+  await settle(page);
+  await card(page, BUILDER).getByRole('link', { name: BUILDER, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: BUILDER })).toBeVisible();
+  const now = page.getByRole('region', { name: 'Taking work' });
+  await expect(now).toContainText(sentence);
+  await expect(now).toContainText(/2 of 6 slots in use\s*· throttled from 8/);
+  await expect(now.getByRole('group', { name: `Utilisation of ${BUILDER}` })).toBeVisible();
+  await expect(page.locator('main').getByText('Throttled', { exact: true })).toBeVisible();
+});
+
+// A machine on its way out is cordoned too, and "until it is uncordoned" would
+// leave somebody waiting for a host that is not coming back.
+test("a rented host's own page says its machine is going, not that it is cordoned", async ({
+  page,
+}) => {
+  await reshape(page, BUILDER, (host) => ({
+    ...host,
+    cordoned: true,
+    machine_id: 'mach_draining1',
+  }));
+  await page.route(/\/api\/v1\/machines\/mach_draining1$/, (route) =>
+    route.fulfill({ json: { id: 'mach_draining1', name: 'm', state: 'draining' } }),
+  );
+  await goto(page, '/hosts', 'Hosts');
+  await settle(page);
+  await card(page, BUILDER).getByRole('link', { name: BUILDER, exact: true }).click();
+  const now = page.getByRole('region', { name: 'Taking work' });
+  await expect(now).toContainText('This host is a machine Zoomies created. It is draining');
+  await expect(now).not.toContainText('until it is uncordoned');
 });

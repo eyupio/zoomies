@@ -11,23 +11,24 @@ and links that explain the work visible on each page.
 
 | Page | Operational context |
 | --- | --- |
-| Runners | Job queue depth, busy/idle/starting/draining/failed counts, the runner lifecycle drawn as the state machine with live counts and links, provisioning status, oldest queued demand, an inspectable trend over the last hour, six hours or day |
-| Queue | Active provisioning demand and ready/expedited/paused/removed composition across matching records, beside the existing bulk controls |
-| Pools | Matched queue depth, enabled/disabled totals, pools at their configured ceiling, ranked demand and headroom |
-| Pool and runner detail | Pool queue depth, live runner state, headroom, provisioning state and links to the corresponding queue and usage report |
+| Runners | Job queue depth, busy/idle/starting/draining/failed counts, the runner lifecycle drawn as the state machine with live counts and links, queue status, oldest queued demand, an inspectable trend over the last hour, six hours or day |
+| Queue | Active queued demand and ready/expedited/paused/removed composition across matching records, beside the existing bulk controls |
+| Pools | Matched queue depth, enabled/paused totals, pools at their configured ceiling, ranked demand and headroom |
+| Pool detail | Pool queue depth, live runner state, headroom, queue status and links to the corresponding queue and usage report |
 | Jobs | Current queue/running counts, completion outcomes as a bar whose segments are ways into the jobs they count, P95 queue wait and the same fleet trend |
 | Hosts | Eligible slot headroom and how many hosts need attention, then a filter row and the cards, with the capacity map folded behind a button until it is asked for (a choice the browser remembers). Opened, the map shows every host's utilisation over the last minute, hour, six hours, day or week, live, measured CPU, memory and load beside committed CPU, memory, runner slots and disk, each as a share of the machine on one 0–100% axis with the band from 85% marked as pressure, and load past the cores drawn in a lane of its own above it. Either every host on one chart, where pointing at a line or its row brings that host forward and steps the rest back, or a chart per host sharing one x axis and one crosshair, which of the two each page opens in is a fleet setting, `ui.capacity_map.hosts_layout` here and `ui.capacity_map.overview_layout` on the Overview, until an operator picks the other on the page; the lead measurement's newest value is written at the end of each line, a headline names the peak in view and the hosts past the pressure line, and each host's row carries meters that read the moment under the crosshair, with links to its controls and usage history |
-| Overview | The activity matrix across the top: a year of days as a contribution graph, coloured by outcome, queue depth, runner time or capacity pressure, with a tooltip per square and an hourly breakdown per selected day; then the same host capacity map the Hosts page draws, beside existing fleet, pool, scaling and outcome information |
+| Overview | The activity matrix, under History: a year of days as a contribution graph, coloured by outcome, queue depth, runner time or capacity pressure, with a tooltip per square and an hourly breakdown per selected day; then the same host capacity map the Hosts page draws, beside existing fleet, pool, scaling and outcome information |
 | Installations | Connection health, dependent pool totals, low API quota count and per-connection quota meters |
 
 ## Counting rules
 
-The job queue and the provisioning queue are different measures. A GitHub job
-can still be queued after an operator pauses or removes its provisioning demand.
-Runner pages show both, using the merged provisioning API from PR #219. Ready
-and expedited demand still obey pool priorities, limits, backoff and host fit.
-The oldest demand timestamp is from the server's oldest-first query, not the
-currently visible runner rows. Removed demand is excluded from that oldest item.
+Job queue depth and queued demand are different measures. A GitHub job
+can still be queued after an operator pauses or removes its demand.
+The Runners page and a pool's page show both, using the merged provisioning API
+from PR #219. Ready and expedited demand still obey pool priorities, limits,
+backoff and host fit. The oldest demand timestamp is from the server's
+oldest-first query, not the currently visible runner rows. Removed demand is
+excluded from that oldest item.
 
 Fleet and pool context on Runners is independent of the runner grid's search,
 host and state filters. Pool context follows the pool selector. Jobs summaries

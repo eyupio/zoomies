@@ -22,8 +22,8 @@ test('the scrollbar is wide enough to take hold of, and out of the way on a phon
   page,
   isMobile,
 }) => {
-  // The finished jobs are more rows than the grid shows at once, so the frame
-  // around the table scrolls. Asked for by name rather than left to the page's
+  // The finished jobs are more rows than the grid shows at once, so on a desktop
+  // the frame around the table scrolls. Asked for by name rather than left to the page's
   // own view, which opens on what is running and on a quiet fleet is three
   // rows -- not enough to scroll, and the scrollbar is the whole subject here.
   // Reached structurally: nothing in the accessibility tree names a scroll
@@ -46,13 +46,14 @@ test('the scrollbar is wide enough to take hold of, and out of the way on a phon
       ),
     };
   });
-  expect(measured.overflows, 'the jobs grid has something to scroll').toBe(true);
-
   if (isMobile) {
+    // The cards flow and the page scrolls them: a window of their own showed two.
+    expect(measured.overflows, 'the page scrolls the cards, not a frame').toBe(false);
     // A finger scrolls the content, never the bar, so the phone keeps the
     // browser's overlay scrollbar and no column is reserved for one.
     expect(measured.gutter, 'no column is reserved on a phone').toBe(0);
   } else {
+    expect(measured.overflows, 'the jobs grid has something to scroll').toBe(true);
     // The column is drawn at the token's width, and all of it is the target.
     // This is the regression guard: set `scrollbar-width` beside the
     // `::-webkit-scrollbar` rules and Chromium ignores them, draws its own

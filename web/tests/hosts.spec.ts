@@ -23,35 +23,6 @@ import {
 } from './support/fixtures';
 
 /**
- * What one runner in this fleet asks for, by the rule the Adjust dialog uses:
- * the largest ask across the enabled pools, and twice over for a pool that
- * gives its jobs a daemon of their own, because the backend gives the sidecar
- * the same limits as the runner.
- *
- * Read from the fleet rather than written down here, so a change to the demo
- * data -- or another spec editing a pool on this shared server -- moves the
- * expectation with it instead of breaking it.
- */
-async function runnerAsk(page: Page): Promise<{ cpus: number; memoryMb: number }> {
-  const pools = (await page.request.get('/api/v1/pools').then((r) => r.json())) as {
-    items?: {
-      enabled?: boolean;
-      docker_mode?: string;
-      resources?: { cpus?: number; memory_mb?: number };
-    }[];
-  };
-  let cpus = 0;
-  let memoryMb = 0;
-  for (const pool of pools.items ?? []) {
-    if (pool.enabled !== true) continue;
-    const containers = pool.docker_mode === 'dind' ? 2 : 1;
-    cpus = Math.max(cpus, (pool.resources?.cpus ?? 0) * containers);
-    memoryMb = Math.max(memoryMb, (pool.resources?.memory_mb ?? 0) * containers);
-  }
-  return { cpus: cpus > 0 ? cpus : 2, memoryMb: memoryMb > 0 ? memoryMb : 4096 };
-}
-
-/**
  * The install command. A <pre> carries no role of its own, so it is reached
  * inside the named hand-off panel by the installer it invokes. The credential
  * is shell-quoted, and should stay that way even when this test reads it back.
@@ -127,6 +98,11 @@ test('the page comes filled in and hands over a command carrying the token', asy
   await page.getByRole('button', { name: 'Get the command' }).click();
   await expect(page.getByRole('heading', { name: 'Run this on the new host' })).toBeVisible();
   const command = installCommand(page);
+  // The address is a loopback one, so the command only works on this machine.
+  // The first step says so beside the field; the screen it is copied from says it too.
+  await expect(
+    page.getByText(/which only the controller's own machine can reach/).first(),
+  ).toBeVisible();
   // The command is shown in the window the operator will run it in: the
   // terminal on the dark stage, with the copy control inside it.
   const terminal = page
@@ -161,10 +137,14 @@ test('the page comes filled in and hands over a command carrying the token', asy
       .getByRole('link', { name: 'written down in the security guide' }),
   ).toHaveAttribute('href', 'https://zoomies.sh/security/#what-the-agent-owns-on-a-host');
   // The page has other live regions -- the connection, the problems count --
-  // so the waiting view is reached inside the panel that holds it.
+  // so the waiting view is reached inside the panel that holds it, which also
+  // says that this test's own address answers only on this machine.
   await expect(
-    page.getByRole('region', { name: 'Run this on the new host' }).getByRole('status'),
-  ).toContainText('Waiting for the host to join');
+    page
+      .getByRole('region', { name: 'Run this on the new host' })
+      .getByRole('status')
+      .filter({ hasText: 'Waiting for the host to join' }),
+  ).toBeVisible();
 
   // Going back keeps what was typed and revokes the token, so the settings
   // cost one click to fix and no credential is left lying about.
@@ -618,36 +598,24 @@ test('the adjust dialog recommends, warns past the recommendation and can set it
   page,
 }) => {
   await goto(page, '/hosts', 'Hosts');
-  // demo-builder-1: 16 cores, 32 GB. What fits follows from two things the
-  // fixture owns rather than this test: whatever reserve the host has --
-  // another spec on this shared server may have set one -- and what a runner
-  // in this fleet asks for, which is the dialog's own rule and is read here
-  // the same way rather than copied as a number that goes stale.
+  // demo-builder-1: 16 cores, 32 GB. The number is the one the controller would
+  // set this host to, read from it rather than worked out again here: another
+  // spec can leave a pool on this shared server that asks for more and can never
+  // run on this host, and the dialog used to be sized by that one.
   const builder = await page.request
     .get('/api/v1/hosts')
     .then((r) => r.json() as Promise<{ items: Record<string, number | string>[] }>)
     .then((page) => page.items.find((h) => h.name === 'demo-builder-1'));
   if (!builder) throw new Error('demo-builder-1 is not in the fixture');
-  const ask = await runnerAsk(page);
-  const reservedCores = Number(builder.reserve_cpus ?? 0);
-  const reservedMb = Number(builder.reserve_memory_mb ?? 0);
-  const fits = Math.max(
-    1,
-    Math.min(
-      Math.floor((16 - reservedCores) / ask.cpus),
-      Math.floor((32768 - reservedMb) / ask.memoryMb),
-    ),
-  );
-  // With the recommended core and 3 GB held back, which is where the button
-  // below puts them.
-  const recommended = Math.max(
-    1,
-    Math.min(Math.floor((16 - 1) / ask.cpus), Math.floor((32768 - 3072) / ask.memoryMb)),
-  );
+  const { capacity: recommended, ask_cpus: askCpus } = await page.request
+    .get(`/api/v1/hosts/${builder.id}/recommendation`)
+    .then((r) => r.json() as Promise<{ capacity: number; ask_cpus: number }>);
+  // With the recommended core held back, which is where the button below puts it.
+  expect(recommended).toBeLessThanOrEqual(Math.floor((16 - 1) / askCpus));
   const card = page.getByRole('article', { name: 'demo-builder-1', exact: true });
   await card.getByRole('button', { name: 'Adjust', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Adjust demo-builder-1' });
-  await expect(dialog).toContainText(`room for ${fits} runner`);
+  await expect(dialog).toContainText(`room for ${recommended} runner`);
 
   const slots = dialog.getByRole('slider', { name: 'Runner slots' });
   const cores = dialog.getByRole('slider', { name: 'Cores held back' });
@@ -657,7 +625,7 @@ test('the adjust dialog recommends, warns past the recommendation and can set it
   // Past the recommendation on slots: the callout says by how much.
   await dialog.getByRole('spinbutton', { name: 'Maximum runners on this host' }).fill('12');
   const warning = dialog.getByRole('status').filter({ hasText: 'Above the recommendation' });
-  await expect(warning).toContainText(`12 runners would ask for ${12 * ask.cpus} cores`);
+  await expect(warning).toContainText(`12 runners would ask for ${12 * askCpus} cores`);
 
   // Too much held back: a different sentence, on the reserve. End is the
   // last notch, all but one core.
@@ -668,8 +636,7 @@ test('the adjust dialog recommends, warns past the recommendation and can set it
     dialog.getByRole('status').filter({ hasText: 'More cores held back than recommended' }),
   ).toBeVisible();
 
-  // One press: everything back on the mark, and the warnings gone. The
-  // reserve takes a core, so the capacity that fits can be one fewer.
+  // One press: everything back on the mark, and the warnings gone.
   await dialog.getByRole('button', { name: 'Set to recommendations' }).click();
   await expect(dialog).toContainText(`room for ${recommended} runner`);
   await expect(slots).toHaveAttribute(
@@ -1185,6 +1152,158 @@ test('the host capacity map can draw a chart per host, sharing one crosshair', a
 });
 
 /*
+ * The chart says a machine was busy at a moment, and the next question is what it
+ * was running. The link carries the whole span the point covers, and the list it
+ * opens is held to it: not narrowed to what is running now, and not widened by the
+ * next filter somebody touches.
+ */
+test('a moment on the capacity map opens the jobs that were running on that host then', async ({
+  page,
+  isMobile,
+}) => {
+  // The moment is taken from a job, so the list it opens is known to hold one.
+  const ran = await page.request
+    .get('/api/v1/jobs?state=completed&managed=true&limit=200')
+    .then((r) => r.json() as Promise<{ items: { host_id?: string; started_at?: string }[] }>)
+    .then((body) =>
+      body.items.find(
+        (j) => j.host_id && Date.now() - new Date(j.started_at!).getTime() > 3_600_000,
+      ),
+    );
+  if (!ran) throw new Error('expected a job that ran on a host over an hour ago');
+  const name = await page.request
+    .get(`/api/v1/hosts/${ran.host_id}`)
+    .then((r) => r.json() as Promise<{ name: string }>)
+    .then((host) => host.name);
+
+  // A minute turning over part-way through would move the chosen moment.
+  await page.clock.setFixedTime(new Date());
+  await goto(page, '/hosts', 'Hosts');
+  const map = await openHostCapacityMap(page);
+  const link = map.getByRole('link', { name: new RegExp(`^Jobs on ${name}`) });
+  // Nothing chosen: what is running there now.
+  await expect(link).toHaveAccessibleName(`Jobs on ${name} now`);
+  await expect(link).toHaveAttribute('href', `/jobs?host_id=${ran.host_id}&state=in_progress`);
+
+  // The 24-hour window draws a quarter of an hour to a point. Where its last one ends
+  // is read from the page, whose clock may be a minute behind this one.
+  const slider = map.getByRole('slider', { name: 'Inspect a moment' });
+  const last = Number(await slider.getAttribute('max'));
+  await slider.fill(String(last));
+  await expect(link).toHaveAttribute('href', /running_until=/);
+  const newest = new URL((await link.getAttribute('href'))!, 'http://x');
+  const edge = new Date(newest.searchParams.get('running_until')!).getTime();
+  const back = Math.floor((edge - new Date(ran.started_at!).getTime()) / 900_000);
+  await slider.fill(String(last - back));
+  await expect(link).toHaveAccessibleName(new RegExp(`^Jobs on ${name} at `));
+  const href = new URL((await link.getAttribute('href'))!, 'http://x');
+  const since = new Date(href.searchParams.get('running_since')!).getTime();
+  const until = new Date(href.searchParams.get('running_until')!).getTime();
+  expect(until - since, 'the whole point, not the minute it is named for').toBe(900_000);
+  expect(href.searchParams.has('state'), 'a past moment asks for no status').toBe(false);
+
+  if (isMobile) {
+    const box = await link.boundingBox();
+    expect(box!.height, 'tall enough for a finger').toBeGreaterThanOrEqual(44);
+  }
+  // Every control of the row stays on the row, and the row on the screen.
+  for (const width of isMobile ? [390] : [834, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const over = await map
+      .getByRole('group', { name: 'Hosts shown' })
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(over, `the rows fit at ${width}`).toBeLessThanOrEqual(0);
+  }
+
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/jobs');
+  await link.focus();
+  await page.keyboard.press('Enter');
+  const sent = new URL((await asked).url()).searchParams;
+  expect(sent.get('host_id')).toBe(ran.host_id);
+  expect(new Date(sent.get('running_since')!).getTime()).toBe(since);
+  expect(new Date(sent.get('running_until')!).getTime()).toBe(until);
+  expect(sent.has('state'), 'the page does not add its own status').toBe(false);
+
+  await expect(pageHeading(page, 'Jobs')).toBeVisible();
+  const { total } = await page.request
+    .get(`/api/v1/jobs?managed=true&${href.searchParams}`)
+    .then((r) => r.json() as Promise<{ total: number }>);
+  expect(total, 'the job the moment was taken from ran in it').toBeGreaterThan(0);
+  await expect(page.locator('section.list-card .eyebrow')).toHaveText(
+    `${total} ${total === 1 ? 'job' : 'jobs'}`,
+  );
+  const chips = page.getByRole('group', { name: 'Filters in effect' });
+  const running = chips.getByRole('button', { name: /^Remove the Running filter .+ to / });
+  await expect(running).toHaveCount(1);
+  await expect(chips).toContainText(name);
+
+  // Another filter leaves it in force, and the status with it.
+  await page.getByRole('searchbox', { name: 'Search jobs' }).fill('a');
+  await expect(page).toHaveURL(/[?&]q=a/);
+  expect(new URL(page.url()).searchParams.get('running_since')).toBe(
+    href.searchParams.get('running_since'),
+  );
+  await expect(running).toHaveCount(1);
+  // One chip, so one press takes both ends off.
+  await running.click();
+  await expect(running).toHaveCount(0);
+  await expect(page).not.toHaveURL(/running_/);
+  await goto(page, `${href.pathname}${href.search}`, 'Jobs');
+  await expect(running).toHaveCount(1);
+  await chips.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page).not.toHaveURL(/running_|host_id/);
+});
+
+test('the map says which moment its Jobs links open, and a host off the chart is all now', async ({
+  page,
+}) => {
+  // A minute turning over part-way through would move the chosen moment.
+  await page.clock.setFixedTime(new Date());
+  await goto(page, '/hosts', 'Hosts');
+  const map = await openHostCapacityMap(page);
+  const said = map.getByText(/^Figures and Jobs links are for /);
+  await expect(said).toHaveText('Figures and Jobs links are for now.');
+  await map.getByRole('slider', { name: 'Inspect a moment' }).fill('10');
+  const at = (await map.locator('output').textContent())!.trim();
+  await expect(said).toHaveText(`Figures and Jobs links are for ${at}.`);
+
+  const row = map.getByRole('group', { name: 'Hosts shown' }).locator('.host').first();
+  const link = row.getByRole('link', { name: /^Jobs on / });
+  await expect(link).toHaveAttribute('href', /running_since=/);
+  await row.locator('button.toggle').click();
+  await expect(link).toHaveAttribute('href', /state=in_progress$/);
+  await expect(link).toHaveAccessibleName(/ now$/);
+  await expect(said).toHaveText(
+    `Figures and Jobs links are for ${at}. A host off the chart shows now.`,
+  );
+});
+
+test('the chosen moment is never written over the slider, however narrow the map', async ({
+  page,
+  isMobile,
+}) => {
+  await goto(page, '/hosts', 'Hosts');
+  const map = await openHostCapacityMap(page);
+  const slider = map.getByRole('slider', { name: 'Inspect a moment' });
+  // The longest label is a day and a time together.
+  await map.getByRole('button', { name: /^7d,/ }).click();
+  await slider.fill('10');
+  const back = map.getByRole('button', { name: 'Back to now' });
+  await expect(back).toBeVisible();
+  for (const width of isMobile ? [390, 320, 360, 430] : [600, 834, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [a, ...rest] = await Promise.all(
+      [slider, map.locator('output'), back].map(async (l) => (await l.boundingBox())!),
+    );
+    expect(a!.width, `room to drag at ${width}`).toBeGreaterThanOrEqual(100);
+    for (const b of rest) {
+      const apart = b.x >= a!.x + a!.width || b.y >= a!.y + a!.height || b.y + b.height <= a!.y;
+      expect(apart, `clear of the slider at ${width}`).toBe(true);
+    }
+  }
+});
+
+/*
  * Twenty lines on one chart are only readable if one can be singled out.
  * Pointing at a host's row brings its lines forward and steps the rest
  * back; pointing at a measurement's chip does the same for that
@@ -1339,9 +1458,13 @@ test('the host capacity map is folded away until it is asked for, and the choice
 test('a health filter that matches nothing says so, and offers every host back', async ({
   page,
 }) => {
-  // Every host without an OS report, so nothing can need attention and the
-  // page has to say why that is not good news. The list response is rewritten
-  // rather than the fleet changed, because the demo fleet is shared.
+  // Every host without an OS report and nothing in the problems list, so no host
+  // can need attention and the page has to say why that is not good news. The
+  // responses are rewritten rather than the fleet changed, because the demo
+  // fleet is shared.
+  await page.route(/\/api\/v1\/problems(?:\?.*)?$/, (route) =>
+    route.fulfill({ json: { ok: true, items: [] } }),
+  );
   await page.route(/\/api\/v1\/hosts(?:\?.*)?$/, async (route) => {
     const read = await readThrough(route);
     if (!read) return;
@@ -1385,6 +1508,14 @@ test('a health filter that matches nothing says so, and offers every host back',
     'true',
   );
   await expect(page.getByRole('article')).toHaveCount(total);
+
+  // A chip pressed again lets go, as on every other list.
+  const silent = chips.getByRole('button', { name: /^No report \d+$/ });
+  await silent.click();
+  await expect(silent).toHaveAttribute('aria-pressed', 'true');
+  await silent.click();
+  await expect(silent).toHaveAttribute('aria-pressed', 'false');
+  await expect(page).not.toHaveURL(/health=/);
 
   // An address that names no filter is every host, not an empty page.
   await goto(page, '/hosts?health=bogus', 'Hosts');
@@ -1441,4 +1572,30 @@ test('a host whose agent cannot lend CPU says so, until its agent can', async ({
   } finally {
     if (hostId) await page.request.delete(`/api/v1/hosts/${hostId}?force=true`);
   }
+});
+
+test('a join token that leaves the runner count to the agent says Automatic, not 0', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/join-tokens', async (route) => {
+    if (route.request().method() !== 'GET') return route.abort();
+    const read = await readThrough(route);
+    if (!read) return;
+    const token = { prefix: 'zoojoin_auto', created_by: 'ops', labels: {}, usable: true };
+    const expires_at = new Date(Date.now() + 900_000).toISOString();
+    await route.fulfill({
+      response: read.response,
+      json: {
+        items: [
+          { ...token, id: 'join_auto', capacity: 0, expires_at },
+          { ...token, id: 'join_four', prefix: 'zoojoin_four', capacity: 4, expires_at },
+        ],
+      },
+    });
+  });
+  await goto(page, '/hosts', 'Hosts');
+  const capacity = (prefix: string) =>
+    page.getByRole('row').filter({ hasText: prefix }).locator('td[data-label="Capacity"]');
+  await expect(capacity('zoojoin_auto')).toHaveText('Automatic');
+  await expect(capacity('zoojoin_four')).toHaveText('4');
 });

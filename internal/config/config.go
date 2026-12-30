@@ -70,6 +70,11 @@ type Config struct {
 	// database or the environment, and therefore whether changing it here will
 	// survive a restart.
 	sources map[string]Source `yaml:"-"`
+
+	// beneath is the configuration as it was before the database went on top of
+	// it, kept by the first Rebuild. It is what a setting goes back to when its
+	// row is cleared, and it is read-only: every snapshot shares it.
+	beneath *Config `yaml:"-"`
 }
 
 // Bootstrap names the first identity a controller creates for itself when
@@ -2234,6 +2239,9 @@ const backupRemoteEnvMax = 9
 // can hand over only the secret key of a bucket zoomies.yaml describes, or
 // describe the whole destination with no file at all.
 func (c *Config) applyRemoteEnv(lookup func(string) (string, bool)) error {
+	// Cloned because snapshots share the slice, and a copy being worked out for
+	// the settings page must not write into the one the controller is reading.
+	c.Backup.Remotes = slices.Clone(c.Backup.Remotes)
 	var errs []string
 	touched := false
 	for i := 1; i <= backupRemoteEnvMax; i++ {
@@ -2339,6 +2347,8 @@ func (c *Config) applyRemoteEnv(lookup func(string) (string, bool)) error {
 // and the API route all address a destination by, so every remote has to have
 // one whether or not an operator thought of it.
 func (c *Config) normalizeBackupRemotes() {
+	// Cloned for the reason applyRemoteEnv gives.
+	c.Backup.Remotes = slices.Clone(c.Backup.Remotes)
 	for i := range c.Backup.Remotes {
 		r := &c.Backup.Remotes[i]
 		r.Name = strings.ToLower(strings.TrimSpace(r.Name))

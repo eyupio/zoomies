@@ -145,7 +145,7 @@ func (c *Controller) cachePolicies(ctx context.Context, h *store.Host) []backend
 			}
 			repo = target
 		}
-		out = append(out, backend.CachePolicy{PoolID: p.ID, Backend: p.Backend, Repository: repo, Cache: p.Cache})
+		out = append(out, backend.CachePolicy{PoolID: p.ID, Backend: p.Backend, Repository: repo, Image: c.RunnerImage(p), Cache: p.Cache})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PoolID < out[j].PoolID })
 	return out

@@ -64,6 +64,13 @@ type FleetStatus struct {
 	// The queue wait over the last hour, rounded to the minute.
 	MedianWaitMinutes int `json:"median_wait_minutes"`
 	P95WaitMinutes    int `json:"p95_wait_minutes"`
+	// WaitsMeasured is whether those two have a job behind them. Without one they
+	// are 0, which is also a wait too short to round up to a minute.
+	WaitsMeasured bool `json:"waits_measured"`
+	// OldestWaitMinutes is how long the job that has waited longest has waited so
+	// far. The two above count only jobs that got a runner, so without it a queue
+	// nothing is moving in reads as no wait at all.
+	OldestWaitMinutes int `json:"oldest_wait_minutes"`
 	// Reasons are the fleet's current problems, one per code, worst first.
 	Reasons []StatusReason `json:"reasons"`
 	// Explanations is the public sentence for each code in Reasons. It is
@@ -157,6 +164,7 @@ func ProjectStatus(problems []Problem, stats *Stats) FleetStatus {
 		out.Running = countBand(stats.Fleet.RunningJobs)
 		out.MedianWaitMinutes = wholeMinutes(stats.Fleet.MedianWaitMS)
 		out.P95WaitMinutes = wholeMinutes(stats.Fleet.P95WaitMS)
+		out.WaitsMeasured = stats.Fleet.waitsMeasured
 	}
 	return out
 }
@@ -188,11 +196,15 @@ func ProjectStatus(problems []Problem, stats *Stats) FleetStatus {
 // be updated from here is an operator's convenience missing: neither says
 // whether a job will run, and a failed update must not turn the page to
 // "blocked".
+//
+// pool.dangerous and pool.cache_shared describe isolation the operator chose. No
+// job waits for them, and publishing them would tell a stranger where the fleet
+// is weak.
 func statusExempt(code string) bool {
 	switch code {
 	case "host.os_health", "host.health_stale", "host.reboot_pending",
 		"host.update_failed", "host.update_helper_stuck", "host.update_unavailable",
-		"pool.registry_mirror_unused":
+		"pool.registry_mirror_unused", "pool.dangerous", "pool.cache_shared":
 		return true
 	}
 	return strings.HasPrefix(code, "ai_context.") || strings.HasPrefix(code, "kennel.")
@@ -245,6 +257,9 @@ func (c *Controller) Status(ctx context.Context) (*FleetStatus, error) {
 	}
 	out := ProjectStatus(problems, stats)
 	out.Version = version.Version
+	if !stats.oldestQueuedAt.IsZero() {
+		out.OldestWaitMinutes = wholeMinutes(c.Now().Sub(stats.oldestQueuedAt).Milliseconds())
+	}
 
 	c.statusMu.Lock()
 	if c.statusSince.IsZero() || c.statusState != out.State {
@@ -292,7 +307,7 @@ var publicSentences = map[string]string{
 	"host.runtime_recovering":                       "A machine's container runtime is recovering, so it is taking no new jobs for now.",
 	"host.scratch_unmeasured":                       "A machine cannot tell how full its in-memory folders get, so a job that fills one fails without saying why.",
 	"host.throttled":                                "A machine is busy enough that it is taking new jobs more slowly.",
-	"host.low_disk":                                 "A machine has spare slots but too little disk for new runners of one or more pools.",
+	"host.low_disk":                                 "A machine has too little disk for new runners of one or more pools.",
 	"host.unhealthy":                                "A machine has stopped checking in, so fewer jobs can run at once.",
 	"host.version_behind":                           "A machine is running an older agent than the controller.",
 	"installation.unhealthy":                        "The fleet has lost a permission it needs on GitHub, so jobs from some repositories cannot start.",
@@ -306,9 +321,7 @@ var publicSentences = map[string]string{
 	"pool.auto_blocked":                             "A pool the fleet should keep for a size of machine could not be made, so jobs for that size wait.",
 	"pool.cache_above_disk":                         "A runner cache is set larger than the disk it lives on.",
 	"pool.cache_memory_unbounded":                   "A runner cache kept in memory has no size limit, so it could use all of a machine's memory.",
-	"pool.cache_shared":                             "A runner cache is shared more widely than usual.",
 	"pool.history_unfit":                            "A job needs more memory or CPU than any machine that can run it has, so it may fail again.",
-	"pool.dangerous":                                "Some runners are set up with more access to their machine than the safe default.",
 	"pool.docker_client_missing":                    "Jobs that use Docker may fail because their runner image lacks the Docker client.",
 	"pool.elastic_cpu_unsupported":                  "Runners cannot borrow spare CPU on some machines, so busy jobs run at their normal size.",
 	"pool.elastic_memory_unsupported":               "Runners cannot borrow spare memory on some machines, so a job that needs more is stopped at its normal limit.",
@@ -334,6 +347,7 @@ var publicSentences = map[string]string{
 	"host.work_concentrated":                        "One machine is being kept busy to the point of slowing down while others sit idle, because new jobs keep going to the biggest one first.",
 	"pool.minimum_held_by_job":                      "One kind of job in a pool is why every runner there is sized so large, and the rest would fit more runners on each machine in a smaller one.",
 	"pool.minimum_overcharges":                      "A pool's smallest runner, multiplied by its thin Docker sidecar, charges every runner far more memory than its jobs have ever used, so machines hold fewer runners while jobs wait.",
+	"pool.at_maximum":                               "A pool is running as many jobs as it is allowed to, so some jobs are waiting for their turn.",
 	"pool.queue_wait_high":                          "A pool keeps no runner warm, and the slowest jobs wait minutes for one to be made, even though most start at once.",
 	"jobs.workflow_failing":                         "A workflow job has failed at the same step several times in a row and not passed once, which is the workflow's to fix rather than the fleet's.",
 	"jobs.duration_regressed":                       "A job now typically takes much longer than it did the week before.",
@@ -383,6 +397,7 @@ var publicSentences = map[string]string{
 	"runners.cleanup_failed":                        "Some finished runners could not be cleaned up, which uses room new jobs need.",
 	"runners.failed":                                "Some runners failed, so jobs may wait while they are replaced.",
 	"runners.not_progressing":                       "Some runners are taking far longer to start than they should, so jobs are waiting.",
+	"webhook.stopped":                               "GitHub has stopped telling the controller about some new jobs, so they are noticed late.",
 	"webhook.failed":                                "Some of GitHub's notifications are being cut off before the controller finishes with them, so new jobs may be noticed late.",
 	"webhook.never_received":                        "The controller has never heard from GitHub directly, so new jobs are noticed late.",
 	"webhook.rejected":                              "GitHub's notifications are being refused because their signature does not verify, so new jobs are noticed late.",

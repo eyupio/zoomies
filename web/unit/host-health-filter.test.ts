@@ -1,16 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Host } from '../src/lib/api/types.ts';
+import type { Host, Problem } from '../src/lib/api/types.ts';
 import { healthSummary, type DoctorReport, type DoctorResult } from '../src/lib/hosts/health.ts';
 import {
   HEALTH_FILTERS,
   attentionDetail,
   emptyCopy,
   filterSentence,
-  healthBucket,
   healthCounts,
   healthFilterFrom,
   hostsFor,
+  inFilter,
+  needsAttention,
   type HealthCounts,
 } from '../src/lib/hosts/health-filter.ts';
 
@@ -74,10 +75,15 @@ function connected(doctor: DoctorReport | undefined) {
   return host(doctor, true);
 }
 
+/** The filters a host is in, All aside. */
+function filtersOf(h: Parameters<typeof needsAttention>[0]): string[] {
+  return HEALTH_FILTERS.map((o) => o.value).filter((v) => v !== 'all' && inFilter(h, v, now));
+}
+
 const ok = [result('disk.space', 'ok')];
 
 test('a host that has sent no OS report is in No report', () => {
-  assert.equal(healthBucket(connected(undefined), now), 'no-report');
+  assert.equal(inFilter(connected(undefined), 'no-report', now), true);
 });
 
 // The pill calls a report that arrived without the controller's count "Health
@@ -87,20 +93,20 @@ test('a host that has sent no OS report is in No report', () => {
 test('a report that arrived without the controller’s count is No report, not stale', () => {
   const r = report(ok);
   delete (r as Partial<DoctorReport>).summary;
-  assert.equal(healthBucket(connected(r), now), 'no-report');
+  assert.equal(inFilter(connected(r), 'no-report', now), true);
 });
 
 test('a fresh report with an error, a warning or only a pending reboot needs attention', () => {
-  assert.equal(healthBucket(connected(report([result('disk.space', 'error')])), now), 'attention');
-  assert.equal(healthBucket(connected(report([result('disk.space', 'warn')])), now), 'attention');
-  assert.equal(healthBucket(connected(report(ok, { reboot: true })), now), 'attention');
+  assert.equal(needsAttention(connected(report([result('disk.space', 'error')])), now), true);
+  assert.equal(needsAttention(connected(report([result('disk.space', 'warn')])), now), true);
+  assert.equal(needsAttention(connected(report(ok, { reboot: true })), now), true);
 });
 
 test('a fresh report with nothing to do, or nothing it can say, is in no bucket at all', () => {
-  assert.equal(healthBucket(connected(report(ok)), now), null);
+  assert.deepEqual(filtersOf(connected(report(ok))), []);
   // Every check skipped is "Checks unavailable", which is not a finding.
-  assert.equal(healthBucket(connected(report([result('disk.space', 'skip')])), now), null);
-  assert.equal(healthBucket(connected(report([])), now), null);
+  assert.deepEqual(filtersOf(connected(report([result('disk.space', 'skip')]))), []);
+  assert.deepEqual(filtersOf(connected(report([]))), []);
 });
 
 // The pill ignores a container's findings and its reboot flag, because the
@@ -112,7 +118,7 @@ test('a container’s partial report is never counted, whatever it found', () =>
     reboot: true,
     container: true,
   });
-  assert.equal(healthBucket(connected(partial), now), null);
+  assert.deepEqual(filtersOf(connected(partial)), []);
 });
 
 // Mirrors the strict `>` in healthSummary. If the threshold moves, this fails,
@@ -120,19 +126,19 @@ test('a container’s partial report is never counted, whatever it found', () =>
 // which is the point: they are written for this number.
 test('a report is stale only once it is older than three minutes', () => {
   const errored = [result('disk.space', 'error')];
-  assert.equal(healthBucket(connected(report(errored, { age: 3 * MINUTE })), now), 'attention');
-  assert.equal(healthBucket(connected(report(errored, { age: 3 * MINUTE + 1 })), now), 'stale');
+  assert.equal(needsAttention(connected(report(errored, { age: 3 * MINUTE })), now), true);
+  assert.equal(inFilter(connected(report(errored, { age: 3 * MINUTE + 1 })), 'stale', now), true);
 });
 
 test('a host whose agent is not connected is stale, even with a fresh report', () => {
   const fresh = report([result('disk.space', 'error')]);
-  assert.equal(healthBucket(host(fresh, false), now), 'stale');
+  assert.equal(inFilter(host(fresh, false), 'stale', now), true);
   // A payload that leaves `healthy` out (the generated type makes it optional)
   // reads as reachable, as the card's pill does. If the bucket ever read
   // `healthy === true` instead, this host would land in Report stale while its
   // pill still said warnings, and the tile and the pill would disagree.
   assert.equal(host(fresh).healthy, undefined, 'the fixture must really omit it');
-  assert.equal(healthBucket(host(fresh), now), 'attention');
+  assert.equal(needsAttention(host(fresh), now), true);
 });
 
 // Its pill is the neutral "Report stale", not the amber one, so the
@@ -140,13 +146,13 @@ test('a host whose agent is not connected is stale, even with a fresh report', (
 test('a stale host that is also waiting for a reboot is stale, not attention', () => {
   const waiting = report(ok, { reboot: true, age: 4 * MINUTE });
   assert.equal(healthSummary(waiting, now).label, 'Report stale');
-  assert.equal(healthBucket(connected(waiting), now), 'stale');
+  assert.equal(inFilter(connected(waiting), 'stale', now), true);
 });
 
 // The tile, the chip and the card's pill must agree, and the only way to be sure
 // they always do is to ask the pill. This walks every shape of report the page
 // can meet and checks the bucket against the pill's own words.
-test('a host is in Need attention exactly when its pill is amber or red and current', () => {
+test('with no problem filed, a host needs attention exactly when it is gone or its pill is amber or red and current', () => {
   const shapes: Array<[string, Pick<Host, 'doctor' | 'healthy'>]> = [
     ['no report', connected(undefined)],
     ['clean', connected(report(ok))],
@@ -165,14 +171,16 @@ test('a host is in Need attention exactly when its pill is amber or red and curr
   ];
   for (const [name, h] of shapes) {
     const pill = h.doctor?.summary ? healthSummary(h.doctor, now, h.healthy) : undefined;
-    const expected = pill !== undefined && !pill.stale && ['danger', 'pending'].includes(pill.tone);
-    assert.equal(healthBucket(h, now) === 'attention', expected, name);
+    const expected =
+      h.healthy === false ||
+      (pill !== undefined && !pill.stale && ['danger', 'pending'].includes(pill.tone));
+    assert.equal(needsAttention(h, now), expected, name);
   }
 });
 
 // The shortfall is the point: a clean host is in none of the three, and the
 // page says so rather than letting the chips look as though they sum to All.
-test('the buckets are exclusive and do not add up to All', () => {
+test('the filters do not add up to All, because a clean host is in none of them', () => {
   const hosts = [
     connected(undefined),
     connected(report(ok)),
@@ -186,10 +194,9 @@ test('the buckets are exclusive and do not add up to All', () => {
   assert.equal(counts.all, hosts.length);
   assert.deepEqual(
     [counts.attention, counts.stale, counts['no-report']],
-    [2, 2, 1],
-    'each host is counted once, in one bucket',
+    [3, 2, 1],
+    'a host whose agent has gone needs attention, and its last report is stale',
   );
-  assert.ok(counts.attention + counts.stale + counts['no-report'] < counts.all);
 });
 
 test('filtering by All hands back the same array, and a bucket keeps only its hosts', () => {
@@ -230,7 +237,7 @@ test('the sentence under the chips names the filter, and is empty for All', () =
   assert.equal(filterSentence('all', 3, 3), '');
   assert.equal(
     filterSentence('attention', 2, 5),
-    'Showing 2 of 5 hosts: disk blocking placement, OS settings below the recommendation, or a reboot pending.',
+    'Showing 2 of 5 hosts: a warning or an error, an OS setting below the recommendation, or a reboot pending.',
   );
   assert.equal(
     filterSentence('no-report', 0, 1),
@@ -242,6 +249,9 @@ function counted(over: Partial<HealthCounts>): HealthCounts {
   return { all: 3, attention: 0, stale: 0, 'no-report': 0, ...over };
 }
 
+const ATTENTION =
+  'A warning or an error, an OS setting below the recommendation, or a reboot pending';
+
 // Zero beside hosts that have said nothing must not read as a clean bill of
 // health, which is what a bare "0" on an amber tile would be.
 test('the tile says how many hosts are silent only when none needs attention', () => {
@@ -249,20 +259,18 @@ test('the tile says how many hosts are silent only when none needs attention', (
     attentionDetail(counted({ stale: 1, 'no-report': 2 })),
     '3 without a current OS report',
   );
-  assert.equal(
-    attentionDetail(counted({ attention: 1, stale: 1 })),
-    'Disk blocking placement, OS settings below the recommendation, or a reboot pending',
-  );
-  assert.equal(
-    attentionDetail(counted({})),
-    'Disk blocking placement, OS settings below the recommendation, or a reboot pending',
-  );
+  assert.equal(attentionDetail(counted({ attention: 1, stale: 1 })), ATTENTION);
+  assert.equal(attentionDetail(counted({})), ATTENTION);
 });
 
 test('an empty Need attention view mentions silent hosts only when there are some', () => {
   const quiet = emptyCopy('attention', counted({}));
   assert.equal(quiet.title, 'No host needs attention');
   assert.doesNotMatch(quiet.description, /no current report/);
+  // A warning about several hosts names none of them as its target, so it can
+  // stand in the problems list beside this sentence.
+  assert.match(quiet.description, /No host has a warning or an error of its own\./);
+  assert.match(quiet.description, /about several hosts at once.* is in the problems list\./);
 
   const one = emptyCopy('attention', counted({ 'no-report': 1 }));
   assert.match(one.description, /1 host has no current report, so nothing is known about it yet\./);
@@ -290,4 +298,46 @@ test('an empty Report stale view says how many have never reported, and an empty
   assert.match(none.description, /from before OS reports, or one that has only just joined/);
   // The old copy sent people to a service that a native host does not have.
   assert.doesNotMatch(none.description, /health service/);
+});
+
+// "Need attention 0" stood over a throttled host, one that had stopped
+// answering and one with a disk 94% full, because only the OS report was asked.
+test('a host with a warning or an error against it needs attention, whatever its OS report says', () => {
+  const clean = { ...connected(report(ok)), id: 'a' };
+  const problem = (over: Partial<Problem>): Problem => ({
+    code: 'host.disk_reserve',
+    severity: 'warning',
+    audience: 'fleet',
+    title: 't',
+    detail: '',
+    fix: '',
+    target_kind: 'host',
+    target_id: 'a',
+    ...over,
+  });
+  const needs = (h: Parameters<typeof needsAttention>[0], problems: Problem[] = []) =>
+    needsAttention(h, now, problems);
+  assert.equal(needs(clean, [problem({})]), true);
+  assert.equal(needs(clean, [problem({ severity: 'error' })]), true);
+  assert.equal(needs(clean, [problem({ severity: 'info' })]), false);
+  assert.equal(needs(clean, [problem({ target_id: 'b' })]), false);
+  assert.equal(needs(clean, [problem({ target_kind: 'pool' })]), false);
+  // A stale report has a filter of its own, and a second count of it here would
+  // be every host behind a slow agent.
+  assert.equal(needs(clean, [problem({ code: 'host.health_stale' })]), false);
+  // The controller files one problem for several throttled hosts and names none
+  // of them as its target, so the host's own throttle answers.
+  assert.equal(needs({ ...clean, throttle: { level: 1 } }), true);
+  assert.equal(needs({ ...clean, healthy: false }), true);
+  // Nothing is placed on it until its agent is updated, and no problem is filed.
+  assert.equal(needs({ ...clean, incompatible: true }), true);
+  // A retired record is kept for its history, never answers again and cannot be
+  // removed, so counting it would leave a number nobody can clear.
+  assert.equal(needs({ ...clean, healthy: false, retired: true }, [problem({})]), false);
+  const silent = { ...connected(undefined), id: 'a' };
+  assert.equal(needs(silent), false);
+  assert.equal(needs(silent, [problem({})]), true);
+  // Both, because both are true and each filter answers its own question.
+  const counts = healthCounts([silent], now, [problem({})]);
+  assert.deepEqual([counts.attention, counts['no-report']], [1, 1]);
 });

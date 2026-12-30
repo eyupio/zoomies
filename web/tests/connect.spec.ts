@@ -291,6 +291,8 @@ test('the first job on the fleet is announced where the checklist was, with its 
   const workflow = page.getByRole('group', { name: 'The test workflow' });
   await expect(workflow).toContainText('on: workflow_dispatch');
   await expect(workflow).toContainText('runs-on: zoomies-moment');
+  // With one pool there is nothing to choose between.
+  await expect(page.getByLabel('Destination pool')).toHaveCount(0);
 
   // GitHub reports the job queued, then started on a runner, then finished.
   const queued = new Date(Date.now() - 20_000);

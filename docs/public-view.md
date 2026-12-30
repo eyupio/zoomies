@@ -45,6 +45,9 @@ the whole product, read-only, with a line under the top bar saying so and a
 | Installations, webhook deliveries and the update status | Eli, its conversations and its repairs |
 | Kennel Club's findings and the problems list | Migrations |
 
+A visitor reads the problems list and cannot dismiss or snooze anything on it:
+that is for the people who run the fleet.
+
 Decisions are shown without the person who made them. A visitor reads that a
 failure was marked as known, a finding was waived, a host's check was accepted or
 a runner was drained, with the time and the reason, and *Somebody* or nothing
@@ -61,8 +64,9 @@ offer the pages a visitor cannot open, so they are rarely told.
 ## Signing in
 
 Whoever runs the fleet signs in as usual, from the link under the top bar or
-the **Visitor** menu, and has their own role back. Signing out returns them to
-the sign-in page, where **Continue without signing in** makes the browser a
+the **Visitor** menu, and has their own role back, on the page they left
+(single sign-on comes back to the Overview instead). Signing out returns them
+to the sign-in page, where **Continue without signing in** makes the browser a
 visitor again. A session that runs out does the same on its own: on a public
 view a browser whose session has ended is a visitor, and its cookie is cleared.
 

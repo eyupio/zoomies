@@ -39,7 +39,7 @@ test('a duration setting is shown in the largest units that say it exactly', () 
   assert.equal(displayValue(setting('scheduler.provision_timeout', 'duration', '1h30m')), '1h 30m');
 });
 
-// The blurb sits above updates.mode on the Configuration page, and a release
+// The blurb sits above the Configuration page's link to the Updates page, and a release
 // that only shows what a mode would take must not tell an operator the mode
 // does it. The Go side carries the one sentence saying so; this one stays in
 // the conditional so it is true before and after the installing arrives.

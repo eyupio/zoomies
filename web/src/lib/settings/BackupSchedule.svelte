@@ -16,6 +16,7 @@
   import { toasts } from '$lib/state/toasts.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import SettingRow from './SettingRow.svelte';
+  import { savedNotice } from './settings';
 
   interface Props {
     /** A change to the schedule changes what the page above it says. */
@@ -57,14 +58,11 @@
     try {
       const result = await updateSettings({ [key]: value } as Record<string, unknown>);
       settings = result;
-      const now = result.settings?.find((s) => s.key === key);
-      if (value === null) {
-        toasts.success(`${key} reset`, 'It is back to the configuration file or the default.');
-      } else if (now?.pending) {
-        toasts.success(`${key} saved`, 'It takes effect the next time the controller restarts.');
-      } else {
-        toasts.success(`${key} changed`, 'It is in force now.');
-      }
+      const notice = savedNotice(
+        value,
+        result.settings?.find((s) => s.key === key),
+      );
+      toasts.success(notice.title, notice.detail);
       onchanged();
       return '';
     } catch (cause) {
@@ -91,7 +89,7 @@
   {#if loading}
     <div class="pad"><Skeleton lines={3} /></div>
   {:else if rows.length === 0}
-    <p class="none">These settings could not be read. The Configuration page has them too.</p>
+    <p class="none">These settings could not be read. Reload the page to try again.</p>
   {:else}
     <div class="rows">
       {#each rows as setting (setting.key)}
@@ -112,6 +110,7 @@
   }
   h2 {
     margin: 0;
+    scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));
     font-size: var(--z-text-sm);
     font-weight: var(--z-weight-semibold);
     color: var(--z-text);

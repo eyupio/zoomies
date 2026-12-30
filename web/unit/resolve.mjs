@@ -22,7 +22,9 @@ export async function resolve(specifier, context, next) {
     }
     return next(url, context);
   }
-  if (specifier.startsWith('.') && !/\.[a-z]+$/i.test(specifier)) {
+  // A runes module is imported as './fleet.svelte', which reads like a component;
+  // the retry below falls through to one when there is no such module.
+  if (specifier.startsWith('.') && !/\.(?!svelte$)[a-z]+$/i.test(specifier)) {
     try {
       return await next(`${specifier}.ts`, context);
     } catch {

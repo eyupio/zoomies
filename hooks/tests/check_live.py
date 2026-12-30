@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Verify the published site against the build that was just deployed."""
+"""Verify the published site against the build that was just deployed.
+
+A deploy reaches the edge a few seconds after it is reported done, and not every
+page at the same moment, so a check that fails is made again from the start for
+up to a minute. Only a site that stays wrong fails.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +12,7 @@ import gzip
 import hashlib
 import os
 import re
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -16,22 +22,22 @@ from xml.etree import ElementTree
 from check_site import Document
 
 
-def main():
+ATTEMPTS = 6
+WAIT = 10
+
+
+def check(attempt):
     root = Path("site")
     origin = Document((root / "index.html").read_text()).canonicals[0]
-    stamp = os.environ.get("GITHUB_SHA", "site-check")
+    # The edge caches by the whole address, so an attempt that asked the same one
+    # again could be given the same stale page again.
+    stamp = f"{os.environ.get('GITHUB_SHA', 'site-check')}-{attempt}"
 
     def fetch(path):
         url = urljoin(origin, path) + "?build=" + stamp
         request = urllib.request.Request(url, headers={"User-Agent": "zoomies.sh deployment check", "Accept": "text/html, application/xml, */*"})
-        for attempt in range(3):
-            try:
-                with urllib.request.urlopen(request, timeout=15) as response:
-                    return response.read()
-            except OSError:
-                if attempt == 2:
-                    raise
-                time.sleep(2)
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return response.read()
 
     paths = ["", "start-here/", "guides/", "runners-without-kubernetes/", "quickstart/", "alternatives/", "faq/"]
     assets = set()
@@ -61,6 +67,17 @@ def main():
     assert f"Sitemap: {origin}sitemap.xml" in fetch("robots.txt").decode(), "published robots.txt has no sitemap declaration"
     assert fetch("brand/social-card.png") == (root / "brand/social-card.png").read_bytes(), "published sharing image differs"
     print(f"Live site checks passed: {len(paths)} representative pages, {len(assets)} content-versioned assets, {len(actual)} sitemap URLs, robots.txt, compressed sitemap and social image at {origin}")
+
+
+def main():
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            return check(attempt)
+        except Exception as problem:
+            if attempt == ATTEMPTS:
+                raise
+            print(f"Attempt {attempt} of {ATTEMPTS}: {problem!r}. Trying again in {WAIT} s", file=sys.stderr)
+            time.sleep(WAIT)
 
 
 if __name__ == "__main__":

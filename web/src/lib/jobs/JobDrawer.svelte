@@ -14,6 +14,7 @@
   import { Check, CircleX, Undo2 } from '@lucide/svelte';
   import { acknowledgeJob, cancelJobWorkflow, getJob, reopenJobAttention } from '$lib/api/client';
   import { events } from '$lib/api/sse';
+  import { href } from '$lib/router';
   import { NO_VALUE, formatDuration, formatMegabytes, formatNumber, shortId } from '$lib/format';
   import {
     HOSTED,
@@ -27,6 +28,8 @@
   } from '$lib/status';
   import type { Job } from '$lib/api/types';
   import { allocationWords } from '$lib/runners/allocation';
+  import { sayKnown } from './known';
+  import { neverRan } from './never-ran';
   import { jobSize } from './size';
   import { session } from '$lib/state/session.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
@@ -78,6 +81,16 @@
   const unmatched = $derived(job ? stuckUnmatched(job) : false);
   const failed = $derived(job ? jobFailed(job) : false);
   const running = $derived(job?.state === 'in_progress');
+  // The branch in this repository, since every repository has a `main`. A job
+  // nothing here claimed or ran is only on the list with every runner's jobs on
+  // it, so a link that left them out would open on a list without this one.
+  const branchHref = $derived(
+    href('/jobs', {
+      branch: job?.head_branch,
+      repo: job?.repo,
+      all: job?.matched || job?.pool_id || job?.runner_id ? undefined : 'true',
+    }),
+  );
   const waiting = $derived(job?.state === 'queued' && !job?.started_at);
   /**
    * Held by GitHub for a deployment review. It is not queued and it is not
@@ -157,11 +170,7 @@
     acking = true;
     try {
       await acknowledgeJob(target.id);
-      toasts.success(
-        'Marked as known',
-        'The failure stays in the failed view; a re-run that passes is what settles it.',
-        { label: 'Undo', run: () => void reopen(target) },
-      );
+      sayKnown(target, () => void reopen(target));
     } catch (cause) {
       toasts.fromError(cause, 'Could not mark the failure as known');
     } finally {
@@ -251,7 +260,7 @@
         <dt>Branch</dt>
         <dd>
           {#if job.head_branch}
-            <span class="mono">{job.head_branch}</span>
+            <a class="mono" href={branchHref}>{job.head_branch}</a>
             {#if job.head_sha}<span class="muted mono"> @ {shortId(job.head_sha, 7)}</span>{/if}
           {:else}
             <span class="muted">Not reported</span>
@@ -291,7 +300,11 @@
             <span class="mono">{job.runner_name}</span>
             <span class="muted"> (not managed by this fleet)</span>
           {:else}
-            <span class="muted">Not started on a runner yet</span>
+            <span class="muted"
+              >{job.state === 'completed'
+                ? 'No runner took it'
+                : 'Not started on a runner yet'}</span
+            >
           {/if}
         </dd>
 
@@ -320,8 +333,8 @@
 
         <dt>Started</dt>
         <dd>
-          {#if job.started_at}<RelativeTime value={job.started_at} />{:else}<span class="muted"
-              >Not started</span
+          {#if job.started_at && !neverRan(job)}<RelativeTime value={job.started_at} />{:else}<span
+              class="muted">Not started</span
             >{/if}
         </dd>
 
@@ -366,7 +379,7 @@
           {#if running && job.started_at}
             <Duration from={job.started_at} live /> so far
           {:else}
-            {formatDuration(job.duration_ms)}
+            {formatDuration(job.duration_ms || null)}
           {/if}
         </dd>
 
@@ -475,6 +488,7 @@
           <Button
             variant="secondary"
             icon={Check}
+            help="Takes it off the attention list for everybody, without changing the failure."
             loading={acking}
             onclick={() => void acknowledge()}
           >

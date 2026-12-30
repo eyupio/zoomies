@@ -1,8 +1,9 @@
 /**
  * The notification queue, and the one promise it makes.
  *
- * "Successes dismiss themselves, errors do not" is the whole contract: an
- * operator who looked away should still find out that something was refused.
+ * "Successes dismiss themselves, errors and warnings do not" is the whole
+ * contract: an operator who looked away should still find out that something was
+ * refused, and one that can be undone waits for whoever is reaching for it.
  * The queue is capped, though, so the interesting case is a refusal followed by
  * a run of successes -- which is exactly what a bad afternoon looks like.
  */
@@ -19,9 +20,9 @@ const errorToasts = (page: Page) => page.locator('.toast[data-tone="error"]');
 const successToasts = (page: Page) => page.locator('.toast[data-tone="success"]');
 
 /** Tick one pool and press one of the bulk buttons. */
-async function bulkAction(page: Page, label: 'Enable' | 'Disable'): Promise<void> {
+async function bulkAction(page: Page, label: 'Resume' | 'Pause'): Promise<void> {
   const row = dataRows(grid(page, 'Pools')).filter({ hasText: FIXTURE.linuxPool });
-  const checkbox = row.getByRole('checkbox', { name: 'Select this row' });
+  const checkbox = row.getByRole('checkbox', { name: `Select ${FIXTURE.linuxPool}` });
   await checkbox.check();
   await page
     .getByRole('group', { name: /Actions for the selected/ })
@@ -63,23 +64,112 @@ test('a refusal is not pushed off the screen by the successes that follow it', a
       body: JSON.stringify({ code: 'internal', message: 'The pool could not be reached.' }),
     }),
   );
-  await bulkAction(page, 'Disable');
+  await bulkAction(page, 'Pause');
   await expect(errorToasts(page)).toHaveCount(1);
   await page.unroute('**/api/v1/pools/*/disable');
 
   // Four things that went fine. The queue shows four at a time, so under the
   // old rule -- evict the oldest, whatever it is -- the fourth success pushed
   // the refusal off the screen before anybody had read it.
-  for (const label of ['Disable', 'Enable', 'Disable', 'Enable'] as const) {
+  for (const label of ['Pause', 'Resume', 'Pause', 'Resume'] as const) {
     await bulkAction(page, label);
   }
-  await expect(successToasts(page).first()).toBeVisible();
+  await expect(successToasts(page).last()).toBeVisible();
   await expect(errorToasts(page)).toHaveCount(1);
-  await expect(errorToasts(page)).toContainText('could not be disabled');
+  await expect(errorToasts(page)).toContainText('could not be paused');
 
   // And it goes when it is dismissed, not before.
   await errorToasts(page).getByRole('button', { name: 'Dismiss' }).click();
   await expect(errorToasts(page)).toHaveCount(0);
+});
+
+/** Put the one problem this fleet has away, which raises a toast with an Undo and writes nothing. */
+async function raiseUndo(page: Page) {
+  await page.route('**/api/v1/events*', (route) => route.abort('connectionfailed'));
+  await page.route(/\/api\/v1\/problems$/, (route) =>
+    route.fulfill({
+      json: {
+        ok: false,
+        items: [{ code: 'x.odd', severity: 'error', title: 'it is odd', audience: 'fleet' }],
+      },
+    }),
+  );
+  await page.clock.install();
+  await goto(page, '/runners', 'Runners');
+  await page.getByRole('button', { name: /^Problems\./ }).click();
+  await page
+    .getByRole('dialog', { name: 'Problems' })
+    .getByRole('button', { name: 'Dismiss all' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Dismiss all until resolved' }).click();
+  const toast = successToasts(page);
+  await expect(toast).toBeVisible();
+  return { toast, undo: toast.getByRole('button', { name: 'Undo' }) };
+}
+
+// Five seconds was gone before a hand reached the corner of the screen, and it went
+// with the pointer already on the button.
+test('a toast with an Undo waits for the pointer or the focus that is on it', async ({ page }) => {
+  const { toast, undo } = await raiseUndo(page);
+  await page.clock.fastForward(8_000);
+  await expect(toast).toBeVisible();
+
+  await toast.getByText('Dismissed 1 problem').hover();
+  await page.clock.fastForward(11_000);
+  await expect(toast).toBeVisible();
+
+  // Off it with the pointer and on it with the keyboard is still on it.
+  await undo.focus();
+  await page.mouse.move(5, 5);
+  await page.clock.fastForward(11_000);
+  await expect(toast).toBeVisible();
+
+  await undo.blur();
+  await page.clock.fastForward(8_000);
+  await expect(toast).toBeVisible();
+  await page.clock.fastForward(3_000);
+  await expect(toast).toHaveCount(0);
+});
+
+test('a used Undo takes its toast with it, so it cannot be pressed twice', async ({ page }) => {
+  const { toast, undo } = await raiseUndo(page);
+  await undo.click();
+  // Sooner than any toast leaves by itself.
+  await expect(toast).toHaveCount(0, { timeout: 2_000 });
+  await expect(page.getByRole('button', { name: /^Problems\. 1 error needs/ })).toBeVisible();
+});
+
+// The button pressed goes with its toast, and the keyboard was left on the page's body.
+test('a toast closed by keyboard gives the focus back to where it came from', async ({ page }) => {
+  const { toast, undo } = await raiseUndo(page);
+  const bell = page.getByRole('button', { name: /^Problems\./ });
+  await bell.focus();
+  await undo.focus();
+  await page.keyboard.press('Enter');
+  await expect(toast).toHaveCount(0);
+  await expect(bell).toBeFocused();
+
+  // Where that place has gone, the page's heading, as when a drawer closes.
+  await page.reload();
+  const again = await raiseUndo(page);
+  await page.getByRole('searchbox').first().focus();
+  await again.toast.getByRole('button', { name: 'Dismiss' }).focus();
+  await page
+    .getByRole('searchbox')
+    .first()
+    .evaluate((el) => el.remove());
+  await page.keyboard.press('Enter');
+  await expect(again.toast).toHaveCount(0);
+  await expect(page.locator('#page-heading')).toBeFocused();
+});
+
+// A finger never leaves, so a toast it had touched stayed until the next tap elsewhere.
+test('a tap does not hold a toast', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a desktop here has no touch screen');
+  const { toast } = await raiseUndo(page);
+  await toast.getByText('Dismissed 1 problem').tap();
+  await page.clock.fastForward(11_000);
+  await expect(toast).toHaveCount(0);
 });
 
 /**

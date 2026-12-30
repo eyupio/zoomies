@@ -524,8 +524,12 @@ type JobView struct {
 	QueuedAt       time.Time  `json:"queued_at"`
 	StartedAt      *time.Time `json:"started_at"`
 	CompletedAt    *time.Time `json:"completed_at"`
-	QueueWaitMS    int64      `json:"queue_wait_ms"`
-	DurationMS     int64      `json:"duration_ms"`
+	// CancelRequestedAt is when somebody cancelled the job's workflow run from
+	// here. GitHub owns the conclusion, so until it arrives this is what says
+	// the job is on its way out rather than waiting or running.
+	CancelRequestedAt *time.Time `json:"cancel_requested_at,omitempty"`
+	QueueWaitMS       int64      `json:"queue_wait_ms"`
+	DurationMS        int64      `json:"duration_ms"`
 	// ControllerVersion and ControllerChannel are the controller build that
 	// claimed the job, AgentVersion the agent of the host that ran it, and
 	// HostID that host. Each is stamped once and never rewritten, and absent
@@ -684,6 +688,7 @@ func NewJobView(j *store.Job, poolName string) JobView {
 		QueueWaitMS:    millis(j.QueueWait()),
 		DurationMS:     millis(j.Duration()),
 
+		CancelRequestedAt: j.CancelRequestedAt,
 		ControllerVersion: j.ControllerVersion,
 		ControllerChannel: j.ControllerChannel,
 		AgentVersion:      j.AgentVersion,
@@ -1556,12 +1561,16 @@ func PoolWarnings(p *store.Pool, inst *store.Installation, cfg *config.Config) [
 		if cfg != nil && cfg.Security.DockerInDockerExpected && d == store.DinDDanger {
 			continue
 		}
+		fix := fmt.Sprintf("edit the %s pool if this was not deliberate.", p.Name)
+		if d == store.DinDDanger {
+			fix += " If Docker-in-Docker is expected here, turn on security.docker_in_docker_expected and no pool is listed for it again; that takes the platform role."
+		}
 		out = append(out, Problem{
 			Code:       "pool.dangerous",
 			Severity:   config.SeverityWarning,
 			Title:      fmt.Sprintf("pool %s: %s", p.Name, d),
 			Detail:     "this pool was configured to weaken the isolation between a workflow job and the host it runs on.",
-			Fix:        fmt.Sprintf("edit the %s pool if this was not deliberate.", p.Name),
+			Fix:        fix,
 			TargetKind: "pool",
 			TargetID:   p.ID,
 		})

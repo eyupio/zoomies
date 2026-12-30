@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -495,6 +496,63 @@ func TestAJobTheFleetBrokeIsReRunOnlyWhenTheSettingSaysSo(t *testing.T) {
 				t.Errorf("the entry does not name the setting that did it: %q", last.Message)
 			}
 		})
+	}
+}
+
+// A host that drops off the network and comes back leaves its jobs marked as the
+// fleet's fault while they carry on running, so how GitHub says one ended is what
+// decides. Two endings were re-run that must not be. A pull request's new push
+// cancels the old commit's run, and re-running that run took the concurrency
+// group back and cancelled the new commit's CI. And a job that passed after all
+// was run a second time, side effects included.
+func TestAJobTheFleetGaveUpOnIsReRunOnlyIfGitHubSaysItFailed(t *testing.T) {
+	labels := []string{"self-hosted", "linux", "x64", "demo"}
+	for _, tc := range []struct {
+		conclusion string
+		want       int
+	}{
+		{"failure", 1},
+		{"timed_out", 1},
+		{"cancelled", 0},
+		{"success", 0},
+	} {
+		// A lost runner is recorded before the job completes; a memory kill in
+		// the sidecar is reported after it.
+		for _, faultFirst := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, fault first %t", tc.conclusion, faultFirst), func(t *testing.T) {
+				h := newHarness(t)
+				_, _, host := h.fleet()
+				h.c.live.Update(func(c *config.Config) {
+					c.Scheduler.AutoRerun, c.Scheduler.AutoRerunLimit = true, 1
+				})
+				job, r := startJobOnRunner(t, h, host.ID, 9801, labels)
+				runner, err := h.st.GetRunner(h.ctx, r.ID)
+				if err != nil {
+					t.Fatalf("GetRunner: %v", err)
+				}
+				if faultFirst {
+					h.c.noteRunnerLost(h.ctx, runner, sourceController,
+						"the host has not sent a heartbeat for 5m8s", store.FaultHostLost)
+				}
+				h.deliverJob(jobEvent{Action: "completed", JobID: 9801, RunID: 4801, Name: "test", Workflow: "CI",
+					Labels: labels, RunnerName: r.Name, Conclusion: tc.conclusion, RunAttempt: 1})
+				if !faultFirst {
+					h.c.noteOOMKilled(h.ctx, runner, "the Docker sidecar was killed for exceeding its memory limit")
+				}
+
+				got, err := h.st.GetJob(h.ctx, job.ID)
+				if err != nil {
+					t.Fatalf("GetJob: %v", err)
+				}
+				if !got.FleetFailed() || got.Conclusion != tc.conclusion {
+					t.Fatalf("job = fault %q, conclusion %q; the scenario needs a fleet fault and %q",
+						got.FaultKind, got.Conclusion, tc.conclusion)
+				}
+				if n := h.gh.JobReruns(); n != tc.want {
+					t.Errorf("GitHub was asked to re-run a job it called %q %d times, want %d", tc.conclusion, n, tc.want)
+				}
+			})
+		}
 	}
 }
 

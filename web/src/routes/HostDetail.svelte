@@ -5,10 +5,11 @@
     ApiError,
     checkHostHealth,
     getHost,
+    getMachine,
     revokeHostCheck,
   } from '$lib/api/client';
   import { events } from '$lib/api/sse';
-  import type { Host, HostPressureFinding } from '$lib/api/types';
+  import type { Host, HostPressureFinding, Machine } from '$lib/api/types';
   import AnalysisCard from '$lib/insights/AnalysisCard.svelte';
   import {
     analysisWindow,
@@ -22,7 +23,9 @@
   import { href, router } from '$lib/router';
   import { fleet } from '$lib/state/fleet.svelte';
   import { diskProblemFor } from '$lib/hosts/disk';
-  import HostCacheStorage from '$lib/hosts/HostCacheStorage.svelte';
+  import BackendList from '$lib/hosts/BackendList.svelte';
+  import { backendTrouble } from '$lib/hosts/backends';
+  import HostNow from '$lib/hosts/HostNow.svelte';
   import HostImageHousekeeping from '$lib/hosts/HostImageHousekeeping.svelte';
   import { freshness } from '$lib/hosts/freshness';
   import { session } from '$lib/state/session.svelte';
@@ -55,7 +58,7 @@
   import AcceptDialog from '$lib/hosts/AcceptDialog.svelte';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   import { toasts } from '$lib/state/toasts.svelte';
-  import type { StatusTone } from '$lib/status';
+  import { hostStatus, type StatusTone } from '$lib/status';
   import { tick, untrack } from 'svelte';
   import { RefreshCw, ServerCog, Stethoscope } from '@lucide/svelte';
   import Badge from '$lib/components/Badge.svelte';
@@ -78,6 +81,30 @@
   $effect(() => onClockTick((t) => (now = t)));
   const host = $derived(fleet.hosts.find((h) => h.id === id) ?? fetched);
   const diskProblem = $derived(host ? diskProblemFor(host, fleet.problems) : undefined);
+  const status = $derived(host ? hostStatus(host, Boolean(diskProblem)) : null);
+  // A machine on its way out cordons its host, and only the machine says which
+  // of the two it is. Asked for when there is a cordon to explain.
+  let machine = $state<Machine | null>(null);
+  const machineId = $derived(host?.cordoned ? host.machine_id : undefined);
+  $effect(() => {
+    machine = null;
+    if (!machineId) return;
+    const controller = new AbortController();
+    // Somebody can drain the machine while this page is open, and a frame that
+    // says so is newer than the read it overtakes.
+    const off = events.subscribe('machine.updated', (row) => {
+      if (row.id === machineId) machine = row;
+    });
+    // Without it the page says the host is cordoned, which is true as well.
+    getMachine(machineId, controller.signal).then(
+      (found) => (machine ??= found),
+      () => undefined,
+    );
+    return () => {
+      controller.abort();
+      off();
+    };
+  });
   const report = $derived(host?.doctor);
   // Whether this report can be acted on at all: a Mac, an unsupported distribution
   // and a container can be read but not tuned, and the page must not say otherwise.
@@ -485,9 +512,16 @@
       error = null;
     } catch (cause) {
       error = cause;
+      forgetIfGone(cause);
     } finally {
       loading = false;
     }
+  }
+  // The last copy of a host that has gone still says Connected, with free slots.
+  function forgetIfGone(cause: unknown): boolean {
+    const gone = cause instanceof ApiError && cause.isNotFound;
+    if (gone) fetched = null;
+    return gone;
   }
   $effect(() => {
     const hostId = id;
@@ -514,24 +548,28 @@
     const off = events.subscribe('host.updated', (h) => {
       if (h.id === hostId) fetched = h;
     });
-    const offResync = events.subscribe('resync', () => {
-      // The fleet reads its hosts again by itself. This is for one it does not
-      // hold, and a read that fails leaves the report that is on screen,
-      // unless what it says is that the host has gone.
+    // The fleet reads its hosts again by itself. This is for one it does not
+    // hold, and a read that fails leaves the report that is on screen,
+    // unless what it says is that the host has gone.
+    const reread = () =>
       void getHost(hostId, controller.signal).then(
         (h) => {
           fetched = h;
           error = null;
         },
         (cause: unknown) => {
-          if (cause instanceof ApiError && cause.isNotFound) error = cause;
+          if (forgetIfGone(cause)) error = cause;
         },
       );
+    const offResync = events.subscribe('resync', reread);
+    const offDeleted = events.subscribe('host.deleted', (gone) => {
+      if (gone.id === hostId) reread();
     });
     return () => {
       controller.abort();
       off();
       offResync();
+      offDeleted();
     };
   });
 </script>
@@ -541,7 +579,7 @@
   subtitle={reportOnlySubtitle(readOnly) ??
     (missing
       ? noReportSubtitle()
-      : 'OS checks from the native Zoomies binary. Fixes require explicit consent on the host.')}
+      : 'What this machine’s operating system needs to run jobs well. Zoomies changes nothing here until you agree to it on the host.')}
   breadcrumb={[{ label: 'Hosts', href: '/hosts' }, { label: host?.name || id }]}
   onrefresh={refresh}
 >
@@ -558,9 +596,7 @@
       >
     </span>
   {/if}
-  {#if diskProblem}
-    <Badge label="Disk blocked" tone="danger" help={diskProblem.detail} />
-  {/if}
+  {#if status}<Badge {status} help={diskProblem?.detail ?? status.hint} />{/if}
   <Badge label={summary.label} tone={summary.tone} help={summary.hint} />
   {#snippet meta()}
     {#if fresh && report}
@@ -609,15 +645,30 @@
     />
   {/if}
 </PageHeader>
-{#if host}<HostCacheStorage {host} />{/if}
+{#if host}
+  <!-- First, because an alert about this host lands here: whether it is taking
+       work, before what its operating system could do better. -->
+  <div class="taking-work">
+    <Panel title="Taking work">
+      <HostNow {host} {machine}>
+        {#if backendTrouble(host)}<BackendList
+            backends={host.backend_info}
+            kinds={host.backends}
+          />{/if}
+      </HostNow>
+    </Panel>
+  </div>
+{/if}
 {#if canAdmin && host?.features?.includes('image-housekeeping')}
   {#key host.id}
     <HostImageHousekeeping {host} />
   {/key}
 {/if}
 {#if diskProblem}
-  <section id="disk-admission" aria-label="Disk admission" class="disk-admission">
-    <Panel title="Disk prevents placement" description={diskProblem.detail}>
+  <!-- Focusable, because that is what the shell asks of the target of a link
+       from another page before it goes there. -->
+  <section id="disk-admission" aria-label="Disk admission" class="disk-admission" tabindex="-1">
+    <Panel title="Disk prevents placement">
       <p>{diskProblem.fix}</p>
     </Panel>
   </section>
@@ -630,7 +681,7 @@
     {@render updatePanel()}
     {#if pressureShown}{@render pressureCard()}{/if}
     {#if missing}
-      <Panel title="No health report yet" description={missing.description}>
+      <Panel title="No OS report yet" description={missing.description}>
         <p>
           {missing.detail}
           {#if missing.tail === 'heartbeat' && host?.last_heartbeat}
@@ -1033,8 +1084,10 @@
 {/snippet}
 
 <style>
+  .taking-work,
   .disk-admission {
     margin-block-end: var(--z-space-4);
+    scroll-margin-top: calc(var(--z-topbar-height) + var(--z-space-4));
   }
   .health-content {
     display: grid;

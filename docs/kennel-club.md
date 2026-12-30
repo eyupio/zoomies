@@ -30,8 +30,8 @@ Turn it on with the **Check repository standards** setting
 (`kennel.enabled`, see [Configuration](configuration.md)), and it appears in the
 UI under **Kennel Club**. This is its Overview for the demo fleet:
 
-![The Kennel Club Overview of the demo fleet: a verdict saying one repository needs attention with acme/site named, the counts as one strip, and the affected checks first under What is open by check](screenshots/kennel-dark.webp#only-dark){ .zoomies-shot }
-![The Kennel Club Overview of the demo fleet: a verdict saying one repository needs attention with acme/site named, the counts as one strip, and the affected checks first under What is open by check](screenshots/kennel-light.webp#only-light){ .zoomies-shot }
+![The Kennel Club Overview of the demo fleet: a verdict saying one repository needs attention with acme/site named, the tracked repositories as squares, worst first, beside it, and a card for each count below](screenshots/kennel-dark.webp#only-dark){ .zoomies-shot }
+![The Kennel Club Overview of the demo fleet: a verdict saying one repository needs attention with acme/site named, the tracked repositories as squares, worst first, beside it, and a card for each count below](screenshots/kennel-light.webp#only-light){ .zoomies-shot }
 
 ## What it checks
 
@@ -677,8 +677,8 @@ milder finding does not quietly cover the worse one. On acme/site the first
 finding below is an error because the second is open beside it, and each says
 what to change:
 
-![The Findings section of acme/site: two open errors, a public repository running jobs on this fleet and a public repository's jobs run on a pool with weak isolation, each with what to change and a Waive button](screenshots/kennel-repository-dark.webp#only-dark){ .zoomies-shot }
-![The Findings section of acme/site: two open errors, a public repository running jobs on this fleet and a public repository's jobs run on a pool with weak isolation, each with what to change and a Waive button](screenshots/kennel-repository-light.webp#only-light){ .zoomies-shot }
+![The Findings section of acme/site: two open errors, first a public repository running jobs on this fleet, with what to change and a Waive button, then a public repository's jobs run on a pool with weak isolation](screenshots/kennel-repository-dark.webp#only-dark){ .zoomies-shot }
+![The Findings section of acme/site: two open errors, first a public repository running jobs on this fleet, with what to change and a Waive button, then a public repository's jobs run on a pool with weak isolation](screenshots/kennel-repository-light.webp#only-light){ .zoomies-shot }
 
 ### The optional checks
 
@@ -1189,7 +1189,7 @@ open it widened, so that a number and the rows behind it agree:
   runs the workflow checks over a checkout with no controller at all. See
   [the CLI page](cli.md#zoomies-kennel).
 * **The UI.** Under **Kennel Club** in the side menu: the **Overview** (a
-  verdict first, the full counts as one strip, the affected checks before the
+  verdict first, the full counts as a card each, the affected checks before the
   quiet and turned-off ones, and the sources read beside them), **Repositories**
   (quick views with counts, one row of filters, and the list, every filter in the
   address so that a view is a link to send), and each repository's own page, with

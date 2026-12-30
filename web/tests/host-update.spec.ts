@@ -431,7 +431,7 @@ test('a refusal is a message in the controller’s words and the card is as it w
 
 /** The card's sentence for a host the mode alone keeps from being updated, as the controller words it. */
 const MODE_OFF =
-  'Updating is off, so hosts are not updated from here. Somebody with the platform role can turn it on by setting updates.mode to manual or auto on the Configuration page.';
+  'Updating is off, so hosts are not updated from here. Somebody with the platform role can turn it on by setting updates.mode to manual or auto on the Updates page.';
 
 /** Serve one host as a controller with updating off renders it: the fixture pins its mode to manual. */
 async function withUpdatingOff(page: Page, hostID: string): Promise<void> {

@@ -103,4 +103,10 @@
     color: var(--z-text);
     overflow-wrap: anywhere;
   }
+  @media (max-width: 768px) {
+    .grip {
+      width: var(--z-control-touch);
+      height: var(--z-control-touch);
+    }
+  }
 </style>
