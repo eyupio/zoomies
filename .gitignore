@@ -52,3 +52,7 @@ config.json
 !.impeccable/config.json
 !.impeccable/live/config.json
 /internal/wsl/launcher/dist/*.exe
+
+# The weekly search report and its history: private figures in a public repository.
+/weekly-seo/20*.md
+/weekly-seo/memory/
