@@ -500,7 +500,8 @@
         >
           <span class="meter">
             {@render strokeSample(metric, tone)}
-            <span class="key" aria-label={metric.label}>{metric.short}</span>
+            <span class="key" aria-hidden="true">{metric.short}</span>
+            <span class="sr-only">{metric.label}</span>
             <span class="track">
               {#if v !== null}
                 <span
