@@ -54,6 +54,11 @@ var rules = []rule{
 	// run up against other text is found as well.
 	{re: regexp.MustCompile(`(?i)(?:gh[pousr]_[a-z0-9_]{10,}|github_pat_[a-z0-9_]{10,})`), replace: Credential},
 	{re: regexp.MustCompile(`(?i)\bsk-(?:proj-|ant-)?[a-z0-9_-]{12,}`), replace: Credential},
+	// Stripe's prefixes are as distinctive as GitHub's, so no word boundary: a key
+	// pressed up against other text is found too. Only the secret and restricted
+	// keys and the webhook signing secret are matched; the publishable key (pk_)
+	// is meant to live in the clear and is not redacted.
+	{re: regexp.MustCompile(`(?i)(?:(?:sk|rk)_(?:live|test)|whsec)_[a-z0-9]{10,}`), replace: Credential},
 	{re: regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`), replace: Credential},
 	{re: regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`), replace: Credential},
 	{re: regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`), replace: Credential},
