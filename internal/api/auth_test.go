@@ -774,8 +774,11 @@ func TestChangeOwnPassword(t *testing.T) {
 // the route: a stolen session cookie must not be a free oracle for the account
 // password, so wrong "current password" guesses are charged to the login limits
 // and told when to come back.
+//
+// Not parallel: the two password-check slots belong to the whole process, and a
+// neighbour holding both gets this refused as busy, which spends no attempt and
+// so has no window to put in Retry-After.
 func TestChangeOwnPasswordIsRateLimited(t *testing.T) {
-	t.Parallel()
 	h := newHarness(t)
 	u, _ := h.user("alice", store.RoleViewer)
 	cookie := h.session(u)
