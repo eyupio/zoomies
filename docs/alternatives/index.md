@@ -4,8 +4,7 @@ icon: material/compare-horizontal
 title: "ARC alternatives: runner controllers compared"
 description: >-
   Self-hosted GitHub Actions runner controllers compared: ARC, GARM, runscaler,
-  gharp, Codemany, the AWS Terraform module, Cirun and Zoomies, and which need
-  Kubernetes.
+  gharp, Codemany, the AWS module, Cirun and Zoomies. Which need Kubernetes.
 ---
 
 # GitHub Actions runner controllers compared

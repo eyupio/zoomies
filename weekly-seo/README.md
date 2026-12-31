@@ -6,7 +6,7 @@ Nothing runs it automatically. To run it, ask Claude Code to use the `weekly-seo
 
 ## What it needs
 
-* `config.yml` in this directory. `openseo_project_id` stays empty until the site is verified in Search Console and connected in OpenSEO; until then the agent skips the Search Console tasks and says so in the report.
+* `config.yml` in this directory. `openseo_project_id` names the OpenSEO project that has the site's Search Console property connected; empty it and the agent skips the Search Console tasks and says so in the report.
 * The OpenRush and OpenSEO connectors for rankings, backlinks and AI citations. The tool names in the agent's front matter must match the connectors as they are named in your environment. Where they do not, ask the session to follow the agent's file itself.
 * `npx` for Lighthouse, and `curl`.
 

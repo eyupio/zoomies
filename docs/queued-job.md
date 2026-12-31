@@ -43,9 +43,11 @@ For example, a workflow using the pool label from the Zoomies quick start has:
 runs-on: zoomies-linux-x64
 ```
 
-Use your actual pool label. Adding `self-hosted`, another operating system or
-an extra custom label changes the match; it is not an instruction to create a
-runner with those labels.
+Use your actual pool label. A Zoomies runner also carries `self-hosted` and its
+own operating system and architecture, so naming those as well still matches,
+unless a reusable pool has [left them out](hosts-and-pools.md#leaving-out-the-default-labels).
+Naming another operating system or an extra custom label does not: it is not an
+instruction to create a runner with those labels.
 
 ## 2. Confirm that Zoomies sees and claims the job
 

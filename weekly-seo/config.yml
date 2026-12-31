@@ -2,10 +2,10 @@
 domain: zoomies.sh
 
 # Search Console property, and the OpenSEO project that has it connected.
-# Leave the project id empty until the site is verified and connected; the
-# agent then skips the tasks that need Search Console and says so.
+# With the project id empty the agent skips the tasks that need Search Console
+# and says so.
 gsc_property: sc-domain:zoomies.sh
-openseo_project_id: ""
+openseo_project_id: "45f21dbb-0b0d-42e8-b7b0-cda259d15b23"
 
 # Phrases from the October 2026 keyword audit. Volumes are small, so these are
 # the ones where a dedicated page can plausibly reach page one.

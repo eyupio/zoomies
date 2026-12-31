@@ -256,10 +256,12 @@ postponed it to re-evaluate; it has been postponed, not cancelled.
 
 ## Will GitHub's minimum runner version stop my runners?
 
-Not on the stock images. From 25 September 2026 GitHub stops sending jobs to
-self-hosted runners older than 2.329.0, and to any runner that has not updated
-within 30 days of a new `actions/runner` release. That applies to github.com and
-GitHub Enterprise Cloud, not to Enterprise Server.
+Not on the stock images. Since [29 September
+2026](https://github.blog/changelog/2026-09-28-self-hosted-runner-version-enforcement-date-has-moved/)
+GitHub refuses to register self-hosted runners older than 2.329.0, and stops
+sending jobs to any runner that has not updated within 30 days of a new
+`actions/runner` release. That applies to github.com and GitHub Enterprise
+Cloud, not to Enterprise Server.
 
 Zoomies starts every runner with `--disableupdate`, so it does not wait for the
 runner to update itself. Instead, the runner images carry the current
@@ -472,7 +474,7 @@ modified or not, asks nothing of you. The full text is in
       "name": "Will GitHub's minimum runner version stop my Zoomies runners?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Not on the stock images. From 25 September 2026 GitHub stops sending jobs to self-hosted runners older than 2.329.0, and to any runner that has not updated within 30 days of a new actions/runner release. Zoomies runner images carry the current release, a weekly job bumps it when a new one ships, and every ephemeral runner is created fresh from the image, which is refreshed hourly in the background. You need to act only if a pool pins runner_version or an image digest, if you use the process backend (upgrade the controller and agents), or if you have switched the image refresh off."
+        "text": "Not on the stock images. Since 29 September 2026 GitHub refuses to register self-hosted runners older than 2.329.0, and stops sending jobs to any runner that has not updated within 30 days of a new actions/runner release. Zoomies runner images carry the current release, a weekly job bumps it when a new one ships, and every ephemeral runner is created fresh from the image, which is refreshed hourly in the background. You need to act only if a pool pins runner_version or an image digest, if you use the process backend (upgrade the controller and agents), or if you have switched the image refresh off."
       }
     },
     {
