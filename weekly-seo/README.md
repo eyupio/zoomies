@@ -7,7 +7,7 @@ Nothing runs it automatically. To run it, ask Claude Code to use the `weekly-seo
 ## What it needs
 
 * `config.yml` in this directory. `openseo_project_id` names the OpenSEO project that has the site's Search Console property connected; empty it and the agent skips the Search Console tasks and says so in the report.
-* The OpenRush and OpenSEO connectors for rankings, backlinks and AI citations. The tool names in the agent's front matter must match the connectors as they are named in your environment.
+* The OpenRush and OpenSEO connectors for rankings, backlinks and AI citations. The tool names in the agent's front matter must match the connectors as they are named in your environment. Where they do not, ask the session to follow the agent's file itself.
 * `npx` for Lighthouse, and `curl`.
 
 ## Files it writes
@@ -22,7 +22,7 @@ Nothing runs it automatically. To run it, ask Claude Code to use the `weekly-seo
 
 `window_end` is the last date with complete Search Console data (data arrives 2 to 3 days late), and the `_7d` columns cover the seven days ending there. `indexed_in_sample` and `sample_size` come from the fixed `index_sample` list in `config.yml`; keep that list unchanged, or the weeks stop being comparable. `sitemap_urls` is pages submitted, not pages indexed.
 
-Whether these files live in this repository or in a separate operations repository is your choice. They are small, but a weekly commit of a report is noise in this history, so a separate repository may suit better.
+None of these files is committed: this repository is public and the figures are not, so `.gitignore` keeps them out. A run whose checkout does not last needs a private place to read last week's files from and copy this week's to, named in the request.
 
 ## Logging a change
 
