@@ -3,7 +3,7 @@ layout: article
 icon: material/currency-usd
 title: "GitHub Actions cost: hosted vs self-hosted"
 description: >-
-  Does GitHub Actions cost money? Hosted runner pricing, free minutes per plan,
+  Does GitHub Actions cost money? Hosted runner prices, the free usage per plan,
   the postponed self-hosted charge, and the sums for running your own.
 ---
 
@@ -11,8 +11,8 @@ description: >-
 
 **Does GitHub Actions cost money?** It depends on the repository and the runner.
 Public repositories on standard GitHub-hosted runners are free. Private
-repositories get a monthly allowance of minutes with the plan, then pay per
-minute (Linux 2-core is $0.006). Self-hosted runners cost nothing in GitHub
+repositories get a monthly allowance with the plan, set in dollars, then pay
+per minute (Linux 2-core is $0.006). Self-hosted runners cost nothing in GitHub
 minutes today, so you pay only for your own machines.
 
 GitHub does not charge for minutes on self-hosted runners. You pay for the
@@ -25,26 +25,30 @@ Whether that works out cheaper than GitHub's own runners depends on how many
 minutes you use, on which operating system, and whether your repositories are
 public.
 
-The figures on this page are GitHub's published prices as of September 2026.
+The figures on this page are GitHub's published prices as of 31 December 2026.
 They change; [GitHub's pricing reference](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 is the one to trust over this page.
 
 ## What GitHub charges for its own runners
 
 Public repositories on standard GitHub-hosted runners are free. Private
-repositories get a monthly allowance of minutes with the plan, and pay per
-minute after that
+repositories get a monthly allowance with the plan, and pay per minute after
+that
 ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
 
-| Plan | Minutes included each month |
-| --- | --- |
-| GitHub Free, and Free for organisations | 2,000 |
-| GitHub Pro | 3,000 |
-| GitHub Team | 3,000 |
-| GitHub Enterprise Cloud | 50,000 |
+GitHub states the allowance in dollars, not minutes. Each job takes its own
+rate out of it, so a macOS minute uses about ten times what a Linux one does.
+
+| Plan | Included each month | In Linux 2-core minutes |
+| --- | --- | --- |
+| GitHub Free, and Free for organisations | $12 | 2,000 |
+| GitHub Pro | $18 | 3,000 |
+| GitHub Team | $18 | 3,000 |
+| GitHub Enterprise Cloud | $300 | 50,000 |
 
 | Standard GitHub-hosted runner | Price per minute |
 | --- | --- |
+| Linux, 1 core (x64) | $0.002 |
 | Linux, 2 cores (x64) | $0.006 |
 | Windows, 2 cores (x64) | $0.010 |
 | macOS, 3 or 4 cores | $0.062 |
@@ -71,8 +75,8 @@ Self-hosting the open-source Zoomies controller adds no software charge.
 
 The comparison that matters is what GitHub would charge you for the minutes
 beyond your allowance, against what your own machines cost you each month.
-GitHub's side of it is the minutes you use, less the minutes your plan
-includes, times the price per minute.
+GitHub's side of it is the minutes you use, times the price per minute, less
+the dollars your plan includes.
 
 Two examples on the GitHub Team plan, all on Linux 2-core runners:
 

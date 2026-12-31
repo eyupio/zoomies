@@ -2,9 +2,8 @@
 icon: material/laptop
 title: "Zoomies vs Codemany"
 description: >-
-  How Zoomies compares with Codemany: a paid desktop app that turns Macs and
-  Linux machines into GitHub Actions runners, against free software that runs a
-  fleet. Where each is the better choice, and how to use both.
+  Zoomies compared with Codemany, a paid desktop app that turns Macs and Linux
+  machines into GitHub Actions runners: where each is better, and using both.
 ---
 
 # Zoomies and Codemany

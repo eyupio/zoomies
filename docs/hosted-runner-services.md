@@ -13,19 +13,18 @@ machines and charge by the minute, and software you run in your own cloud
 account for a fee. Zoomies is a third kind: free software you run on machines
 you already have, wherever they are.
 
-The prices below are from each company's own pricing page, as of September
-2026 (Depot's, as of 9 October 2026; Zipline's, as of 27 December 2026). They
-change often; check the linked page before relying on a number.
+The prices below are from each company's own pricing page, as of 31
+December 2026 (Zipline's, as of 27 December 2026). They change often; check the linked page before relying on a number.
 
 ## At a glance
 
 | | Where your jobs run | What you pay | Runner systems |
 | --- | --- | --- | --- |
-| [GitHub-hosted](https://docs.github.com/en/billing/reference/actions-runner-pricing) | GitHub's virtual machines | Per minute, beyond your plan's included minutes | Linux, Windows, macOS |
+| [GitHub-hosted](https://docs.github.com/en/billing/reference/actions-runner-pricing) | GitHub's virtual machines | Per minute, beyond your plan's included usage | Linux, Windows, macOS |
 | [Blacksmith](https://www.blacksmith.sh/pricing) | Blacksmith's infrastructure | Per minute, with 3,000 free minutes a month | Linux x64 and arm64, Windows, macOS |
 | [WarpBuild](https://www.warpbuild.com/pricing) | WarpBuild's cloud | Per minute | Linux x64 and arm64, Windows, macOS |
 | [WarpBuild BYOC](https://www.warpbuild.com/docs/ci/byoc) | Your AWS, Google Cloud or Azure account | $0.002 a minute to WarpBuild, plus your cloud bill | Linux; Windows on AWS and Azure |
-| [Depot](https://depot.dev/pricing) | Depot's infrastructure (single-tenant EC2 instances), or your own AWS account | A monthly plan (Developer $20 with 2,000 minutes, Startup $200 with 20,000), then $0.006 a minute | Linux x86 and Arm, Windows; macOS on Startup and Business plans |
+| [Depot](https://depot.dev/pricing) | Depot's infrastructure (single-tenant EC2 instances), or your own AWS account | A monthly plan (Developer $20 with 2,000 minutes, Startup $200 with 20,000), then $0.006 a minute | Linux x86 and Arm, Windows, macOS |
 | [Zipline](https://zipline.fast/pricing) | Zipline's infrastructure | Per minute, billed by the millisecond, with 12,000 free vCPU-minutes a month (6,000 minutes on 2 vCPU) | Linux x64 |
 | [RunsOn](https://runs-on.com/pricing/) | Your AWS account, on EC2 | A yearly licence from €300 (free for non-commercial use), plus your AWS bill | Linux x64 and arm64, Windows |
 | Zoomies | Machines you own or rent, anywhere | Nothing, [AGPL-3.0](https://github.com/eyupio/zoomies/blob/main/LICENSE), plus the machines | Linux x64 and arm64; Windows x64 with the [process backend](hosts-and-pools.md#worked-shapes) |
@@ -35,9 +34,9 @@ For the per-minute services, the smallest runner of each kind:
 
 | Price per minute | Linux x64 | Linux arm64 | Windows | macOS |
 | --- | --- | --- | --- | --- |
-| GitHub-hosted | $0.006 (2 cores) | see GitHub's page | $0.010 (2 cores) | $0.062 (3 or 4 cores) |
+| GitHub-hosted | $0.002 (1 core), $0.006 (2 cores) | $0.005 (2 cores) | $0.010 (2 cores) | $0.062 (3 or 4 cores) |
 | Blacksmith | $0.004 (2 vCPU) | $0.0025 | $0.008 | $0.08 (M4) |
-| WarpBuild | $0.004 (2 vCPU) | $0.003 (2 vCPU) | $0.016 (4 vCPU) | $0.08 (M4 Pro, 6 vCPU) |
+| WarpBuild | $0.004 (2 vCPU) | $0.003 (2 vCPU) | $0.016 (4 vCPU) | $0.08 (M4 or M5 Pro, 6 vCPU) |
 | Zipline | $0.002 (2 vCPU) | not offered | not offered | not offered |
 
 Sizes differ between services, so compare the machine as well as the price.
@@ -46,8 +45,7 @@ Sizes differ between services, so compare the machine as well as the price.
 
 - **You need macOS.** Zoomies has no macOS runner image, RunsOn does not run
   macOS, and WarpBuild's BYOC pricing lists Linux and Windows only. Blacksmith,
-  WarpBuild's own cloud and Depot (on its Startup and Business plans) do run
-  macOS. If you already own the Macs, [Codemany](alternatives/codemany.md)
+  WarpBuild's own cloud and Depot do run macOS. If you already own the Macs, [Codemany](alternatives/codemany.md)
   runs macOS jobs on them for a flat monthly price per machine, which is not a
   per-minute service at all.
 - **You want the fleet run for you, with a cache built in.** Depot's
