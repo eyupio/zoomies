@@ -955,6 +955,42 @@ func TestThePollerReadsEveryPageOfALargeRunsJobs(t *testing.T) {
 	}
 }
 
+// A large matrix is the run whose own listing is most likely to be cut off
+// part-way, and a sweep that forgot the pages it had already read would know of
+// none of its jobs until some later listing got all the way through.
+func TestAFailedLaterPageKeepsTheJobsOnThePagesBeforeIt(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Query().Get("status") == "queued":
+			_, _ = w.Write([]byte(`{"workflow_runs":[{"id":1}]}`))
+		case r.URL.Query().Get("page") == "2":
+			w.Header().Set("X-RateLimit-Limit", "5000")
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10))
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
+		case r.URL.Path == "/repos/acme/widgets/actions/runs/1/jobs":
+			w.Header().Set("Link", fmt.Sprintf(`<http://%s%s?page=2>; rel="next"`, r.Host, r.URL.Path))
+			_, _ = w.Write([]byte(`{"jobs":[{"id":11,"status":"queued","name":"build","labels":["self-hosted"]}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"workflow_runs":[]}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, err := newGitHubClient(srv.Client(), srv.URL+"/", srv.URL+"/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := newAppClient(c, c, "acme/widgets", store.TargetRepo, 1, "https://github.com").ListQueuedJobs(context.Background())
+	if !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("ListQueuedJobs returned %v, want the rate limit the second page ran into", err)
+	}
+	if len(jobs) != 1 || jobs[0].ID != 11 {
+		t.Fatalf("found %+v, want the job the first page listed", jobs)
+	}
+}
+
 // The fallback poller is exactly where conditional requests pay: an idle queue
 // is asked about again and again, and GitHub's 304 answers do not spend primary
 // quota. The second sweep must revalidate every endpoint rather than answering

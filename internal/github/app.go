@@ -825,16 +825,18 @@ func (c *appClient) ListQueuedJobs(ctx context.Context) ([]QueuedJob, error) {
 				}
 				budget--
 				requests--
+				// The jobs are taken before the error is looked at: a later page
+				// that failed does not unfind the ones on the pages before it.
 				jobs, err := c.queuedJobsForRun(ctx, owner, name, run, &requests)
-				if err != nil {
-					return out, err
-				}
 				for _, j := range jobs {
 					if seen[j.ID] {
 						continue
 					}
 					seen[j.ID] = true
 					out = append(out, j)
+				}
+				if err != nil {
+					return out, err
 				}
 			}
 		}
@@ -892,6 +894,8 @@ func (c *appClient) pollRepos(ctx context.Context, requests *int) ([]string, err
 // the tail past the first page is otherwise never seen. The caller has already
 // paid for the first page; each further one comes off requests, and a run that
 // outlasts the sweep's budget is cut short with what it has rather than failed.
+// A page that cannot be read returns the jobs on the pages before it beside the
+// error.
 func (c *appClient) queuedJobsForRun(ctx context.Context, owner, repo string, run *gh.WorkflowRun, requests *int) ([]QueuedJob, error) {
 	opts := &gh.ListWorkflowJobsOptions{
 		Filter:      "latest",
@@ -906,7 +910,7 @@ func (c *appClient) queuedJobsForRun(ctx context.Context, owner, repo string, ru
 			if errors.Is(e, ErrNotFound) {
 				return out, nil
 			}
-			return nil, c.decorate(fmt.Sprintf("list jobs for run %d in %s/%s", run.GetID(), owner, repo), e)
+			return out, c.decorate(fmt.Sprintf("list jobs for run %d in %s/%s", run.GetID(), owner, repo), e)
 		}
 		out = append(out, queuedJobsOnPage(full, run, jobs.Jobs)...)
 		if resp == nil || resp.NextPage == 0 || *requests <= 0 {
