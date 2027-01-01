@@ -494,13 +494,17 @@
           v === null
             ? 'not measured'
             : (figure?.exact ?? (sample && !read ? metricText(sample, metric.key) : null))}
-        <Tooltip
-          bare
-          text={`${metric.label} ${shown ? moment : 'now'}: ${words ?? `${v?.toFixed(0)}%`}`}
-        >
+        {@const at = `${metric.label} ${shown ? moment : 'now'}`}
+        {@const percent = v === null ? null : `${v.toFixed(0)}%`}
+        <!-- The row's own sentence below says the share and the figures behind it
+             once, so the bubble is for the eye alone. -->
+        <Tooltip bare describe={false} text={`${at}: ${words ?? percent}`}>
           <span class="meter">
             {@render strokeSample(metric, tone)}
-            <span class="key" aria-label={metric.label}>{metric.short}</span>
+            <span class="key" aria-hidden="true">{metric.short}</span>
+            <span class="sr-only"
+              >{at}: {[...new Set([percent, words])].filter(Boolean).join(', ')}</span
+            >
             <span class="track">
               {#if v !== null}
                 <span
@@ -511,8 +515,8 @@
                 ></span>
               {/if}
             </span>
-            {#if v === null}<span class="gap">{NO_VALUE}</span>{:else}<strong
-                >{v.toFixed(0)}%</strong
+            {#if v === null}<span class="gap" aria-hidden="true">{NO_VALUE}</span>{:else}<strong
+                aria-hidden="true">{percent}</strong
               >{/if}
           </span>
         </Tooltip>
