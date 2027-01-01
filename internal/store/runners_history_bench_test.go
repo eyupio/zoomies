@@ -106,6 +106,33 @@ func BenchmarkListRunnersForPoolPastRemovedHistory(b *testing.B) {
 	}
 }
 
+// The statistics for the event stream tally the live runners and the failed ones every
+// few seconds while anything is happening, and neither answer has a removed runner in it.
+func BenchmarkRunnerTalliesPastRemovedHistory(b *testing.B) {
+	s, pools := runnersWithHistory(b)
+	ctx := context.Background()
+	counts, err := s.CountRunnersByPool(ctx)
+	if err != nil || len(counts) != historyPools || counts[pools[0]].Idle != historyLive/historyPools {
+		b.Fatalf("CountRunnersByPool returned %+v, %v; want %d idle in each of %d pools", counts, err, historyLive/historyPools, historyPools)
+	}
+	b.Run("by pool", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := s.CountRunnersByPool(ctx); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("by fault", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := s.RunnerFaultCountsSince(ctx, time.Time{}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 // planOf is what SQLite says it will do for a statement, one line per step.
 func planOf(t *testing.T, s *Store, query string, args ...any) string {
 	t.Helper()
@@ -146,6 +173,26 @@ func TestTheRunnerReadsOfAPassAreAnsweredFromThePartialIndexes(t *testing.T) {
 			}
 			if strings.Contains(plan, "TEMP B-TREE") {
 				t.Errorf("the read sorts what it found, so its index does not give the order it asks for:\n%s", plan)
+			}
+		})
+	}
+}
+
+// The tallies the statistics take are of a few live and failed runners, so they have to
+// be read from the partial indexes too. They group, so they may sort; what they may not
+// do is go through an index that holds the removed runners.
+func TestTheRunnerTalliesAreCountedFromThePartialIndexes(t *testing.T) {
+	s := newTestStore(t)
+	for _, tc := range []struct {
+		name, query, index string
+		args               []any
+	}{
+		{"by pool and state", countRunnersByPoolSQL, "idx_runners_live_pool_created", nil},
+		{"by fault", runnerFaultCountsSQL, "idx_runners_live_created", []any{string(RunnerFailed), 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if plan := planOf(t, s, tc.query, tc.args...); !strings.Contains(plan, "USING INDEX "+tc.index) {
+				t.Errorf("the tally does not use %s:\n%s", tc.index, plan)
 			}
 		})
 	}
