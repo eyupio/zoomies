@@ -1,7 +1,7 @@
 /**
- * A host's row on the capacity map prints "CPU rsv" where the full words would
- * not fit. The full words were an `aria-label` on a plain span, a role ARIA does
- * not let carry a name, so a screen reader could be left with the abbreviation.
+ * A host's row on the capacity map prints "CPU rsv 40%" where the full words
+ * would not fit. A screen reader was given that, and then the tooltip's sentence
+ * as well, which left out the share. It reads one sentence with both.
  *
  * The component is not mounted here; its source is read.
  */
@@ -15,7 +15,9 @@ const source = readFileSync(
   'utf8',
 );
 
-test('a capacity meter reads its full name, not its abbreviation', () => {
+test('a capacity meter reads one sentence, not its abbreviation and its tooltip too', () => {
   assert.match(source, /<span class="key" aria-hidden="true">\{metric\.short\}<\/span>/);
-  assert.match(source, /<span class="sr-only">\{metric\.label\}<\/span>/);
+  assert.match(source, /<Tooltip bare describe=\{false\} text=\{`\$\{at\}: /);
+  assert.match(source, /<span class="sr-only"\s*>\{at\}: /);
+  assert.match(source, /<strong\s+aria-hidden="true">\{percent\}<\/strong/);
 });
