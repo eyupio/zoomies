@@ -7,3 +7,8 @@
 
 **Learning:** `jobs` has several indexes that lead with `repo`, and the database has no `ANALYZE` statistics, so `WHERE repo = ? AND state = 'queued'` goes through one of them and reads every job the repository ever ran (11 ms at 20,000 jobs) although `idx_jobs_state_queued` reaches the handful waiting. The plan says SEARCH, not SCAN, so a hunt for scans misses it.
 **Action:** When a query on `jobs` pairs an unselective equality with a live state, read which index the plan names, not only whether it names one, and pin the narrow one with `INDEXED BY` and an `explainPlan` test.
+
+## 2027-01-01 - A Covering Index Hides a Walk of the Runner History
+
+**Learning:** `GROUP BY pool_id, state` with `state != 'removed'` was answered by `SCAN ... USING COVERING INDEX idx_runners_pool_state`, which looks ideal and reads an entry for every runner ever removed. The partial indexes over the live rows were there already and were passed over, for the grouping order in one tally and, in the other, because SQLite does not infer that `state = 'failed'` implies `state != 'removed'`.
+**Action:** On `runners`, treat any plan that names an index without `live` in it as reading the history. Repeat the partial index's predicate in the text and name it with `INDEXED BY`.

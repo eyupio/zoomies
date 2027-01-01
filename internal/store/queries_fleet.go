@@ -686,10 +686,17 @@ func (c PoolCounts) Utilisation() float64 {
 	return float64(c.Busy) / float64(live)
 }
 
+// countRunnersByPoolSQL names its index because the planner picks the wrong one.
+// idx_runners_pool_state already gives the grouping, so it is taken and every runner
+// ever removed is walked past; the partial index holds only the rows being counted. The
+// statistics for the event stream ask this every few seconds: over 12,000 removed
+// runners and 40 live ones it is about a sixteenth of the time.
+const countRunnersByPoolSQL = `SELECT pool_id, state, COUNT(*) FROM runners INDEXED BY idx_runners_live_pool_created
+	WHERE state != 'removed' GROUP BY pool_id, state`
+
 // CountRunnersByPool returns per-state runner counts for every pool.
 func (s *Store) CountRunnersByPool(ctx context.Context) (map[string]PoolCounts, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT pool_id, state, COUNT(*) FROM runners
-		WHERE state != 'removed' GROUP BY pool_id, state`)
+	rows, err := s.read.QueryContext(ctx, countRunnersByPoolSQL)
 	if err != nil {
 		return nil, err
 	}

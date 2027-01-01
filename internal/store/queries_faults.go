@@ -49,6 +49,14 @@ func (s *Store) JobFaultCountsSince(ctx context.Context, since time.Time, manage
 	return out, rows.Err()
 }
 
+// runnerFaultCountsSQL says state != 'removed' as well as which state it wants, because
+// the partial index can only be used by a query that repeats its predicate, and SQLite
+// does not work out that a failed runner is not a removed one. Without it the grouping
+// index is taken and the row of every runner ever removed is read to look at its state.
+const runnerFaultCountsSQL = `SELECT fault_kind, COUNT(*) FROM runners INDEXED BY idx_runners_live_created
+	WHERE state = ? AND state != 'removed' AND COALESCE(finished_at, created_at) >= ?
+	GROUP BY fault_kind`
+
 // RunnerFaultCountsSince counts the runners that failed in a window, by
 // category.
 //
@@ -58,9 +66,7 @@ func (s *Store) JobFaultCountsSince(ctx context.Context, since time.Time, manage
 // Jobs page as a pool that is merely slow. The count is per attempt, not per
 // runner name -- twenty attempts in an hour is the shape of the problem.
 func (s *Store) RunnerFaultCountsSince(ctx context.Context, since time.Time) (map[FaultKind]int, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT fault_kind, COUNT(*) FROM runners
-		WHERE state = ? AND COALESCE(finished_at, created_at) >= ?
-		GROUP BY fault_kind`, string(RunnerFailed), ms(since))
+	rows, err := s.read.QueryContext(ctx, runnerFaultCountsSQL, string(RunnerFailed), ms(since))
 	if err != nil {
 		return nil, err
 	}
